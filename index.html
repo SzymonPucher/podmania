@@ -1628,6 +1628,20 @@
           max-width: calc(100% - 24px);
         }
       }
+
+      .app-version {
+        position: absolute;
+        right: calc(8px + env(safe-area-inset-right, 0px));
+        bottom: calc(4px + env(safe-area-inset-bottom, 0px));
+        z-index: 30;
+        pointer-events: none;
+        font-size: 10px;
+        line-height: 1;
+        letter-spacing: 0.04em;
+        font-variant-numeric: tabular-nums;
+        color: rgba(148, 163, 184, 0.55);
+        text-shadow: 0 1px 2px rgba(0, 0, 0, 0.65);
+      }
     </style>
   </head>
   <body>
@@ -1895,6 +1909,8 @@
           </div>
         </div>
       </div>
+
+      <div id="app-version" class="app-version" aria-hidden="true"></div>
     </div>
     <script type="module" src="/src/main.ts"></script>
   </body>

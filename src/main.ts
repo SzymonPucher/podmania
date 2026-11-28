@@ -71,6 +71,10 @@ class PodManiaApp {
 
   constructor() {
     this.appEl = document.getElementById('app')!;
+    const versionEl = document.getElementById('app-version');
+    if (versionEl) {
+      versionEl.textContent = `v${__APP_VERSION__}`;
+    }
     const { width: initW, height: initH } = this.getViewportSize();
 
     this.renderer = new THREE.WebGLRenderer({
