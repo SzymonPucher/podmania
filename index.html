@@ -338,88 +338,6 @@
         color: #fef2f2;
       }
 
-      /* Rapid Unscheduled Disassembly Banner */
-      .rud-banner {
-        position: absolute;
-        top: 22%;
-        left: 50%;
-        transform: translate(-50%, -50%);
-        z-index: 14;
-        padding: 14px 28px 12px;
-        border-radius: 12px;
-        background: linear-gradient(
-          135deg,
-          rgba(127, 29, 29, 0.86),
-          rgba(15, 23, 42, 0.9)
-        );
-        border: 2px solid rgba(248, 113, 113, 0.9);
-        backdrop-filter: blur(8px);
-        box-shadow:
-          0 0 36px rgba(239, 68, 68, 0.45),
-          0 12px 32px rgba(0, 0, 0, 0.65);
-        text-align: center;
-        pointer-events: none;
-        max-width: min(92vw, 760px);
-        animation:
-          rudBannerIn 0.24s cubic-bezier(0.16, 1, 0.3, 1),
-          rudGlowPulse 0.48s infinite alternate;
-      }
-
-      .rud-banner-title {
-        font-size: clamp(16px, 2.5vw, 28px);
-        font-weight: 900;
-        letter-spacing: 0.14em;
-        text-transform: uppercase;
-        color: #fef2f2;
-        text-shadow:
-          0 0 18px rgba(248, 113, 113, 0.8),
-          0 3px 10px rgba(0, 0, 0, 0.75);
-        white-space: nowrap;
-      }
-
-      .rud-banner-bar-track {
-        margin-top: 10px;
-        width: 100%;
-        height: 4px;
-        border-radius: 999px;
-        background: rgba(255, 255, 255, 0.14);
-        overflow: hidden;
-      }
-
-      .rud-banner-bar-fill {
-        height: 100%;
-        width: 100%;
-        border-radius: 999px;
-        background: linear-gradient(90deg, #fbbf24, #f97316, #ef4444);
-        box-shadow: 0 0 10px rgba(248, 113, 113, 0.8);
-      }
-
-      @keyframes rudBannerIn {
-        0% {
-          opacity: 0;
-          transform: translate(-50%, -50%) scale(1.18);
-        }
-        100% {
-          opacity: 1;
-          transform: translate(-50%, -50%) scale(1);
-        }
-      }
-
-      @keyframes rudGlowPulse {
-        from {
-          border-color: rgba(248, 113, 113, 0.95);
-          box-shadow:
-            0 0 38px rgba(239, 68, 68, 0.52),
-            0 12px 32px rgba(0, 0, 0, 0.65);
-        }
-        to {
-          border-color: rgba(251, 191, 36, 0.85);
-          box-shadow:
-            0 0 24px rgba(245, 158, 11, 0.36),
-            0 12px 32px rgba(0, 0, 0, 0.65);
-        }
-      }
-
       /* Bottom Telemetry Cluster */
       .hud-bottom {
         display: flex;
@@ -1298,17 +1216,6 @@
           font-size: 12px;
           padding: 5px 12px;
         }
-
-        .rud-banner {
-          top: 25%;
-          padding: 10px 16px 9px;
-        }
-
-        .rud-banner-title {
-          white-space: normal;
-          font-size: clamp(13px, 3.4vw, 20px);
-          letter-spacing: 0.1em;
-        }
       }
 
       @media (max-width: 560px) {
@@ -1817,13 +1724,6 @@
           <div id="hud-event-badge" class="event-badge hidden"></div>
         </div>
 
-        <div id="hud-rud-banner" class="rud-banner hidden" role="status" aria-live="assertive">
-          <div class="rud-banner-title">RAPID UNSCHEDULED DISASSEMBLY</div>
-          <div class="rud-banner-bar-track">
-            <div id="hud-rud-bar" class="rud-banner-bar-fill"></div>
-          </div>
-        </div>
-
         <div class="hud-bottom">
           <div class="panel telemetry-cluster">
             <div class="engine-widget" id="hud-left-widget">
@@ -1924,9 +1824,10 @@
 
       <!-- Wrecked Overlay -->
       <div id="wrecked-overlay" class="overlay-backdrop hidden">
-        <div class="modal-card" style="max-width: 460px; text-align: center;">
-          <h2 style="margin-top: 0; color: var(--accent-red);">POD WRECKED</h2>
-          <p style="color: var(--text-muted); font-size: 14px;">Hull integrity reached 0%. Keep both engines off for at least 0.5s while airborne (unless using Flying Engines), watch your heat and nitro drain, and activate both engines right before hitting the ground!</p>
+        <div class="modal-card" style="max-width: 480px; text-align: center;">
+          <h2 style="margin-top: 0; margin-bottom: 10px; color: var(--accent-red); letter-spacing: 0.04em;">RAPID UNSCHEDULED DISASSEMBLY</h2>
+          <p id="wrecked-funny-text" style="color: #fde68a; font-size: 15px; font-style: italic; margin: 0 0 12px;"></p>
+          <p style="color: var(--text-muted); font-size: 13px;">Hull integrity reached 0%. Keep both engines off for at least 0.5s while airborne (unless using Flying Engines), watch your heat and nitro drain, and activate both engines right before hitting the ground!</p>
           <div class="modal-actions" style="justify-content: center;">
             <button class="btn btn-primary" id="btn-wreck-respawn">Respawn CP (Backspace)</button>
             <button class="btn btn-secondary" id="btn-wreck-restart">Restart Run (R)</button>

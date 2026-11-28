@@ -28,6 +28,16 @@ const RAIL_ZERO_PCT =
     (TOUCH_SLIDER_REV_FRAC - TOUCH_SLIDER_TOP_FRAC)) *
   100;
 
+const WRECKED_FUNNY_QUIPS: readonly string[] = [
+  "Good news: both engines are still working. Bad news: they're now in different time zones.",
+  'The good news is you found the track limit. The bad news is it was vertical.',
+  'Your warranty expired roughly 0.003 seconds before impact.',
+  "On the bright side, your pod is now 400% more aerodynamic—if you count 'confetti' as a shape.",
+  'Physics just reminded you that brakes are a suggestion, not a feature.',
+  'Pit crew report: we recovered the cockpit, half a turbine, and your dignity. Actually, scratch the last one.',
+  'Gravity: 1. Your twin-turbine death trap: 0.',
+];
+
 export function formatTimeMs(ms: number): string {
   const totalMs = Math.max(0, Math.round(ms));
   const minutes = Math.floor(totalMs / 60000);
@@ -85,8 +95,7 @@ export class HudController {
 
   private readonly countdownEl = document.getElementById('hud-countdown')!;
   private readonly eventBadgeEl = document.getElementById('hud-event-badge')!;
-  private readonly rudBannerEl = document.getElementById('hud-rud-banner')!;
-  private readonly rudBarEl = document.getElementById('hud-rud-bar')!;
+  private readonly wreckedFunnyTextEl = document.getElementById('wrecked-funny-text')!;
 
   private readonly speedEl = document.getElementById('hud-speed')!;
   private readonly modTankSectionEl = document.getElementById('hud-mod-tank-section')!;
@@ -122,6 +131,7 @@ export class HudController {
   private badgeHideTimeout: number | null = null;
   private activeDifficultyFilter: MapDifficulty | 'all' = 'all';
   private minimalHud = localStorage.getItem('podmania.hudMinimal') === '1';
+  private lastWreckQuipIdx = -1;
 
   constructor(private readonly actions: HudActions) {
     document.getElementById('btn-resume')?.addEventListener('click', () => this.actions.onResume());
@@ -194,7 +204,6 @@ export class HudController {
     this.hudEl.classList.toggle('hidden', state === 'MENU');
     this.menuEl.classList.toggle('hidden', state !== 'MENU');
     this.pauseEl.classList.toggle('hidden', state !== 'PAUSED');
-    this.rudBannerEl.classList.toggle('hidden', state !== 'WRECKING');
     this.wreckedEl.classList.toggle('hidden', state !== 'WRECKED');
     this.finishEl.classList.toggle('hidden', state !== 'FINISHED');
     if (state !== 'COUNTDOWN') {
@@ -205,8 +214,13 @@ export class HudController {
       this.eventBadgeEl.dataset.livePrompt = '0';
       this.eventBadgeEl.classList.add('hidden');
     }
-    if (state === 'WRECKING') {
-      this.rudBarEl.style.width = '100%';
+    if (state === 'WRECKED') {
+      let idx = Math.floor(Math.random() * WRECKED_FUNNY_QUIPS.length);
+      if (WRECKED_FUNNY_QUIPS.length > 1 && idx === this.lastWreckQuipIdx) {
+        idx = (idx + 1) % WRECKED_FUNNY_QUIPS.length;
+      }
+      this.lastWreckQuipIdx = idx;
+      this.wreckedFunnyTextEl.textContent = WRECKED_FUNNY_QUIPS[idx];
     }
   }
 
@@ -778,14 +792,11 @@ export class HudController {
   }
 
   public updateWreckSequence(
-    remainingSec: number,
-    totalSec: number,
+    _remainingSec: number,
+    _totalSec: number,
     raceTimeMs: number,
     wreckSpeedKmh: number
   ): void {
-    const pct = Math.max(0, Math.min(100, (remainingSec / Math.max(0.01, totalSec)) * 100));
-    this.rudBarEl.style.width = `${pct.toFixed(1)}%`;
-
     this.timerEl.textContent = formatTimeMs(raceTimeMs);
     this.speedEl.textContent = String(Math.max(0, Math.round(wreckSpeedKmh)));
 
