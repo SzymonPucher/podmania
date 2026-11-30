@@ -75,7 +75,7 @@ export const HOW_TO_PLAY_TOPICS: HowToPlayTopic[] = [
         '<strong>No Steering Wheel:</strong> You turn strictly by creating a thrust difference between your Left and Right engines.',
         '<strong>Push Outside, Cut Inside:</strong> More <strong>Right</strong> thrust turns <strong>Left</strong> (and vice versa). The pod leans into the turn for extra carving grip.',
         '<strong>Hairpin Airbrake:</strong> Drop the inside engine to <strong>0%</strong> or <strong>-30% Reverse</strong> while keeping the outside at 100% to whip around tight corners.',
-        '<strong>Mid-Air Authority:</strong> Steering while airborne is reduced to ~28%, so line up your approach before the ramp lip.',
+        '<strong>Mid-Air Physics:</strong> Thrusters apply full thrust and rotation in mid-air, curving your flight path in an arc (standard engines still take high-air overload damage).',
       ],
     },
   },

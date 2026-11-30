@@ -12,9 +12,9 @@ export const POD_CONFIG = {
   // Differential Steering & Dirt Drift
   baseTurnAccel: 9.5,
   highSpeedTurnScale: 0.58,
-  airborneTurnScale: 0.28,
+  airborneTurnScale: 1.0,
   yawDampingGrounded: 8.5,
-  yawDampingAirborne: 3.2,
+  yawDampingAirborne: 6.2,
   dirtLateralGrip: 5.8,
   bankCarveBonus: 2.4,
   slideSpeedScrub: 0.08,
@@ -34,10 +34,12 @@ export const POD_CONFIG = {
   slopePitchAlignRate: 9.0,
   airPitchNoseDropRate: 0.7,
 
-  // Air Coasting & Landing Ignition Boost
+  // Air Coasting, Newtonian Airborne Thrust & Aerodynamic Drag
   airborneLinearDragMult: 0.22,
-  airborneQuadDragMult: 0.22,
-  airborneDriveScale: 0.08,
+  airborneQuadDragMult: 0.28,
+  airborneLateralLinearDrag: 0.55,
+  airborneLateralQuadDragMult: 1.85,
+  airborneDriveScale: 1.0,
 
   // Mid-Air Thrust Overload & Pre-Touchdown Ignition Window
   minEnginesOffSec: 0.5,
@@ -134,7 +136,7 @@ export const POD_MODIFICATIONS: PodModificationDef[] = [
     accentColor: '#34d399',
     summary: 'Stabilized aero-turbines built to fire safely and cleanly through big air.',
     bonuses: [
-      'Zero airborne engine damage & full ground-level thrust in mid-air',
+      'Zero airborne engine damage — fire thrusters freely to steer & accelerate mid-air',
       'No 0.5s engine cut needed before landing (keep engines on to land safely)',
     ],
     drawbacks: [

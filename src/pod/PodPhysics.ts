@@ -400,7 +400,7 @@ export class PodPhysics {
       POD_CONFIG.maxRollRad
     );
     if (!s.isGrounded) {
-      targetRoll *= 0.5;
+      targetRoll *= 0.65;
     }
     const wR = POD_CONFIG.rollSpringOmega;
     const zR = POD_CONFIG.rollDampingRatio;
@@ -480,14 +480,11 @@ export class PodPhysics {
     s.timeToImpact = tti;
 
     // 5. Horizontal Propulsion, Air Coasting & Overdrive Boost
-    const flyingThrustInAir =
-      isFlyingMod && !s.isGrounded && (Math.abs(effLeft) > 0.05 || Math.abs(effRight) > 0.05);
-
     let driveAccel =
       (effLeft + effRight) *
       0.5 *
       (POD_CONFIG.maxForwardAccel * perfMult) *
-      (s.isGrounded || isFlyingMod ? 1.0 : POD_CONFIG.airborneDriveScale);
+      (s.isGrounded ? 1.0 : POD_CONFIG.airborneDriveScale);
 
     if (s.landingBoost > 0 && s.isGrounded && driveEnabled) {
       driveAccel += s.landingBoost * POD_CONFIG.vectorBoostExtraAccel * hullPerfScale;
@@ -524,10 +521,9 @@ export class PodPhysics {
     vFwd = s.vel.x * this.tmpForward.x + s.vel.z * this.tmpForward.z;
     vLat = s.vel.x * this.tmpRight.x + s.vel.z * this.tmpRight.z;
 
-    let terrainDragMult =
-      s.isGrounded || flyingThrustInAir ? 1.0 : POD_CONFIG.airborneLinearDragMult;
-    let terrainGripMult = 1.0;
     if (s.isGrounded) {
+      let terrainDragMult = 1.0;
+      let terrainGripMult = 1.0;
       if (currentFeature === 'sand_dunes') {
         terrainDragMult = 1.2;
         terrainGripMult = 0.85;
@@ -584,26 +580,41 @@ export class PodPhysics {
           }
         }
       }
-    }
 
-    const quadDragEff =
-      (POD_CONFIG.quadDrag / perfMult) *
-      (s.isGrounded || flyingThrustInAir ? 1.0 : POD_CONFIG.airborneQuadDragMult) *
-      (1 - 0.48 * s.landingBoost);
+      const quadDragEff =
+        (POD_CONFIG.quadDrag / perfMult) * (1 - 0.48 * s.landingBoost);
 
-    const dragAccel =
-      POD_CONFIG.linearDrag * terrainDragMult * vFwd +
-      quadDragEff * vFwd * Math.abs(vFwd) +
-      (s.isGrounded ? POD_CONFIG.slideSpeedScrub * Math.abs(vLat) * Math.sign(vFwd) : 0);
+      const dragAccel =
+        POD_CONFIG.linearDrag * terrainDragMult * vFwd +
+        quadDragEff * vFwd * Math.abs(vFwd) +
+        POD_CONFIG.slideSpeedScrub * Math.abs(vLat) * Math.sign(vFwd);
 
-    const gripRate = s.isGrounded
-      ? (POD_CONFIG.dirtLateralGrip +
+      const gripRate =
+        (POD_CONFIG.dirtLateralGrip +
           Math.abs(Math.sin(s.roll)) * POD_CONFIG.bankCarveBonus) *
-        terrainGripMult
-      : 0.35;
+        terrainGripMult;
 
-    vFwd += (driveAccel - dragAccel) * dt;
-    vLat -= vLat * Math.min(1, gripRate * dt);
+      vFwd += (driveAccel - dragAccel) * dt;
+      vLat -= vLat * Math.min(1, gripRate * dt);
+    } else {
+      // Airborne Newtonian thruster propulsion + body-frame aerodynamic drag:
+      // Thrusters accelerate directly along the pod's heading without needing ground contact,
+      // while aerodynamic drag acts on total airspeed with stronger broadside resistance so
+      // asymmetric thrust both pushes forward and carves a curved arc through the air.
+      vFwd += driveAccel * dt;
+
+      const airSpeed = Math.hypot(vFwd, vLat);
+      const quadDragBase = POD_CONFIG.quadDrag / perfMult;
+      const airFwdDragRate =
+        POD_CONFIG.linearDrag * POD_CONFIG.airborneLinearDragMult +
+        quadDragBase * POD_CONFIG.airborneQuadDragMult * airSpeed;
+      const airLatDragRate =
+        POD_CONFIG.airborneLateralLinearDrag +
+        quadDragBase * POD_CONFIG.airborneLateralQuadDragMult * airSpeed;
+
+      vFwd *= Math.exp(-airFwdDragRate * dt);
+      vLat *= Math.exp(-airLatDragRate * dt);
+    }
 
     s.vel.x = this.tmpForward.x * vFwd + this.tmpRight.x * vLat;
     s.vel.z = this.tmpForward.z * vFwd + this.tmpRight.z * vLat;
