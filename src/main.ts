@@ -246,6 +246,7 @@ class PodManiaApp {
     if (this.activeMap.id !== mapId || !this.track) {
       this.loadMapScene(mapId);
     }
+    this.audio.startRaceMusic();
     this.startCountdown();
   }
 
@@ -291,7 +292,7 @@ class PodManiaApp {
     this.hud.updateCountdown(this.countdownSec);
     this.fullscreen.setWakeLockActive(true);
     this.audio.playCountdownBeep(false);
-    this.audio.startRaceMusic();
+    this.audio.resumeRaceMusic();
   }
 
   private respawnAtCheckpoint(): void {
@@ -380,7 +381,6 @@ class PodManiaApp {
     );
     this.chaseCam.addTrauma(1.0);
     this.audio.updateEngines(0, 0, 0, 0, false, false);
-    this.audio.stopRaceMusic(0.8);
 
     this.wreckTimerSec = WRECK_ANIM_DURATION_SEC;
     this.accumulator = 0;
@@ -446,7 +446,6 @@ class PodManiaApp {
     });
     this.audio.playCheckpoint(true);
     this.audio.updateEngines(0, 0, 0, 0, false, false);
-    this.audio.stopRaceMusic(1.2);
   }
 
   private loop(now: number): void {

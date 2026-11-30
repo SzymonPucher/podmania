@@ -48,27 +48,7 @@ export const THRUSTER_CROSS_EAR_GAIN = 0.2;
 const MASTER_GAIN_UNMUTED = 0.48;
 const RACE_MUSIC_URL = './audio/music/awesome_mix.m4a';
 const RACE_MUSIC_GAIN = 0.55;
-
-/**
- * Pre-analyzed low-volume transition and quiet-intro timestamps (in seconds)
- * across the soundtrack mix so each race starts cleanly without abrupt blasts.
- */
-const MUSIC_LOW_VOLUME_START_TIMES_SEC: readonly number[] = [
-  0.0,
-  119.0,
-  162.0,
-  370.5,
-  606.5,
-  883.0,
-  1162.0,
-  1288.5,
-  1514.5,
-  1701.0,
-  1916.0,
-  2057.0,
-  2313.5,
-  2525.5,
-];
+const RACE_MUSIC_FALLBACK_DURATION_SEC = 2688.73;
 
 interface ActiveOneShot {
   src: AudioBufferSourceNode;
@@ -132,7 +112,6 @@ export class AudioEngine {
   private musicAudio: HTMLAudioElement | null = null;
   private musicGain: GainNode | null = null;
   private musicShouldPlay = false;
-  private lastMusicStartIndex = -1;
   private pendingMusicSeekSec: number | null = null;
   private musicStopTimer: number | null = null;
 
@@ -406,14 +385,12 @@ export class AudioEngine {
     this.musicGain = gain;
   }
 
-  private pickRandomLowVolumeStartSec(): number {
-    const count = MUSIC_LOW_VOLUME_START_TIMES_SEC.length;
-    let idx = Math.floor(Math.random() * count);
-    if (count > 1 && idx === this.lastMusicStartIndex) {
-      idx = (idx + 1 + Math.floor(Math.random() * (count - 1))) % count;
-    }
-    this.lastMusicStartIndex = idx;
-    return MUSIC_LOW_VOLUME_START_TIMES_SEC[idx];
+  private pickRandomStartSec(durationSec?: number): number {
+    const dur =
+      durationSec !== undefined && Number.isFinite(durationSec) && durationSec > 1
+        ? durationSec - 1
+        : RACE_MUSIC_FALLBACK_DURATION_SEC - 1;
+    return Math.random() * Math.max(0, dur);
   }
 
   public startRaceMusic(): void {
@@ -428,18 +405,13 @@ export class AudioEngine {
       this.musicStopTimer = null;
     }
 
-    const startSec = this.pickRandomLowVolumeStartSec();
     this.musicShouldPlay = true;
 
     if (this.musicAudio.readyState >= 1) {
       this.pendingMusicSeekSec = null;
-      const maxSeek =
-        Number.isFinite(this.musicAudio.duration) && this.musicAudio.duration > 1
-          ? this.musicAudio.duration - 1
-          : startSec;
-      this.musicAudio.currentTime = Math.min(startSec, maxSeek);
+      this.musicAudio.currentTime = this.pickRandomStartSec(this.musicAudio.duration);
     } else {
-      this.pendingMusicSeekSec = startSec;
+      this.pendingMusicSeekSec = this.pickRandomStartSec();
     }
 
     const targetGain = Math.max(0.0001, this.musicVolume * RACE_MUSIC_GAIN);
@@ -466,6 +438,7 @@ export class AudioEngine {
       window.clearTimeout(this.musicStopTimer);
       this.musicStopTimer = null;
     }
+    if (this.musicShouldPlay && !this.musicAudio.paused) return;
     this.musicShouldPlay = true;
     const targetGain = Math.max(0.0001, this.musicVolume * RACE_MUSIC_GAIN);
     const now = this.ctx.currentTime;
