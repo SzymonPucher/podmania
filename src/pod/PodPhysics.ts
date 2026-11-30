@@ -1358,15 +1358,26 @@ export class PodPhysics {
     if (nitroOverrideRate !== null) {
       deltaPerSec = nitroOverrideRate;
     } else {
-      const absTarget = Math.abs(target);
-      if (absTarget >= 0.99) {
-        deltaPerSec = POD_CONFIG.overheatRate100;
-      } else if (absTarget >= 0.65) {
-        deltaPerSec = -POD_CONFIG.coolRate70;
-      } else if (absTarget >= 0.25) {
-        deltaPerSec = -POD_CONFIG.coolRate30;
+      // Piecewise linear scaling between 0%, 30%, 70%, and 100% power anchors (0%/s equilibrium at 80%)
+      const p = THREE.MathUtils.clamp(Math.abs(target), 0, 1);
+      if (p >= 0.7) {
+        deltaPerSec = THREE.MathUtils.lerp(
+          -POD_CONFIG.coolRate70,
+          POD_CONFIG.overheatRate100,
+          (p - 0.7) / 0.3
+        );
+      } else if (p >= 0.3) {
+        deltaPerSec = THREE.MathUtils.lerp(
+          -POD_CONFIG.coolRate30,
+          -POD_CONFIG.coolRate70,
+          (p - 0.3) / 0.4
+        );
       } else {
-        deltaPerSec = -POD_CONFIG.coolRateIdle;
+        deltaPerSec = THREE.MathUtils.lerp(
+          -POD_CONFIG.coolRateIdle,
+          -POD_CONFIG.coolRate30,
+          p / 0.3
+        );
       }
       deltaPerSec -= extraCoolRate;
     }

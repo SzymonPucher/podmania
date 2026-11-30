@@ -86,9 +86,9 @@ export const HOW_TO_PLAY_TOPICS: HowToPlayTopic[] = [
     defaultScene: 'overheating',
     takeaways: {
       overheating: [
-        '<strong>Independent Heat:</strong> Each engine tracks heat from 0% to 100%. Running <strong>100%</strong> thrust builds <strong>+10%/s</strong> heat.',
+        '<strong>Independent Heat:</strong> Each engine tracks heat from 0% to 100%. Heat scales smoothly above <strong>80%</strong> thrust (<strong>0%/s</strong>) up to <strong>+10%/s</strong> at <strong>100%</strong>.',
         '<strong>Overheat Penalty:</strong> Hitting <strong>100%</strong> deals <strong>-10% Hull</strong> and locks that engine to <strong>0%</strong> until it cools back down to <strong>70%</strong>.',
-        '<strong>Cooling Rates:</strong> <strong>70%</strong> cools <strong>-5%/s</strong> · <strong>30%</strong> cools <strong>-10%/s</strong> · <strong>0%</strong> cools <strong>-20%/s</strong>. Water fords &amp; Coolant speed this up.',
+        '<strong>Cooling Rates:</strong> Scales smoothly with throttle: <strong>70%</strong> cools <strong>-5%/s</strong> · <strong>30%</strong> cools <strong>-10%/s</strong> · <strong>0%</strong> cools <strong>-20%/s</strong>. Water fords &amp; Coolant speed this up.',
       ],
     },
   },
