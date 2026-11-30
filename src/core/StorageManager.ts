@@ -1,3 +1,11 @@
+import {
+  getCookieConsent,
+  loadAllMapRecordsFromCookies,
+  saveMapRecordToCookie,
+  setCookieConsentAccepted,
+  setCookieConsentDeclined,
+  type CookieConsentStatus,
+} from './CookieStorage';
 import type {
   MapDefinition,
   MapRecord,
@@ -32,6 +40,21 @@ export class StorageManager {
   constructor(userId: string | null = null) {
     this.activeUserId = userId;
     this.data = this.load(getStorageKey(userId));
+    this.mergeCookiesIfAccepted();
+  }
+
+  public getCookieConsentStatus(): CookieConsentStatus {
+    return getCookieConsent();
+  }
+
+  public acceptCookies(): void {
+    setCookieConsentAccepted();
+    this.mergeCookiesIfAccepted();
+    this.saveAllMapsToCookies();
+  }
+
+  public declineCookies(): void {
+    setCookieConsentDeclined();
   }
 
   public setActiveUser(userId: string | null): void {
@@ -39,41 +62,68 @@ export class StorageManager {
     const prevGuestMaps = this.activeUserId === null ? this.data.maps : null;
     this.activeUserId = userId;
     this.data = this.load(getStorageKey(userId));
+    this.mergeCookiesIfAccepted();
 
     // Merge any guest records into the signed-in account so local scores aren't lost on login
-    if (userId && prevGuestMaps) {
-      let merged = false;
-      for (const [mapId, guestRec] of Object.entries(prevGuestMaps)) {
-        const existing = this.data.maps[mapId];
-        if (!existing) {
-          this.data.maps[mapId] = { ...guestRec };
-          merged = true;
-          continue;
-        }
-        const guestFaster =
-          guestRec.bestTimeMs !== null &&
-          (existing.bestTimeMs === null || guestRec.bestTimeMs < existing.bestTimeMs);
-        const betterScore = Math.max(existing.bestScore, guestRec.bestScore);
-        const betterMedal =
-          compareMedals(guestRec.bestMedal, existing.bestMedal) > 0
-            ? guestRec.bestMedal
-            : existing.bestMedal;
-        if (guestFaster || betterScore !== existing.bestScore || betterMedal !== existing.bestMedal) {
-          this.data.maps[mapId] = {
-            bestTimeMs: guestFaster ? guestRec.bestTimeMs : existing.bestTimeMs,
-            bestScore: betterScore,
-            bestMedal: betterMedal,
-            checkpointSplitsMs: guestFaster
-              ? [...(guestRec.checkpointSplitsMs ?? [])]
-              : existing.checkpointSplitsMs,
-          };
-          merged = true;
-        }
-      }
-      if (merged) {
-        this.save();
+    if (userId && prevGuestMaps && this.mergeMapRecords(this.data.maps, prevGuestMaps)) {
+      this.save();
+      if (getCookieConsent() === 'accepted') {
+        this.saveAllMapsToCookies();
       }
     }
+  }
+
+  private mergeCookiesIfAccepted(): void {
+    if (getCookieConsent() !== 'accepted') return;
+    const cookieMaps = loadAllMapRecordsFromCookies(this.activeUserId);
+    if (this.mergeMapRecords(this.data.maps, cookieMaps)) {
+      this.save();
+    }
+  }
+
+  private saveAllMapsToCookies(): void {
+    for (const [mapId, record] of Object.entries(this.data.maps)) {
+      saveMapRecordToCookie(this.activeUserId, mapId, record);
+    }
+  }
+
+  private mergeMapRecords(
+    target: Record<string, MapRecord>,
+    source: Record<string, MapRecord>
+  ): boolean {
+    let changed = false;
+    for (const [mapId, src] of Object.entries(source)) {
+      const existing = target[mapId];
+      if (!existing) {
+        target[mapId] = { ...src };
+        changed = true;
+        continue;
+      }
+      const srcFaster =
+        src.bestTimeMs !== null &&
+        (existing.bestTimeMs === null || src.bestTimeMs < existing.bestTimeMs);
+      const betterScore = Math.max(existing.bestScore, src.bestScore);
+      const betterMedal =
+        compareMedals(src.bestMedal, existing.bestMedal) > 0
+          ? src.bestMedal
+          : existing.bestMedal;
+      if (
+        srcFaster ||
+        betterScore !== existing.bestScore ||
+        betterMedal !== existing.bestMedal
+      ) {
+        target[mapId] = {
+          bestTimeMs: srcFaster ? src.bestTimeMs : existing.bestTimeMs,
+          bestScore: betterScore,
+          bestMedal: betterMedal,
+          checkpointSplitsMs: srcFaster
+            ? [...(src.checkpointSplitsMs ?? [])]
+            : existing.checkpointSplitsMs,
+        };
+        changed = true;
+      }
+    }
+    return changed;
   }
 
   public getTotalBestScore(): number {
@@ -123,6 +173,9 @@ export class StorageManager {
 
     this.data.maps[mapId] = updated;
     this.save();
+    if (getCookieConsent() === 'accepted') {
+      saveMapRecordToCookie(this.activeUserId, mapId, updated);
+    }
     return { isNewPB, prevBestMedal };
   }
 

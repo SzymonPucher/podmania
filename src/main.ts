@@ -172,6 +172,8 @@ class PodManiaApp {
       },
       onGoogleSignIn: () => void this.handleGoogleSignIn(),
       onGoogleSignOut: () => this.handleGoogleSignOut(),
+      onAcceptCookies: () => this.handleAcceptCookies(),
+      onDeclineCookies: () => this.handleDeclineCookies(),
     });
     const savedSfxVolume = this.storage.getSfxVolume();
     const savedMusicVolume = this.storage.getMusicVolume();
@@ -181,6 +183,9 @@ class PodManiaApp {
     this.hud.setFullscreenState(
       this.fullscreen.isFullscreen(),
       this.fullscreen.isSupported()
+    );
+    this.hud.setCookieBannerVisible(
+      this.storage.getCookieConsentStatus() === 'unset'
     );
 
     this.selectedMod = this.storage.getSelectedModification();
@@ -354,6 +359,18 @@ class PodManiaApp {
     this.storage.setActiveUser(null);
     this.hud.renderMapMenu(this.storage, this.selectedMod);
     this.syncAuthUi({ busy: false, statusText: null });
+  }
+
+  private handleAcceptCookies(): void {
+    this.storage.acceptCookies();
+    this.hud.setCookieBannerVisible(false);
+    this.hud.renderMapMenu(this.storage, this.selectedMod);
+    this.syncAuthUi();
+  }
+
+  private handleDeclineCookies(): void {
+    this.storage.declineCookies();
+    this.hud.setCookieBannerVisible(false);
   }
 
   private showMenu(): void {

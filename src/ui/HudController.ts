@@ -61,6 +61,8 @@ export interface HudActions {
   onMusicVolumeChange: (volume: number) => void;
   onGoogleSignIn: () => void;
   onGoogleSignOut: () => void;
+  onAcceptCookies: () => void;
+  onDeclineCookies: () => void;
 }
 
 export class HudController {
@@ -150,6 +152,7 @@ export class HudController {
   private readonly authNameEl = document.getElementById('menu-account-name')!;
   private readonly authScoreEl = document.getElementById('menu-account-score')!;
   private readonly authStatusEl = document.getElementById('menu-auth-status')!;
+  private readonly cookieBannerEl = document.getElementById('cookie-banner')!;
 
   private splitHideTimeout: number | null = null;
   private badgeHideTimeout: number | null = null;
@@ -189,6 +192,8 @@ export class HudController {
     document.getElementById('btn-map-back')?.addEventListener('click', () => this.setMenuScreen('difficulty'));
     this.authSignInBtn?.addEventListener('click', () => this.actions.onGoogleSignIn());
     document.getElementById('btn-menu-google-signout')?.addEventListener('click', () => this.actions.onGoogleSignOut());
+    document.getElementById('btn-cookie-accept')?.addEventListener('click', () => this.actions.onAcceptCookies());
+    document.getElementById('btn-cookie-decline')?.addEventListener('click', () => this.actions.onDeclineCookies());
 
     this.bindVolumeSliders('sfx', (vol) => this.actions.onSfxVolumeChange(vol));
     this.bindVolumeSliders('music', (vol) => this.actions.onMusicVolumeChange(vol));
@@ -226,6 +231,10 @@ export class HudController {
       if (slider) slider.value = String(pct);
       if (valEl) valEl.textContent = `${pct}%`;
     }
+  }
+
+  public setCookieBannerVisible(visible: boolean): void {
+    this.cookieBannerEl.classList.toggle('hidden', !visible);
   }
 
   public setAudioVolumes(sfxVolume: number, musicVolume: number): void {
