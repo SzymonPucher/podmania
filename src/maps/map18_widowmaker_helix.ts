@@ -31,7 +31,7 @@ export const MAP18_WIDOWMAKER_HELIX: MapDefinition = {
     { pos: [200, -76, -275], canyonWidth: 26, wallHeight: 16, bankingDeg: 18, feature: 'spiral_helix' },
     { pos: [115, -84, -260], canyonWidth: 26, wallHeight: 16, bankingDeg: 16, feature: 'spiral_helix' },
     { pos: [45, -90, -325], canyonWidth: 26, wallHeight: 16, bankingDeg: 12, feature: 'spiral_helix' },
-    { pos: [30, -94, -420], canyonWidth: 28, wallHeight: 32, bankingDeg: 0, feature: 'normal', checkpoint: true },
+    { pos: [30, -94, -420], canyonWidth: 28, wallHeight: 16, bankingDeg: 0, feature: 'bridge_deck', checkpoint: true },
 
     // Sector 3: Off-Camber Basalt Shelves
     { pos: [25, -96, -520], canyonWidth: 25, wallHeight: 36, bankingDeg: 8, feature: 'off_camber' },
