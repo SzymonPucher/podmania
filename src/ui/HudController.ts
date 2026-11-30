@@ -12,6 +12,7 @@ import {
   POD_MODIFICATIONS,
 } from '../pod/PodConfig';
 import type {
+  GoogleUserProfile,
   InputSnapshot,
   MapDefinition,
   MapDifficulty,
@@ -58,6 +59,8 @@ export interface HudActions {
   onOpenHowToPlay: () => void;
   onSfxVolumeChange: (volume: number) => void;
   onMusicVolumeChange: (volume: number) => void;
+  onGoogleSignIn: () => void;
+  onGoogleSignOut: () => void;
 }
 
 export class HudController {
@@ -139,6 +142,15 @@ export class HudController {
   private readonly finishMedalEl = document.getElementById('finish-medal')!;
   private readonly finishScoreEl = document.getElementById('finish-score')!;
 
+  private readonly authSignedOutEl = document.getElementById('menu-auth-signed-out')!;
+  private readonly authSignInBtn = document.getElementById('btn-menu-google-signin') as HTMLButtonElement;
+  private readonly authSignInLabelEl = document.getElementById('btn-menu-google-signin-label')!;
+  private readonly authAccountCardEl = document.getElementById('menu-account-card')!;
+  private readonly authAvatarEl = document.getElementById('menu-account-avatar') as HTMLImageElement;
+  private readonly authNameEl = document.getElementById('menu-account-name')!;
+  private readonly authScoreEl = document.getElementById('menu-account-score')!;
+  private readonly authStatusEl = document.getElementById('menu-auth-status')!;
+
   private splitHideTimeout: number | null = null;
   private badgeHideTimeout: number | null = null;
   private activeDifficultyFilter: MapDifficulty = 'easy';
@@ -175,6 +187,8 @@ export class HudController {
     document.getElementById('btn-pod-next')?.addEventListener('click', () => this.setMenuScreen('difficulty'));
     document.getElementById('btn-diff-back')?.addEventListener('click', () => this.setMenuScreen('pod'));
     document.getElementById('btn-map-back')?.addEventListener('click', () => this.setMenuScreen('difficulty'));
+    this.authSignInBtn?.addEventListener('click', () => this.actions.onGoogleSignIn());
+    document.getElementById('btn-menu-google-signout')?.addEventListener('click', () => this.actions.onGoogleSignOut());
 
     this.bindVolumeSliders('sfx', (vol) => this.actions.onSfxVolumeChange(vol));
     this.bindVolumeSliders('music', (vol) => this.actions.onMusicVolumeChange(vol));
@@ -217,6 +231,48 @@ export class HudController {
   public setAudioVolumes(sfxVolume: number, musicVolume: number): void {
     this.syncVolumeUi('sfx', Math.round(Math.max(0, Math.min(1, sfxVolume)) * 100));
     this.syncVolumeUi('music', Math.round(Math.max(0, Math.min(1, musicVolume)) * 100));
+  }
+
+  public setAuthState(
+    user: GoogleUserProfile | null,
+    totalScore: number,
+    options?: {
+      busy?: boolean;
+      statusText?: string | null;
+      statusTone?: 'info' | 'error';
+    }
+  ): void {
+    const busy = options?.busy ?? false;
+    this.authSignInBtn.disabled = busy;
+    this.authSignInLabelEl.textContent = busy ? 'Signing in…' : 'Login with Google';
+
+    if (user) {
+      this.authSignedOutEl.classList.add('hidden');
+      this.authAccountCardEl.classList.remove('hidden');
+      this.authNameEl.textContent = user.name;
+      this.authScoreEl.textContent = `Total Score: ${totalScore.toLocaleString()}`;
+      if (user.picture) {
+        this.authAvatarEl.src = user.picture;
+        this.authAvatarEl.alt = user.name;
+        this.authAvatarEl.classList.remove('hidden');
+      } else {
+        this.authAvatarEl.classList.add('hidden');
+      }
+    } else {
+      this.authSignedOutEl.classList.remove('hidden');
+      this.authAccountCardEl.classList.add('hidden');
+    }
+
+    const statusText = options?.statusText ?? null;
+    if (statusText) {
+      this.authStatusEl.textContent = statusText;
+      this.authStatusEl.classList.toggle('error', options?.statusTone === 'error');
+      this.authStatusEl.classList.remove('hidden');
+    } else {
+      this.authStatusEl.textContent = '';
+      this.authStatusEl.classList.remove('error');
+      this.authStatusEl.classList.add('hidden');
+    }
   }
 
   public setFullscreenState(isFullscreen: boolean, isSupported: boolean): void {

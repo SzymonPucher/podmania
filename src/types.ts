@@ -260,3 +260,11 @@ export interface WreckImpactInfo {
   pLeftAtWreck: number;
   pRightAtWreck: number;
 }
+
+export interface GoogleUserProfile {
+  sub: string;
+  name: string;
+  email: string;
+  picture?: string;
+  accessToken?: string;
+}

@@ -6,6 +6,7 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 
 import { AudioEngine } from './core/AudioEngine';
 import { FullscreenManager } from './core/FullscreenManager';
+import { GoogleAuthManager } from './core/GoogleAuthManager';
 import { InputManager } from './core/InputManager';
 import { compareMedals, StorageManager } from './core/StorageManager';
 import { getMapById } from './maps/mapRegistry';
@@ -35,7 +36,8 @@ class PodManiaApp {
   private readonly composer: EffectComposer;
   private readonly env: EnvironmentSetup;
 
-  private readonly storage = new StorageManager();
+  private readonly auth = new GoogleAuthManager();
+  private readonly storage = new StorageManager(this.auth.getUser()?.sub ?? null);
   private readonly audio = new AudioEngine();
   private readonly fullscreen: FullscreenManager;
   private readonly input: InputManager;
@@ -168,6 +170,8 @@ class PodManiaApp {
         this.audio.setMusicVolume(volume);
         this.storage.setMusicVolume(volume);
       },
+      onGoogleSignIn: () => void this.handleGoogleSignIn(),
+      onGoogleSignOut: () => this.handleGoogleSignOut(),
     });
     const savedSfxVolume = this.storage.getSfxVolume();
     const savedMusicVolume = this.storage.getMusicVolume();
@@ -317,12 +321,48 @@ class PodManiaApp {
     this.fullscreen.setWakeLockActive(true);
   }
 
+  private syncAuthUi(options?: {
+    busy?: boolean;
+    statusText?: string | null;
+    statusTone?: 'info' | 'error';
+  }): void {
+    this.hud.setAuthState(
+      this.auth.getUser(),
+      this.storage.getTotalBestScore(),
+      options
+    );
+  }
+
+  private async handleGoogleSignIn(): Promise<void> {
+    this.syncAuthUi({ busy: true, statusText: null });
+    const result = await this.auth.signIn();
+    if (!result.ok) {
+      this.syncAuthUi({
+        busy: false,
+        statusText: result.message,
+        statusTone: result.reason === 'missing_client_id' ? 'info' : 'error',
+      });
+      return;
+    }
+    this.storage.setActiveUser(result.user.sub);
+    this.hud.renderMapMenu(this.storage, this.selectedMod);
+    this.syncAuthUi({ busy: false, statusText: null });
+  }
+
+  private handleGoogleSignOut(): void {
+    this.auth.signOut();
+    this.storage.setActiveUser(null);
+    this.hud.renderMapMenu(this.storage, this.selectedMod);
+    this.syncAuthUi({ busy: false, statusText: null });
+  }
+
   private showMenu(): void {
     this.input.clearAll();
     this.resetPodToStart();
     this.wreckTimerSec = 0;
     this.raceState = 'MENU';
     this.hud.renderMapMenu(this.storage, this.selectedMod);
+    this.syncAuthUi();
     this.hud.setState('MENU');
     this.fullscreen.setWakeLockActive(false);
     this.audio.updateEngines(0, 0, 0, 0, false, false);

@@ -10,6 +10,10 @@ const VALID_MODS = new Set<PodModificationId>(['none', 'nitro', 'cooled', 'flyin
 
 const STORAGE_KEY = 'podmania_save_v1';
 
+function getStorageKey(userId: string | null): string {
+  return userId ? `${STORAGE_KEY}_${userId}` : STORAGE_KEY;
+}
+
 const MEDAL_RANK: Record<MedalTier, number> = {
   none: 0,
   bronze: 1,
@@ -22,10 +26,64 @@ export function compareMedals(a: MedalTier, b: MedalTier): number {
 }
 
 export class StorageManager {
+  private activeUserId: string | null = null;
   private data: SaveData;
 
-  constructor() {
-    this.data = this.load();
+  constructor(userId: string | null = null) {
+    this.activeUserId = userId;
+    this.data = this.load(getStorageKey(userId));
+  }
+
+  public setActiveUser(userId: string | null): void {
+    if (this.activeUserId === userId) return;
+    const prevGuestMaps = this.activeUserId === null ? this.data.maps : null;
+    this.activeUserId = userId;
+    this.data = this.load(getStorageKey(userId));
+
+    // Merge any guest records into the signed-in account so local scores aren't lost on login
+    if (userId && prevGuestMaps) {
+      let merged = false;
+      for (const [mapId, guestRec] of Object.entries(prevGuestMaps)) {
+        const existing = this.data.maps[mapId];
+        if (!existing) {
+          this.data.maps[mapId] = { ...guestRec };
+          merged = true;
+          continue;
+        }
+        const guestFaster =
+          guestRec.bestTimeMs !== null &&
+          (existing.bestTimeMs === null || guestRec.bestTimeMs < existing.bestTimeMs);
+        const betterScore = Math.max(existing.bestScore, guestRec.bestScore);
+        const betterMedal =
+          compareMedals(guestRec.bestMedal, existing.bestMedal) > 0
+            ? guestRec.bestMedal
+            : existing.bestMedal;
+        if (guestFaster || betterScore !== existing.bestScore || betterMedal !== existing.bestMedal) {
+          this.data.maps[mapId] = {
+            bestTimeMs: guestFaster ? guestRec.bestTimeMs : existing.bestTimeMs,
+            bestScore: betterScore,
+            bestMedal: betterMedal,
+            checkpointSplitsMs: guestFaster
+              ? [...(guestRec.checkpointSplitsMs ?? [])]
+              : existing.checkpointSplitsMs,
+          };
+          merged = true;
+        }
+      }
+      if (merged) {
+        this.save();
+      }
+    }
+  }
+
+  public getTotalBestScore(): number {
+    let total = 0;
+    for (const record of Object.values(this.data.maps)) {
+      if (typeof record.bestScore === 'number' && Number.isFinite(record.bestScore)) {
+        total += record.bestScore;
+      }
+    }
+    return total;
   }
 
   public getMapRecord(mapId: string): MapRecord {
@@ -98,9 +156,9 @@ export class StorageManager {
     this.save();
   }
 
-  private load(): SaveData {
+  private load(key: string = getStorageKey(this.activeUserId)): SaveData {
     try {
-      const raw = window.localStorage.getItem(STORAGE_KEY);
+      const raw = window.localStorage.getItem(key);
       if (!raw) return { maps: {} };
       const parsed = JSON.parse(raw) as SaveData;
       if (!parsed || typeof parsed.maps !== 'object') return { maps: {} };
@@ -112,7 +170,10 @@ export class StorageManager {
 
   private save(): void {
     try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(this.data));
+      window.localStorage.setItem(
+        getStorageKey(this.activeUserId),
+        JSON.stringify(this.data)
+      );
     } catch {
       // Ignore storage quota or private browsing errors
     }
