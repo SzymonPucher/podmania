@@ -1,9 +1,11 @@
 ﻿import * as THREE from 'three';
-import type { CheckpointMarkerData, TrackBuilder } from '../world/TrackBuilder';
+import type { MapBiome } from '../types';
+import { BIOME_PALETTES, getStoneGateTextures } from './BiomeTextures';
+import type { CheckpointMarkerData, TrackBuilder } from './TrackBuilder';
 
 interface GateVisual {
   data: CheckpointMarkerData;
-  group: THREE.Group;
+  stripMesh: THREE.Mesh;
 }
 
 export interface CheckpointSnapshot {
@@ -20,13 +22,24 @@ export class CheckpointSystem {
   public readonly isLoop: boolean;
 
   private readonly gates: GateVisual[] = [];
+  private readonly disposableGeos: THREE.BufferGeometry[] = [];
+  private readonly disposableMats: THREE.Material[] = [];
+  private readonly activeGateMat: THREE.MeshStandardMaterial;
+  private readonly inactiveGateMat: THREE.MeshStandardMaterial;
+  private readonly finishGateMat: THREE.MeshStandardMaterial;
+
   private nextCpIndex = 0;
   private currentLap = 1;
   private splitsMs: number[] = [];
   private lastSnapshot: CheckpointSnapshot;
   private prevPodPos = new THREE.Vector3();
 
-  constructor(track: TrackBuilder, totalLaps = 1, isLoop = false) {
+  constructor(
+    track: TrackBuilder,
+    totalLaps = 1,
+    isLoop = false,
+    biome: MapBiome = 'desert'
+  ) {
     this.totalCheckpoints = track.checkpoints.filter((c) => !c.isFinish).length;
     this.totalLaps = Math.max(1, totalLaps);
     this.isLoop = isLoop;
@@ -40,18 +53,114 @@ export class CheckpointSystem {
       modTankSec: 0,
     };
 
+    const pal = BIOME_PALETTES[biome] ?? BIOME_PALETTES.desert;
+    this.activeGateMat = new THREE.MeshStandardMaterial({
+      color: 0x38bdf8,
+      emissive: 0x38bdf8,
+      emissiveIntensity: 2.0,
+      roughness: 0.2,
+    });
+    this.inactiveGateMat = new THREE.MeshStandardMaterial({
+      color: 0x334155,
+      emissive: 0x0f172a,
+      emissiveIntensity: 0.45,
+      roughness: 0.4,
+    });
+    this.finishGateMat = new THREE.MeshStandardMaterial({
+      color: 0xfbbf24,
+      emissive: 0xf59e0b,
+      emissiveIntensity: 1.9,
+      roughness: 0.2,
+    });
+    this.disposableMats.push(this.activeGateMat, this.inactiveGateMat, this.finishGateMat);
+
+    const stoneMatrices: THREE.Matrix4[] = [];
+    const stoneColors: THREE.Color[] = [];
+    const stonePalette = [
+      new THREE.Color(pal.sandstone),
+      new THREE.Color(pal.terra).lerp(new THREE.Color(pal.sandstone), 0.45),
+      new THREE.Color(pal.rim),
+    ];
+    const dummy = new THREE.Object3D();
+
     // Start arch (on open tracks; closed loops share the Start/Finish gate at u=0)
     if (!this.isLoop) {
-      this.buildStartArch(start.center, start.tangent, start.canyonWidth);
+      this.appendArchStoneInstances(
+        start.center,
+        start.tangent,
+        start.canyonWidth,
+        stonePalette,
+        stoneMatrices,
+        stoneColors,
+        dummy
+      );
+      const startStrips = this.createGateEnergyStripMesh(
+        start.center,
+        start.tangent,
+        start.canyonWidth,
+        this.finishGateMat
+      );
+      this.group.add(startStrips);
     }
 
     // Checkpoints + Finish/Lap arch
-    for (const cp of track.checkpoints) {
-      const gate = this.buildGateArch(cp);
-      this.gates.push(gate);
-      this.group.add(gate.group);
+    for (let i = 0; i < track.checkpoints.length; i++) {
+      const cp = track.checkpoints[i];
+      this.appendArchStoneInstances(
+        cp.position,
+        cp.tangent,
+        cp.canyonWidth,
+        stonePalette,
+        stoneMatrices,
+        stoneColors,
+        dummy
+      );
+      const stripMat = cp.isFinish
+        ? this.finishGateMat
+        : i === 0
+          ? this.activeGateMat
+          : this.inactiveGateMat;
+      const stripMesh = this.createGateEnergyStripMesh(
+        cp.position,
+        cp.tangent,
+        cp.canyonWidth,
+        stripMat
+      );
+      this.group.add(stripMesh);
+      this.gates.push({ data: cp, stripMesh });
     }
 
+    if (stoneMatrices.length > 0) {
+      const unitBox = new THREE.BoxGeometry(1, 1, 1);
+      this.disposableGeos.push(unitBox);
+
+      const stoneTex = getStoneGateTextures();
+      const stoneMat = new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        map: stoneTex.map,
+        roughnessMap: stoneTex.roughnessMap,
+        bumpMap: stoneTex.bumpMap,
+        bumpScale: 0.35,
+        roughness: 0.9,
+        metalness: biome === 'skyway' || biome === 'starlight' ? 0.22 : 0.05,
+      });
+      this.disposableMats.push(stoneMat);
+
+      const im = new THREE.InstancedMesh(unitBox, stoneMat, stoneMatrices.length);
+      for (let i = 0; i < stoneMatrices.length; i++) {
+        im.setMatrixAt(i, stoneMatrices[i]);
+        im.setColorAt(i, stoneColors[i]);
+      }
+      im.instanceMatrix.needsUpdate = true;
+      if (im.instanceColor) {
+        im.instanceColor.needsUpdate = true;
+      }
+      im.frustumCulled = false;
+      im.matrixAutoUpdate = false;
+      im.castShadow = true;
+      im.receiveShadow = true;
+      this.group.add(im);
+    }
   }
 
   public reset(startPos: THREE.Vector3, startYaw: number, modTankSec = 0): void {
@@ -65,6 +174,7 @@ export class CheckpointSystem {
       modTankSec,
     };
     this.prevPodPos.copy(startPos);
+    this.syncGateHighlightMaterials();
   }
 
   public getSnapshot(): CheckpointSnapshot {
@@ -86,6 +196,12 @@ export class CheckpointSystem {
 
   public getSplits(): number[] {
     return this.splitsMs;
+  }
+
+  public updateVisuals(elapsedTime: number): void {
+    const pulse = 1.65 + 0.65 * Math.sin(elapsedTime * 4.5);
+    this.activeGateMat.emissiveIntensity = pulse;
+    this.finishGateMat.emissiveIntensity = 1.55 + 0.45 * Math.sin(elapsedTime * 3.0);
   }
 
   public update(
@@ -112,7 +228,6 @@ export class CheckpointSystem {
     }
 
     const cp = activeGate.data;
-    // Plane crossing test against gate position & tangent
     const prevDot =
       (this.prevPodPos.x - cp.position.x) * cp.tangent.x +
       (this.prevPodPos.z - cp.position.z) * cp.tangent.z;
@@ -143,7 +258,8 @@ export class CheckpointSystem {
             modTankSec,
           };
           this.nextCpIndex = 0;
-                return {
+          this.syncGateHighlightMaterials();
+          return {
             crossedCp: null,
             completedLap,
             splitIndex,
@@ -169,7 +285,8 @@ export class CheckpointSystem {
         modTankSec,
       };
       this.nextCpIndex++;
-        return {
+      this.syncGateHighlightMaterials();
+      return {
         crossedCp: cpNum,
         completedLap: null,
         splitIndex,
@@ -187,62 +304,135 @@ export class CheckpointSystem {
     };
   }
 
-  private buildStoneArch(pos: THREE.Vector3, tangent: THREE.Vector3, width: number): THREE.Group {
-    const grp = new THREE.Group();
-    grp.position.copy(pos);
-    grp.rotation.y = Math.atan2(-tangent.x, -tangent.z);
+  public dispose(): void {
+    for (let i = 0; i < this.disposableGeos.length; i++) {
+      this.disposableGeos[i].dispose();
+    }
+    this.disposableGeos.length = 0;
+    for (let i = 0; i < this.disposableMats.length; i++) {
+      this.disposableMats[i].dispose();
+    }
+    this.disposableMats.length = 0;
+  }
 
-    const mats = [0x8a8378, 0x7b746a, 0x948c80].map(
-      (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.95, metalness: 0 })
-    );
+  private syncGateHighlightMaterials(): void {
+    for (let i = 0; i < this.gates.length; i++) {
+      const g = this.gates[i];
+      if (g.data.isFinish) {
+        g.stripMesh.material = this.finishGateMat;
+      } else if (i === this.nextCpIndex) {
+        g.stripMesh.material = this.activeGateMat;
+      } else {
+        g.stripMesh.material = this.inactiveGateMat;
+      }
+    }
+  }
+
+  private appendArchStoneInstances(
+    pos: THREE.Vector3,
+    tangent: THREE.Vector3,
+    width: number,
+    stonePalette: THREE.Color[],
+    matricesOut: THREE.Matrix4[],
+    colorsOut: THREE.Color[],
+    dummy: THREE.Object3D
+  ): void {
+    const yaw = Math.atan2(-tangent.x, -tangent.z);
+    const parentMat = new THREE.Matrix4().makeRotationY(yaw).setPosition(pos);
+    const localMat = new THREE.Matrix4();
+
     const hw = width * 0.48;
     const pillarH = 6.2;
     const blockT = 1.5;
     const depth = 2.0;
 
-    // Pillars: stacked stone blocks
+    // Stacked pillar blocks
     const rows = 6;
     const rowH = pillarH / rows;
     for (const s of [-1, 1]) {
       for (let r = 0; r < rows; r++) {
-        const b = new THREE.Mesh(
-          new THREE.BoxGeometry(blockT, rowH * 0.98, depth),
-          mats[(r + (s > 0 ? 1 : 0)) % 3]
-        );
-        b.position.set(s * hw + (r % 2 ? 0.05 : -0.05), rowH * (r + 0.5), 0);
-        grp.add(b);
+        dummy.position.set(s * hw + (r % 2 ? 0.05 : -0.05), rowH * (r + 0.5), 0);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.set(blockT, rowH * 0.98, depth);
+        dummy.updateMatrix();
+        localMat.copy(parentMat).multiply(dummy.matrix);
+        matricesOut.push(localMat.clone());
+        colorsOut.push(stonePalette[(r + (s > 0 ? 1 : 0)) % 3]);
       }
     }
 
-    // Semicircular arch of wedge-like stone blocks
+    // Semicircular arch of stone blocks
     const n = 13;
     const midR = hw;
     const arcLen = (Math.PI * midR) / n;
     for (let i = 0; i < n; i++) {
       const a = Math.PI - ((i + 0.5) * Math.PI) / n;
-      const b = new THREE.Mesh(
-        new THREE.BoxGeometry(blockT, arcLen * 1.04, depth),
-        mats[i % 3]
-      );
-      b.position.set(Math.cos(a) * midR, pillarH + Math.sin(a) * midR, 0);
-      b.rotation.z = a;
-      grp.add(b);
+      dummy.position.set(Math.cos(a) * midR, pillarH + Math.sin(a) * midR, 0);
+      dummy.rotation.set(0, 0, a);
+      dummy.scale.set(blockT, arcLen * 1.04, depth);
+      dummy.updateMatrix();
+      localMat.copy(parentMat).multiply(dummy.matrix);
+      matricesOut.push(localMat.clone());
+      colorsOut.push(stonePalette[i % 3]);
     }
+
     // Keystone
-    const key = new THREE.Mesh(new THREE.BoxGeometry(blockT * 1.2, arcLen * 1.2, depth * 1.1), mats[1]);
-    key.position.set(0, pillarH + midR + 0.05, 0);
-    key.rotation.z = Math.PI / 2;
-    grp.add(key);
-    return grp;
+    dummy.position.set(0, pillarH + midR + 0.05, 0);
+    dummy.rotation.set(0, 0, Math.PI / 2);
+    dummy.scale.set(blockT * 1.2, arcLen * 1.2, depth * 1.1);
+    dummy.updateMatrix();
+    localMat.copy(parentMat).multiply(dummy.matrix);
+    matricesOut.push(localMat.clone());
+    colorsOut.push(stonePalette[1]);
   }
 
-  private buildStartArch(pos: THREE.Vector3, tangent: THREE.Vector3, width: number): void {
-    this.group.add(this.buildStoneArch(pos, tangent, width));
-  }
+  private createGateEnergyStripMesh(
+    pos: THREE.Vector3,
+    tangent: THREE.Vector3,
+    width: number,
+    mat: THREE.Material
+  ): THREE.Mesh {
+    const hw = width * 0.48 - 0.82;
+    const pillarH = 6.2;
+    const positions: number[] = [];
+    const normals: number[] = [];
+    const indices: number[] = [];
 
-  private buildGateArch(cp: CheckpointMarkerData): GateVisual {
-    const group = this.buildStoneArch(cp.position, cp.tangent, cp.canyonWidth);
-    return { data: cp, group };
+    const pushBox = (cx: number, cy: number, cz: number, sx: number, sy: number, sz: number, rotZ = 0) => {
+      const base = new THREE.BoxGeometry(sx, sy, sz);
+      if (rotZ !== 0) base.rotateZ(rotZ);
+      base.translate(cx, cy, cz);
+      const pAttr = base.getAttribute('position') as THREE.BufferAttribute;
+      const nAttr = base.getAttribute('normal') as THREE.BufferAttribute;
+      const idxAttr = base.getIndex()!;
+      const vOffset = positions.length / 3;
+      for (let i = 0; i < pAttr.count; i++) {
+        positions.push(pAttr.getX(i), pAttr.getY(i), pAttr.getZ(i));
+        normals.push(nAttr.getX(i), nAttr.getY(i), nAttr.getZ(i));
+      }
+      for (let i = 0; i < idxAttr.count; i++) {
+        indices.push(vOffset + idxAttr.getX(i));
+      }
+      base.dispose();
+    };
+
+    // Inner pillar beacon bars (left & right) + crown chevron
+    pushBox(-hw, pillarH * 0.5, 0, 0.24, pillarH * 0.9, 0.55);
+    pushBox(hw, pillarH * 0.5, 0, 0.24, pillarH * 0.9, 0.55);
+    pushBox(0, pillarH + width * 0.48 - 1.05, 0, 2.2, 0.28, 0.65);
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+    geo.setIndex(indices);
+    geo.computeBoundingSphere();
+    this.disposableGeos.push(geo);
+
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.copy(pos);
+    mesh.rotation.y = Math.atan2(-tangent.x, -tangent.z);
+    mesh.matrixAutoUpdate = false;
+    mesh.updateMatrix();
+    return mesh;
   }
 }
-

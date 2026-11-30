@@ -36,6 +36,7 @@ class PodManiaApp {
   private readonly scene: THREE.Scene;
   private readonly camera: THREE.PerspectiveCamera;
   private readonly composer: EffectComposer;
+  private readonly bloomPass: UnrealBloomPass;
   private readonly env: EnvironmentSetup;
 
   private readonly auth = new GoogleAuthManager();
@@ -109,18 +110,18 @@ class PodManiaApp {
     this.scene.add(this.disassembly.group);
     this.scene.add(this.podVfx.group);
 
-    // Post-processing with subtle bloom for plasma binder, jets & gates
+    // Post-processing with half-res bloom for plasma binder, jets, embers & gates
     this.composer = new EffectComposer(this.renderer);
     this.composer.setPixelRatio(initDpr);
     this.composer.setSize(initW, initH);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
-    const bloom = new UnrealBloomPass(
-      new THREE.Vector2(initW, initH),
+    this.bloomPass = new UnrealBloomPass(
+      new THREE.Vector2(Math.max(1, Math.floor(initW / 2)), Math.max(1, Math.floor(initH / 2))),
       0.35,
       0.35,
       1.05
     );
-    this.composer.addPass(bloom);
+    this.composer.addPass(this.bloomPass);
     this.composer.addPass(new OutputPass());
 
     this.input = new InputManager({
@@ -238,9 +239,11 @@ class PodManiaApp {
   private loadMapScene(mapId: string): void {
     if (this.track) {
       this.scene.remove(this.track.group);
+      this.track.dispose();
     }
     if (this.checkpoints) {
       this.scene.remove(this.checkpoints.group);
+      this.checkpoints.dispose();
     }
 
     this.activeMap = getMapById(mapId);
@@ -251,7 +254,8 @@ class PodManiaApp {
     this.checkpoints = new CheckpointSystem(
       this.track,
       this.activeMap.laps ?? 1,
-      Boolean(this.activeMap.isLoop)
+      Boolean(this.activeMap.isLoop),
+      biome
     );
 
     this.scene.add(this.track.group);
@@ -790,7 +794,9 @@ class PodManiaApp {
         this.chaseCam.update(this.camera, st, dt);
         const nearFeat = this.track?.findNearestSlice(st.pos.x, st.pos.z, st.pos.y).feature;
         const inCave = nearFeat === 'cave' || nearFeat === 'stalactite_corridor';
-        this.env.update(st.pos, inCave);
+        this.track?.update(st.pos, this.elapsedTime, dt);
+        this.checkpoints?.updateVisuals(this.elapsedTime);
+        this.env.update(st.pos, inCave, this.elapsedTime, dt);
         this.audio.updateEngines(
           st.pLeft,
           st.pRight,
@@ -858,7 +864,9 @@ class PodManiaApp {
         this.tmpWreckFocusPos.y
       ).feature;
       const inCave = nearFeat === 'cave' || nearFeat === 'stalactite_corridor';
-      this.env.update(this.tmpWreckFocusPos, inCave);
+      this.track.update(this.tmpWreckFocusPos, this.elapsedTime, dt);
+      this.checkpoints?.updateVisuals(this.elapsedTime);
+      this.env.update(this.tmpWreckFocusPos, inCave, this.elapsedTime, dt);
 
       this.hud.updateWreckSequence(
         this.wreckTimerSec,
@@ -887,7 +895,9 @@ class PodManiaApp {
       this.camera.lookAt(st.pos.x, st.pos.y + 0.8, st.pos.z - 1.5);
       const nearFeat = this.track?.findNearestSlice(st.pos.x, st.pos.z, st.pos.y).feature;
       const inCave = nearFeat === 'cave' || nearFeat === 'stalactite_corridor';
-      this.env.update(st.pos, inCave);
+      this.track?.update(st.pos, this.elapsedTime, dt);
+      this.checkpoints?.updateVisuals(this.elapsedTime);
+      this.env.update(st.pos, inCave, this.elapsedTime, dt);
     }
 
     this.composer.render();
@@ -944,6 +954,10 @@ class PodManiaApp {
     this.renderer.setSize(w, h, false);
     this.composer.setPixelRatio(dpr);
     this.composer.setSize(w, h);
+    this.bloomPass.resolution.set(
+      Math.max(1, Math.floor(w / 2)),
+      Math.max(1, Math.floor(h / 2))
+    );
   }
 
   private registerServiceWorker(): void {

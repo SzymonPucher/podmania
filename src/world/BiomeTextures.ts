@@ -1,0 +1,742 @@
+import * as THREE from 'three';
+import type { MapBiome } from '../types';
+
+export interface SurfaceTextures {
+  map: THREE.CanvasTexture;
+  roughnessMap: THREE.CanvasTexture;
+  bumpMap: THREE.CanvasTexture;
+}
+
+export interface BiomePalette {
+  groove: number;
+  dirtEdge: number;
+  terra: number;
+  sandstone: number;
+  rim: number;
+  caveDark: number;
+  caveInner: number;
+  crystalColors: [number, number];
+  propColor: number;
+  accentEmissive: number;
+  wallStrataTint: number;
+  roughness: number;
+  metalness: number;
+  bumpScale: number;
+  particleColor: number;
+}
+
+export const BIOME_PALETTES: Record<MapBiome, BiomePalette> = {
+  desert: {
+    groove: 0xb87c4c,
+    dirtEdge: 0xd49b62,
+    terra: 0xa85a3a,
+    sandstone: 0xc9834f,
+    rim: 0xdfad7a,
+    caveDark: 0x4a3b34,
+    caveInner: 0x634b3d,
+    crystalColors: [0xf59e0b, 0x38bdf8],
+    propColor: 0xb76f45,
+    accentEmissive: 0xf59e0b,
+    wallStrataTint: 0x8f4328,
+    roughness: 0.92,
+    metalness: 0.04,
+    bumpScale: 0.42,
+    particleColor: 0xf6c989,
+  },
+  volcanic: {
+    groove: 0x2b2124,
+    dirtEdge: 0x4a2c2a,
+    terra: 0x3a1816,
+    sandstone: 0x6e261b,
+    rim: 0x8c3522,
+    caveDark: 0x1c1214,
+    caveInner: 0x381916,
+    crystalColors: [0xff5500, 0xfbbf24],
+    propColor: 0x3b1d1a,
+    accentEmissive: 0xff5a1f,
+    wallStrataTint: 0x1b1214,
+    roughness: 0.84,
+    metalness: 0.14,
+    bumpScale: 0.55,
+    particleColor: 0xff6b2b,
+  },
+  glacier: {
+    groove: 0x5ba3c9,
+    dirtEdge: 0x9cc5e0,
+    terra: 0x2c7da0,
+    sandstone: 0x629cc4,
+    rim: 0xb0d3e8,
+    caveDark: 0x164e63,
+    caveInner: 0x0e7490,
+    crystalColors: [0x22d3ee, 0x93c5fd],
+    propColor: 0x4ea8c9,
+    accentEmissive: 0x38bdf8,
+    wallStrataTint: 0x1e5c7a,
+    roughness: 0.58,
+    metalness: 0.12,
+    bumpScale: 0.36,
+    particleColor: 0xe0f7ff,
+  },
+  skyway: {
+    groove: 0x64748b,
+    dirtEdge: 0x8fa0b5,
+    terra: 0x475569,
+    sandstone: 0x8f7552,
+    rim: 0xb39a74,
+    caveDark: 0x334155,
+    caveInner: 0x475569,
+    crystalColors: [0x38bdf8, 0xfbbf24],
+    propColor: 0x64748b,
+    accentEmissive: 0x38bdf8,
+    wallStrataTint: 0x3b485b,
+    roughness: 0.68,
+    metalness: 0.22,
+    bumpScale: 0.32,
+    particleColor: 0xfde68a,
+  },
+  desert_geode: {
+    groove: 0xb07c3e,
+    dirtEdge: 0xc99c5d,
+    terra: 0x7c3e24,
+    sandstone: 0xab6c37,
+    rim: 0xc9a56e,
+    caveDark: 0x2e1065,
+    caveInner: 0x4c1d95,
+    crystalColors: [0xc084fc, 0x2dd4bf],
+    propColor: 0x92400e,
+    accentEmissive: 0xc084fc,
+    wallStrataTint: 0x5c2942,
+    roughness: 0.8,
+    metalness: 0.1,
+    bumpScale: 0.45,
+    particleColor: 0xe9b8ff,
+  },
+  badlands: {
+    groove: 0x5c6442,
+    dirtEdge: 0x7c8558,
+    terra: 0x3f472c,
+    sandstone: 0x6b7048,
+    rim: 0x9aa36f,
+    caveDark: 0x1a2618,
+    caveInner: 0x2d4227,
+    crystalColors: [0x84cc16, 0x2dd4bf],
+    propColor: 0x4a5234,
+    accentEmissive: 0x84cc16,
+    wallStrataTint: 0x2c331e,
+    roughness: 0.9,
+    metalness: 0.06,
+    bumpScale: 0.48,
+    particleColor: 0xbef264,
+  },
+  starlight: {
+    groove: 0x333a56,
+    dirtEdge: 0x4b5578,
+    terra: 0x1e243b,
+    sandstone: 0x3f496e,
+    rim: 0x6c79a6,
+    caveDark: 0x0f1326,
+    caveInner: 0x1e264a,
+    crystalColors: [0x818cf8, 0x38bdf8],
+    propColor: 0x2b3352,
+    accentEmissive: 0x818cf8,
+    wallStrataTint: 0x14182e,
+    roughness: 0.72,
+    metalness: 0.18,
+    bumpScale: 0.4,
+    particleColor: 0xa5b4fc,
+  },
+};
+
+const groundTextureCache = new Map<MapBiome, SurfaceTextures>();
+let cachedRampTextures: SurfaceTextures | null = null;
+let cachedStoneGateTextures: SurfaceTextures | null = null;
+
+function configureTileTexture(canvas: HTMLCanvasElement, isSRGB: boolean): THREE.CanvasTexture {
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.anisotropy = 4;
+  if (isSRGB) {
+    tex.colorSpace = THREE.SRGBColorSpace;
+  }
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function createCanvasTriple(size: number): {
+  colorCanvas: HTMLCanvasElement;
+  cCtx: CanvasRenderingContext2D;
+  roughCanvas: HTMLCanvasElement;
+  rCtx: CanvasRenderingContext2D;
+  bumpCanvas: HTMLCanvasElement;
+  bCtx: CanvasRenderingContext2D;
+} {
+  const colorCanvas = document.createElement('canvas');
+  const roughCanvas = document.createElement('canvas');
+  const bumpCanvas = document.createElement('canvas');
+  colorCanvas.width = roughCanvas.width = bumpCanvas.width = size;
+  colorCanvas.height = roughCanvas.height = bumpCanvas.height = size;
+  return {
+    colorCanvas,
+    cCtx: colorCanvas.getContext('2d')!,
+    roughCanvas,
+    rCtx: roughCanvas.getContext('2d')!,
+    bumpCanvas,
+    bCtx: bumpCanvas.getContext('2d')!,
+  };
+}
+
+function drawWrapped(
+  size: number,
+  x: number,
+  y: number,
+  margin: number,
+  drawFn: (wx: number, wy: number) => void
+): void {
+  const oxList = [0];
+  if (x < margin) oxList.push(size);
+  else if (x > size - margin) oxList.push(-size);
+
+  const oyList = [0];
+  if (y < margin) oyList.push(size);
+  else if (y > size - margin) oyList.push(-size);
+
+  for (const ox of oxList) {
+    for (const oy of oyList) {
+      drawFn(x + ox, y + oy);
+    }
+  }
+}
+
+function createSeededRand(seedInit: number): () => number {
+  let seed = seedInit;
+  return (): number => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+}
+
+function paintOrganicBasePatches(
+  size: number,
+  rand: () => number,
+  cCtx: CanvasRenderingContext2D,
+  rCtx: CanvasRenderingContext2D,
+  bCtx: CanvasRenderingContext2D,
+  options: {
+    baseColor: string;
+    baseRough: string;
+    patchCount: number;
+    roughLow: number;
+    roughHigh: number;
+    bumpDelta: number;
+  }
+): void {
+  cCtx.fillStyle = options.baseColor;
+  cCtx.fillRect(0, 0, size, size);
+  rCtx.fillStyle = options.baseRough;
+  rCtx.fillRect(0, 0, size, size);
+  bCtx.fillStyle = 'rgb(128, 128, 128)';
+  bCtx.fillRect(0, 0, size, size);
+
+  for (let i = 0; i < options.patchCount; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const rad = 16 + rand() * 48;
+    const dark = rand() > 0.46;
+    const cVal = dark ? 185 + Math.floor(rand() * 28) : 238 + Math.floor(rand() * 17);
+    const alpha = 0.08 + rand() * 0.1;
+
+    drawWrapped(size, x, y, rad, (wx, wy) => {
+      cCtx.fillStyle = `rgba(${cVal}, ${cVal}, ${cVal}, ${alpha})`;
+      cCtx.beginPath();
+      cCtx.arc(wx, wy, rad, 0, Math.PI * 2);
+      cCtx.fill();
+
+      const rVal = dark ? options.roughHigh : options.roughLow;
+      rCtx.fillStyle = `rgba(${rVal}, ${rVal}, ${rVal}, ${alpha * 1.4})`;
+      rCtx.beginPath();
+      rCtx.arc(wx, wy, rad, 0, Math.PI * 2);
+      rCtx.fill();
+
+      const bVal = dark ? 128 - options.bumpDelta : 128 + options.bumpDelta;
+      bCtx.fillStyle = `rgba(${bVal}, ${bVal}, ${bVal}, ${alpha * 0.9})`;
+      bCtx.beginPath();
+      bCtx.arc(wx, wy, rad, 0, Math.PI * 2);
+      bCtx.fill();
+    });
+  }
+}
+
+function paintMineralGrit(
+  size: number,
+  rand: () => number,
+  cCtx: CanvasRenderingContext2D,
+  rCtx: CanvasRenderingContext2D,
+  bCtx: CanvasRenderingContext2D,
+  count: number,
+  glossySpecs = false
+): void {
+  for (let i = 0; i < count; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const rw = 1 + rand() * 3.0;
+    const rh = 1 + rand() * 2.8;
+    const isDark = rand() > 0.42;
+    const cVal = isDark ? 138 + Math.floor(rand() * 52) : 238 + Math.floor(rand() * 17);
+    const alpha = 0.16 + rand() * 0.24;
+
+    drawWrapped(size, x, y, 4, (wx, wy) => {
+      cCtx.fillStyle = `rgba(${cVal}, ${cVal}, ${cVal}, ${alpha})`;
+      cCtx.fillRect(wx, wy, rw, rh);
+
+      const rVal = isDark ? 245 : glossySpecs ? 70 : 165;
+      rCtx.fillStyle = `rgba(${rVal}, ${rVal}, ${rVal}, ${alpha})`;
+      rCtx.fillRect(wx, wy, rw, rh);
+
+      const bVal = isDark ? 86 : 178;
+      bCtx.fillStyle = `rgba(${bVal}, ${bVal}, ${bVal}, ${alpha})`;
+      bCtx.fillRect(wx, wy, rw, rh);
+    });
+  }
+}
+
+export function getBiomeGroundTextures(biome: MapBiome): SurfaceTextures {
+  const cached = groundTextureCache.get(biome);
+  if (cached) return cached;
+
+  const size = 512;
+  const { colorCanvas, cCtx, roughCanvas, rCtx, bumpCanvas, bCtx } = createCanvasTriple(size);
+
+  if (biome === 'desert' || biome === 'desert_geode') {
+    const isGeode = biome === 'desert_geode';
+    const rand = createSeededRand(isGeode ? 2117 : 1337);
+    paintOrganicBasePatches(size, rand, cCtx, rCtx, bCtx, {
+      baseColor: 'rgb(232, 232, 232)',
+      baseRough: isGeode ? 'rgb(205, 205, 205)' : 'rgb(224, 224, 224)',
+      patchCount: 150,
+      roughLow: isGeode ? 155 : 192,
+      roughHigh: 246,
+      bumpDelta: 22,
+    });
+
+    // Wind-rippled sand wave bands (periodic across 512px for seamless tile)
+    for (let y = 0; y < size; y += 8) {
+      const wavePhase = (y / size) * Math.PI * 2 * 16;
+      const shade = 205 + Math.round(Math.sin(wavePhase) * 24);
+      const bump = 128 + Math.round(Math.sin(wavePhase) * 32);
+      cCtx.fillStyle = `rgba(${shade}, ${shade}, ${shade}, 0.14)`;
+      cCtx.fillRect(0, y, size, 5);
+      bCtx.fillStyle = `rgba(${bump}, ${bump}, ${bump}, 0.24)`;
+      bCtx.fillRect(0, y, size, 5);
+    }
+
+    // Longitudinal erosion & track striations
+    for (let i = 0; i < 110; i++) {
+      const x = rand() * size;
+      const y = rand() * size;
+      const w = 1.5 + rand() * 4.5;
+      const h = 30 + rand() * 88;
+      const shade = rand() > 0.5 ? 182 : 248;
+      const alpha = 0.08 + rand() * 0.1;
+      drawWrapped(size, x, y, h, (wx, wy) => {
+        cCtx.fillStyle = `rgba(${shade}, ${shade}, ${shade}, ${alpha})`;
+        cCtx.fillRect(wx, wy, w, h);
+        const bShade = shade < 210 ? 102 : 152;
+        bCtx.fillStyle = `rgba(${bShade}, ${bShade}, ${bShade}, ${alpha * 1.25})`;
+        bCtx.fillRect(wx, wy, w, h);
+      });
+    }
+
+    paintMineralGrit(size, rand, cCtx, rCtx, bCtx, isGeode ? 4200 : 3400, isGeode);
+
+    // Geode crystalline glitter flecks
+    if (isGeode) {
+      for (let i = 0; i < 240; i++) {
+        const x = rand() * size;
+        const y = rand() * size;
+        const rad = 1.5 + rand() * 2.5;
+        drawWrapped(size, x, y, rad, (wx, wy) => {
+          cCtx.fillStyle = rand() > 0.5 ? 'rgba(230, 200, 255, 0.38)' : 'rgba(180, 255, 240, 0.34)';
+          cCtx.fillRect(wx, wy, rad, rad);
+          rCtx.fillStyle = 'rgba(35, 35, 35, 0.75)';
+          rCtx.fillRect(wx, wy, rad, rad);
+          bCtx.fillStyle = 'rgba(220, 220, 220, 0.6)';
+          bCtx.fillRect(wx, wy, rad, rad);
+        });
+      }
+    }
+
+    // Hairline sandstone fractures
+    cCtx.lineCap = 'round';
+    bCtx.lineCap = 'round';
+    for (let i = 0; i < 80; i++) {
+      const x = rand() * size;
+      const y = rand() * size;
+      const dx = (rand() - 0.5) * 38;
+      const dy = (rand() - 0.5) * 38;
+      const lw = 0.8 + rand() * 1.3;
+      drawWrapped(size, x, y, 40, (wx, wy) => {
+        cCtx.strokeStyle = 'rgba(145, 145, 145, 0.24)';
+        cCtx.lineWidth = lw;
+        cCtx.beginPath();
+        cCtx.moveTo(wx, wy);
+        cCtx.lineTo(wx + dx, wy + dy);
+        cCtx.stroke();
+
+        bCtx.strokeStyle = 'rgba(70, 70, 70, 0.36)';
+        bCtx.lineWidth = lw;
+        bCtx.beginPath();
+        bCtx.moveTo(wx, wy);
+        bCtx.lineTo(wx + dx, wy + dy);
+        bCtx.stroke();
+      });
+    }
+  } else if (biome === 'volcanic') {
+    const rand = createSeededRand(3091);
+    paintOrganicBasePatches(size, rand, cCtx, rCtx, bCtx, {
+      baseColor: 'rgb(212, 212, 212)',
+      baseRough: 'rgb(210, 210, 210)',
+      patchCount: 160,
+      roughLow: 95,
+      roughHigh: 245,
+      bumpDelta: 34,
+    });
+
+    // Basalt fracture network & obsidian plate highlights
+    cCtx.lineCap = 'round';
+    bCtx.lineCap = 'round';
+    for (let i = 0; i < 190; i++) {
+      const x = rand() * size;
+      const y = rand() * size;
+      const ang = rand() * Math.PI * 2;
+      const len = 18 + rand() * 44;
+      const dx = Math.cos(ang) * len;
+      const dy = Math.sin(ang) * len;
+      const lw = 1.1 + rand() * 1.8;
+      const obsidianEdge = rand() > 0.72;
+      drawWrapped(size, x, y, len + 4, (wx, wy) => {
+        cCtx.strokeStyle = obsidianEdge ? 'rgba(248, 224, 210, 0.2)' : 'rgba(110, 110, 110, 0.42)';
+        cCtx.lineWidth = lw;
+        cCtx.beginPath();
+        cCtx.moveTo(wx, wy);
+        cCtx.lineTo(wx + dx, wy + dy);
+        cCtx.stroke();
+
+        rCtx.strokeStyle = obsidianEdge ? 'rgba(55, 55, 55, 0.7)' : 'rgba(245, 245, 245, 0.6)';
+        rCtx.lineWidth = lw + 1;
+        rCtx.beginPath();
+        rCtx.moveTo(wx, wy);
+        rCtx.lineTo(wx + dx, wy + dy);
+        rCtx.stroke();
+
+        bCtx.strokeStyle = 'rgba(42, 42, 42, 0.58)';
+        bCtx.lineWidth = lw + 0.8;
+        bCtx.beginPath();
+        bCtx.moveTo(wx, wy);
+        bCtx.lineTo(wx + dx, wy + dy);
+        bCtx.stroke();
+      });
+    }
+
+    paintMineralGrit(size, rand, cCtx, rCtx, bCtx, 3800, true);
+  } else if (biome === 'glacier') {
+    const rand = createSeededRand(4411);
+    paintOrganicBasePatches(size, rand, cCtx, rCtx, bCtx, {
+      baseColor: 'rgb(238, 242, 246)',
+      baseRough: 'rgb(132, 132, 132)',
+      patchCount: 150,
+      roughLow: 42,
+      roughHigh: 215,
+      bumpDelta: 20,
+    });
+
+    // Crystalline shear veins and specular ice plates
+    cCtx.lineCap = 'round';
+    bCtx.lineCap = 'round';
+    for (let i = 0; i < 160; i++) {
+      const x = rand() * size;
+      const y = rand() * size;
+      const ang = (rand() - 0.5) * 1.3;
+      const len = 24 + rand() * 68;
+      const dx = Math.cos(ang) * len;
+      const dy = Math.sin(ang) * len;
+      const bright = rand() > 0.35;
+      drawWrapped(size, x, y, len + 4, (wx, wy) => {
+        cCtx.strokeStyle = bright ? 'rgba(255, 255, 255, 0.36)' : 'rgba(175, 210, 230, 0.25)';
+        cCtx.lineWidth = 1.0 + rand() * 1.4;
+        cCtx.beginPath();
+        cCtx.moveTo(wx, wy);
+        cCtx.lineTo(wx + dx, wy + dy);
+        cCtx.stroke();
+
+        rCtx.strokeStyle = 'rgba(40, 40, 40, 0.55)';
+        rCtx.lineWidth = 2.0;
+        rCtx.beginPath();
+        rCtx.moveTo(wx, wy);
+        rCtx.lineTo(wx + dx, wy + dy);
+        rCtx.stroke();
+
+        bCtx.strokeStyle = bright ? 'rgba(182, 182, 182, 0.32)' : 'rgba(72, 72, 72, 0.36)';
+        bCtx.lineWidth = 1.4;
+        bCtx.beginPath();
+        bCtx.moveTo(wx, wy);
+        bCtx.lineTo(wx + dx, wy + dy);
+        bCtx.stroke();
+      });
+    }
+
+    paintMineralGrit(size, rand, cCtx, rCtx, bCtx, 2400, true);
+  } else if (biome === 'skyway') {
+    const rand = createSeededRand(5507);
+    paintOrganicBasePatches(size, rand, cCtx, rCtx, bCtx, {
+      baseColor: 'rgb(228, 232, 238)',
+      baseRough: 'rgb(162, 162, 162)',
+      patchCount: 110,
+      roughLow: 95,
+      roughHigh: 210,
+      bumpDelta: 14,
+    });
+
+    // Architectural stone/alloy panel grid seams
+    const step = 128;
+    for (let p = 0; p < size; p += step) {
+      cCtx.fillStyle = 'rgba(145, 155, 170, 0.26)';
+      cCtx.fillRect(p, 0, 2, size);
+      cCtx.fillRect(0, p, size, 2);
+
+      bCtx.fillStyle = 'rgba(68, 68, 68, 0.45)';
+      bCtx.fillRect(p, 0, 3, size);
+      bCtx.fillRect(0, p, size, 3);
+
+      rCtx.fillStyle = 'rgba(215, 215, 215, 0.55)';
+      rCtx.fillRect(p, 0, 3, size);
+      rCtx.fillRect(0, p, size, 3);
+    }
+
+    // Subtle brushed longitudinal striations
+    for (let i = 0; i < 180; i++) {
+      const x = rand() * size;
+      const y = rand() * size;
+      const h = 24 + rand() * 72;
+      const shade = rand() > 0.5 ? 245 : 190;
+      drawWrapped(size, x, y, h, (wx, wy) => {
+        cCtx.fillStyle = `rgba(${shade}, ${shade}, ${shade}, 0.08)`;
+        cCtx.fillRect(wx, wy, 1.5, h);
+        bCtx.fillStyle = `rgba(${shade > 210 ? 142 : 112}, ${shade > 210 ? 142 : 112}, ${shade > 210 ? 142 : 112}, 0.14)`;
+        bCtx.fillRect(wx, wy, 1.5, h);
+      });
+    }
+
+    paintMineralGrit(size, rand, cCtx, rCtx, bCtx, 1800, true);
+  } else if (biome === 'badlands') {
+    const rand = createSeededRand(6637);
+    paintOrganicBasePatches(size, rand, cCtx, rCtx, bCtx, {
+      baseColor: 'rgb(220, 224, 212)',
+      baseRough: 'rgb(225, 225, 225)',
+      patchCount: 165,
+      roughLow: 155,
+      roughHigh: 250,
+      bumpDelta: 28,
+    });
+
+    // Cracked alkaline mud / sulfuric mineral crust lines
+    cCtx.lineCap = 'round';
+    bCtx.lineCap = 'round';
+    for (let i = 0; i < 155; i++) {
+      const x = rand() * size;
+      const y = rand() * size;
+      const dx = (rand() - 0.5) * 44;
+      const dy = (rand() - 0.5) * 44;
+      const lw = 1.0 + rand() * 1.6;
+      const mineralRim = rand() > 0.65;
+      drawWrapped(size, x, y, 48, (wx, wy) => {
+        cCtx.strokeStyle = mineralRim ? 'rgba(218, 240, 175, 0.22)' : 'rgba(120, 125, 105, 0.34)';
+        cCtx.lineWidth = lw;
+        cCtx.beginPath();
+        cCtx.moveTo(wx, wy);
+        cCtx.lineTo(wx + dx, wy + dy);
+        cCtx.stroke();
+
+        bCtx.strokeStyle = 'rgba(58, 58, 58, 0.48)';
+        bCtx.lineWidth = lw + 0.5;
+        bCtx.beginPath();
+        bCtx.moveTo(wx, wy);
+        bCtx.lineTo(wx + dx, wy + dy);
+        bCtx.stroke();
+      });
+    }
+
+    paintMineralGrit(size, rand, cCtx, rCtx, bCtx, 3600, false);
+  } else {
+    // starlight: dark lunar slate + iridescent mineral veins + micro-craters
+    const rand = createSeededRand(7919);
+    paintOrganicBasePatches(size, rand, cCtx, rCtx, bCtx, {
+      baseColor: 'rgb(218, 222, 236)',
+      baseRough: 'rgb(180, 180, 180)',
+      patchCount: 150,
+      roughLow: 75,
+      roughHigh: 235,
+      bumpDelta: 24,
+    });
+
+    // Micro-craters
+    for (let i = 0; i < 65; i++) {
+      const x = rand() * size;
+      const y = rand() * size;
+      const rad = 5 + rand() * 15;
+      drawWrapped(size, x, y, rad + 2, (wx, wy) => {
+        cCtx.strokeStyle = 'rgba(235, 240, 255, 0.16)';
+        cCtx.lineWidth = 1.5;
+        cCtx.beginPath();
+        cCtx.arc(wx, wy, rad, 0, Math.PI * 2);
+        cCtx.stroke();
+
+        bCtx.fillStyle = 'rgba(84, 84, 84, 0.25)';
+        bCtx.beginPath();
+        bCtx.arc(wx, wy, rad * 0.85, 0, Math.PI * 2);
+        bCtx.fill();
+
+        bCtx.strokeStyle = 'rgba(185, 185, 185, 0.35)';
+        bCtx.lineWidth = 1.8;
+        bCtx.beginPath();
+        bCtx.arc(wx, wy, rad, 0, Math.PI * 2);
+        bCtx.stroke();
+      });
+    }
+
+    // Subtle glowing mineral veins in albedo & glossy roughness
+    for (let i = 0; i < 180; i++) {
+      const x = rand() * size;
+      const y = rand() * size;
+      const rad = 1.4 + rand() * 2.4;
+      drawWrapped(size, x, y, rad, (wx, wy) => {
+        cCtx.fillStyle = rand() > 0.45 ? 'rgba(190, 210, 255, 0.32)' : 'rgba(160, 240, 255, 0.3)';
+        cCtx.fillRect(wx, wy, rad, rad);
+        rCtx.fillStyle = 'rgba(42, 42, 42, 0.72)';
+        rCtx.fillRect(wx, wy, rad, rad);
+      });
+    }
+
+    paintMineralGrit(size, rand, cCtx, rCtx, bCtx, 3200, true);
+  }
+
+  const result: SurfaceTextures = {
+    map: configureTileTexture(colorCanvas, true),
+    roughnessMap: configureTileTexture(roughCanvas, false),
+    bumpMap: configureTileTexture(bumpCanvas, false),
+  };
+  groundTextureCache.set(biome, result);
+  return result;
+}
+
+export function getRampDeckTextures(): SurfaceTextures {
+  if (cachedRampTextures) return cachedRampTextures;
+
+  const size = 256;
+  const { colorCanvas, cCtx, roughCanvas, rCtx, bumpCanvas, bCtx } = createCanvasTriple(size);
+
+  cCtx.fillStyle = 'rgb(205, 215, 228)';
+  cCtx.fillRect(0, 0, size, size);
+  rCtx.fillStyle = 'rgb(135, 135, 135)';
+  rCtx.fillRect(0, 0, size, size);
+  bCtx.fillStyle = 'rgb(128, 128, 128)';
+  bCtx.fillRect(0, 0, size, size);
+
+  // Horizontal non-slip deck ribs
+  for (let y = 0; y < size; y += 16) {
+    cCtx.fillStyle = 'rgba(245, 250, 255, 0.24)';
+    cCtx.fillRect(0, y, size, 4);
+    cCtx.fillStyle = 'rgba(110, 125, 145, 0.25)';
+    cCtx.fillRect(0, y + 4, size, 2);
+
+    bCtx.fillStyle = 'rgb(175, 175, 175)';
+    bCtx.fillRect(0, y, size, 4);
+    bCtx.fillStyle = 'rgb(95, 95, 95)';
+    bCtx.fillRect(0, y + 4, size, 2);
+
+    rCtx.fillStyle = 'rgb(170, 170, 170)';
+    rCtx.fillRect(0, y, size, 5);
+  }
+
+  // Forward-pointing subtle chevron guide stripes
+  cCtx.strokeStyle = 'rgba(235, 245, 255, 0.18)';
+  cCtx.lineWidth = 4;
+  for (let y = 16; y < size; y += 64) {
+    cCtx.beginPath();
+    cCtx.moveTo(24, y + 22);
+    cCtx.lineTo(size * 0.5, y);
+    cCtx.lineTo(size - 24, y + 22);
+    cCtx.stroke();
+  }
+
+  // Vertical panel seams
+  for (let x = 0; x < size; x += 64) {
+    cCtx.fillStyle = 'rgba(90, 105, 125, 0.35)';
+    cCtx.fillRect(x, 0, 2, size);
+    bCtx.fillStyle = 'rgb(70, 70, 70)';
+    bCtx.fillRect(x, 0, 2, size);
+  }
+
+  const rand = createSeededRand(4242);
+  for (let i = 0; i < 650; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const w = 1 + rand() * 3;
+    const h = 1 + rand() * 3;
+    const shade = rand() > 0.5 ? 245 : 130;
+    cCtx.fillStyle = `rgba(${shade}, ${shade}, ${shade}, 0.16)`;
+    cCtx.fillRect(x, y, w, h);
+  }
+
+  cachedRampTextures = {
+    map: configureTileTexture(colorCanvas, true),
+    roughnessMap: configureTileTexture(roughCanvas, false),
+    bumpMap: configureTileTexture(bumpCanvas, false),
+  };
+  return cachedRampTextures;
+}
+
+export function getStoneGateTextures(): SurfaceTextures {
+  if (cachedStoneGateTextures) return cachedStoneGateTextures;
+
+  const size = 256;
+  const { colorCanvas, cCtx, roughCanvas, rCtx, bumpCanvas, bCtx } = createCanvasTriple(size);
+  const rand = createSeededRand(9001);
+
+  paintOrganicBasePatches(size, rand, cCtx, rCtx, bCtx, {
+    baseColor: 'rgb(218, 218, 218)',
+    baseRough: 'rgb(208, 208, 208)',
+    patchCount: 75,
+    roughLow: 160,
+    roughHigh: 242,
+    bumpDelta: 22,
+  });
+
+  // Carved bevel & masonry bands
+  for (let y = 0; y < size; y += 64) {
+    cCtx.fillStyle = 'rgba(95, 95, 95, 0.34)';
+    cCtx.fillRect(0, y, size, 3);
+    bCtx.fillStyle = 'rgb(62, 62, 62)';
+    bCtx.fillRect(0, y, size, 3);
+    cCtx.fillStyle = 'rgba(248, 248, 248, 0.18)';
+    cCtx.fillRect(0, y + 3, size, 2);
+    bCtx.fillStyle = 'rgb(185, 185, 185)';
+    bCtx.fillRect(0, y + 3, size, 2);
+  }
+
+  for (let x = 0; x < size; x += 128) {
+    cCtx.fillStyle = 'rgba(110, 110, 110, 0.25)';
+    cCtx.fillRect(x, 0, 2, size);
+    bCtx.fillStyle = 'rgb(74, 74, 74)';
+    bCtx.fillRect(x, 0, 2, size);
+  }
+
+  paintMineralGrit(size, rand, cCtx, rCtx, bCtx, 1200, false);
+
+  cachedStoneGateTextures = {
+    map: configureTileTexture(colorCanvas, true),
+    roughnessMap: configureTileTexture(roughCanvas, false),
+    bumpMap: configureTileTexture(bumpCanvas, false),
+  };
+  return cachedStoneGateTextures;
+}
