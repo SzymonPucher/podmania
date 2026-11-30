@@ -115,6 +115,9 @@ function smoothstep(edge0: number, edge1: number, x: number): number {
 export class AudioEngine {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
+  private sfxGain: GainNode | null = null;
+  private sfxVolume = 1;
+  private musicVolume = 1;
   private thrusterOutGain: GainNode | null = null;
   private thrusterLimiter: DynamicsCompressorNode | null = null;
   private stereoMerger: ChannelMergerNode | null = null;
@@ -194,6 +197,11 @@ export class AudioEngine {
     this.masterGain = this.ctx.createGain();
     this.masterGain.gain.value = this.muted ? 0 : MASTER_GAIN_UNMUTED;
     this.masterGain.connect(this.ctx.destination);
+
+    this.sfxGain = this.ctx.createGain();
+    this.sfxGain.gain.value = this.sfxVolume;
+    this.sfxGain.connect(this.masterGain);
+
     this.initMusicGraph();
 
     // Stereo Matrix Merger (Channel 0 = Left Ear, Channel 1 = Right Ear)
@@ -211,7 +219,7 @@ export class AudioEngine {
 
     this.stereoMerger.connect(this.thrusterLimiter);
     this.thrusterLimiter.connect(this.thrusterOutGain);
-    this.thrusterOutGain.connect(this.masterGain);
+    this.thrusterOutGain.connect(this.sfxGain);
 
     this.leftVoice = this.createThrusterVoice('left', 0.988, {
       idle: 0.0,
@@ -242,7 +250,7 @@ export class AudioEngine {
 
     damperNoise.connect(this.damperFilter);
     this.damperFilter.connect(this.damperGain);
-    this.damperGain.connect(this.masterGain);
+    this.damperGain.connect(this.sfxGain);
     damperNoise.start();
 
     this.initialized = true;
@@ -313,6 +321,30 @@ export class AudioEngine {
 
   public isMuted(): boolean {
     return this.muted;
+  }
+
+  public setSfxVolume(volume: number): void {
+    this.sfxVolume = clamp(volume, 0, 1);
+    if (this.sfxGain && this.ctx) {
+      this.sfxGain.gain.setTargetAtTime(this.sfxVolume, this.ctx.currentTime, 0.02);
+    }
+  }
+
+  public getSfxVolume(): number {
+    return this.sfxVolume;
+  }
+
+  public setMusicVolume(volume: number): void {
+    this.musicVolume = clamp(volume, 0, 1);
+    if (this.musicGain && this.ctx && this.musicShouldPlay) {
+      const now = this.ctx.currentTime;
+      this.musicGain.gain.cancelScheduledValues(now);
+      this.musicGain.gain.setTargetAtTime(this.musicVolume * RACE_MUSIC_GAIN, now, 0.02);
+    }
+  }
+
+  public getMusicVolume(): number {
+    return this.musicVolume;
   }
 
   public suspend(): void {
@@ -410,10 +442,11 @@ export class AudioEngine {
       this.pendingMusicSeekSec = startSec;
     }
 
+    const targetGain = Math.max(0.0001, this.musicVolume * RACE_MUSIC_GAIN);
     const now = this.ctx.currentTime;
     this.musicGain.gain.cancelScheduledValues(now);
     this.musicGain.gain.setValueAtTime(0.0001, now);
-    this.musicGain.gain.linearRampToValueAtTime(RACE_MUSIC_GAIN, now + 1.2);
+    this.musicGain.gain.linearRampToValueAtTime(targetGain, now + 1.2);
 
     void this.musicAudio.play().catch(() => {
       /* ignore autoplay restriction until next interaction */
@@ -434,10 +467,11 @@ export class AudioEngine {
       this.musicStopTimer = null;
     }
     this.musicShouldPlay = true;
+    const targetGain = Math.max(0.0001, this.musicVolume * RACE_MUSIC_GAIN);
     const now = this.ctx.currentTime;
     this.musicGain.gain.cancelScheduledValues(now);
     this.musicGain.gain.setValueAtTime(Math.max(0.0001, this.musicGain.gain.value), now);
-    this.musicGain.gain.linearRampToValueAtTime(RACE_MUSIC_GAIN, now + 0.3);
+    this.musicGain.gain.linearRampToValueAtTime(targetGain, now + 0.3);
     void this.musicAudio.play().catch(() => {
       /* ignore */
     });
@@ -552,7 +586,7 @@ export class AudioEngine {
   }
 
   public playCountdownBeep(isGo: boolean): void {
-    if (!this.initialized || !this.ctx || !this.masterGain) return;
+    if (!this.initialized || !this.ctx || !this.sfxGain) return;
     const now = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
@@ -561,17 +595,17 @@ export class AudioEngine {
     gain.gain.setValueAtTime(0.26, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + (isGo ? 0.32 : 0.16));
     osc.connect(gain);
-    gain.connect(this.masterGain);
+    gain.connect(this.sfxGain);
     osc.start(now);
     osc.stop(now + (isGo ? 0.34 : 0.18));
   }
 
   public playCheckpoint(isAhead: boolean): void {
-    if (!this.initialized || !this.ctx || !this.masterGain) return;
+    if (!this.initialized || !this.ctx || !this.sfxGain) return;
     const now = this.ctx.currentTime;
     const notes = isAhead ? [587.33, 880] : [523.25, 659.25];
     notes.forEach((freq, i) => {
-      if (!this.ctx || !this.masterGain) return;
+      if (!this.ctx || !this.sfxGain) return;
       const osc = this.ctx.createOscillator();
       const gain = this.ctx.createGain();
       osc.type = 'triangle';
@@ -579,14 +613,14 @@ export class AudioEngine {
       gain.gain.setValueAtTime(0.18, now + i * 0.065);
       gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.065 + 0.18);
       osc.connect(gain);
-      gain.connect(this.masterGain);
+      gain.connect(this.sfxGain);
       osc.start(now + i * 0.065);
       osc.stop(now + i * 0.065 + 0.2);
     });
   }
 
   public playPerfectDamp(isHugeBoost = true): void {
-    if (!this.initialized || !this.ctx || !this.masterGain) return;
+    if (!this.initialized || !this.ctx || !this.sfxGain) return;
     const now = this.ctx.currentTime;
 
     // Fade out any active spooldown/cutoff one-shots so touchdown ignition cuts cleanly in
@@ -617,7 +651,7 @@ export class AudioEngine {
     // Minimal pre-decode fallback only
     const freqs = isHugeBoost ? [260, 520] : [260];
     freqs.forEach((startFreq, idx) => {
-      if (!this.ctx || !this.masterGain) return;
+      if (!this.ctx || !this.sfxGain) return;
       const osc = this.ctx.createOscillator();
       const gain = this.ctx.createGain();
       osc.type = idx === 0 ? 'sawtooth' : 'triangle';
@@ -629,7 +663,7 @@ export class AudioEngine {
       gain.gain.setValueAtTime(isHugeBoost ? 0.22 : 0.16, now);
       gain.gain.exponentialRampToValueAtTime(0.001, now + (isHugeBoost ? 0.38 : 0.2));
       osc.connect(gain);
-      gain.connect(this.masterGain);
+      gain.connect(this.sfxGain);
       osc.start(now);
       osc.stop(now + (isHugeBoost ? 0.4 : 0.22));
     });
@@ -648,7 +682,7 @@ export class AudioEngine {
       stopAtSec?: number;
     }
   ): boolean {
-    if (!this.ctx || !this.masterGain) return false;
+    if (!this.ctx || !this.sfxGain) return false;
     const buf = this.decodedBuffers[key];
     if (!buf) return false;
 
@@ -676,7 +710,7 @@ export class AudioEngine {
     src.connect(filter);
     filter.connect(gain);
     gain.connect(panner);
-    panner.connect(this.masterGain);
+    panner.connect(this.sfxGain);
 
     src.onended = () => {
       try {
@@ -700,7 +734,7 @@ export class AudioEngine {
     kind: CollisionSoundKind = 'ground',
     pan = 0
   ): void {
-    if (!this.initialized || !this.ctx || !this.masterGain) return;
+    if (!this.initialized || !this.ctx || !this.sfxGain) return;
     const perfNow = performance.now();
     if (perfNow - this.lastImpactTimeByKind[kind] < IMPACT_COOLDOWN_MS[kind]) {
       return;
@@ -781,13 +815,13 @@ export class AudioEngine {
     gain.gain.setValueAtTime(vol, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
     osc.connect(gain);
-    gain.connect(this.masterGain);
+    gain.connect(this.sfxGain);
     osc.start(now);
     osc.stop(now + 0.28);
   }
 
   public playDisassemblyExplosion(): void {
-    if (!this.initialized || !this.ctx || !this.masterGain) return;
+    if (!this.initialized || !this.ctx || !this.sfxGain) return;
 
     const hasHeavy = Boolean(this.decodedBuffers.collision_heavy);
     const hasGround = Boolean(this.decodedBuffers.collision_ground);
@@ -810,7 +844,7 @@ export class AudioEngine {
     subGain.gain.setValueAtTime(0.55, now);
     subGain.gain.exponentialRampToValueAtTime(0.001, now + 0.78);
     subOsc.connect(subGain);
-    subGain.connect(this.masterGain);
+    subGain.connect(this.sfxGain);
     subOsc.start(now);
     subOsc.stop(now + 0.8);
   }

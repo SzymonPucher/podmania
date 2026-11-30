@@ -118,6 +118,8 @@ export interface MapRecord {
 export interface SaveData {
   maps: Record<string, MapRecord>;
   selectedModification?: PodModificationId;
+  sfxVolume?: number;
+  musicVolume?: number;
 }
 
 export interface InputSnapshot {

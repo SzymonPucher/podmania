@@ -78,6 +78,26 @@ export class StorageManager {
     this.save();
   }
 
+  public getSfxVolume(): number {
+    const v = this.data.sfxVolume;
+    return typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 1;
+  }
+
+  public setSfxVolume(volume: number): void {
+    this.data.sfxVolume = Math.max(0, Math.min(1, volume));
+    this.save();
+  }
+
+  public getMusicVolume(): number {
+    const v = this.data.musicVolume;
+    return typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 1;
+  }
+
+  public setMusicVolume(volume: number): void {
+    this.data.musicVolume = Math.max(0, Math.min(1, volume));
+    this.save();
+  }
+
   private load(): SaveData {
     try {
       const raw = window.localStorage.getItem(STORAGE_KEY);

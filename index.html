@@ -576,6 +576,49 @@
         color: var(--text-muted);
       }
 
+      .audio-settings-panel {
+        background: rgba(255, 255, 255, 0.04);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        border-radius: 12px;
+        padding: 12px 16px;
+        margin-top: 16px;
+        text-align: left;
+      }
+
+      .audio-settings-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+        gap: 12px 18px;
+        margin-top: 8px;
+      }
+
+      .audio-slider-row {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+
+      .audio-slider-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        font-size: 12px;
+        font-weight: 700;
+        color: var(--text-main);
+      }
+
+      .audio-slider-val {
+        font-variant-numeric: tabular-nums;
+        color: var(--accent-blue);
+      }
+
+      .audio-range {
+        width: 100%;
+        accent-color: var(--accent-blue);
+        cursor: pointer;
+        height: 6px;
+      }
+
       .mod-grid {
         display: grid;
         grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
@@ -1812,6 +1855,25 @@
             <div class="difficulty-tabs" id="difficulty-tabs"></div>
           </div>
           <div id="map-grid"></div>
+          <div class="audio-settings-panel">
+            <span class="menu-section-title">Audio Settings</span>
+            <div class="audio-settings-grid">
+              <label class="audio-slider-row" for="slider-menu-sfx">
+                <span class="audio-slider-header">
+                  <span>SFX Volume</span>
+                  <span class="audio-slider-val" id="val-menu-sfx">100%</span>
+                </span>
+                <input class="audio-range" id="slider-menu-sfx" type="range" min="0" max="100" step="1" value="100" />
+              </label>
+              <label class="audio-slider-row" for="slider-menu-music">
+                <span class="audio-slider-header">
+                  <span>Music Volume</span>
+                  <span class="audio-slider-val" id="val-menu-music">100%</span>
+                </span>
+                <input class="audio-range" id="slider-menu-music" type="range" min="0" max="100" step="1" value="100" />
+              </label>
+            </div>
+          </div>
           <div class="controls-quick-strip">
             <div>
               <strong>Quick Controls:</strong> Left <kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><kbd>F</kbd> &amp; Right <kbd>K</kbd><kbd>L</kbd><kbd>;</kbd><kbd>'</kbd> (or twin touch sliders on mobile) · <kbd>Space</kbd> Mod Tank · <kbd>Backspace</kbd> Last CP · <kbd>R</kbd> Restart
@@ -1825,6 +1887,25 @@
       <div id="pause-overlay" class="overlay-backdrop hidden">
         <div class="modal-card" style="max-width: 440px; text-align: center;">
           <h2 style="margin-top: 0;">Run Paused</h2>
+          <div class="audio-settings-panel" style="margin-top: 0; margin-bottom: 18px;">
+            <span class="menu-section-title">Audio Settings</span>
+            <div class="audio-settings-grid" style="grid-template-columns: 1fr;">
+              <label class="audio-slider-row" for="slider-pause-sfx">
+                <span class="audio-slider-header">
+                  <span>SFX Volume</span>
+                  <span class="audio-slider-val" id="val-pause-sfx">100%</span>
+                </span>
+                <input class="audio-range" id="slider-pause-sfx" type="range" min="0" max="100" step="1" value="100" />
+              </label>
+              <label class="audio-slider-row" for="slider-pause-music">
+                <span class="audio-slider-header">
+                  <span>Music Volume</span>
+                  <span class="audio-slider-val" id="val-pause-music">100%</span>
+                </span>
+                <input class="audio-range" id="slider-pause-music" type="range" min="0" max="100" step="1" value="100" />
+              </label>
+            </div>
+          </div>
           <div class="modal-actions" style="justify-content: center;">
             <button class="btn btn-primary" id="btn-resume">Resume</button>
             <button class="btn btn-secondary" id="btn-pause-htp">How to Play</button>

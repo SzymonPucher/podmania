@@ -160,7 +160,20 @@ class PodManiaApp {
       onBackToMenu: () => this.showMenu(),
       onToggleFullscreen: () => this.fullscreen.toggle(),
       onOpenHowToPlay: () => this.howToPlay.open(),
+      onSfxVolumeChange: (volume) => {
+        this.audio.setSfxVolume(volume);
+        this.storage.setSfxVolume(volume);
+      },
+      onMusicVolumeChange: (volume) => {
+        this.audio.setMusicVolume(volume);
+        this.storage.setMusicVolume(volume);
+      },
     });
+    const savedSfxVolume = this.storage.getSfxVolume();
+    const savedMusicVolume = this.storage.getMusicVolume();
+    this.audio.setSfxVolume(savedSfxVolume);
+    this.audio.setMusicVolume(savedMusicVolume);
+    this.hud.setAudioVolumes(savedSfxVolume, savedMusicVolume);
     this.hud.setFullscreenState(
       this.fullscreen.isFullscreen(),
       this.fullscreen.isSupported()

@@ -56,6 +56,8 @@ export interface HudActions {
   onBackToMenu: () => void;
   onToggleFullscreen: () => void;
   onOpenHowToPlay: () => void;
+  onSfxVolumeChange: (volume: number) => void;
+  onMusicVolumeChange: (volume: number) => void;
 }
 
 export class HudController {
@@ -152,12 +154,48 @@ export class HudController {
     document.getElementById('btn-menu-htp')?.addEventListener('click', () => this.actions.onOpenHowToPlay());
     document.getElementById('btn-menu-htp-footer')?.addEventListener('click', () => this.actions.onOpenHowToPlay());
     document.getElementById('btn-pause-htp')?.addEventListener('click', () => this.actions.onOpenHowToPlay());
+
+    this.bindVolumeSliders('sfx', (vol) => this.actions.onSfxVolumeChange(vol));
+    this.bindVolumeSliders('music', (vol) => this.actions.onMusicVolumeChange(vol));
+
     window.addEventListener('keydown', (e) => {
       if (e.code === 'KeyH' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {
         this.toggleMinimalHud();
       }
     });
     this.applyMinimalHud();
+  }
+
+  private bindVolumeSliders(
+    kind: 'sfx' | 'music',
+    onChange: (volume: number) => void
+  ): void {
+    const sliders = [
+      document.getElementById(`slider-menu-${kind}`) as HTMLInputElement | null,
+      document.getElementById(`slider-pause-${kind}`) as HTMLInputElement | null,
+    ].filter((el): el is HTMLInputElement => Boolean(el));
+
+    for (const slider of sliders) {
+      slider.addEventListener('input', () => {
+        const pct = Math.max(0, Math.min(100, Math.round(Number(slider.value))));
+        this.syncVolumeUi(kind, pct);
+        onChange(pct / 100);
+      });
+    }
+  }
+
+  private syncVolumeUi(kind: 'sfx' | 'music', pct: number): void {
+    for (const scope of ['menu', 'pause']) {
+      const slider = document.getElementById(`slider-${scope}-${kind}`) as HTMLInputElement | null;
+      const valEl = document.getElementById(`val-${scope}-${kind}`);
+      if (slider) slider.value = String(pct);
+      if (valEl) valEl.textContent = `${pct}%`;
+    }
+  }
+
+  public setAudioVolumes(sfxVolume: number, musicVolume: number): void {
+    this.syncVolumeUi('sfx', Math.round(Math.max(0, Math.min(1, sfxVolume)) * 100));
+    this.syncVolumeUi('music', Math.round(Math.max(0, Math.min(1, musicVolume)) * 100));
   }
 
   public setFullscreenState(isFullscreen: boolean, isSupported: boolean): void {
