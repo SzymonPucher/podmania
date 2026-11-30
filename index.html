@@ -546,6 +546,140 @@
         box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
       }
 
+      .menu-modal-compact {
+        max-width: 480px;
+        text-align: center;
+      }
+
+      .menu-home-actions {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        margin-top: 24px;
+      }
+
+      .btn-menu-home {
+        width: 100%;
+        padding: 14px 20px;
+        font-size: 15px;
+      }
+
+      .wizard-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+        flex-wrap: wrap;
+        margin-bottom: 16px;
+        padding-bottom: 12px;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+      }
+
+      .wizard-steps {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-wrap: wrap;
+        font-size: 11px;
+        font-weight: 800;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--text-muted);
+      }
+
+      .wizard-step {
+        padding: 3px 9px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.05);
+        border: 1px solid rgba(255, 255, 255, 0.12);
+      }
+
+      .wizard-step.active {
+        background: rgba(245, 158, 11, 0.22);
+        border-color: var(--accent-amber);
+        color: #fff;
+      }
+
+      .wizard-step.done {
+        background: rgba(52, 211, 153, 0.14);
+        border-color: rgba(52, 211, 153, 0.45);
+        color: var(--accent-green);
+      }
+
+      .wizard-step-sep {
+        opacity: 0.4;
+      }
+
+      .wizard-pills {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-wrap: wrap;
+      }
+
+      .wizard-footer {
+        display: flex;
+        justify-content: flex-end;
+        gap: 10px;
+        margin-top: 10px;
+      }
+
+      .difficulty-wizard-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+        gap: 14px;
+        margin-bottom: 8px;
+      }
+
+      .difficulty-card {
+        background: rgba(255, 255, 255, 0.035);
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        border-radius: 12px;
+        padding: 16px;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        gap: 12px;
+        cursor: pointer;
+        text-align: left;
+        color: inherit;
+        font: inherit;
+        transition: border-color 0.14s ease, background-color 0.14s ease, transform 0.1s ease, box-shadow 0.14s ease;
+      }
+
+      .difficulty-card:hover {
+        border-color: var(--tier-color, rgba(255, 255, 255, 0.35));
+        background: rgba(255, 255, 255, 0.065);
+        transform: translateY(-2px);
+      }
+
+      .difficulty-card h3 {
+        margin: 0;
+        font-size: 20px;
+        font-weight: 900;
+        letter-spacing: 0.04em;
+        color: var(--tier-color, var(--text-main));
+      }
+
+      .difficulty-card p {
+        margin: 4px 0 0;
+        font-size: 12.5px;
+        color: var(--text-muted);
+        line-height: 1.45;
+      }
+
+      .difficulty-card-meta {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 8px;
+        border-top: 1px solid rgba(255, 255, 255, 0.08);
+        padding-top: 10px;
+        font-size: 12px;
+        color: var(--text-muted);
+        font-variant-numeric: tabular-nums;
+      }
+
       .menu-header-row {
         display: flex;
         justify-content: space-between;
@@ -1832,53 +1966,112 @@
         </div>
       </div>
 
-      <!-- Menu / Map Select -->
+      <!-- Menu / Wizard -->
       <div id="menu-overlay" class="overlay-backdrop">
-        <div class="modal-card">
-          <div class="menu-header-row">
-            <div>
-              <h1 class="brand-title">PodMania</h1>
-              <p class="brand-sub">Twin-turbine podracer time trials across pure dirt canyons, caves &amp; chasm jumps.</p>
+        <div class="modal-card menu-modal-compact" id="menu-modal-card">
+          <!-- Screen 1: Home -->
+          <div id="menu-screen-home">
+            <h1 class="brand-title">PodMania</h1>
+            <p class="brand-sub">Twin-turbine podracer time trials across pure dirt canyons, caves &amp; chasm jumps.</p>
+            <div class="menu-home-actions">
+              <button type="button" class="btn btn-primary btn-menu-home" id="btn-menu-start">Start Game</button>
+              <button type="button" class="btn btn-secondary btn-menu-home" id="btn-menu-htp">How to Play</button>
+              <button type="button" class="btn btn-secondary btn-menu-home" id="btn-menu-options">Options</button>
             </div>
-            <div class="menu-header-actions">
-              <button type="button" class="btn btn-secondary btn-fullscreen-menu" id="btn-menu-htp">How to Play</button>
+          </div>
+
+          <!-- Screen 2: Options -->
+          <div id="menu-screen-options" class="hidden">
+            <div class="wizard-header">
+              <button type="button" class="btn btn-secondary btn-fullscreen-menu" id="btn-options-back">← Back</button>
+              <span class="menu-section-title">Options</span>
+              <span style="width: 68px;"></span>
+            </div>
+            <div class="audio-settings-panel" style="margin-top: 0;">
+              <span class="menu-section-title">Volume</span>
+              <div class="audio-settings-grid" style="grid-template-columns: 1fr;">
+                <label class="audio-slider-row" for="slider-menu-sfx">
+                  <span class="audio-slider-header">
+                    <span>SFX Volume</span>
+                    <span class="audio-slider-val" id="val-menu-sfx">100%</span>
+                  </span>
+                  <input class="audio-range" id="slider-menu-sfx" type="range" min="0" max="100" step="1" value="100" />
+                </label>
+                <label class="audio-slider-row" for="slider-menu-music">
+                  <span class="audio-slider-header">
+                    <span>Music Volume</span>
+                    <span class="audio-slider-val" id="val-menu-music">100%</span>
+                  </span>
+                  <input class="audio-range" id="slider-menu-music" type="range" min="0" max="100" step="1" value="100" />
+                </label>
+              </div>
+            </div>
+            <div class="modal-actions" style="justify-content: center; margin-top: 16px;">
               <button type="button" class="btn btn-secondary btn-fullscreen-menu" id="btn-menu-fullscreen" aria-pressed="false">Fullscreen</button>
             </div>
           </div>
-          <div class="menu-section-header">
-            <span class="menu-section-title">1. Pod Modification</span>
-            <span class="mod-badge-tag" id="menu-selected-mod-pill">Equipped: Unmodified Pod</span>
-          </div>
-          <div class="mod-grid" id="mod-grid"></div>
-          <div class="menu-section-header" style="flex-wrap: wrap; gap: 8px;">
-            <span class="menu-section-title">2. Select Track (By Difficulty)</span>
-            <div class="difficulty-tabs" id="difficulty-tabs"></div>
-          </div>
-          <div id="map-grid"></div>
-          <div class="audio-settings-panel">
-            <span class="menu-section-title">Audio Settings</span>
-            <div class="audio-settings-grid">
-              <label class="audio-slider-row" for="slider-menu-sfx">
-                <span class="audio-slider-header">
-                  <span>SFX Volume</span>
-                  <span class="audio-slider-val" id="val-menu-sfx">100%</span>
-                </span>
-                <input class="audio-range" id="slider-menu-sfx" type="range" min="0" max="100" step="1" value="100" />
-              </label>
-              <label class="audio-slider-row" for="slider-menu-music">
-                <span class="audio-slider-header">
-                  <span>Music Volume</span>
-                  <span class="audio-slider-val" id="val-menu-music">100%</span>
-                </span>
-                <input class="audio-range" id="slider-menu-music" type="range" min="0" max="100" step="1" value="100" />
-              </label>
+
+          <!-- Wizard Step 1: Choose Pod -->
+          <div id="menu-screen-pod" class="hidden">
+            <div class="wizard-header">
+              <button type="button" class="btn btn-secondary btn-fullscreen-menu" id="btn-pod-back">← Back</button>
+              <div class="wizard-steps" aria-label="Setup steps">
+                <span class="wizard-step active">1. Pod</span>
+                <span class="wizard-step-sep">›</span>
+                <span class="wizard-step">2. Difficulty</span>
+                <span class="wizard-step-sep">›</span>
+                <span class="wizard-step">3. Track</span>
+              </div>
+              <span class="mod-badge-tag" id="menu-selected-mod-pill">Equipped: Unmodified Pod</span>
+            </div>
+            <div class="menu-section-header">
+              <span class="menu-section-title">Step 1 — Choose Your Pod</span>
+            </div>
+            <div class="mod-grid" id="mod-grid"></div>
+            <div class="wizard-footer">
+              <button type="button" class="btn btn-primary" id="btn-pod-next">Next: Choose Difficulty →</button>
             </div>
           </div>
-          <div class="controls-quick-strip">
-            <div>
-              <strong>Quick Controls:</strong> Left <kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><kbd>F</kbd> &amp; Right <kbd>K</kbd><kbd>L</kbd><kbd>;</kbd><kbd>'</kbd> (or Xbox L/R Sticks / mobile sliders) · <kbd>Space</kbd> / <kbd>RB</kbd> Mod Tank · <kbd>Backspace</kbd> Last CP · <kbd>R</kbd> Restart
+
+          <!-- Wizard Step 2: Choose Difficulty -->
+          <div id="menu-screen-difficulty" class="hidden">
+            <div class="wizard-header">
+              <button type="button" class="btn btn-secondary btn-fullscreen-menu" id="btn-diff-back">← Back</button>
+              <div class="wizard-steps" aria-label="Setup steps">
+                <span class="wizard-step done">1. Pod</span>
+                <span class="wizard-step-sep">›</span>
+                <span class="wizard-step active">2. Difficulty</span>
+                <span class="wizard-step-sep">›</span>
+                <span class="wizard-step">3. Track</span>
+              </div>
+              <span class="mod-badge-tag" id="wizard-diff-mod-pill">Stock Pod</span>
             </div>
-            <button type="button" class="btn btn-secondary btn-fullscreen-menu" id="btn-menu-htp-footer">Animated Guide</button>
+            <div class="menu-section-header">
+              <span class="menu-section-title">Step 2 — Choose Map Difficulty</span>
+            </div>
+            <div class="difficulty-wizard-grid" id="difficulty-wizard-grid"></div>
+          </div>
+
+          <!-- Wizard Step 3: Choose Map -->
+          <div id="menu-screen-map" class="hidden">
+            <div class="wizard-header">
+              <button type="button" class="btn btn-secondary btn-fullscreen-menu" id="btn-map-back">← Back</button>
+              <div class="wizard-steps" aria-label="Setup steps">
+                <span class="wizard-step done">1. Pod</span>
+                <span class="wizard-step-sep">›</span>
+                <span class="wizard-step done">2. Difficulty</span>
+                <span class="wizard-step-sep">›</span>
+                <span class="wizard-step active">3. Track</span>
+              </div>
+              <div class="wizard-pills">
+                <span class="mod-badge-tag" id="wizard-map-mod-pill">Stock Pod</span>
+                <span class="mod-badge-tag" id="wizard-map-diff-pill">Easy</span>
+              </div>
+            </div>
+            <div class="menu-section-header">
+              <span class="menu-section-title" id="wizard-map-title">Step 3 — Select Track</span>
+            </div>
+            <div id="map-grid"></div>
           </div>
         </div>
       </div>
@@ -1912,7 +2105,7 @@
             <button class="btn btn-secondary" id="btn-pause-fullscreen" aria-pressed="false">Fullscreen</button>
             <button class="btn btn-secondary" id="btn-pause-hud">HUD: Full (H)</button>
             <button class="btn btn-secondary" id="btn-pause-restart">Restart (R)</button>
-            <button class="btn btn-secondary" id="btn-pause-menu">Map Select</button>
+            <button class="btn btn-secondary" id="btn-pause-menu">Main Menu</button>
           </div>
         </div>
       </div>
@@ -1950,7 +2143,7 @@
             </div>
           </div>
           <div class="modal-actions">
-            <button class="btn btn-secondary" id="btn-finish-menu">Map Select</button>
+            <button class="btn btn-secondary" id="btn-finish-menu">Main Menu</button>
             <button class="btn btn-primary" id="btn-finish-retry">Race Again (R)</button>
           </div>
         </div>

@@ -70,12 +70,22 @@ export class HudController {
   private readonly touchFingerLeftEl = document.getElementById('touch-finger-left')!;
   private readonly touchFingerRightEl = document.getElementById('touch-finger-right')!;
   private readonly menuEl = document.getElementById('menu-overlay')!;
+  private readonly menuModalCardEl = document.getElementById('menu-modal-card')!;
+  private readonly menuScreenHomeEl = document.getElementById('menu-screen-home')!;
+  private readonly menuScreenOptionsEl = document.getElementById('menu-screen-options')!;
+  private readonly menuScreenPodEl = document.getElementById('menu-screen-pod')!;
+  private readonly menuScreenDifficultyEl = document.getElementById('menu-screen-difficulty')!;
+  private readonly menuScreenMapEl = document.getElementById('menu-screen-map')!;
   private readonly pauseEl = document.getElementById('pause-overlay')!;
   private readonly wreckedEl = document.getElementById('wrecked-overlay')!;
   private readonly finishEl = document.getElementById('finish-overlay')!;
   private readonly modGridEl = document.getElementById('mod-grid')!;
   private readonly menuModPillEl = document.getElementById('menu-selected-mod-pill')!;
-  private readonly diffTabsEl = document.getElementById('difficulty-tabs')!;
+  private readonly wizardDiffModPillEl = document.getElementById('wizard-diff-mod-pill')!;
+  private readonly wizardMapModPillEl = document.getElementById('wizard-map-mod-pill')!;
+  private readonly wizardMapDiffPillEl = document.getElementById('wizard-map-diff-pill')!;
+  private readonly wizardMapTitleEl = document.getElementById('wizard-map-title')!;
+  private readonly diffWizardGridEl = document.getElementById('difficulty-wizard-grid')!;
   private readonly mapGridEl = document.getElementById('map-grid')!;
 
   private readonly mapNameEl = document.getElementById('hud-map-name')!;
@@ -131,7 +141,8 @@ export class HudController {
 
   private splitHideTimeout: number | null = null;
   private badgeHideTimeout: number | null = null;
-  private activeDifficultyFilter: MapDifficulty | 'all' = 'all';
+  private activeDifficultyFilter: MapDifficulty = 'easy';
+  private lastStorage: StorageManager | null = null;
   private minimalHud = localStorage.getItem('podmania.hudMinimal') === '1';
   private lastWreckQuipIdx = -1;
   private currentMod: PodModificationId = 'none';
@@ -154,8 +165,16 @@ export class HudController {
     document.getElementById('btn-pause-fullscreen')?.addEventListener('click', () => this.actions.onToggleFullscreen());
     document.getElementById('btn-menu-fullscreen')?.addEventListener('click', () => this.actions.onToggleFullscreen());
     document.getElementById('btn-menu-htp')?.addEventListener('click', () => this.actions.onOpenHowToPlay());
-    document.getElementById('btn-menu-htp-footer')?.addEventListener('click', () => this.actions.onOpenHowToPlay());
     document.getElementById('btn-pause-htp')?.addEventListener('click', () => this.actions.onOpenHowToPlay());
+
+    // Menu Wizard Navigation
+    document.getElementById('btn-menu-start')?.addEventListener('click', () => this.setMenuScreen('pod'));
+    document.getElementById('btn-menu-options')?.addEventListener('click', () => this.setMenuScreen('options'));
+    document.getElementById('btn-options-back')?.addEventListener('click', () => this.setMenuScreen('home'));
+    document.getElementById('btn-pod-back')?.addEventListener('click', () => this.setMenuScreen('home'));
+    document.getElementById('btn-pod-next')?.addEventListener('click', () => this.setMenuScreen('difficulty'));
+    document.getElementById('btn-diff-back')?.addEventListener('click', () => this.setMenuScreen('pod'));
+    document.getElementById('btn-map-back')?.addEventListener('click', () => this.setMenuScreen('difficulty'));
 
     this.bindVolumeSliders('sfx', (vol) => this.actions.onSfxVolumeChange(vol));
     this.bindVolumeSliders('music', (vol) => this.actions.onMusicVolumeChange(vol));
@@ -246,8 +265,10 @@ export class HudController {
     this.pauseEl.classList.toggle('hidden', state !== 'PAUSED');
     this.wreckedEl.classList.toggle('hidden', state !== 'WRECKED');
     this.finishEl.classList.toggle('hidden', state !== 'FINISHED');
+    if (state === 'MENU') {
+      this.setMenuScreen('home');
+    }
     if (state !== 'COUNTDOWN') {
-      this.countdownEl.classList.add('hidden');
     }
     if (state === 'WRECKING' || state === 'WRECKED') {
       this.clearBadgeTimer();
@@ -264,11 +285,32 @@ export class HudController {
     }
   }
 
+  private setMenuScreen(screen: 'home' | 'options' | 'pod' | 'difficulty' | 'map'): void {
+    const isCompact = screen === 'home' || screen === 'options';
+    this.menuModalCardEl.classList.toggle('menu-modal-compact', isCompact);
+    this.menuScreenHomeEl.classList.toggle('hidden', screen !== 'home');
+    this.menuScreenOptionsEl.classList.toggle('hidden', screen !== 'options');
+    this.menuScreenPodEl.classList.toggle('hidden', screen !== 'pod');
+    this.menuScreenDifficultyEl.classList.toggle('hidden', screen !== 'difficulty');
+    this.menuScreenMapEl.classList.toggle('hidden', screen !== 'map');
+    this.menuModalCardEl.scrollTop = 0;
+  }
+
   public renderModificationMenu(selectedMod: PodModificationId): void {
+    this.currentMod = selectedMod;
     const activeDef = getModificationById(selectedMod);
-    this.menuModPillEl.textContent = `Equipped: ${activeDef.name}`;
-    this.menuModPillEl.style.borderColor = activeDef.accentColor;
-    this.menuModPillEl.style.color = activeDef.accentColor;
+    for (const pill of [
+      this.menuModPillEl,
+      this.wizardDiffModPillEl,
+      this.wizardMapModPillEl,
+    ]) {
+      pill.textContent =
+        pill === this.menuModPillEl
+          ? `Equipped: ${activeDef.name}`
+          : activeDef.shortName;
+      pill.style.borderColor = activeDef.accentColor;
+      pill.style.color = activeDef.accentColor;
+    }
 
     this.modGridEl.innerHTML = '';
     for (const mod of POD_MODIFICATIONS) {
@@ -307,118 +349,127 @@ export class HudController {
   }
 
   public renderMapMenu(storage: StorageManager, selectedMod: PodModificationId): void {
+    this.lastStorage = storage;
     this.renderModificationMenu(selectedMod);
-    this.renderDifficultyTabs(storage, selectedMod);
-    this.mapGridEl.innerHTML = '';
+    this.renderDifficultyWizardCards(storage);
+    this.renderFilteredMapGrid(storage);
+  }
 
-    const tiersToShow =
-      this.activeDifficultyFilter === 'all'
-        ? DIFFICULTY_TIERS
-        : DIFFICULTY_TIERS.filter((t) => t.id === this.activeDifficultyFilter);
+  private renderDifficultyWizardCards(storage: StorageManager): void {
+    this.diffWizardGridEl.innerHTML = '';
 
-    for (const tier of tiersToShow) {
+    for (const tier of DIFFICULTY_TIERS) {
       const tierMaps = MAP_REGISTRY.filter((m) => (m.difficulty ?? 'easy') === tier.id);
       if (tierMaps.length === 0) continue;
 
-      const sectionEl = document.createElement('div');
-      sectionEl.className = 'difficulty-group';
-      sectionEl.innerHTML = `
-        <div class="difficulty-group-header">
-          <span class="difficulty-group-title" style="color: ${tier.color};">${tier.label} (${tierMaps.length})</span>
-          <span class="difficulty-group-sub">${tier.subtitle}</span>
+      const unlockedCount = tierMaps.filter((m) => storage.isMapUnlocked(m)).length;
+      const medalCount = tierMaps.filter((m) => storage.getMapRecord(m.id).bestMedal !== 'none').length;
+
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = 'difficulty-card';
+      card.style.setProperty('--tier-color', tier.color);
+      card.innerHTML = `
+        <div>
+          <div class="map-badges-row">
+            <span class="map-pill" style="border-color: ${tier.color}; color: ${tier.color};">${tierMaps.length} Tracks</span>
+          </div>
+          <h3>${tier.label}</h3>
+          <p>${tier.subtitle}</p>
+        </div>
+        <div class="difficulty-card-meta">
+          <span>Unlocked: <strong>${unlockedCount}/${tierMaps.length}</strong></span>
+          <span>Medals: <strong>${medalCount}/${tierMaps.length}</strong></span>
         </div>
       `;
 
-      const gridEl = document.createElement('div');
-      gridEl.className = 'map-grid';
-
-      for (const map of tierMaps) {
-        const unlocked = storage.isMapUnlocked(map);
-        const record = storage.getMapRecord(map.id);
-
-        const card = document.createElement('div');
-        card.className = `map-card ${map.playable && unlocked ? 'selected-playable' : ''} ${!unlocked ? 'locked' : ''}`;
-
-        const medalText = record.bestMedal === 'none' ? 'No Medal' : record.bestMedal.toUpperCase();
-        const pbText = record.bestTimeMs !== null ? formatTimeMs(record.bestTimeMs) : '--:--.---';
-        const goldText = map.medalsMs ? formatTimeMs(map.medalsMs.gold) : '--:--.---';
-        const laps = map.laps ?? 1;
-        const isMarathon = (map.medalsMs?.gold ?? 0) >= 180000;
-
-        const badges: string[] = [
-          `<span class="map-pill" style="border-color: ${tier.color}; color: ${tier.color};">${tier.label}</span>`,
-        ];
-        if (map.isLoop || laps > 1) {
-          badges.push(`<span class="map-pill map-pill-loop">${laps}-Lap Loop</span>`);
+      card.addEventListener('click', () => {
+        this.activeDifficultyFilter = tier.id;
+        if (this.lastStorage) {
+          this.renderFilteredMapGrid(this.lastStorage);
         }
-        if (isMarathon) {
-          badges.push(`<span class="map-pill map-pill-marathon">3+ Min Epic</span>`);
-        }
+        this.setMenuScreen('map');
+      });
 
-        let statusHtml = '';
-        if (!unlocked && map.unlockRequirement) {
-          const reqMap = getMapById(map.unlockRequirement.mapId);
-          statusHtml = `<button class="btn btn-secondary" disabled>LOCKED — Beat ${map.unlockRequirement.minMedal.toUpperCase()} on ${reqMap.name}</button>`;
-        } else if (!map.playable) {
-          statusHtml = `<button class="btn btn-secondary" disabled>Coming Soon</button>`;
-        } else {
-          statusHtml = `<button class="btn btn-primary" data-map-id="${map.id}">Launch Time Trial</button>`;
-        }
-
-        card.innerHTML = `
-          <div>
-            <div class="map-badges-row">${badges.join('')}</div>
-            <div class="map-title-tag">${map.subtitle}</div>
-            <h3>${map.name}</h3>
-            <p>${map.description}</p>
-          </div>
-          <div>
-            <div class="map-stats">
-              <span>Gold: <strong>${goldText}</strong></span>
-              <span>Best: <strong>${pbText}</strong></span>
-              <span>Medal: <strong>${medalText}</strong></span>
-            </div>
-            <div style="margin-top: 12px;">${statusHtml}</div>
-          </div>
-        `;
-
-        const playBtn = card.querySelector<HTMLButtonElement>('button[data-map-id]');
-        if (playBtn) {
-          playBtn.addEventListener('click', () => this.actions.onSelectMap(map.id));
-        }
-
-        gridEl.appendChild(card);
-      }
-
-      sectionEl.appendChild(gridEl);
-      this.mapGridEl.appendChild(sectionEl);
+      this.diffWizardGridEl.appendChild(card);
     }
   }
 
-  private renderDifficultyTabs(
-    storage: StorageManager,
-    selectedMod: PodModificationId
-  ): void {
-    this.diffTabsEl.innerHTML = '';
-    const options: { id: MapDifficulty | 'all'; label: string }[] = [
-      { id: 'all', label: `All (${MAP_REGISTRY.length})` },
-      ...DIFFICULTY_TIERS.map((t) => ({
-        id: t.id,
-        label: `${t.label} (${MAP_REGISTRY.filter((m) => (m.difficulty ?? 'easy') === t.id).length})`,
-      })),
-    ];
+  private renderFilteredMapGrid(storage: StorageManager): void {
+    this.mapGridEl.innerHTML = '';
 
-    for (const opt of options) {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = `diff-tab ${this.activeDifficultyFilter === opt.id ? 'active' : ''}`;
-      btn.textContent = opt.label;
-      btn.addEventListener('click', () => {
-        this.activeDifficultyFilter = opt.id;
-        this.renderMapMenu(storage, selectedMod);
-      });
-      this.diffTabsEl.appendChild(btn);
+    const tier =
+      DIFFICULTY_TIERS.find((t) => t.id === this.activeDifficultyFilter) ??
+      DIFFICULTY_TIERS[0];
+    const tierMaps = MAP_REGISTRY.filter((m) => (m.difficulty ?? 'easy') === tier.id);
+
+    this.wizardMapDiffPillEl.textContent = tier.label;
+    this.wizardMapDiffPillEl.style.borderColor = tier.color;
+    this.wizardMapDiffPillEl.style.color = tier.color;
+    this.wizardMapTitleEl.textContent = `Step 3 — Select ${tier.label} Track (${tierMaps.length})`;
+
+    const gridEl = document.createElement('div');
+    gridEl.className = 'map-grid';
+
+    for (const map of tierMaps) {
+      const unlocked = storage.isMapUnlocked(map);
+      const record = storage.getMapRecord(map.id);
+
+      const card = document.createElement('div');
+      card.className = `map-card ${map.playable && unlocked ? 'selected-playable' : ''} ${!unlocked ? 'locked' : ''}`;
+
+      const medalText = record.bestMedal === 'none' ? 'No Medal' : record.bestMedal.toUpperCase();
+      const pbText = record.bestTimeMs !== null ? formatTimeMs(record.bestTimeMs) : '--:--.---';
+      const goldText = map.medalsMs ? formatTimeMs(map.medalsMs.gold) : '--:--.---';
+      const laps = map.laps ?? 1;
+      const isMarathon = (map.medalsMs?.gold ?? 0) >= 180000;
+
+      const badges: string[] = [
+        `<span class="map-pill" style="border-color: ${tier.color}; color: ${tier.color};">${tier.label}</span>`,
+      ];
+      if (map.isLoop || laps > 1) {
+        badges.push(`<span class="map-pill map-pill-loop">${laps}-Lap Loop</span>`);
+      }
+      if (isMarathon) {
+        badges.push(`<span class="map-pill map-pill-marathon">3+ Min Epic</span>`);
+      }
+
+      let statusHtml = '';
+      if (!unlocked && map.unlockRequirement) {
+        const reqMap = getMapById(map.unlockRequirement.mapId);
+        statusHtml = `<button class="btn btn-secondary" disabled>LOCKED — Beat ${map.unlockRequirement.minMedal.toUpperCase()} on ${reqMap.name}</button>`;
+      } else if (!map.playable) {
+        statusHtml = `<button class="btn btn-secondary" disabled>Coming Soon</button>`;
+      } else {
+        statusHtml = `<button class="btn btn-primary" data-map-id="${map.id}">Launch Time Trial</button>`;
+      }
+
+      card.innerHTML = `
+        <div>
+          <div class="map-badges-row">${badges.join('')}</div>
+          <div class="map-title-tag">${map.subtitle}</div>
+          <h3>${map.name}</h3>
+          <p>${map.description}</p>
+        </div>
+        <div>
+          <div class="map-stats">
+            <span>Gold: <strong>${goldText}</strong></span>
+            <span>Best: <strong>${pbText}</strong></span>
+            <span>Medal: <strong>${medalText}</strong></span>
+          </div>
+          <div style="margin-top: 12px;">${statusHtml}</div>
+        </div>
+      `;
+
+      const playBtn = card.querySelector<HTMLButtonElement>('button[data-map-id]');
+      if (playBtn) {
+        playBtn.addEventListener('click', () => this.actions.onSelectMap(map.id));
+      }
+
+      gridEl.appendChild(card);
     }
+
+    this.mapGridEl.appendChild(gridEl);
   }
 
   private updateModTankLabel(): void {
