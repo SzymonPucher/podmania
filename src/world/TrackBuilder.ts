@@ -1044,7 +1044,7 @@ export class TrackBuilder {
             wy += (s.stepOffset ?? 0) + trough + bank;
             tmpCol.copy(uFloor > 0.82 ? colCliffRim : colSandstone).lerp(colGroove, 0.35);
           } else if (s.feature === 'void_gap') {
-            wy -= 82 + (1 - uFloor * uFloor) * 14;
+            wy -= 4.0;
             tmpCol.copy(colVoidAbyss);
           } else if (s.feature === 'crumbling_bridge') {
             const chunkIdx = Math.floor(s.distance / 14);
@@ -1125,7 +1125,7 @@ export class TrackBuilder {
           const bank = Math.sign(d) * halfW * Math.tan(s.bankingRad);
           if (openEdge) {
             if (s.feature === 'void_gap') {
-              wy -= 88 + wallD * 1.2;
+              wy -= 4.0;
               tmpCol.copy(colVoidAbyss);
             } else if (isViaductDeck) {
               const curbH = s.feature === 'bridge_deck' ? 0.45 : 1.8;
@@ -1189,6 +1189,9 @@ export class TrackBuilder {
     for (let r = 0; r < rows - 1; r++) {
       const f0 = this.slices[r].feature;
       const f1 = this.slices[r + 1].feature;
+      // Leave true open-air void across consecutive void_gap slices (only edge caps remain)
+      if (f0 === 'void_gap' && f1 === 'void_gap') continue;
+      const isVoidBoundary = f0 === 'void_gap' || f1 === 'void_gap';
       const viaductRow =
         f0 === 'bridge_deck' ||
         f0 === 'spiral_helix' ||
@@ -1204,12 +1207,11 @@ export class TrackBuilder {
         indices.push(a, b, d);
         indices.push(b, e, d);
 
-        // Skip inserting viaduct underside-wrap triangles into groundGrid so elevated decks
-        // never create phantom ground/wall collisions for tracks passing underneath.
+        // Skip inserting viaduct underside-wrap or void_gap edge-cap triangles into groundGrid
         const n0 = Math.abs((c / lateralSteps) * 2 - 1);
         const n1 = Math.abs(((c + 1) / lateralSteps) * 2 - 1);
         const inViaductWrap = viaductRow && (n0 > 0.7525 || n1 > 0.7525);
-        if (!inViaductWrap) {
+        if (!inViaductWrap && !isVoidBoundary) {
           this.insertTriIntoGrid(this.groundGrid, positions, a, d, b);
           this.insertTriIntoGrid(this.groundGrid, positions, b, d, e);
         }
