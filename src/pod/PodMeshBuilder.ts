@@ -1741,31 +1741,81 @@ export class PodMeshBuilder {
       this.cockpitGroup.add(lowerFinGroup);
     }
 
-    // 8. Clean closed stealth stern bezel with weathered dust & orange corner plates (ZERO thruster/lights)
-    const sternShape = new THREE.Shape();
-    sternShape.moveTo(-0.22, -0.09);
-    sternShape.lineTo(0.22, -0.09);
-    sternShape.lineTo(0.19, 0.09);
-    sternShape.lineTo(-0.19, 0.09);
-    sternShape.closePath();
-    const sternBezelGeo = new THREE.ExtrudeGeometry(sternShape, {
-      depth: 0.05,
-      bevelEnabled: true,
-      bevelThickness: 0.018,
-      bevelSize: 0.018,
-      bevelSegments: 4,
-    });
-    sternBezelGeo.translate(0, 0.06, 1.27);
-    this.cockpitGroup.add(new THREE.Mesh(sternBezelGeo, mats.gunmetal));
+    // 8. Split "Swallowtail" stealth rear shroud & central inertial damper bay (ZERO thruster, zero z-fighting)
+    // Recessed gunmetal stern bulkhead seated cleanly proud of hull rear bevel (z = 1.34 -> 1.38)
+    const sternBulkheadGeo = new THREE.BoxGeometry(0.30, 0.17, 0.09);
+    sternBulkheadGeo.translate(0, 0.05, 1.335);
+    const sternBulkheadMesh = new THREE.Mesh(sternBulkheadGeo, mats.gunmetal);
+    sternBulkheadMesh.castShadow = true;
+    this.cockpitGroup.add(sternBulkheadMesh);
 
-    const sternDustPlateGeo = new THREE.BoxGeometry(0.36, 0.05, 0.03);
-    sternDustPlateGeo.translate(0, -0.015, 1.325);
-    this.cockpitGroup.add(new THREE.Mesh(sternDustPlateGeo, mats.cabinDust));
+    // Twin beveled left/right swallowtail prongs framing the central damper bay
+    const prongPts: ReadonlyArray<[number, number]> = [
+      [0.11, 1.22],
+      [0.26, 1.20],
+      [0.24, 1.48],
+      [0.17, 1.59],
+      [0.11, 1.53],
+    ];
+    for (const s of [-1, 1] as const) {
+      const prongShape = new THREE.Shape();
+      const ordered = s > 0 ? prongPts : [...prongPts].reverse();
+      prongShape.moveTo(s * ordered[0][0], ordered[0][1]);
+      for (let i = 1; i < ordered.length; i++) {
+        prongShape.lineTo(s * ordered[i][0], ordered[i][1]);
+      }
+      prongShape.closePath();
+
+      const prongGeo = new THREE.ExtrudeGeometry(prongShape, {
+        depth: 0.11,
+        curveSegments: 12,
+        bevelEnabled: true,
+        bevelThickness: 0.024,
+        bevelSize: 0.018,
+        bevelSegments: 4,
+      });
+      prongGeo.rotateX(Math.PI / 2);
+      prongGeo.translate(0, 0.105, 0);
+      const prongMesh = new THREE.Mesh(prongGeo, mats.cabinSlate);
+      prongMesh.castShadow = true;
+      this.cockpitGroup.add(prongMesh);
+
+      // Crisp racing-orange upper outer bevel trim on each tail prong
+      const prongOrangeGeo = new THREE.BoxGeometry(0.055, 0.026, 0.24);
+      prongOrangeGeo.rotateY(s * -0.16);
+      prongOrangeGeo.translate(s * 0.20, 0.138, 1.42);
+      this.cockpitGroup.add(new THREE.Mesh(prongOrangeGeo, mats.cabinOrange));
+
+      // Compact under-prong gunmetal aero strake
+      const prongStrakeGeo = new THREE.BoxGeometry(0.024, 0.055, 0.22);
+      prongStrakeGeo.rotateY(s * -0.12);
+      prongStrakeGeo.translate(s * 0.185, -0.045, 1.42);
+      this.cockpitGroup.add(new THREE.Mesh(prongStrakeGeo, mats.gunmetal));
+    }
+
+    // Horizontal ribbed inertial damper drum cradled inside the swallowtail notch
+    const damperDrumGeo = new THREE.CylinderGeometry(0.048, 0.048, 0.19, 20);
+    damperDrumGeo.rotateZ(Math.PI / 2);
+    damperDrumGeo.translate(0, 0.05, 1.455);
+    const damperDrumMesh = new THREE.Mesh(damperDrumGeo, mats.gunmetal);
+    damperDrumMesh.castShadow = true;
+    this.cockpitGroup.add(damperDrumMesh);
+
+    const damperTelemetryGeo = new THREE.CylinderGeometry(0.053, 0.053, 0.016, 20);
+    damperTelemetryGeo.rotateZ(Math.PI / 2);
+    damperTelemetryGeo.translate(0, 0.05, 1.455);
+    this.cockpitGroup.add(new THREE.Mesh(damperTelemetryGeo, mats.couplerGlow));
 
     for (const s of [-1, 1] as const) {
-      const sternOrangeTabGeo = new THREE.BoxGeometry(0.09, 0.075, 0.032);
-      sternOrangeTabGeo.translate(s * 0.14, 0.09, 1.325);
-      this.cockpitGroup.add(new THREE.Mesh(sternOrangeTabGeo, mats.cabinOrange));
+      const collarGeo = new THREE.CylinderGeometry(0.056, 0.056, 0.022, 16);
+      collarGeo.rotateZ(Math.PI / 2);
+      collarGeo.translate(s * 0.082, 0.05, 1.455);
+      this.cockpitGroup.add(new THREE.Mesh(collarGeo, mats.steel));
+
+      const ribGeo = new THREE.TorusGeometry(0.050, 0.008, 8, 20);
+      ribGeo.rotateY(Math.PI / 2);
+      ribGeo.translate(s * 0.042, 0.05, 1.455);
+      this.cockpitGroup.add(new THREE.Mesh(ribGeo, mats.copper));
     }
 
     // 8. Compact centered under-belly cyan repulsor hover pad (smooth rounded-octagonal emitter)
