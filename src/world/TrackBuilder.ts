@@ -51,6 +51,258 @@ function lerp(a: number, b: number, t: number): number {
   return a + (b - a) * t;
 }
 
+interface SurfaceTextures {
+  map: THREE.CanvasTexture;
+  roughnessMap: THREE.CanvasTexture;
+  bumpMap: THREE.CanvasTexture;
+}
+
+let cachedGroundTextures: SurfaceTextures | null = null;
+let cachedRampTextures: SurfaceTextures | null = null;
+
+function configureTileTexture(canvas: HTMLCanvasElement, isSRGB: boolean): THREE.CanvasTexture {
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.anisotropy = 4;
+  if (isSRGB) {
+    tex.colorSpace = THREE.SRGBColorSpace;
+  }
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function createCanvasPair(size: number): {
+  colorCanvas: HTMLCanvasElement;
+  cCtx: CanvasRenderingContext2D;
+  roughCanvas: HTMLCanvasElement;
+  rCtx: CanvasRenderingContext2D;
+  bumpCanvas: HTMLCanvasElement;
+  bCtx: CanvasRenderingContext2D;
+} {
+  const colorCanvas = document.createElement('canvas');
+  const roughCanvas = document.createElement('canvas');
+  const bumpCanvas = document.createElement('canvas');
+  colorCanvas.width = roughCanvas.width = bumpCanvas.width = size;
+  colorCanvas.height = roughCanvas.height = bumpCanvas.height = size;
+  return {
+    colorCanvas,
+    cCtx: colorCanvas.getContext('2d')!,
+    roughCanvas,
+    rCtx: roughCanvas.getContext('2d')!,
+    bumpCanvas,
+    bCtx: bumpCanvas.getContext('2d')!,
+  };
+}
+
+function drawWrapped(
+  size: number,
+  x: number,
+  y: number,
+  margin: number,
+  drawFn: (wx: number, wy: number) => void
+): void {
+  const oxList = [0];
+  if (x < margin) oxList.push(size);
+  else if (x > size - margin) oxList.push(-size);
+
+  const oyList = [0];
+  if (y < margin) oyList.push(size);
+  else if (y > size - margin) oyList.push(-size);
+
+  for (const ox of oxList) {
+    for (const oy of oyList) {
+      drawFn(x + ox, y + oy);
+    }
+  }
+}
+
+function getGroundSurfaceTextures(): SurfaceTextures {
+  if (cachedGroundTextures) return cachedGroundTextures;
+
+  const size = 512;
+  const { colorCanvas, cCtx, roughCanvas, rCtx, bumpCanvas, bCtx } = createCanvasPair(size);
+
+  cCtx.fillStyle = 'rgb(232, 232, 232)';
+  cCtx.fillRect(0, 0, size, size);
+  rCtx.fillStyle = 'rgb(224, 224, 224)';
+  rCtx.fillRect(0, 0, size, size);
+  bCtx.fillStyle = 'rgb(128, 128, 128)';
+  bCtx.fillRect(0, 0, size, size);
+
+  let seed = 1337;
+  const rand = (): number => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+
+  // Broad tonal patches so flat-gradient ramps and terrain have organic variation
+  for (let i = 0; i < 140; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const rad = 18 + rand() * 44;
+    const dark = rand() > 0.45;
+    const cVal = dark ? 190 + Math.floor(rand() * 25) : 242 + Math.floor(rand() * 13);
+    const alpha = 0.08 + rand() * 0.1;
+
+    drawWrapped(size, x, y, rad, (wx, wy) => {
+      cCtx.fillStyle = `rgba(${cVal}, ${cVal}, ${cVal}, ${alpha})`;
+      cCtx.beginPath();
+      cCtx.arc(wx, wy, rad, 0, Math.PI * 2);
+      cCtx.fill();
+    });
+
+    const rVal = dark ? 245 : 195;
+    drawWrapped(size, x, y, rad, (wx, wy) => {
+      rCtx.fillStyle = `rgba(${rVal}, ${rVal}, ${rVal}, ${alpha * 1.4})`;
+      rCtx.beginPath();
+      rCtx.arc(wx, wy, rad, 0, Math.PI * 2);
+      rCtx.fill();
+    });
+  }
+
+  // Subtle longitudinal erosion / tire-track striations along V
+  for (let i = 0; i < 110; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const w = 1.5 + rand() * 4.5;
+    const h = 28 + rand() * 90;
+    const shade = rand() > 0.5 ? 185 : 248;
+    const alpha = 0.07 + rand() * 0.1;
+
+    drawWrapped(size, x, y, h, (wx, wy) => {
+      cCtx.fillStyle = `rgba(${shade}, ${shade}, ${shade}, ${alpha})`;
+      cCtx.fillRect(wx, wy, w, h);
+    });
+    drawWrapped(size, x, y, h, (wx, wy) => {
+      const bShade = shade < 210 ? 105 : 148;
+      bCtx.fillStyle = `rgba(${bShade}, ${bShade}, ${bShade}, ${alpha * 1.3})`;
+      bCtx.fillRect(wx, wy, w, h);
+    });
+  }
+
+  // Fine grit, pebbles, and mineral speckles
+  for (let i = 0; i < 3600; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const rw = 1 + rand() * 3.2;
+    const rh = 1 + rand() * 2.8;
+    const isDark = rand() > 0.4;
+    const cVal = isDark ? 140 + Math.floor(rand() * 50) : 240 + Math.floor(rand() * 15);
+    const alpha = 0.18 + rand() * 0.25;
+
+    drawWrapped(size, x, y, 4, (wx, wy) => {
+      cCtx.fillStyle = `rgba(${cVal}, ${cVal}, ${cVal}, ${alpha})`;
+      cCtx.fillRect(wx, wy, rw, rh);
+    });
+    drawWrapped(size, x, y, 4, (wx, wy) => {
+      const rVal = isDark ? 250 : 165;
+      rCtx.fillStyle = `rgba(${rVal}, ${rVal}, ${rVal}, ${alpha})`;
+      rCtx.fillRect(wx, wy, rw, rh);
+    });
+    drawWrapped(size, x, y, 4, (wx, wy) => {
+      const bVal = isDark ? 88 : 176;
+      bCtx.fillStyle = `rgba(${bVal}, ${bVal}, ${bVal}, ${alpha})`;
+      bCtx.fillRect(wx, wy, rw, rh);
+    });
+  }
+
+  // Subtle rock / compacted-dirt hairline cracks
+  cCtx.lineCap = 'round';
+  bCtx.lineCap = 'round';
+  for (let i = 0; i < 75; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const dx = (rand() - 0.5) * 34;
+    const dy = (rand() - 0.5) * 34;
+    const lw = 0.8 + rand() * 1.2;
+    drawWrapped(size, x, y, 36, (wx, wy) => {
+      cCtx.strokeStyle = 'rgba(150, 150, 150, 0.22)';
+      cCtx.lineWidth = lw;
+      cCtx.beginPath();
+      cCtx.moveTo(wx, wy);
+      cCtx.lineTo(wx + dx, wy + dy);
+      cCtx.stroke();
+    });
+    drawWrapped(size, x, y, 36, (wx, wy) => {
+      bCtx.strokeStyle = 'rgba(75, 75, 75, 0.32)';
+      bCtx.lineWidth = lw;
+      bCtx.beginPath();
+      bCtx.moveTo(wx, wy);
+      bCtx.lineTo(wx + dx, wy + dy);
+      bCtx.stroke();
+    });
+  }
+
+  cachedGroundTextures = {
+    map: configureTileTexture(colorCanvas, true),
+    roughnessMap: configureTileTexture(roughCanvas, false),
+    bumpMap: configureTileTexture(bumpCanvas, false),
+  };
+  return cachedGroundTextures;
+}
+
+function getRampDeckTextures(): SurfaceTextures {
+  if (cachedRampTextures) return cachedRampTextures;
+
+  const size = 256;
+  const { colorCanvas, cCtx, roughCanvas, rCtx, bumpCanvas, bCtx } = createCanvasPair(size);
+
+  cCtx.fillStyle = 'rgb(205, 215, 228)';
+  cCtx.fillRect(0, 0, size, size);
+  rCtx.fillStyle = 'rgb(135, 135, 135)';
+  rCtx.fillRect(0, 0, size, size);
+  bCtx.fillStyle = 'rgb(128, 128, 128)';
+  bCtx.fillRect(0, 0, size, size);
+
+  // Horizontal non-slip deck ribs
+  for (let y = 0; y < size; y += 16) {
+    cCtx.fillStyle = 'rgba(245, 250, 255, 0.22)';
+    cCtx.fillRect(0, y, size, 4);
+    cCtx.fillStyle = 'rgba(110, 125, 145, 0.25)';
+    cCtx.fillRect(0, y + 4, size, 2);
+
+    bCtx.fillStyle = 'rgb(175, 175, 175)';
+    bCtx.fillRect(0, y, size, 4);
+    bCtx.fillStyle = 'rgb(95, 95, 95)';
+    bCtx.fillRect(0, y + 4, size, 2);
+
+    rCtx.fillStyle = 'rgb(170, 170, 170)';
+    rCtx.fillRect(0, y, size, 5);
+  }
+
+  // Vertical panel seams
+  for (let x = 0; x < size; x += 64) {
+    cCtx.fillStyle = 'rgba(90, 105, 125, 0.35)';
+    cCtx.fillRect(x, 0, 2, size);
+    bCtx.fillStyle = 'rgb(70, 70, 70)';
+    bCtx.fillRect(x, 0, 2, size);
+  }
+
+  // Scuff and grit specks
+  let seed = 4242;
+  const rand = (): number => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+  for (let i = 0; i < 650; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const w = 1 + rand() * 3;
+    const h = 1 + rand() * 3;
+    const shade = rand() > 0.5 ? 245 : 130;
+    cCtx.fillStyle = `rgba(${shade}, ${shade}, ${shade}, 0.16)`;
+    cCtx.fillRect(x, y, w, h);
+  }
+
+  cachedRampTextures = {
+    map: configureTileTexture(colorCanvas, true),
+    roughnessMap: configureTileTexture(roughCanvas, false),
+    bumpMap: configureTileTexture(bumpCanvas, false),
+  };
+  return cachedRampTextures;
+}
+
 interface BiomePalette {
   groove: number;
   dirtEdge: number;
@@ -613,6 +865,7 @@ export class TrackBuilder {
 
     const positions = new Float32Array(rows * cols * 3);
     const colors = new Float32Array(rows * cols * 3);
+    const uvs = new Float32Array(rows * cols * 2);
 
     const pal = BIOME_PALETTES[this.biome];
     const colGroove = new THREE.Color(pal.groove);
@@ -859,8 +1112,15 @@ export class TrackBuilder {
         positions[idx + 1] = wy;
         positions[idx + 2] = wz;
 
+        const uvIdx = (r * cols + c) * 2;
+        uvs[uvIdx] = d / 16;
+        uvs[uvIdx + 1] = s.distance / 16;
+
         if (s.feature === 'cave' || s.feature === 'stalactite_corridor') {
           tmpCol.multiplyScalar(0.62);
+        } else if (s.feature !== 'void_gap') {
+          const colJitter = (hash2D(wx * 0.23, wz * 0.23) - 0.5) * 0.07;
+          tmpCol.offsetHSL(0, 0, colJitter);
         }
 
         colors[idx] = tmpCol.r;
@@ -888,11 +1148,17 @@ export class TrackBuilder {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
     geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
     geo.setIndex(indices);
     geo.computeVertexNormals();
 
+    const groundTex = getGroundSurfaceTextures();
     const mat = new THREE.MeshStandardMaterial({
       vertexColors: true,
+      map: groundTex.map,
+      roughnessMap: groundTex.roughnessMap,
+      bumpMap: groundTex.bumpMap,
+      bumpScale: 0.35,
       flatShading: true,
       roughness: 0.92,
       metalness: 0.04,
@@ -1434,16 +1700,38 @@ export class TrackBuilder {
       p10.x, p10.y, p10.z, b11.x, b11.y, b11.z, p11.x, p11.y, p11.z,
     ]);
 
+    const uMax = width / 6;
+    const vMax = length / 6;
+    const hMax = height / 6;
+    const rampUvs = new Float32Array([
+      // Top ramp slope
+      0, 0, uMax, 0, 0, vMax,
+      uMax, 0, uMax, vMax, 0, vMax,
+      // Back vertical face
+      0, hMax, uMax, hMax, 0, 0,
+      uMax, hMax, uMax, 0, 0, 0,
+      // Left side wall
+      0, 0, vMax, hMax, vMax, 0,
+      // Right side wall
+      0, 0, vMax, 0, vMax, hMax,
+    ]);
+
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(verts, 3));
+    geo.setAttribute('uv', new THREE.BufferAttribute(rampUvs, 2));
     geo.computeVertexNormals();
 
+    const rampTex = getRampDeckTextures();
     const rampMat = new THREE.MeshStandardMaterial({
-      color: 0x1e293b,
+      color: 0x334155,
+      map: rampTex.map,
+      roughnessMap: rampTex.roughnessMap,
+      bumpMap: rampTex.bumpMap,
+      bumpScale: 0.25,
       emissive: 0x0284c7,
-      emissiveIntensity: 0.45,
+      emissiveIntensity: 0.35,
       flatShading: true,
-      roughness: 0.35,
+      roughness: 0.5,
       side: THREE.DoubleSide,
     });
     const rampMesh = new THREE.Mesh(geo, rampMat);
