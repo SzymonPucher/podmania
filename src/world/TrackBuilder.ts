@@ -283,7 +283,13 @@ export class TrackBuilder {
     radius: number,
     headOnSpeedMs = 200 / 3.6,
     headOnCosThreshold = 0.78
-  ): { hitWall: boolean; impactSpeed: number; headOnWreck: boolean } {
+  ): {
+    hitWall: boolean;
+    hitKind: 'none' | 'wall' | 'object';
+    hitPan: number;
+    impactSpeed: number;
+    headOnWreck: boolean;
+  } {
     const slice = this.findNearestSlice(pos.x, pos.z, pos.y);
     const relX = pos.x - slice.center.x;
     const relZ = pos.z - slice.center.z;
@@ -291,6 +297,8 @@ export class TrackBuilder {
     const maxOffset = slice.canyonWidth * 0.5 - radius;
 
     let hitWall = false;
+    let hitKind: 'none' | 'wall' | 'object' = 'none';
+    let hitPan = 0;
     let impactSpeed = 0;
     let headOnWreck = false;
 
@@ -322,6 +330,8 @@ export class TrackBuilder {
         vel.x *= 0.88;
         vel.z *= 0.88;
         hitWall = true;
+        hitKind = 'wall';
+        hitPan = sign * 0.72;
       }
     }
 
@@ -332,6 +342,9 @@ export class TrackBuilder {
         impactSpeed = Math.max(impactSpeed, vel.y);
         vel.y = -vel.y * 0.25;
         hitWall = true;
+        if (hitKind === 'none') {
+          hitKind = 'wall';
+        }
       }
     }
 
@@ -367,11 +380,14 @@ export class TrackBuilder {
           vel.x *= 0.82;
           vel.z *= 0.82;
           hitWall = true;
+          hitKind = 'object';
+          const latProj = -(nx * slice.right.x + nz * slice.right.z);
+          hitPan = Math.max(-0.75, Math.min(0.75, latProj * 0.75));
         }
       }
     }
 
-    return { hitWall, impactSpeed, headOnWreck };
+    return { hitWall, hitKind, hitPan, impactSpeed, headOnWreck };
   }
 
   public findNearestSlice(x: number, z: number, y?: number): SampledSlice {

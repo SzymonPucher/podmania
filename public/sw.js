@@ -1,4 +1,4 @@
-const CACHE_NAME = 'podmania-pwa-v1';
+const CACHE_NAME = 'podmania-pwa-v6';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -7,6 +7,19 @@ const CORE_ASSETS = [
   './icons/icon-512.png',
   './icons/icon-maskable-512.png',
   './icons/icon.svg',
+  './audio/thrusters/thruster_idle.wav',
+  './audio/thrusters/thruster_roar.wav',
+  './audio/thrusters/thruster_turbine.wav',
+  './audio/thrusters/thruster_max.wav',
+  './audio/thrusters/thruster_spooldown.wav',
+  './audio/thrusters/thruster_cutoff.wav',
+  './audio/thrusters/thruster_spoolup.wav',
+  './audio/thrusters/thruster_vector_boost.wav',
+  './audio/collisions/collision_object.wav',
+  './audio/collisions/collision_ground.wav',
+  './audio/collisions/collision_wall.wav',
+  './audio/collisions/collision_heavy.wav',
+  './audio/collisions/collision_debris.wav',
 ];
 
 self.addEventListener('install', (event) => {

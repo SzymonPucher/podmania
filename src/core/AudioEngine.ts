@@ -1,45 +1,202 @@
-interface TurbineVoice {
-  saw: OscillatorNode;
-  tri: OscillatorNode;
-  noiseFilter: BiquadFilterNode;
+export type CollisionSoundKind = 'ground' | 'wall' | 'object' | 'generic';
+
+type AudioAssetKey =
+  | 'idle'
+  | 'roar'
+  | 'turbine'
+  | 'max'
+  | 'spooldown'
+  | 'cutoff'
+  | 'spoolup'
+  | 'vector_boost'
+  | 'collision_object'
+  | 'collision_ground'
+  | 'collision_wall'
+  | 'collision_heavy'
+  | 'collision_debris';
+
+const AUDIO_ASSET_URLS: Record<AudioAssetKey, string> = {
+  idle: './audio/thrusters/thruster_idle.wav',
+  roar: './audio/thrusters/thruster_roar.wav',
+  turbine: './audio/thrusters/thruster_turbine.wav',
+  max: './audio/thrusters/thruster_max.wav',
+  spooldown: './audio/thrusters/thruster_spooldown.wav',
+  cutoff: './audio/thrusters/thruster_cutoff.wav',
+  spoolup: './audio/thrusters/thruster_spoolup.wav',
+  vector_boost: './audio/thrusters/thruster_vector_boost.wav',
+  collision_object: './audio/collisions/collision_object.wav',
+  collision_ground: './audio/collisions/collision_ground.wav',
+  collision_wall: './audio/collisions/collision_wall.wav',
+  collision_heavy: './audio/collisions/collision_heavy.wav',
+  collision_debris: './audio/collisions/collision_debris.wav',
+};
+
+const IMPACT_COOLDOWN_MS: Record<CollisionSoundKind, number> = {
+  wall: 110,
+  object: 85,
+  ground: 80,
+  generic: 70,
+};
+
+const LOOP_KEYS = ['idle', 'roar', 'turbine', 'max'] as const;
+type LoopKey = (typeof LOOP_KEYS)[number];
+
+/** Ipsilateral (same-ear) vs contralateral (opposite-ear) stereo bleed gains */
+export const THRUSTER_SAME_EAR_GAIN = 1.0;
+export const THRUSTER_CROSS_EAR_GAIN = 0.2;
+
+const MASTER_GAIN_UNMUTED = 0.48;
+
+interface ActiveOneShot {
+  src: AudioBufferSourceNode;
   gain: GainNode;
-  panner: StereoPannerNode;
+}
+
+interface ThrusterTransitionState {
+  prevAbsP: number;
+  recentPeak: number;
+  wasAtZero: boolean;
+  lastUpdateTime: number;
+  lastSpooldownTime: number;
+  lastCutoffTime: number;
+  lastSpoolupTime: number;
+  activeSpooldown: ActiveOneShot | null;
+  activeCutoff: ActiveOneShot | null;
+  activeSpoolup: ActiveOneShot | null;
+}
+
+interface ThrusterVoice {
+  side: 'left' | 'right';
+  detune: number;
+  offsets: Record<LoopKey, number>;
+  loopSources: Partial<Record<LoopKey, AudioBufferSourceNode>>;
+  loopGains: Record<LoopKey, GainNode>;
+  toneFilter: BiquadFilterNode;
+  rumbleEQ: BiquadFilterNode;
+  presenceEQ: BiquadFilterNode;
+  voiceMasterGain: GainNode;
+  oneShotFilter: BiquadFilterNode;
+  stereoBus: GainNode;
+  transition: ThrusterTransitionState;
+}
+
+function clamp(v: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, v));
+}
+
+function smoothstep(edge0: number, edge1: number, x: number): number {
+  const t = clamp((x - edge0) / (edge1 - edge0), 0, 1);
+  return t * t * (3 - 2 * t);
 }
 
 export class AudioEngine {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
-  private leftVoice: TurbineVoice | null = null;
-  private rightVoice: TurbineVoice | null = null;
+  private thrusterOutGain: GainNode | null = null;
+  private thrusterLimiter: DynamicsCompressorNode | null = null;
+  private stereoMerger: ChannelMergerNode | null = null;
+
+  private leftVoice: ThrusterVoice | null = null;
+  private rightVoice: ThrusterVoice | null = null;
+  private wasEngineActive = false;
+
   private damperGain: GainNode | null = null;
   private damperFilter: BiquadFilterNode | null = null;
-  private noiseBuffer: AudioBuffer | null = null;
-  private lastBounceSoundMs = 0;
+
+  private rawBuffersPromise: Promise<Partial<Record<AudioAssetKey, ArrayBuffer>>> | null = null;
+  private decodedBuffers: Partial<Record<AudioAssetKey, AudioBuffer>> = {};
+  private buffersReady = false;
+  private decodeStarted = false;
+
+  private lastImpactTimeByKind: Record<CollisionSoundKind, number> = {
+    ground: 0,
+    wall: 0,
+    object: 0,
+    generic: 0,
+  };
   private muted = false;
   private initialized = false;
+
+  constructor() {
+    this.startPrefetch();
+  }
+
+  private startPrefetch(): void {
+    if (this.rawBuffersPromise || typeof fetch === 'undefined') return;
+    const entries = Object.entries(AUDIO_ASSET_URLS) as [AudioAssetKey, string][];
+    this.rawBuffersPromise = Promise.all(
+      entries.map(async ([key, url]) => {
+        try {
+          const resp = await fetch(url);
+          if (!resp.ok) return [key, undefined] as const;
+          const buf = await resp.arrayBuffer();
+          return [key, buf] as const;
+        } catch {
+          return [key, undefined] as const;
+        }
+      })
+    ).then((pairs) => {
+      const result: Partial<Record<AudioAssetKey, ArrayBuffer>> = {};
+      for (const [key, buf] of pairs) {
+        if (buf) result[key] = buf;
+      }
+      return result;
+    });
+  }
 
   public unlock(): void {
     if (this.initialized) {
       if (this.ctx && this.ctx.state === 'suspended') {
         void this.ctx.resume();
       }
+      if (!this.decodeStarted) {
+        void this.loadAndStartThrusterBuffers();
+      }
       return;
     }
 
-    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     if (!AudioCtx) return;
 
     this.ctx = new AudioCtx();
     this.masterGain = this.ctx.createGain();
-    this.masterGain.gain.value = this.muted ? 0 : 0.38;
+    this.masterGain.gain.value = this.muted ? 0 : MASTER_GAIN_UNMUTED;
     this.masterGain.connect(this.ctx.destination);
 
-    const noiseBuffer = this.createNoiseBuffer(this.ctx, 2.0);
-    this.noiseBuffer = noiseBuffer;
-    this.leftVoice = this.createTurbineVoice(-0.55, noiseBuffer);
-    this.rightVoice = this.createTurbineVoice(0.55, noiseBuffer);
+    // Stereo Matrix Merger (Channel 0 = Left Ear, Channel 1 = Right Ear)
+    this.stereoMerger = this.ctx.createChannelMerger(2);
 
-    // Damper thruster continuous filtered jet noise
+    this.thrusterLimiter = this.ctx.createDynamicsCompressor();
+    this.thrusterLimiter.threshold.value = -4;
+    this.thrusterLimiter.knee.value = 10;
+    this.thrusterLimiter.ratio.value = 4;
+    this.thrusterLimiter.attack.value = 0.004;
+    this.thrusterLimiter.release.value = 0.12;
+
+    this.thrusterOutGain = this.ctx.createGain();
+    this.thrusterOutGain.gain.value = 0.85;
+
+    this.stereoMerger.connect(this.thrusterLimiter);
+    this.thrusterLimiter.connect(this.thrusterOutGain);
+    this.thrusterOutGain.connect(this.masterGain);
+
+    this.leftVoice = this.createThrusterVoice('left', 0.988, {
+      idle: 0.0,
+      roar: 0.0,
+      turbine: 0.0,
+      max: 0.0,
+    });
+    this.rightVoice = this.createThrusterVoice('right', 1.012, {
+      idle: 0.47,
+      roar: 0.39,
+      turbine: 0.53,
+      max: 0.41,
+    });
+
+    // Auxiliary damper / cryo-coolant / boost hiss layer
+    const noiseBuffer = this.createNoiseBuffer(this.ctx, 2.0);
     const damperNoise = this.ctx.createBufferSource();
     damperNoise.buffer = noiseBuffer;
     damperNoise.loop = true;
@@ -58,12 +215,67 @@ export class AudioEngine {
     damperNoise.start();
 
     this.initialized = true;
+    void this.loadAndStartThrusterBuffers();
+  }
+
+  private async loadAndStartThrusterBuffers(): Promise<void> {
+    if (this.decodeStarted || !this.ctx) return;
+    this.decodeStarted = true;
+    this.startPrefetch();
+    if (!this.rawBuffersPromise) return;
+
+    try {
+      const rawMap = await this.rawBuffersPromise;
+      if (!this.ctx) return;
+      const keys = Object.keys(rawMap) as AudioAssetKey[];
+      await Promise.all(
+        keys.map(async (key) => {
+          const raw = rawMap[key];
+          if (!raw || !this.ctx) return;
+          try {
+            // slice(0) protects against detached ArrayBuffers if called repeatedly
+            this.decodedBuffers[key] = await this.ctx.decodeAudioData(raw.slice(0));
+          } catch {
+            /* ignore decode failure for individual asset */
+          }
+        })
+      );
+
+      this.buffersReady = LOOP_KEYS.every((k) => Boolean(this.decodedBuffers[k]));
+      if (this.leftVoice) this.startVoiceLoops(this.leftVoice);
+      if (this.rightVoice) this.startVoiceLoops(this.rightVoice);
+    } catch {
+      /* ignore asset loading errors */
+    }
+  }
+
+  private startVoiceLoops(voice: ThrusterVoice): void {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    for (const key of LOOP_KEYS) {
+      const buf = this.decodedBuffers[key];
+      if (!buf || voice.loopSources[key]) continue;
+      const src = this.ctx.createBufferSource();
+      src.buffer = buf;
+      src.loop = true;
+      src.loopStart = 0;
+      src.loopEnd = buf.duration;
+      src.playbackRate.setValueAtTime(voice.detune, now);
+      src.connect(voice.loopGains[key]);
+      const offsetSec = (voice.offsets[key] * buf.duration) % buf.duration;
+      src.start(now, offsetSec);
+      voice.loopSources[key] = src;
+    }
   }
 
   public toggleMute(): boolean {
     this.muted = !this.muted;
     if (this.masterGain && this.ctx) {
-      this.masterGain.gain.setTargetAtTime(this.muted ? 0 : 0.38, this.ctx.currentTime, 0.03);
+      this.masterGain.gain.setTargetAtTime(
+        this.muted ? 0 : MASTER_GAIN_UNMUTED,
+        this.ctx.currentTime,
+        0.03
+      );
     }
     return this.muted;
   }
@@ -73,10 +285,16 @@ export class AudioEngine {
   }
 
   public suspend(): void {
-    if (this.ctx && this.ctx.state === 'running') {
-      void this.ctx.suspend().catch(() => {
-        /* ignore */
-      });
+    this.wasEngineActive = false;
+    if (this.ctx) {
+      const now = this.ctx.currentTime;
+      if (this.leftVoice) this.resetVoiceTransitionState(this.leftVoice, 0, now);
+      if (this.rightVoice) this.resetVoiceTransitionState(this.rightVoice, 0, now);
+      if (this.ctx.state === 'running') {
+        void this.ctx.suspend().catch(() => {
+          /* ignore */
+        });
+      }
     }
   }
 
@@ -102,40 +320,74 @@ export class AudioEngine {
     const now = this.ctx.currentTime;
 
     if (!active) {
-      this.leftVoice?.gain.gain.setTargetAtTime(0, now, 0.08);
-      this.rightVoice?.gain.gain.setTargetAtTime(0, now, 0.08);
+      if (this.wasEngineActive) {
+        this.wasEngineActive = false;
+        if (this.leftVoice) this.resetVoiceTransitionState(this.leftVoice, 0, now);
+        if (this.rightVoice) this.resetVoiceTransitionState(this.rightVoice, 0, now);
+      }
+      this.leftVoice?.voiceMasterGain.gain.setTargetAtTime(0, now, 0.08);
+      this.rightVoice?.voiceMasterGain.gain.setTargetAtTime(0, now, 0.08);
       this.damperGain?.gain.setTargetAtTime(0, now, 0.05);
       return;
     }
 
-    const speedFactor = Math.min(1.45, speedMs / 80);
-    const effectiveBoost = Math.max(landingBoost, nitroActive ? 0.95 : 0);
+    const justActivated = !this.wasEngineActive;
+    this.wasEngineActive = true;
+
+    const speedNorm = clamp(speedMs / 90, 0, 1.4);
+    const effectiveBoost = Math.max(landingBoost, nitroActive ? 0.85 : 0);
+
     if (this.leftVoice) {
-      this.updateVoice(this.leftVoice, pLeft, speedFactor, effectiveBoost, airborneOverload, now);
-    }
-    if (this.rightVoice) {
-      this.updateVoice(this.rightVoice, pRight, speedFactor, effectiveBoost, airborneOverload, now);
+      if (justActivated) {
+        this.resetVoiceTransitionState(this.leftVoice, Math.abs(pLeft), now);
+      }
+      this.updateThrusterVoice(
+        this.leftVoice,
+        pLeft,
+        speedNorm,
+        effectiveBoost,
+        airborneOverload,
+        nitroActive,
+        now,
+        !justActivated
+      );
     }
 
-    // Afterburner / nitro / cryo-coolant / overload jet layer
+    if (this.rightVoice) {
+      if (justActivated) {
+        this.resetVoiceTransitionState(this.rightVoice, Math.abs(pRight), now);
+      }
+      this.updateThrusterVoice(
+        this.rightVoice,
+        pRight,
+        speedNorm,
+        effectiveBoost,
+        airborneOverload,
+        nitroActive,
+        now,
+        !justActivated
+      );
+    }
+
+    // Auxiliary cryo-coolant hiss & subtle boost/overload air accent
     if (this.damperGain && this.damperFilter) {
       let jetGain = 0;
       let jetFreq = 520;
-      if (nitroActive) {
-        jetGain = 0.36;
-        jetFreq = 780 + speedFactor * 260;
-      } else if (coolantActive) {
-        jetGain = 0.22;
+      if (coolantActive) {
+        jetGain = 0.19;
         jetFreq = 1850;
+      } else if (nitroActive) {
+        jetGain = 0.03;
+        jetFreq = 920 + speedNorm * 240;
       } else if (landingBoost > 0.02) {
-        jetGain = landingBoost * 0.34;
-        jetFreq = 520 + landingBoost * 420;
+        jetGain = landingBoost * 0.03;
+        jetFreq = 580 + landingBoost * 380;
       } else if (airborneOverload) {
-        jetGain = 0.22;
-        jetFreq = 920;
+        jetGain = 0.05;
+        jetFreq = 960;
       }
-      this.damperGain.gain.setTargetAtTime(jetGain, now, 0.03);
-      this.damperFilter.frequency.setTargetAtTime(jetFreq, now, 0.04);
+      this.damperGain.gain.setTargetAtTime(jetGain, now, 0.035);
+      this.damperFilter.frequency.setTargetAtTime(jetFreq, now, 0.045);
     }
   }
 
@@ -176,6 +428,33 @@ export class AudioEngine {
   public playPerfectDamp(isHugeBoost = true): void {
     if (!this.initialized || !this.ctx || !this.masterGain) return;
     const now = this.ctx.currentTime;
+
+    // Fade out any active spooldown/cutoff one-shots so touchdown ignition cuts cleanly in
+    for (const voice of [this.leftVoice, this.rightVoice]) {
+      if (!voice) continue;
+      this.fadeOutOneShot(voice.transition.activeSpooldown, now, 0.04);
+      this.fadeOutOneShot(voice.transition.activeCutoff, now, 0.04);
+      voice.transition.activeSpooldown = null;
+      voice.transition.activeCutoff = null;
+    }
+
+    if (this.decodedBuffers.vector_boost) {
+      if (isHugeBoost) {
+        this.playSampleOneShot('vector_boost', 0.56, 0.99, -0.55, 12000);
+        this.playSampleOneShot('vector_boost', 0.56, 1.025, 0.55, 12000, {
+          delaySec: 0.012,
+        });
+      } else {
+        this.playSampleOneShot('vector_boost', 0.42, 0.9, 0, 4600, {
+          fadeOutStartSec: 0.35,
+          fadeOutEndSec: 0.88,
+          stopAtSec: 0.92,
+        });
+      }
+      return;
+    }
+
+    // Minimal pre-decode fallback only
     const freqs = isHugeBoost ? [260, 520] : [260];
     freqs.forEach((startFreq, idx) => {
       if (!this.ctx || !this.masterGain) return;
@@ -196,15 +475,149 @@ export class AudioEngine {
     });
   }
 
-  public playImpact(severity: number): void {
+  private playSampleOneShot(
+    key: AudioAssetKey,
+    gainVal: number,
+    playbackRate: number,
+    pan: number,
+    lowpassHz: number,
+    opts?: {
+      delaySec?: number;
+      fadeOutStartSec?: number;
+      fadeOutEndSec?: number;
+      stopAtSec?: number;
+    }
+  ): boolean {
+    if (!this.ctx || !this.masterGain) return false;
+    const buf = this.decodedBuffers[key];
+    if (!buf) return false;
+
+    const startAt = this.ctx.currentTime + (opts?.delaySec ?? 0);
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    src.playbackRate.setValueAtTime(clamp(playbackRate, 0.5, 2.0), startAt);
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(clamp(lowpassHz, 300, 16000), startAt);
+    filter.Q.value = 0.7;
+
+    const gain = this.ctx.createGain();
+    const clampedGain = clamp(gainVal, 0.01, 1.4);
+    gain.gain.setValueAtTime(clampedGain, startAt);
+    if (opts?.fadeOutStartSec !== undefined && opts?.fadeOutEndSec !== undefined) {
+      gain.gain.setValueAtTime(clampedGain, startAt + opts.fadeOutStartSec);
+      gain.gain.exponentialRampToValueAtTime(0.001, startAt + opts.fadeOutEndSec);
+    }
+
+    const panner = this.ctx.createStereoPanner();
+    panner.pan.setValueAtTime(clamp(pan, -1, 1), startAt);
+
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(panner);
+    panner.connect(this.masterGain);
+
+    src.onended = () => {
+      try {
+        src.disconnect();
+        filter.disconnect();
+        gain.disconnect();
+        panner.disconnect();
+      } catch {
+        /* ignore */
+      }
+    };
+    src.start(startAt);
+    if (opts?.stopAtSec !== undefined) {
+      src.stop(startAt + opts.stopAtSec);
+    }
+    return true;
+  }
+
+  public playImpact(
+    severity: number,
+    kind: CollisionSoundKind = 'ground',
+    pan = 0
+  ): void {
     if (!this.initialized || !this.ctx || !this.masterGain) return;
+    const perfNow = performance.now();
+    if (perfNow - this.lastImpactTimeByKind[kind] < IMPACT_COOLDOWN_MS[kind]) {
+      return;
+    }
+    this.lastImpactTimeByKind[kind] = perfNow;
+
+    const sev = clamp(severity, 0.15, 1.3);
+    const jitter = (Math.random() - 0.5) * 0.06;
+
+    if (kind === 'ground' && this.decodedBuffers.collision_ground) {
+      this.playSampleOneShot(
+        'collision_ground',
+        0.45 + sev * 0.45,
+        0.92 + (1 - Math.min(1, sev)) * 0.14 + jitter,
+        pan * 0.4,
+        2400 + sev * 5500
+      );
+      if (sev > 0.55) {
+        this.playSampleOneShot(
+          'collision_object',
+          (sev - 0.35) * 0.38,
+          0.88 + jitter,
+          pan * 0.4,
+          3800
+        );
+      }
+      return;
+    }
+
+    if (kind === 'object' && this.decodedBuffers.collision_object) {
+      this.playSampleOneShot(
+        'collision_object',
+        0.48 + sev * 0.44,
+        0.9 + (1 - Math.min(1, sev)) * 0.18 + jitter,
+        pan,
+        3000 + sev * 6000
+      );
+      if (sev > 0.5) {
+        this.playSampleOneShot(
+          'collision_heavy',
+          (sev - 0.35) * 0.36,
+          0.95 + jitter,
+          pan,
+          3600
+        );
+      }
+      return;
+    }
+
+    if (kind === 'wall' && this.decodedBuffers.collision_wall) {
+      this.playSampleOneShot(
+        'collision_wall',
+        0.4 + sev * 0.42,
+        0.92 + (1 - Math.min(1, sev)) * 0.16 + jitter,
+        pan,
+        2800 + sev * 6200
+      );
+      if (sev > 0.55) {
+        this.playSampleOneShot(
+          'collision_heavy',
+          (sev - 0.4) * 0.35,
+          0.98 + jitter,
+          pan,
+          4200
+        );
+      }
+      return;
+    }
+
+    // Crisp synth fallback (for 'generic' warning/overheat shocks or pre-decode)
     const now = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
     osc.type = 'sawtooth';
     osc.frequency.setValueAtTime(140, now);
     osc.frequency.exponentialRampToValueAtTime(36, now + 0.24);
-    const vol = Math.min(0.42, 0.14 + severity * 0.28);
+    const vol = Math.min(0.42, 0.14 + sev * 0.28);
     gain.gain.setValueAtTime(vol, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
     osc.connect(gain);
@@ -215,9 +628,20 @@ export class AudioEngine {
 
   public playDisassemblyExplosion(): void {
     if (!this.initialized || !this.ctx || !this.masterGain) return;
-    const now = this.ctx.currentTime;
 
-    // 1. Deep sub-bass structural detonation thump
+    const hasHeavy = Boolean(this.decodedBuffers.collision_heavy);
+    const hasGround = Boolean(this.decodedBuffers.collision_ground);
+    const hasObject = Boolean(this.decodedBuffers.collision_object);
+
+    if (hasHeavy || hasGround || hasObject) {
+      if (hasHeavy) this.playSampleOneShot('collision_heavy', 0.78, 0.92, 0, 11000);
+      if (hasGround) this.playSampleOneShot('collision_ground', 0.72, 0.9, 0, 9500);
+      if (hasObject) this.playSampleOneShot('collision_object', 0.45, 0.95, 0, 9500);
+      return;
+    }
+
+    // Minimal pre-decode fallback only
+    const now = this.ctx.currentTime;
     const subOsc = this.ctx.createOscillator();
     const subGain = this.ctx.createGain();
     subOsc.type = 'triangle';
@@ -229,165 +653,346 @@ export class AudioEngine {
     subGain.connect(this.masterGain);
     subOsc.start(now);
     subOsc.stop(now + 0.8);
-
-    // 2. Electric plasma-binder snap zap
-    const zapOsc = this.ctx.createOscillator();
-    const zapGain = this.ctx.createGain();
-    zapOsc.type = 'sawtooth';
-    zapOsc.frequency.setValueAtTime(1480, now);
-    zapOsc.frequency.exponentialRampToValueAtTime(110, now + 0.24);
-    zapGain.gain.setValueAtTime(0.28, now);
-    zapGain.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
-    zapOsc.connect(zapGain);
-    zapGain.connect(this.masterGain);
-    zapOsc.start(now);
-    zapOsc.stop(now + 0.28);
-
-    // 3. Wideband explosion blast & tearing metal roar
-    if (this.noiseBuffer) {
-      const blastSrc = this.ctx.createBufferSource();
-      blastSrc.buffer = this.noiseBuffer;
-      blastSrc.loop = true;
-
-      const blastFilter = this.ctx.createBiquadFilter();
-      blastFilter.type = 'lowpass';
-      blastFilter.frequency.setValueAtTime(2400, now);
-      blastFilter.frequency.exponentialRampToValueAtTime(135, now + 1.15);
-      blastFilter.Q.value = 1.4;
-
-      const blastGain = this.ctx.createGain();
-      blastGain.gain.setValueAtTime(0.52, now);
-      blastGain.gain.exponentialRampToValueAtTime(0.001, now + 1.25);
-
-      blastSrc.connect(blastFilter);
-      blastFilter.connect(blastGain);
-      blastGain.connect(this.masterGain);
-      blastSrc.start(now);
-      blastSrc.stop(now + 1.3);
-    }
   }
 
-  public playDebrisBounce(severity: number, pan = 0): void {
-    if (!this.initialized || !this.ctx || !this.masterGain) return;
-    const perfNow = performance.now();
-    if (perfNow - this.lastBounceSoundMs < 85) return;
-    this.lastBounceSoundMs = perfNow;
-
-    const clampedSev = Math.min(1.2, Math.max(0.08, severity));
-    const now = this.ctx.currentTime;
-    const panner = this.ctx.createStereoPanner();
-    panner.pan.setValueAtTime(Math.max(-1, Math.min(1, pan)), now);
-    panner.connect(this.masterGain);
-
-    // Metallic clang + crunch
-    const osc = this.ctx.createOscillator();
-    const gain = this.ctx.createGain();
-    osc.type = 'sawtooth';
-    const basePitch = 160 + Math.random() * 140;
-    osc.frequency.setValueAtTime(basePitch, now);
-    osc.frequency.exponentialRampToValueAtTime(42, now + 0.19);
-    gain.gain.setValueAtTime(Math.min(0.32, 0.08 + clampedSev * 0.22), now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.21);
-    osc.connect(gain);
-    gain.connect(panner);
-    osc.start(now);
-    osc.stop(now + 0.22);
-
-    if (this.noiseBuffer) {
-      const nSrc = this.ctx.createBufferSource();
-      nSrc.buffer = this.noiseBuffer;
-      const nFilt = this.ctx.createBiquadFilter();
-      nFilt.type = 'bandpass';
-      nFilt.frequency.setValueAtTime(750 + Math.random() * 650, now);
-      nFilt.Q.value = 1.8;
-      const nGain = this.ctx.createGain();
-      nGain.gain.setValueAtTime(Math.min(0.24, 0.06 + clampedSev * 0.18), now);
-      nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
-      nSrc.connect(nFilt);
-      nFilt.connect(nGain);
-      nGain.connect(panner);
-      nSrc.start(now);
-      nSrc.stop(now + 0.16);
-    }
+  public playDebrisBounce(_severity: number, _pan = 0): void {
+    // Intentionally silent: keep only the initial wreck impact without repeating debris bounce/whoosh sounds
   }
 
-  private updateVoice(
-    voice: TurbineVoice,
+  private updateThrusterVoice(
+    voice: ThrusterVoice,
     power: number,
-    speedFactor: number,
+    speedNorm: number,
     landingBoost: number,
     airborneOverload: boolean,
-    now: number
+    nitroActive: boolean,
+    now: number,
+    allowTransitions: boolean
   ): void {
-    const absP = Math.abs(power);
-    const overloadJitter = airborneOverload ? (Math.random() - 0.5) * 28 : 0;
-    const baseFreq =
-      46 +
-      absP * 68 +
-      speedFactor * 36 +
-      landingBoost * 34 +
-      (power < 0 ? 18 : 0) +
-      overloadJitter;
-    voice.saw.frequency.setTargetAtTime(baseFreq, now, 0.03);
-    voice.tri.frequency.setTargetAtTime(baseFreq * 1.98, now, 0.03);
-    voice.noiseFilter.frequency.setTargetAtTime(
-      220 + absP * 1100 + speedFactor * 500 + landingBoost * 650,
-      now,
-      0.04
-    );
-    const targetGain = 0.07 + absP * 0.14 + speedFactor * 0.04 + landingBoost * 0.08;
-    voice.gain.gain.setTargetAtTime(targetGain, now, 0.04);
+    const absP = clamp(Math.abs(power), 0, 1.5);
+    const pNorm = Math.min(1.0, absP);
+    const overdrive = Math.max(0, absP - 1.0);
+    const isReverse = power < -0.04;
+
+    const idleGain =
+      0.26 + 0.24 * smoothstep(0.0, 0.45, pNorm) - 0.1 * smoothstep(0.7, 1.0, pNorm);
+    const roarGain =
+      0.04 + 0.72 * Math.pow(pNorm, 0.8) + landingBoost * 0.18 + overdrive * 0.22;
+    const turbineGain =
+      0.02 +
+      0.38 * smoothstep(0.14, 0.95, pNorm) * (0.78 + 0.28 * speedNorm) +
+      landingBoost * 0.16 +
+      overdrive * 0.24 +
+      (isReverse ? 0.14 * pNorm : 0);
+    const maxGain =
+      (0.7 * smoothstep(0.38, 1.0, pNorm) + landingBoost * 0.32 + overdrive * 0.46) *
+      (isReverse ? 0.3 : 1.0);
+
+    const overloadFlutter = airborneOverload
+      ? Math.sin(now * 47) * 0.045 + Math.sin(now * 83) * 0.025
+      : 0;
+    const detune = voice.detune;
+
+    const idleRate =
+      detune * (0.86 + pNorm * 0.42 + speedNorm * 0.1 + overdrive * 0.14 + overloadFlutter);
+    const roarRate =
+      detune *
+      (0.76 +
+        pNorm * 0.38 +
+        speedNorm * 0.14 +
+        landingBoost * 0.1 +
+        overdrive * 0.16 +
+        (isReverse ? -0.08 : 0) +
+        overloadFlutter);
+    const turbineRate =
+      detune *
+      (0.72 +
+        pNorm * 0.46 +
+        speedNorm * 0.2 +
+        landingBoost * 0.14 +
+        overdrive * 0.22 +
+        (isReverse ? -0.1 : 0) +
+        overloadFlutter);
+    const maxRate =
+      detune *
+      (0.86 +
+        pNorm * 0.24 +
+        speedNorm * 0.1 +
+        landingBoost * 0.12 +
+        overdrive * 0.18 +
+        overloadFlutter);
+
+    voice.loopGains.idle.gain.setTargetAtTime(idleGain, now, 0.045);
+    voice.loopGains.roar.gain.setTargetAtTime(roarGain, now, 0.045);
+    voice.loopGains.turbine.gain.setTargetAtTime(turbineGain, now, 0.045);
+    voice.loopGains.max.gain.setTargetAtTime(maxGain, now, 0.045);
+
+    voice.loopSources.idle?.playbackRate.setTargetAtTime(idleRate, now, 0.045);
+    voice.loopSources.roar?.playbackRate.setTargetAtTime(roarRate, now, 0.045);
+    voice.loopSources.turbine?.playbackRate.setTargetAtTime(turbineRate, now, 0.045);
+    voice.loopSources.max?.playbackRate.setTargetAtTime(maxRate, now, 0.045);
+
+    const cutoff = isReverse
+      ? 1100 + pNorm * 1600
+      : clamp(
+          750 +
+            Math.pow(pNorm, 0.78) * 5200 +
+            speedNorm * 1600 +
+            landingBoost * 1800 +
+            overdrive * 2200,
+          650,
+          9200
+        );
+    const q = isReverse ? 2.1 : 0.7 + (airborneOverload ? 1.2 : 0);
+    voice.toneFilter.frequency.setTargetAtTime(cutoff, now, 0.045);
+    voice.toneFilter.Q.setTargetAtTime(q, now, 0.045);
+
+    const rumbleGainDb = 2.5 + pNorm * 1.5 + landingBoost * 0.5 + overdrive * 0.6;
+    voice.rumbleEQ.gain.setTargetAtTime(rumbleGainDb, now, 0.045);
+
+    const presenceGainDb = 0.5 + pNorm * 2.5 + landingBoost * 0.6 + overdrive * 0.8;
+    voice.presenceEQ.gain.setTargetAtTime(presenceGainDb, now, 0.045);
+
+    const oneShotCutoff = clamp(1800 + pNorm * 6500 + speedNorm * 1800, 1400, 12000);
+    voice.oneShotFilter.frequency.setTargetAtTime(oneShotCutoff, now, 0.05);
+
+    voice.voiceMasterGain.gain.setTargetAtTime(1.0, now, 0.05);
+
+    if (allowTransitions && this.buffersReady) {
+      this.evaluateTransitions(voice, absP, speedNorm, nitroActive, now);
+    }
   }
 
-  private createTurbineVoice(pan: number, noiseBuffer: AudioBuffer): TurbineVoice {
+  private evaluateTransitions(
+    voice: ThrusterVoice,
+    absP: number,
+    speedNorm: number,
+    nitroActive: boolean,
+    now: number
+  ): void {
+    const tr = voice.transition;
+    const dt = Math.max(0.001, Math.min(0.1, now - tr.lastUpdateTime));
+    const dpdt = (absP - tr.prevAbsP) / dt;
+
+    tr.recentPeak = Math.max(absP, tr.recentPeak - 0.75 * dt);
+    if (absP <= 0.02) {
+      tr.wasAtZero = true;
+    }
+
+    const peakBeforeDrop = tr.recentPeak;
+
+    // 1. Thruster spool-down: only when cutting from >30% thrust down to 0
+    if (
+      absP <= 0.06 &&
+      tr.prevAbsP > 0.02 &&
+      peakBeforeDrop > 0.32 &&
+      now - tr.lastSpooldownTime >= 0.42
+    ) {
+      this.fadeOutOneShot(tr.activeSpoolup, now, 0.06);
+      tr.activeSpoolup = null;
+      this.fadeOutOneShot(tr.activeSpooldown, now, 0.06);
+
+      const dropSeverity = clamp(peakBeforeDrop, 0.35, 1.0);
+      const rate = voice.detune * (1.2 + (1 - dropSeverity) * 0.4);
+      const gainVal = 0.18 + dropSeverity * 0.16;
+      tr.activeSpooldown = this.triggerOneShot(voice, 'spooldown', rate, gainVal, now, 0.02);
+      tr.lastSpooldownTime = now;
+      tr.recentPeak = absP;
+    }
+
+    // 2. Deep cut to zero (e.g. 100%->0%, 70%->0%, air-coast cut, overheat shutdown)
+    if (
+      dpdt < -1.2 &&
+      absP <= 0.14 &&
+      peakBeforeDrop >= 0.58 &&
+      now - tr.lastCutoffTime >= 0.5
+    ) {
+      this.fadeOutOneShot(tr.activeCutoff, now, 0.06);
+      const rate = voice.detune * (0.95 + Math.random() * 0.07);
+      tr.activeCutoff = this.triggerOneShot(voice, 'cutoff', rate, 0.36, now, 0.015);
+      tr.lastCutoffTime = now;
+    }
+
+    // 3. Thruster spool-up: only when starting from 0 thrust up to >=10% thrust
+    if (tr.wasAtZero && absP >= 0.1) {
+      tr.wasAtZero = false;
+      if (now - tr.lastSpoolupTime >= 0.45) {
+        this.fadeOutOneShot(tr.activeSpooldown, now, 0.06);
+        tr.activeSpooldown = null;
+        this.fadeOutOneShot(tr.activeCutoff, now, 0.06);
+        tr.activeCutoff = null;
+        this.fadeOutOneShot(tr.activeSpoolup, now, 0.06);
+
+        const surgeAmount = clamp(absP, 0.3, 1.0);
+        const rate = voice.detune * (0.95 + speedNorm * 0.15 + (nitroActive ? 0.14 : 0));
+        const gainVal = 0.2 + surgeAmount * 0.18;
+        tr.activeSpoolup = this.triggerOneShot(voice, 'spoolup', rate, gainVal, now, 0.018);
+        tr.lastSpoolupTime = now;
+      }
+    }
+
+    tr.prevAbsP = absP;
+    tr.lastUpdateTime = now;
+  }
+
+  private triggerOneShot(
+    voice: ThrusterVoice,
+    key: 'spooldown' | 'cutoff' | 'spoolup',
+    playbackRate: number,
+    targetGain: number,
+    now: number,
+    attackSec: number
+  ): ActiveOneShot | null {
+    const buf = this.decodedBuffers[key];
+    if (!this.ctx || !buf) return null;
+
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    src.playbackRate.setValueAtTime(playbackRate, now);
+
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(targetGain, now + attackSec);
+
+    src.connect(gain);
+    gain.connect(voice.oneShotFilter);
+    src.start(now);
+
+    const active: ActiveOneShot = { src, gain };
+    src.onended = () => {
+      try {
+        src.disconnect();
+        gain.disconnect();
+      } catch {
+        /* ignore */
+      }
+      const tr = voice.transition;
+      if (tr.activeSpooldown === active) tr.activeSpooldown = null;
+      if (tr.activeCutoff === active) tr.activeCutoff = null;
+      if (tr.activeSpoolup === active) tr.activeSpoolup = null;
+    };
+    return active;
+  }
+
+  private fadeOutOneShot(shot: ActiveOneShot | null, now: number, fadeSec: number): void {
+    if (!shot || !this.ctx) return;
+    try {
+      shot.gain.gain.cancelScheduledValues(now);
+      shot.gain.gain.setValueAtTime(Math.max(0.0001, shot.gain.gain.value), now);
+      shot.gain.gain.exponentialRampToValueAtTime(0.0001, now + fadeSec);
+      shot.src.stop(now + fadeSec + 0.015);
+    } catch {
+      /* ignore if already stopped */
+    }
+  }
+
+  private resetVoiceTransitionState(voice: ThrusterVoice, absP: number, now: number): void {
+    const tr = voice.transition;
+    this.fadeOutOneShot(tr.activeSpooldown, now, 0.05);
+    this.fadeOutOneShot(tr.activeCutoff, now, 0.05);
+    this.fadeOutOneShot(tr.activeSpoolup, now, 0.05);
+    tr.activeSpooldown = null;
+    tr.activeCutoff = null;
+    tr.activeSpoolup = null;
+    tr.prevAbsP = absP;
+    tr.recentPeak = absP;
+    tr.wasAtZero = absP <= 0.02;
+    tr.lastUpdateTime = now;
+  }
+
+  private createThrusterVoice(
+    side: 'left' | 'right',
+    detune: number,
+    offsets: Record<LoopKey, number>
+  ): ThrusterVoice {
     const ctx = this.ctx!;
-    const saw = ctx.createOscillator();
-    saw.type = 'sawtooth';
-    saw.frequency.value = 50;
+    const merger = this.stereoMerger!;
 
-    const tri = ctx.createOscillator();
-    tri.type = 'triangle';
-    tri.frequency.value = 100;
+    const loopGains: Record<LoopKey, GainNode> = {
+      idle: ctx.createGain(),
+      roar: ctx.createGain(),
+      turbine: ctx.createGain(),
+      max: ctx.createGain(),
+    };
+    for (const key of LOOP_KEYS) {
+      loopGains[key].gain.value = 0;
+    }
 
-    const sawGain = ctx.createGain();
-    sawGain.gain.value = 0.35;
-    const triGain = ctx.createGain();
-    triGain.gain.value = 0.25;
+    const toneFilter = ctx.createBiquadFilter();
+    toneFilter.type = 'lowpass';
+    toneFilter.frequency.value = 1200;
+    toneFilter.Q.value = 0.7;
 
-    const noiseSrc = ctx.createBufferSource();
-    noiseSrc.buffer = noiseBuffer;
-    noiseSrc.loop = true;
+    const rumbleEQ = ctx.createBiquadFilter();
+    rumbleEQ.type = 'lowshelf';
+    rumbleEQ.frequency.value = 210;
+    rumbleEQ.gain.value = 3.0;
 
-    const noiseFilter = ctx.createBiquadFilter();
-    noiseFilter.type = 'bandpass';
-    noiseFilter.frequency.value = 300;
-    noiseFilter.Q.value = 1.2;
+    const presenceEQ = ctx.createBiquadFilter();
+    presenceEQ.type = 'peaking';
+    presenceEQ.frequency.value = 1150;
+    presenceEQ.Q.value = 0.85;
+    presenceEQ.gain.value = 1.0;
 
-    const noiseGain = ctx.createGain();
-    noiseGain.gain.value = 0.4;
+    const voiceMasterGain = ctx.createGain();
+    voiceMasterGain.gain.value = 0;
 
-    const gain = ctx.createGain();
-    gain.gain.value = 0;
+    const oneShotFilter = ctx.createBiquadFilter();
+    oneShotFilter.type = 'lowpass';
+    oneShotFilter.frequency.value = 6000;
+    oneShotFilter.Q.value = 0.6;
 
-    const panner = ctx.createStereoPanner();
-    panner.pan.value = pan;
+    const stereoBus = ctx.createGain();
+    stereoBus.gain.value = 1.0;
 
-    saw.connect(sawGain);
-    tri.connect(triGain);
-    noiseSrc.connect(noiseFilter);
-    noiseFilter.connect(noiseGain);
+    for (const key of LOOP_KEYS) {
+      loopGains[key].connect(toneFilter);
+    }
+    toneFilter.connect(rumbleEQ);
+    rumbleEQ.connect(presenceEQ);
+    presenceEQ.connect(voiceMasterGain);
+    voiceMasterGain.connect(stereoBus);
+    oneShotFilter.connect(stereoBus);
 
-    sawGain.connect(gain);
-    triGain.connect(gain);
-    noiseGain.connect(gain);
-    gain.connect(panner);
-    panner.connect(this.masterGain!);
+    // Explicit stereo routing:
+    // Left thruster -> 100% Left ear (ch 0), 20% Right ear (ch 1)
+    // Right thruster -> 100% Right ear (ch 1), 20% Left ear (ch 0)
+    const toLeftEar = ctx.createGain();
+    const toRightEar = ctx.createGain();
+    toLeftEar.gain.value = side === 'left' ? THRUSTER_SAME_EAR_GAIN : THRUSTER_CROSS_EAR_GAIN;
+    toRightEar.gain.value = side === 'right' ? THRUSTER_SAME_EAR_GAIN : THRUSTER_CROSS_EAR_GAIN;
 
-    saw.start();
-    tri.start();
-    noiseSrc.start();
+    stereoBus.connect(toLeftEar);
+    stereoBus.connect(toRightEar);
+    toLeftEar.connect(merger, 0, 0);
+    toRightEar.connect(merger, 0, 1);
 
-    return { saw, tri, noiseFilter, gain, panner };
+    const now = ctx.currentTime;
+    return {
+      side,
+      detune,
+      offsets,
+      loopSources: {},
+      loopGains,
+      toneFilter,
+      rumbleEQ,
+      presenceEQ,
+      voiceMasterGain,
+      oneShotFilter,
+      stereoBus,
+      transition: {
+        prevAbsP: 0,
+        recentPeak: 0,
+        wasAtZero: true,
+        lastUpdateTime: now,
+        lastSpooldownTime: -10,
+        lastCutoffTime: -10,
+        lastSpoolupTime: -10,
+        activeSpooldown: null,
+        activeCutoff: null,
+        activeSpoolup: null,
+      },
+    };
   }
 
   private createNoiseBuffer(ctx: AudioContext, seconds: number): AudioBuffer {

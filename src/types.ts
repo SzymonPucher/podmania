@@ -155,7 +155,8 @@ export type LandingEventKind =
   | 'vector_boost'
   | 'damped_landing'
   | 'hard_impact'
-  | 'wall_scrape';
+  | 'wall_scrape'
+  | 'object_collision';
 
 export interface EngineMotionOffset {
   x: number;
@@ -210,6 +211,7 @@ export interface PodTelemetry {
   lastLandingDamage: number;
   lastLandingBoostKmh: number;
   lastOverheatDamage: number;
+  lastImpactPan: number;
   modification: PodModificationId;
   /** Remaining active modification tank in seconds (5.0s max for nitro/cooled, 0 otherwise) */
   modTankSec: number;

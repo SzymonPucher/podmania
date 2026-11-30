@@ -119,6 +119,7 @@ export class PodPhysics {
       lastLandingDamage: 0,
       lastLandingBoostKmh: 0,
       lastOverheatDamage: 0,
+      lastImpactPan: 0,
       modification: 'none',
       modTankSec: 0,
       modTankMaxSec: 0,
@@ -189,6 +190,7 @@ export class PodPhysics {
     s.lastLandingDamage = 0;
     s.lastLandingBoostKmh = 0;
     s.lastOverheatDamage = 0;
+    s.lastImpactPan = 0;
     s.modification = this.modification;
     s.modTankMaxSec = modDef.tankSeconds;
     s.modTankSec =
@@ -240,6 +242,7 @@ export class PodPhysics {
     s.lastLandingDamage = 0;
     s.lastLandingBoostKmh = 0;
     s.lastOverheatDamage = 0;
+    s.lastImpactPan = 0;
     s.airborneOverload = false;
     s.nitroActive = false;
     s.coolantActive = false;
@@ -884,8 +887,10 @@ export class PodPhysics {
       const wallDmg = THREE.MathUtils.clamp((wallHit.impactSpeed - 8) * 0.45, 2, 18);
       s.hullIntegrity = Math.max(0, s.hullIntegrity - wallDmg);
       if (s.lastLandingEvent === 'none') {
-        s.lastLandingEvent = 'wall_scrape';
+        s.lastLandingEvent =
+          wallHit.hitKind === 'object' ? 'object_collision' : 'wall_scrape';
         s.lastLandingDamage = wallDmg;
+        s.lastImpactPan = wallHit.hitPan;
       }
       if (s.hullIntegrity <= 0 && wreckCause === null) {
         wreckCause = 'wall_impact';

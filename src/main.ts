@@ -427,6 +427,7 @@ class PodManiaApp {
       unlockedNextMap,
     });
     this.audio.playCheckpoint(true);
+    this.audio.updateEngines(0, 0, 0, 0, false, false);
   }
 
   private loop(now: number): void {
@@ -446,7 +447,7 @@ class PodManiaApp {
         this.falseStartTriggered = true;
         this.raceTimeMs += 5000;
         this.hud.showEventBadge('FALSE START! +5.0s PENALTY', 'false_start');
-        this.audio.playImpact(0.45);
+        this.audio.playImpact(0.45, 'generic');
       }
 
       this.countdownSec -= dt;
@@ -510,11 +511,27 @@ class PodManiaApp {
             `HARD IMPACT -${Math.round(st.lastLandingDamage)}%`,
             'hard_impact'
           );
-          this.audio.playImpact(st.lastLandingDamage / 40);
+          this.audio.playImpact(
+            Math.min(1.3, Math.max(0.25, st.lastLandingDamage / 35)),
+            'ground',
+            0
+          );
         } else if (st.lastLandingEvent === 'wall_scrape') {
           this.podVfx.triggerSparks(st.pos, 16);
           this.chaseCam.addTrauma(0.35);
-          this.audio.playImpact(0.3);
+          this.audio.playImpact(
+            Math.min(1.2, Math.max(0.25, st.lastLandingDamage / 15)),
+            'wall',
+            st.lastImpactPan
+          );
+        } else if (st.lastLandingEvent === 'object_collision') {
+          this.podVfx.triggerSparks(st.pos, 24);
+          this.chaseCam.addTrauma(Math.min(0.75, 0.28 + st.lastLandingDamage / 26));
+          this.audio.playImpact(
+            Math.min(1.3, Math.max(0.32, st.lastLandingDamage / 14)),
+            'object',
+            st.lastImpactPan
+          );
         }
 
         if (st.lastOverheatDamage > 0) {
@@ -524,7 +541,7 @@ class PodManiaApp {
             `ENGINE OVERHEAT -${Math.round(st.lastOverheatDamage)}%`,
             'hard_impact'
           );
-          this.audio.playImpact(0.35);
+          this.audio.playImpact(0.35, 'generic');
         }
 
         if (allowDrive && st.hullIntegrity <= 0) {
