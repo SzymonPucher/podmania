@@ -46,6 +46,29 @@ export const THRUSTER_SAME_EAR_GAIN = 1.0;
 export const THRUSTER_CROSS_EAR_GAIN = 0.2;
 
 const MASTER_GAIN_UNMUTED = 0.48;
+const RACE_MUSIC_URL = './audio/music/awesome_mix.m4a';
+const RACE_MUSIC_GAIN = 0.55;
+
+/**
+ * Pre-analyzed low-volume transition and quiet-intro timestamps (in seconds)
+ * across the soundtrack mix so each race starts cleanly without abrupt blasts.
+ */
+const MUSIC_LOW_VOLUME_START_TIMES_SEC: readonly number[] = [
+  0.0,
+  119.0,
+  162.0,
+  370.5,
+  606.5,
+  883.0,
+  1162.0,
+  1288.5,
+  1514.5,
+  1701.0,
+  1916.0,
+  2057.0,
+  2313.5,
+  2525.5,
+];
 
 interface ActiveOneShot {
   src: AudioBufferSourceNode;
@@ -102,6 +125,13 @@ export class AudioEngine {
 
   private damperGain: GainNode | null = null;
   private damperFilter: BiquadFilterNode | null = null;
+
+  private musicAudio: HTMLAudioElement | null = null;
+  private musicGain: GainNode | null = null;
+  private musicShouldPlay = false;
+  private lastMusicStartIndex = -1;
+  private pendingMusicSeekSec: number | null = null;
+  private musicStopTimer: number | null = null;
 
   private rawBuffersPromise: Promise<Partial<Record<AudioAssetKey, ArrayBuffer>>> | null = null;
   private decodedBuffers: Partial<Record<AudioAssetKey, AudioBuffer>> = {};
@@ -164,6 +194,7 @@ export class AudioEngine {
     this.masterGain = this.ctx.createGain();
     this.masterGain.gain.value = this.muted ? 0 : MASTER_GAIN_UNMUTED;
     this.masterGain.connect(this.ctx.destination);
+    this.initMusicGraph();
 
     // Stereo Matrix Merger (Channel 0 = Left Ear, Channel 1 = Right Ear)
     this.stereoMerger = this.ctx.createChannelMerger(2);
@@ -286,6 +317,9 @@ export class AudioEngine {
 
   public suspend(): void {
     this.wasEngineActive = false;
+    if (this.musicAudio && !this.musicAudio.paused) {
+      this.musicAudio.pause();
+    }
     if (this.ctx) {
       const now = this.ctx.currentTime;
       if (this.leftVoice) this.resetVoiceTransitionState(this.leftVoice, 0, now);
@@ -304,6 +338,132 @@ export class AudioEngine {
         /* ignore */
       });
     }
+    if (this.musicShouldPlay && this.musicAudio && this.musicAudio.paused) {
+      void this.musicAudio.play().catch(() => {
+        /* ignore */
+      });
+    }
+  }
+
+  private initMusicGraph(): void {
+    if (!this.ctx || !this.masterGain || this.musicAudio) return;
+
+    const audio = new Audio(RACE_MUSIC_URL);
+    audio.loop = true;
+    audio.preload = 'metadata';
+    audio.addEventListener('loadedmetadata', () => {
+      if (this.pendingMusicSeekSec !== null) {
+        const target = this.pendingMusicSeekSec;
+        this.pendingMusicSeekSec = null;
+        if (Number.isFinite(audio.duration) && audio.duration > 1) {
+          audio.currentTime = Math.min(target, audio.duration - 1);
+        } else {
+          audio.currentTime = target;
+        }
+      }
+    });
+
+    const gain = this.ctx.createGain();
+    gain.gain.value = 0;
+    gain.connect(this.masterGain);
+
+    const source = this.ctx.createMediaElementSource(audio);
+    source.connect(gain);
+
+    this.musicAudio = audio;
+    this.musicGain = gain;
+  }
+
+  private pickRandomLowVolumeStartSec(): number {
+    const count = MUSIC_LOW_VOLUME_START_TIMES_SEC.length;
+    let idx = Math.floor(Math.random() * count);
+    if (count > 1 && idx === this.lastMusicStartIndex) {
+      idx = (idx + 1 + Math.floor(Math.random() * (count - 1))) % count;
+    }
+    this.lastMusicStartIndex = idx;
+    return MUSIC_LOW_VOLUME_START_TIMES_SEC[idx];
+  }
+
+  public startRaceMusic(): void {
+    this.unlock();
+    if (!this.musicAudio) {
+      this.initMusicGraph();
+    }
+    if (!this.musicAudio || !this.musicGain || !this.ctx) return;
+
+    if (this.musicStopTimer !== null) {
+      window.clearTimeout(this.musicStopTimer);
+      this.musicStopTimer = null;
+    }
+
+    const startSec = this.pickRandomLowVolumeStartSec();
+    this.musicShouldPlay = true;
+
+    if (this.musicAudio.readyState >= 1) {
+      this.pendingMusicSeekSec = null;
+      const maxSeek =
+        Number.isFinite(this.musicAudio.duration) && this.musicAudio.duration > 1
+          ? this.musicAudio.duration - 1
+          : startSec;
+      this.musicAudio.currentTime = Math.min(startSec, maxSeek);
+    } else {
+      this.pendingMusicSeekSec = startSec;
+    }
+
+    const now = this.ctx.currentTime;
+    this.musicGain.gain.cancelScheduledValues(now);
+    this.musicGain.gain.setValueAtTime(0.0001, now);
+    this.musicGain.gain.linearRampToValueAtTime(RACE_MUSIC_GAIN, now + 1.2);
+
+    void this.musicAudio.play().catch(() => {
+      /* ignore autoplay restriction until next interaction */
+    });
+  }
+
+  public pauseRaceMusic(): void {
+    this.musicShouldPlay = false;
+    if (this.musicAudio && !this.musicAudio.paused) {
+      this.musicAudio.pause();
+    }
+  }
+
+  public resumeRaceMusic(): void {
+    if (!this.musicAudio || !this.musicGain || !this.ctx) return;
+    if (this.musicStopTimer !== null) {
+      window.clearTimeout(this.musicStopTimer);
+      this.musicStopTimer = null;
+    }
+    this.musicShouldPlay = true;
+    const now = this.ctx.currentTime;
+    this.musicGain.gain.cancelScheduledValues(now);
+    this.musicGain.gain.setValueAtTime(Math.max(0.0001, this.musicGain.gain.value), now);
+    this.musicGain.gain.linearRampToValueAtTime(RACE_MUSIC_GAIN, now + 0.3);
+    void this.musicAudio.play().catch(() => {
+      /* ignore */
+    });
+  }
+
+  public stopRaceMusic(fadeSec = 0.6): void {
+    this.musicShouldPlay = false;
+    if (!this.musicAudio || !this.musicGain || !this.ctx) return;
+
+    if (this.musicStopTimer !== null) {
+      window.clearTimeout(this.musicStopTimer);
+      this.musicStopTimer = null;
+    }
+
+    const now = this.ctx.currentTime;
+    this.musicGain.gain.cancelScheduledValues(now);
+    this.musicGain.gain.setValueAtTime(Math.max(0.0001, this.musicGain.gain.value), now);
+    this.musicGain.gain.linearRampToValueAtTime(0.0001, now + fadeSec);
+
+    const audio = this.musicAudio;
+    this.musicStopTimer = window.setTimeout(() => {
+      this.musicStopTimer = null;
+      if (!this.musicShouldPlay && !audio.paused) {
+        audio.pause();
+      }
+    }, Math.ceil(fadeSec * 1000) + 40);
   }
 
   public updateEngines(
