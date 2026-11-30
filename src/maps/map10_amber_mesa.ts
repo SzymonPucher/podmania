@@ -10,8 +10,8 @@ export const MAP10_AMBER_MESA: MapDefinition = {
   difficulty: 'easy',
   biome: 'desert',
   medalsMs: {
-    gold: 53000,
-    silver: 63000,
+    gold: 32000,
+    silver: 37000,
     bronze: 77000,
   },
   stations: [

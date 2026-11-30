@@ -10,8 +10,8 @@ export const MAP25_TRANS_PLANETARY_MARATHON: MapDefinition = {
   difficulty: 'expert',
   biome: 'volcanic',
   medalsMs: {
-    gold: 235000,
-    silver: 270000,
+    gold: 156000,
+    silver: 175000,
     bronze: 320000,
   },
   stations: [

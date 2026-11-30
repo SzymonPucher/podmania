@@ -10,8 +10,8 @@ export const MAP21_GRAVEYARD_GAUNTLET: MapDefinition = {
   difficulty: 'expert',
   biome: 'badlands',
   medalsMs: {
-    gold: 75000,
-    silver: 89000,
+    gold: 41000,
+    silver: 47000,
     bronze: 108000,
   },
   stations: [

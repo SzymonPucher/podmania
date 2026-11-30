@@ -12,8 +12,8 @@ export const MAP7_EMERALD_OASIS_LOOP: MapDefinition = {
   isLoop: true,
   laps: 3,
   medalsMs: {
-    gold: 108000,
-    silver: 126000,
+    gold: 69000,
+    silver: 79000,
     bronze: 152000,
   },
   stations: [

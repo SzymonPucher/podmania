@@ -458,8 +458,8 @@ class PodManiaApp {
     score: number;
   } {
     const medals = this.activeMap.medalsMs ?? {
-      gold: 52000,
-      silver: 61000,
+      gold: 39000,
+      silver: 45000,
       bronze: 75000,
     };
 

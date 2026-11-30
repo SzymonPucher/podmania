@@ -10,8 +10,8 @@ export const MAP18_WIDOWMAKER_HELIX: MapDefinition = {
   difficulty: 'hard',
   biome: 'volcanic',
   medalsMs: {
-    gold: 70000,
-    silver: 83000,
+    gold: 42000,
+    silver: 48000,
     bronze: 102000,
   },
   stations: [

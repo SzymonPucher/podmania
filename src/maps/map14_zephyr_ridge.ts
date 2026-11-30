@@ -10,8 +10,8 @@ export const MAP14_ZEPHYR_RIDGE: MapDefinition = {
   difficulty: 'medium',
   biome: 'skyway',
   medalsMs: {
-    gold: 56000,
-    silver: 66000,
+    gold: 37000,
+    silver: 43000,
     bronze: 81000,
   },
   stations: [

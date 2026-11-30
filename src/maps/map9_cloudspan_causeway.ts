@@ -10,8 +10,8 @@ export const MAP9_CLOUDSPAN_CAUSEWAY: MapDefinition = {
   difficulty: 'easy',
   biome: 'skyway',
   medalsMs: {
-    gold: 49000,
-    silver: 58000,
+    gold: 30000,
+    silver: 35000,
     bronze: 72000,
   },
   stations: [

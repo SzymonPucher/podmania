@@ -10,8 +10,8 @@ export const MAP1_DUSTVEIL: MapDefinition = {
   difficulty: 'easy',
   biome: 'desert',
   medalsMs: {
-    gold: 52000,
-    silver: 61000,
+    gold: 39000,
+    silver: 45000,
     bronze: 75000,
   },
   stations: [

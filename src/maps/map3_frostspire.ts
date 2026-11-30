@@ -10,8 +10,8 @@ export const MAP3_FROSTSPIRE: MapDefinition = {
   difficulty: 'medium',
   biome: 'glacier',
   medalsMs: {
-    gold: 53000,
-    silver: 63000,
+    gold: 37000,
+    silver: 43000,
     bronze: 77000,
   },
   stations: [

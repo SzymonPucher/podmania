@@ -10,8 +10,8 @@ export const MAP22_OBSIDIAN_VORTEX: MapDefinition = {
   difficulty: 'expert',
   biome: 'starlight',
   medalsMs: {
-    gold: 78000,
-    silver: 92000,
+    gold: 43000,
+    silver: 49000,
     bronze: 112000,
   },
   stations: [

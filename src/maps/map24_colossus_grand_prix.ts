@@ -12,8 +12,8 @@ export const MAP24_COLOSSUS_GRAND_PRIX: MapDefinition = {
   isLoop: true,
   laps: 3,
   medalsMs: {
-    gold: 212000,
-    silver: 244000,
+    gold: 193000,
+    silver: 216000,
     bronze: 288000,
   },
   stations: [

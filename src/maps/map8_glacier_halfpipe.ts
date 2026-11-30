@@ -10,8 +10,8 @@ export const MAP8_GLACIER_HALFPIPE: MapDefinition = {
   difficulty: 'easy',
   biome: 'glacier',
   medalsMs: {
-    gold: 51000,
-    silver: 60000,
+    gold: 31000,
+    silver: 36000,
     bronze: 74000,
   },
   stations: [

@@ -10,8 +10,8 @@ export const MAP5_DUNE_LABYRINTH: MapDefinition = {
   difficulty: 'hard',
   biome: 'desert_geode',
   medalsMs: {
-    gold: 56000,
-    silver: 66000,
+    gold: 40000,
+    silver: 46000,
     bronze: 82000,
   },
   stations: [

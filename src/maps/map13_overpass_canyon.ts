@@ -10,8 +10,8 @@ export const MAP13_OVERPASS_CANYON: MapDefinition = {
   difficulty: 'medium',
   biome: 'desert_geode',
   medalsMs: {
-    gold: 58000,
-    silver: 68000,
+    gold: 32000,
+    silver: 37000,
     bronze: 84000,
   },
   stations: [

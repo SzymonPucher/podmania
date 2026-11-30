@@ -10,8 +10,8 @@ export const MAP20_SKYFALL_RUINS: MapDefinition = {
   difficulty: 'expert',
   biome: 'skyway',
   medalsMs: {
-    gold: 72000,
-    silver: 85000,
+    gold: 33000,
+    silver: 38000,
     bronze: 105000,
   },
   stations: [

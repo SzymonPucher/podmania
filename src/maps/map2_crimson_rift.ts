@@ -10,8 +10,8 @@ export const MAP2_CRIMSON_RIFT: MapDefinition = {
   difficulty: 'hard',
   biome: 'volcanic',
   medalsMs: {
-    gold: 54000,
-    silver: 64000,
+    gold: 40000,
+    silver: 46000,
     bronze: 78000,
   },
   stations: [

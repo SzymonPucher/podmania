@@ -10,8 +10,8 @@ export const MAP19_GREAT_RIFT_ODYSSEY: MapDefinition = {
   difficulty: 'hard',
   biome: 'desert',
   medalsMs: {
-    gold: 215000,
-    silver: 248000,
+    gold: 156000,
+    silver: 175000,
     bronze: 292000,
   },
   stations: [

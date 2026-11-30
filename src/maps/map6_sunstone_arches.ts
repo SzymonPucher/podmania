@@ -10,8 +10,8 @@ export const MAP6_SUNSTONE_ARCHES: MapDefinition = {
   difficulty: 'easy',
   biome: 'desert',
   medalsMs: {
-    gold: 48000,
-    silver: 57000,
+    gold: 31000,
+    silver: 36000,
     bronze: 70000,
   },
   stations: [

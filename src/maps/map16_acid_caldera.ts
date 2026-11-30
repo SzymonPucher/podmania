@@ -10,8 +10,8 @@ export const MAP16_ACID_CALDERA: MapDefinition = {
   difficulty: 'hard',
   biome: 'badlands',
   medalsMs: {
-    gold: 66000,
-    silver: 78000,
+    gold: 37000,
+    silver: 43000,
     bronze: 95000,
   },
   stations: [

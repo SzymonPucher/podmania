@@ -10,8 +10,8 @@ export const MAP23_CRYO_ABYSS_RUN: MapDefinition = {
   difficulty: 'expert',
   biome: 'glacier',
   medalsMs: {
-    gold: 76000,
-    silver: 89000,
+    gold: 37000,
+    silver: 43000,
     bronze: 109000,
   },
   stations: [

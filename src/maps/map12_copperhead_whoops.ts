@@ -10,8 +10,8 @@ export const MAP12_COPPERHEAD_WHOOPS: MapDefinition = {
   difficulty: 'medium',
   biome: 'badlands',
   medalsMs: {
-    gold: 57000,
-    silver: 67000,
+    gold: 34000,
+    silver: 39000,
     bronze: 82000,
   },
   stations: [

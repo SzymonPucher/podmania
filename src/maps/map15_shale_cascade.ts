@@ -10,8 +10,8 @@ export const MAP15_SHALE_CASCADE: MapDefinition = {
   difficulty: 'medium',
   biome: 'glacier',
   medalsMs: {
-    gold: 60000,
-    silver: 71000,
+    gold: 34000,
+    silver: 39000,
     bronze: 86000,
   },
   stations: [

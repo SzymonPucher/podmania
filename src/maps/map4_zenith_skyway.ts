@@ -10,8 +10,8 @@ export const MAP4_ZENITH_SKYWAY: MapDefinition = {
   difficulty: 'medium',
   biome: 'skyway',
   medalsMs: {
-    gold: 50000,
-    silver: 60000,
+    gold: 35000,
+    silver: 40000,
     bronze: 74000,
   },
   stations: [
