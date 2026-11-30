@@ -42,7 +42,7 @@ export const POD_CONFIG = {
   airborneDriveScale: 1.0,
 
   // Mid-Air Thrust Overload & Pre-Touchdown Ignition Window
-  minEnginesOffSec: 0.5,
+  minEnginesOffSec: 0.2,
   takeoffThrustGraceSec: 0.25,
   highAirDamageClearance: 7.5,
   highAirThrustDamageRate: 22.0,
@@ -137,7 +137,7 @@ export const POD_MODIFICATIONS: PodModificationDef[] = [
     summary: 'Stabilized aero-turbines built to fire safely and cleanly through big air.',
     bonuses: [
       'Zero airborne engine damage — fire thrusters freely to steer & accelerate mid-air',
-      'No 0.5s engine cut needed before landing (keep engines on to land safely)',
+      'No 0.2s engine cut needed before landing (keep engines on to land safely)',
     ],
     drawbacks: [
       'No speed boost on proper landing',

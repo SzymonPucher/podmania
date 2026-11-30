@@ -717,7 +717,7 @@ export class PodPhysics {
 
         if (isFlyingMod) {
           if (minForwardInput > 0) {
-            // Flying Engines: no 0.5s shutoff required, engines on -> zero damage, NO speed boost
+            // Flying Engines: no 0.2s shutoff required, engines on -> zero damage, NO speed boost
             const targetSlopeVelY = vFwd * slopeTanY;
             s.vel.y = Math.min(
               targetSlopeVelY,
@@ -748,7 +748,7 @@ export class PodPhysics {
             }
           }
         } else if (s.coastReady && effectiveIgnitionThrust > 0) {
-          // Coasted with both engines off >= 0.5s and activated both right before ground:
+          // Coasted with both engines off >= 0.2s and activated both right before ground:
           // Zero damage + huge speed boost!
           const jumpScale = THREE.MathUtils.clamp(
             (s.airTime - POD_CONFIG.minAirTimeForLandingCheck) / 1.25,

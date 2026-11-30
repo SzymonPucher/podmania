@@ -665,7 +665,7 @@ export class HudController {
           this.eventBadgeEl.className = 'event-badge badge-vector-prompt';
         } else if (!t.coastReady && (input.targetLeft > 0 || input.targetRight > 0)) {
           this.eventBadgeEl.dataset.livePrompt = '1';
-          this.eventBadgeEl.textContent = 'CUT BOTH ENGINES (0.5s)';
+          this.eventBadgeEl.textContent = `CUT BOTH ENGINES (${POD_CONFIG.minEnginesOffSec}s)`;
           this.eventBadgeEl.className = 'event-badge badge-damp-prompt';
         } else if (this.eventBadgeEl.dataset.livePrompt === '1') {
           this.eventBadgeEl.dataset.livePrompt = '0';
