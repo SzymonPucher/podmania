@@ -20,7 +20,7 @@ export const MAP22_OBSIDIAN_VORTEX: MapDefinition = {
     { pos: [0, -6, -75], canyonWidth: 26, wallHeight: 26, bankingDeg: 0, feature: 'half_rock_left' },
     { pos: [0, -12, -170], canyonWidth: 26, wallHeight: 26, bankingDeg: 0, feature: 'half_rock_right' },
     { pos: [15, -16, -265], canyonWidth: 26, wallHeight: 28, bankingDeg: 8, feature: 'half_rock_left' },
-    { pos: [45, -18, -360], canyonWidth: 28, wallHeight: 28, bankingDeg: 10, feature: 'normal', checkpoint: true },
+    { pos: [45, -18, -360], canyonWidth: 28, wallHeight: 18, bankingDeg: 10, feature: 'bridge_deck', checkpoint: true },
 
     // Sector 2: 360° Starlight Vortex Helix
     { pos: [105, -24, -440], canyonWidth: 25, wallHeight: 16, bankingDeg: 18, feature: 'spiral_helix' },
@@ -30,7 +30,7 @@ export const MAP22_OBSIDIAN_VORTEX: MapDefinition = {
     { pos: [215, -56, -240], canyonWidth: 25, wallHeight: 16, bankingDeg: 20, feature: 'spiral_helix' },
     { pos: [125, -64, -255], canyonWidth: 25, wallHeight: 16, bankingDeg: 18, feature: 'spiral_helix' },
     { pos: [70, -70, -335], canyonWidth: 25, wallHeight: 16, bankingDeg: 12, feature: 'spiral_helix' },
-    { pos: [65, -74, -435], canyonWidth: 28, wallHeight: 28, bankingDeg: 0, feature: 'normal', checkpoint: true },
+    { pos: [65, -74, -435], canyonWidth: 28, wallHeight: 18, bankingDeg: 0, feature: 'bridge_deck', checkpoint: true },
 
     // Sector 3: Elevated Viaduct Span & Void Leap
     { pos: [65, -78, -535], canyonWidth: 32, wallHeight: 30, bankingDeg: 0, feature: 'bridge_deck' },

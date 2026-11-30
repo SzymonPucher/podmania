@@ -600,10 +600,10 @@ export class TrackBuilder {
       }
     }
 
-    // Interior pillar / obstacle collisions (jumpable if pod clears obstacle height)
+    // Interior pillar / obstacle collisions (jumpable if pod clears obstacle height, and passable underneath)
     for (let i = 0; i < this.obstacles.length; i++) {
       const obs = this.obstacles[i];
-      if (pos.y > obs.y + obs.height) continue;
+      if (pos.y > obs.y + obs.height || pos.y + radius < obs.y - 2.0) continue;
       const dx = pos.x - obs.x;
       const dz = pos.z - obs.z;
       const minDist = obs.radius + radius;
@@ -913,16 +913,34 @@ export class TrackBuilder {
         s.feature === 'spiral_helix';
       const isChasm = s.feature === 'chasm_floor';
 
+      const isViaductDeck =
+        s.feature === 'bridge_deck' || s.feature === 'spiral_helix';
+      const isCompactOpenEdge =
+        s.feature === 'crumbling_bridge' || s.feature === 'crosswind_zone';
+
       for (let c = 0; c < cols; c++) {
         const latNorm = (c / lateralSteps) * 2 - 1; // -1 to +1
         // Map [-1, 1] non-linearly so vertices concentrate in the rideable floor
         const absN = Math.abs(latNorm);
         let d = 0;
+        let wallFrac = 0;
         if (absN <= 0.55) {
           d = (latNorm / 0.55) * halfW;
         } else {
-          const wallFrac = (absN - 0.55) / 0.45;
-          d = Math.sign(latNorm) * (halfW + wallFrac * wallFrac * 68);
+          wallFrac = (absN - 0.55) / 0.45;
+          if (isViaductDeck) {
+            const curbW = s.feature === 'bridge_deck' ? 1.4 : 2.6;
+            if (wallFrac <= 0.45) {
+              d = Math.sign(latNorm) * (halfW + (wallFrac / 0.45) * curbW);
+            } else {
+              const wrapT = (wallFrac - 0.45) / 0.55;
+              d = Math.sign(latNorm) * (halfW + curbW - wrapT * (curbW + 1.4));
+            }
+          } else if (isCompactOpenEdge) {
+            d = Math.sign(latNorm) * (halfW + wallFrac * wallFrac * 18);
+          } else {
+            d = Math.sign(latNorm) * (halfW + wallFrac * wallFrac * 68);
+          }
         }
 
         const wx = s.center.x + s.right.x * d;
@@ -1077,19 +1095,21 @@ export class TrackBuilder {
             if (s.feature === 'void_gap') {
               wy -= 88 + wallD * 1.2;
               tmpCol.copy(colVoidAbyss);
-            } else if (s.feature === 'bridge_deck') {
-              if (wallD <= 1.2) {
-                wy += bank + (wallD / 1.2) * 0.35;
+            } else if (isViaductDeck) {
+              const curbH = s.feature === 'bridge_deck' ? 0.45 : 1.8;
+              if (wallFrac <= 0.45) {
+                wy += bank + (wallFrac / 0.45) * curbH;
                 tmpCol.copy(colBridgeEdge);
               } else {
-                wy -= 82 + wallD * 0.8;
-                tmpCol.copy(colVoidAbyss);
+                const wrapT = (wallFrac - 0.45) / 0.55;
+                wy += bank + curbH - wrapT * 4.0;
+                tmpCol.copy(colBridgeDeck).multiplyScalar(0.55);
               }
             } else if (wallD <= 3.5) {
               wy += bank + (wallD / 3.5) * 1.8;
               tmpCol.copy(colBridgeEdge);
             } else {
-              wy += bank + 1.8 - (wallD - 3.5) * 1.35 + noise * 1.2;
+              wy += bank + 1.8 - (wallD - 3.5) * 1.15 + noise * 0.8;
               tmpCol.copy(colTerra).lerp(colRim, 0.5);
             }
           } else if (wallD <= 24) {
@@ -1131,6 +1151,14 @@ export class TrackBuilder {
 
     const indices: number[] = [];
     for (let r = 0; r < rows - 1; r++) {
+      const f0 = this.slices[r].feature;
+      const f1 = this.slices[r + 1].feature;
+      const viaductRow =
+        f0 === 'bridge_deck' ||
+        f0 === 'spiral_helix' ||
+        f1 === 'bridge_deck' ||
+        f1 === 'spiral_helix';
+
       for (let c = 0; c < cols - 1; c++) {
         const a = r * cols + c;
         const b = a + 1;
@@ -1140,8 +1168,15 @@ export class TrackBuilder {
         indices.push(a, b, d);
         indices.push(b, e, d);
 
-        this.insertTriIntoGrid(this.groundGrid, positions, a, d, b);
-        this.insertTriIntoGrid(this.groundGrid, positions, b, d, e);
+        // Skip inserting viaduct underside-wrap triangles into groundGrid so elevated decks
+        // never create phantom ground/wall collisions for tracks passing underneath.
+        const n0 = Math.abs((c / lateralSteps) * 2 - 1);
+        const n1 = Math.abs(((c + 1) / lateralSteps) * 2 - 1);
+        const inViaductWrap = viaductRow && (n0 > 0.7525 || n1 > 0.7525);
+        if (!inViaductWrap) {
+          this.insertTriIntoGrid(this.groundGrid, positions, a, d, b);
+          this.insertTriIntoGrid(this.groundGrid, positions, b, d, e);
+        }
       }
     }
 
@@ -1776,7 +1811,7 @@ export class TrackBuilder {
     // Place towering monoliths & spires outside rideable corridor
     for (let i = 15; i < this.slices.length - 10; i += 18) {
       const s = this.slices[i];
-      if (s.feature === 'cave' || s.feature === 'bridge_deck') continue;
+      if (s.feature === 'cave' || s.feature === 'bridge_deck' || s.feature === 'spiral_helix') continue;
       const side = (i % 36 === 0) ? 1 : -1;
       const offset = s.canyonWidth * 0.5 + 22 + hash2D(i, 3) * 16;
 
