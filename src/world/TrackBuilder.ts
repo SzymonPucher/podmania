@@ -492,15 +492,18 @@ export class TrackBuilder {
     if (bestBelow) return bestBelow;
     if (lowestFallback) return lowestFallback;
 
-    // Fallback: nearest slice center (or deep abyss if off the edge of an open bridge_deck / void_gap)
+    // Fallback: nearest slice center (or deep abyss if off the edge of an open-edge section / void_gap)
     const nearest = this.findNearestSlice(x, z, y);
     const relX = x - nearest.center.x;
     const relZ = z - nearest.center.z;
     const latDist = Math.abs(relX * nearest.right.x + relZ * nearest.right.z);
-    if (
+    const openEdgeDrop =
       nearest.feature === 'void_gap' ||
-      (nearest.feature === 'bridge_deck' && latDist > nearest.canyonWidth * 0.5 + 1.2)
-    ) {
+      (nearest.feature === 'bridge_deck' && latDist > nearest.canyonWidth * 0.5 + 1.4) ||
+      (nearest.feature === 'spiral_helix' && latDist > nearest.canyonWidth * 0.5 + 2.6) ||
+      ((nearest.feature === 'crumbling_bridge' || nearest.feature === 'crosswind_zone') &&
+        latDist > nearest.canyonWidth * 0.5 + 3.5);
+    if (openEdgeDrop) {
       return {
         groundY: nearest.center.y - 90,
         normal: new THREE.Vector3(0, 1, 0),
@@ -554,9 +557,13 @@ export class TrackBuilder {
     let impactSpeed = 0;
     let headOnWreck = false;
 
-    // Allow falling off the open edges of elevated bridge_deck sections (and don't snap back once already fallen off)
+    // Allow falling off the open edges of elevated / open-edge sections (and don't snap back once already fallen off)
     const openDropEdge =
       slice.feature === 'bridge_deck' ||
+      slice.feature === 'spiral_helix' ||
+      slice.feature === 'crumbling_bridge' ||
+      slice.feature === 'crosswind_zone' ||
+      slice.feature === 'void_gap' ||
       (Math.abs(lateralDist) > slice.canyonWidth * 0.5 && pos.y < slice.center.y - 6.0);
 
     if (!openDropEdge && Math.abs(lateralDist) > maxOffset) {

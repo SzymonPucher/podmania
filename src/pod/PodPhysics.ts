@@ -506,7 +506,9 @@ export class PodPhysics {
       fellOffBridgeEdge ||
       ((currentFeature === 'void_gap' ||
         currentFeature === 'crumbling_bridge' ||
-        currentFeature === 'bridge_deck') &&
+        currentFeature === 'bridge_deck' ||
+        currentFeature === 'spiral_helix' ||
+        currentFeature === 'crosswind_zone') &&
         s.pos.y < nearestSlice.center.y - 20.0)
     ) {
       s.hullIntegrity = 0;
