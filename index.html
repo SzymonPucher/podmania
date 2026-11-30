@@ -1969,9 +1969,469 @@
         color: rgba(148, 163, 184, 0.55);
         text-shadow: 0 1px 2px rgba(0, 0, 0, 0.65);
       }
+
+      /* Preloaded Boot Loading Screen (pure CSS + SVG, zero JS required) */
+      #boot-loader {
+        position: fixed;
+        inset: 0;
+        z-index: 100;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 20px;
+        padding: calc(24px + env(safe-area-inset-top, 0px))
+          calc(24px + env(safe-area-inset-right, 0px))
+          calc(24px + env(safe-area-inset-bottom, 0px))
+          calc(24px + env(safe-area-inset-left, 0px));
+        background: radial-gradient(circle at 50% 42%, #152236 0%, #0b1018 70%, #070b12 100%);
+        overflow: hidden;
+        opacity: 1;
+        transform: scale(1);
+        transition: opacity 0.38s ease, transform 0.38s ease;
+      }
+
+      #boot-loader.is-ready {
+        opacity: 0;
+        transform: scale(1.03);
+        pointer-events: none;
+      }
+
+      .boot-ambient-pulse {
+        position: absolute;
+        width: min(520px, 88vw);
+        height: min(520px, 88vw);
+        border-radius: 50%;
+        background: radial-gradient(
+          circle,
+          rgba(56, 189, 248, 0.16) 0%,
+          rgba(249, 115, 22, 0.1) 42%,
+          rgba(11, 16, 24, 0) 72%
+        );
+        pointer-events: none;
+        will-change: transform, opacity;
+        animation: boot-ambient-breathe 2.4s ease-in-out infinite;
+      }
+
+      .boot-stage {
+        position: relative;
+        width: 184px;
+        height: 184px;
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: radial-gradient(circle at 50% 45%, rgba(23, 35, 54, 0.92), rgba(11, 16, 24, 0.96));
+        border: 1px solid rgba(56, 189, 248, 0.28);
+        box-shadow:
+          0 0 42px rgba(56, 189, 248, 0.18),
+          0 0 80px rgba(249, 115, 22, 0.1),
+          inset 0 0 28px rgba(56, 189, 248, 0.12);
+        overflow: hidden;
+        will-change: transform;
+        animation: boot-stage-pulse 2.4s ease-in-out infinite;
+      }
+
+      .boot-ring {
+        position: absolute;
+        inset: -2px;
+        border-radius: 50%;
+        border: 2px solid transparent;
+        border-top-color: #38bdf8;
+        border-right-color: rgba(251, 191, 36, 0.75);
+        pointer-events: none;
+        will-change: transform;
+        animation: boot-ring-spin 2.2s linear infinite;
+      }
+
+      .boot-pod-svg {
+        position: relative;
+        width: 156px;
+        height: 156px;
+        overflow: visible;
+      }
+
+      .boot-streak {
+        will-change: transform, opacity;
+        animation: boot-streak-fall 0.85s linear infinite;
+      }
+
+      .boot-streak.s2 {
+        animation-duration: 0.68s;
+        animation-delay: -0.25s;
+      }
+
+      .boot-streak.s3 {
+        animation-duration: 0.95s;
+        animation-delay: -0.52s;
+      }
+
+      .boot-streak.s4 {
+        animation-duration: 0.74s;
+        animation-delay: -0.14s;
+      }
+
+      .boot-streak.s5 {
+        animation-duration: 0.82s;
+        animation-delay: -0.64s;
+      }
+
+      .boot-pod-rig {
+        transform-box: fill-box;
+        transform-origin: center;
+        will-change: transform;
+        animation: boot-pod-sway 2.2s ease-in-out infinite;
+      }
+
+      .boot-turbine-l {
+        transform-box: fill-box;
+        transform-origin: center;
+        will-change: transform;
+        animation: boot-turbine-bob 1.1s ease-in-out infinite;
+      }
+
+      .boot-turbine-r {
+        transform-box: fill-box;
+        transform-origin: center;
+        will-change: transform;
+        animation: boot-turbine-bob 1.1s ease-in-out infinite -0.55s;
+      }
+
+      .boot-cockpit {
+        transform-box: fill-box;
+        transform-origin: center;
+        will-change: transform;
+        animation: boot-cockpit-bob 1.35s ease-in-out infinite -0.2s;
+      }
+
+      .boot-flame {
+        transform-box: fill-box;
+        transform-origin: 50% 0%;
+        will-change: transform, opacity;
+        animation: boot-flame-flicker 0.24s ease-in-out infinite alternate;
+      }
+
+      .boot-flame.r {
+        animation-delay: -0.12s;
+      }
+
+      .boot-plasma-a {
+        will-change: opacity;
+        animation: boot-plasma-pulse 0.42s ease-in-out infinite alternate;
+      }
+
+      .boot-plasma-b {
+        will-change: opacity;
+        animation: boot-plasma-pulse 0.34s ease-in-out infinite alternate-reverse;
+      }
+
+      .boot-brand {
+        position: relative;
+        font-size: clamp(28px, 6vw, 40px);
+        font-weight: 900;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        margin: 0;
+        background: linear-gradient(90deg, #fbbf24, #f97316, #38bdf8);
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        will-change: opacity, transform;
+        animation: boot-title-pulse 2.4s ease-in-out infinite;
+      }
+
+      .boot-bar-track {
+        position: relative;
+        width: min(240px, 70vw);
+        height: 6px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.1);
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        overflow: hidden;
+      }
+
+      .boot-bar-runner {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        left: 0;
+        width: 44%;
+        border-radius: 999px;
+        background: linear-gradient(90deg, #38bdf8, #fbbf24, #f97316);
+        box-shadow: 0 0 14px rgba(56, 189, 248, 0.7);
+        will-change: transform;
+        animation: boot-bar-sweep 1.35s ease-in-out infinite;
+      }
+
+      .boot-status {
+        position: relative;
+        display: inline-flex;
+        align-items: baseline;
+        gap: 3px;
+        font-size: 12px;
+        font-weight: 700;
+        letter-spacing: 0.16em;
+        text-transform: uppercase;
+        color: var(--text-muted);
+      }
+
+      .boot-dots {
+        display: inline-flex;
+        gap: 2px;
+      }
+
+      .boot-dot {
+        display: inline-block;
+        will-change: transform, opacity;
+        animation: boot-dot-bounce 1.2s ease-in-out infinite;
+      }
+
+      .boot-dot:nth-child(2) {
+        animation-delay: 0.18s;
+      }
+
+      .boot-dot:nth-child(3) {
+        animation-delay: 0.36s;
+      }
+
+      @keyframes boot-ambient-breathe {
+        0%,
+        100% {
+          transform: scale(0.92);
+          opacity: 0.72;
+        }
+        50% {
+          transform: scale(1.08);
+          opacity: 1;
+        }
+      }
+
+      @keyframes boot-stage-pulse {
+        0%,
+        100% {
+          transform: scale(0.985);
+        }
+        50% {
+          transform: scale(1.02);
+        }
+      }
+
+      @keyframes boot-ring-spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+
+      @keyframes boot-streak-fall {
+        0% {
+          transform: translateY(-90px);
+          opacity: 0;
+        }
+        20% {
+          opacity: 0.7;
+        }
+        80% {
+          opacity: 0.55;
+        }
+        100% {
+          transform: translateY(150px);
+          opacity: 0;
+        }
+      }
+
+      @keyframes boot-pod-sway {
+        0%,
+        100% {
+          transform: translate(0px, 0px) rotate(-2.4deg);
+        }
+        50% {
+          transform: translate(0px, -6px) rotate(2.4deg);
+        }
+      }
+
+      @keyframes boot-turbine-bob {
+        0%,
+        100% {
+          transform: translateY(0px);
+        }
+        50% {
+          transform: translateY(-4px);
+        }
+      }
+
+      @keyframes boot-cockpit-bob {
+        0%,
+        100% {
+          transform: translateY(2px);
+        }
+        50% {
+          transform: translateY(-3px);
+        }
+      }
+
+      @keyframes boot-flame-flicker {
+        0% {
+          transform: scaleY(0.72) scaleX(0.92);
+          opacity: 0.78;
+        }
+        100% {
+          transform: scaleY(1.25) scaleX(1.06);
+          opacity: 1;
+        }
+      }
+
+      @keyframes boot-plasma-pulse {
+        0% {
+          opacity: 0.38;
+        }
+        100% {
+          opacity: 1;
+        }
+      }
+
+      @keyframes boot-title-pulse {
+        0%,
+        100% {
+          opacity: 0.88;
+          transform: scale(0.99);
+        }
+        50% {
+          opacity: 1;
+          transform: scale(1.015);
+        }
+      }
+
+      @keyframes boot-bar-sweep {
+        0% {
+          transform: translateX(-110%);
+        }
+        100% {
+          transform: translateX(250%);
+        }
+      }
+
+      @keyframes boot-dot-bounce {
+        0%,
+        60%,
+        100% {
+          transform: translateY(0);
+          opacity: 0.45;
+        }
+        30% {
+          transform: translateY(-4px);
+          opacity: 1;
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .boot-ambient-pulse,
+        .boot-stage,
+        .boot-ring,
+        .boot-streak,
+        .boot-pod-rig,
+        .boot-turbine-l,
+        .boot-turbine-r,
+        .boot-cockpit,
+        .boot-flame,
+        .boot-plasma-a,
+        .boot-plasma-b,
+        .boot-brand,
+        .boot-bar-runner,
+        .boot-dot {
+          animation: none !important;
+        }
+        .boot-bar-runner {
+          width: 60%;
+          transform: translateX(33%);
+        }
+      }
     </style>
   </head>
   <body>
+    <div id="boot-loader" role="status" aria-live="polite" aria-label="Loading PodMania">
+      <div class="boot-ambient-pulse" aria-hidden="true"></div>
+      <div class="boot-stage" aria-hidden="true">
+        <div class="boot-ring"></div>
+        <svg class="boot-pod-svg" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="boot-turbine-grad" x1="0%" y1="0%" x2="0%" y2="100%">
+              <stop offset="0%" stop-color="#fbbf24" />
+              <stop offset="55%" stop-color="#f97316" />
+              <stop offset="100%" stop-color="#9a3412" />
+            </linearGradient>
+            <linearGradient id="boot-plasma-grad" x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stop-color="#38bdf8" />
+              <stop offset="50%" stop-color="#e0f2fe" />
+              <stop offset="100%" stop-color="#38bdf8" />
+            </linearGradient>
+            <linearGradient id="boot-cockpit-grad" x1="0%" y1="0%" x2="0%" y2="100%">
+              <stop offset="0%" stop-color="#e2e8f0" />
+              <stop offset="100%" stop-color="#64748b" />
+            </linearGradient>
+            <linearGradient id="boot-flame-grad" x1="0%" y1="0%" x2="0%" y2="100%">
+              <stop offset="0%" stop-color="#e0f2fe" />
+              <stop offset="35%" stop-color="#38bdf8" />
+              <stop offset="75%" stop-color="#f97316" />
+              <stop offset="100%" stop-color="rgba(249, 115, 22, 0)" />
+            </linearGradient>
+          </defs>
+
+          <!-- Speed streaks zooming past the podracer -->
+          <g stroke-linecap="round">
+            <line class="boot-streak s1" x1="26" y1="0" x2="26" y2="32" stroke="rgba(56, 189, 248, 0.45)" stroke-width="2" />
+            <line class="boot-streak s2" x1="174" y1="0" x2="174" y2="28" stroke="rgba(251, 191, 36, 0.4)" stroke-width="2" />
+            <line class="boot-streak s3" x1="100" y1="0" x2="100" y2="22" stroke="rgba(148, 163, 184, 0.3)" stroke-width="1.5" />
+            <line class="boot-streak s4" x1="48" y1="0" x2="48" y2="24" stroke="rgba(251, 191, 36, 0.28)" stroke-width="1.5" />
+            <line class="boot-streak s5" x1="152" y1="0" x2="152" y2="30" stroke="rgba(56, 189, 248, 0.35)" stroke-width="2" />
+          </g>
+
+          <!-- Animated 2D Twin-Turbine Podracer -->
+          <g class="boot-pod-rig">
+            <!-- Control cables -->
+            <line x1="66" y1="106" x2="91" y2="132" stroke="#94a3b8" stroke-width="3" stroke-linecap="round" />
+            <line x1="134" y1="106" x2="109" y2="132" stroke="#94a3b8" stroke-width="3" stroke-linecap="round" />
+
+            <!-- Plasma energy binder -->
+            <path class="boot-plasma-a" d="M 74 66 Q 100 54 126 66" fill="none" stroke="url(#boot-plasma-grad)" stroke-width="5" stroke-linecap="round" />
+            <path class="boot-plasma-b" d="M 74 68 Q 100 80 126 68" fill="none" stroke="#38bdf8" stroke-width="2.5" stroke-linecap="round" />
+
+            <!-- Left turbine + afterburner -->
+            <g class="boot-turbine-l">
+              <path class="boot-flame l" d="M 55 113 L 62 146 L 69 113 Z" fill="url(#boot-flame-grad)" />
+              <rect x="49" y="42" width="26" height="68" rx="12" fill="url(#boot-turbine-grad)" />
+              <rect x="55" y="36" width="14" height="10" rx="5" fill="#38bdf8" />
+              <rect x="54" y="108" width="16" height="9" rx="4" fill="#38bdf8" opacity="0.9" />
+            </g>
+
+            <!-- Right turbine + afterburner -->
+            <g class="boot-turbine-r">
+              <path class="boot-flame r" d="M 131 113 L 138 146 L 145 113 Z" fill="url(#boot-flame-grad)" />
+              <rect x="125" y="42" width="26" height="68" rx="12" fill="url(#boot-turbine-grad)" />
+              <rect x="131" y="36" width="14" height="10" rx="5" fill="#38bdf8" />
+              <rect x="130" y="108" width="16" height="9" rx="4" fill="#38bdf8" opacity="0.9" />
+            </g>
+
+            <!-- Cockpit pod -->
+            <g class="boot-cockpit">
+              <path d="M 100 118 L 118 144 L 110 164 L 90 164 L 82 144 Z" fill="url(#boot-cockpit-grad)" />
+              <ellipse cx="100" cy="141" rx="8.5" ry="10.5" fill="#0ea5e9" />
+              <ellipse cx="100" cy="138" rx="4" ry="4.5" fill="#bae6fd" opacity="0.85" />
+            </g>
+          </g>
+        </svg>
+      </div>
+      <div class="boot-brand">PodMania</div>
+      <div class="boot-bar-track" aria-hidden="true">
+        <div class="boot-bar-runner"></div>
+      </div>
+      <div class="boot-status">
+        <span>Igniting twin turbines</span>
+        <span class="boot-dots" aria-hidden="true">
+          <span class="boot-dot">.</span>
+          <span class="boot-dot">.</span>
+          <span class="boot-dot">.</span>
+        </span>
+      </div>
+    </div>
     <div id="app">
       <!-- Minimalistic Mobile Touch Controls -->
       <div id="touch-controls" class="hidden">
@@ -2117,7 +2577,7 @@
       </div>
 
       <!-- Menu / Wizard -->
-      <div id="menu-overlay" class="overlay-backdrop">
+      <div id="menu-overlay" class="overlay-backdrop hidden">
         <div class="modal-card menu-modal-compact" id="menu-modal-card">
           <!-- Screen 1: Home -->
           <div id="menu-screen-home">

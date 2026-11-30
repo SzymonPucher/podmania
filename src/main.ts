@@ -66,6 +66,7 @@ class PodManiaApp {
   private accumulator = 0;
   private lastFrameTime = performance.now();
   private elapsedTime = 0;
+  private bootLoaderDismissed = false;
 
   private readonly tmpWreckFocusPos = new THREE.Vector3();
   private readonly tmpWreckFocusVel = new THREE.Vector3();
@@ -781,7 +782,25 @@ class PodManiaApp {
     }
 
     this.composer.render();
+    if (!this.bootLoaderDismissed) {
+      this.bootLoaderDismissed = true;
+      requestAnimationFrame(() => this.dismissBootLoader());
+    }
     requestAnimationFrame((t) => this.loop(t));
+  }
+
+  private dismissBootLoader(): void {
+    const loader = document.getElementById('boot-loader');
+    if (!loader) return;
+    loader.classList.add('is-ready');
+    let removed = false;
+    const cleanup = () => {
+      if (removed) return;
+      removed = true;
+      loader.remove();
+    };
+    loader.addEventListener('transitionend', cleanup, { once: true });
+    window.setTimeout(cleanup, 500);
   }
 
   private getViewportSize(): { width: number; height: number } {
