@@ -8,6 +8,8 @@ import { AudioEngine } from './core/AudioEngine';
 import { FullscreenManager } from './core/FullscreenManager';
 import { GoogleAuthManager } from './core/GoogleAuthManager';
 import { InputManager } from './core/InputManager';
+import { LeaderboardService } from './core/LeaderboardService';
+import { computeMedalAndScore } from './core/Scoring';
 import { compareMedals, StorageManager } from './core/StorageManager';
 import { getMapById } from './maps/mapRegistry';
 import { FIXED_DT, WRECK_ANIM_DURATION_SEC } from './pod/PodConfig';
@@ -16,8 +18,8 @@ import { PodMeshBuilder } from './pod/PodMeshBuilder';
 import { PodPhysics } from './pod/PodPhysics';
 import { PodVFX } from './pod/PodVFX';
 import type {
+  GoogleUserProfile,
   MapDefinition,
-  MedalTier,
   PodModificationId,
   RaceState,
 } from './types';
@@ -37,7 +39,8 @@ class PodManiaApp {
   private readonly env: EnvironmentSetup;
 
   private readonly auth = new GoogleAuthManager();
-  private readonly storage = new StorageManager(this.auth.getUser()?.sub ?? null);
+  private readonly storage = new StorageManager(this.auth.getUser()?.uid ?? null);
+  private readonly leaderboard = new LeaderboardService();
   private readonly audio = new AudioEngine();
   private readonly fullscreen: FullscreenManager;
   private readonly input: InputManager;
@@ -172,9 +175,14 @@ class PodManiaApp {
         this.storage.setMusicVolume(volume);
       },
       onGoogleSignIn: () => void this.handleGoogleSignIn(),
-      onGoogleSignOut: () => this.handleGoogleSignOut(),
+      onGoogleSignOut: () => void this.handleGoogleSignOut(),
       onAcceptCookies: () => this.handleAcceptCookies(),
       onDeclineCookies: () => this.handleDeclineCookies(),
+      onOpenLeaderboards: (mapId) => void this.openLeaderboards(mapId),
+      onFetchTrackLeaderboard: (mapId, forceRefresh) =>
+        this.leaderboard.getTrackLeaderboard(mapId, this.auth.getUser()?.uid ?? null, forceRefresh),
+      onFetchGlobalLeaderboard: (forceRefresh) =>
+        this.leaderboard.getGlobalLeaderboard(this.auth.getUser()?.uid ?? null, forceRefresh),
     });
     const savedSfxVolume = this.storage.getSfxVolume();
     const savedMusicVolume = this.storage.getMusicVolume();
@@ -196,6 +204,15 @@ class PodManiaApp {
     // Load Map 01 in background for menu backdrop
     this.loadMapScene('map1_dustveil');
     this.showMenu();
+
+    this.auth.onAuthChange((user) => {
+      void this.handleAuthStateChanged(user);
+    });
+    const initialUser = this.auth.getUser();
+    if (initialUser) {
+      void this.syncAuthenticatedUser(initialUser);
+    }
+    void this.refreshWorldRecords();
 
     window.addEventListener('resize', () => this.scheduleResize());
     window.visualViewport?.addEventListener('resize', () => this.scheduleResize());
@@ -346,20 +363,58 @@ class PodManiaApp {
       this.syncAuthUi({
         busy: false,
         statusText: result.message,
-        statusTone: result.reason === 'missing_client_id' ? 'info' : 'error',
+        statusTone: result.reason === 'missing_config' || result.reason === 'redirecting' ? 'info' : 'error',
       });
       return;
     }
-    this.storage.setActiveUser(result.user.sub);
+    await this.handleAuthStateChanged(result.user);
+  }
+
+  private async handleGoogleSignOut(): Promise<void> {
+    await this.auth.signOut();
+    this.leaderboard.clearSessionSync();
+    this.storage.setActiveUser(null);
     this.hud.renderMapMenu(this.storage, this.selectedMod);
     this.syncAuthUi({ busy: false, statusText: null });
   }
 
-  private handleGoogleSignOut(): void {
-    this.auth.signOut();
-    this.storage.setActiveUser(null);
+  private async handleAuthStateChanged(user: GoogleUserProfile | null): Promise<void> {
+    if (!user) {
+      this.leaderboard.clearSessionSync();
+      this.storage.setActiveUser(null);
+      this.hud.renderMapMenu(this.storage, this.selectedMod);
+      this.syncAuthUi({ busy: false, statusText: null });
+      return;
+    }
+
+    this.storage.setActiveUser(user.uid);
     this.hud.renderMapMenu(this.storage, this.selectedMod);
-    this.syncAuthUi({ busy: false, statusText: null });
+    await this.syncAuthenticatedUser(user);
+  }
+
+  private async syncAuthenticatedUser(user: GoogleUserProfile): Promise<void> {
+    this.syncAuthUi({ busy: false, statusText: 'Syncing cloud times…', statusTone: 'info' });
+    const synced = await this.leaderboard.ensureUserSynced(user, this.storage);
+    this.hud.renderMapMenu(this.storage, this.selectedMod);
+    this.syncAuthUi({
+      busy: false,
+      statusText:
+        !synced && this.leaderboard.isConfigured()
+          ? 'Offline — cloud sync will retry automatically.'
+          : null,
+      statusTone: 'info',
+    });
+    void this.refreshWorldRecords();
+  }
+
+  private async refreshWorldRecords(): Promise<void> {
+    if (!this.leaderboard.isConfigured()) return;
+    const records = await this.leaderboard.getTrackWorldRecords(false);
+    this.hud.setWorldRecords(records);
+  }
+
+  private async openLeaderboards(initialMapId?: string): Promise<void> {
+    await this.hud.openLeaderboardScreen(initialMapId ?? this.activeMap.id);
   }
 
   private handleAcceptCookies(): void {
@@ -454,56 +509,112 @@ class PodManiaApp {
     );
   }
 
-  private computeMedalAndScore(finishMs: number): {
-    medal: MedalTier;
-    score: number;
-  } {
-    const medals = this.activeMap.medalsMs ?? {
-      gold: 39000,
-      silver: 45000,
-      bronze: 75000,
-    };
-
-    let medal: MedalTier = 'none';
-    if (finishMs <= medals.gold) medal = 'gold';
-    else if (finishMs <= medals.silver) medal = 'silver';
-    else if (finishMs <= medals.bronze) medal = 'bronze';
-
-    const score = Math.max(
-      500,
-      Math.round(100000 * Math.pow(medals.bronze / Math.max(1000, finishMs), 1.6))
-    );
-    return { medal, score };
-  }
-
   private onRaceFinished(): void {
     if (!this.checkpoints) return;
     this.input.clearTouch();
     this.raceState = 'FINISHED';
-    const { medal, score } = this.computeMedalAndScore(this.raceTimeMs);
-    const { isNewPB, prevBestMedal } = this.storage.recordRun(
-      this.activeMap.id,
-      this.raceTimeMs,
-      score,
-      medal,
-      this.checkpoints.getSplits()
-    );
 
-    const unlockedNextMap =
-      compareMedals(medal, 'silver') >= 0 &&
-      compareMedals(prevBestMedal, 'silver') < 0;
+    const finishMs = Math.round(this.raceTimeMs);
+    const splits = [...this.checkpoints.getSplits()];
+    const { medal, score } = computeMedalAndScore(this.activeMap.id, finishMs);
 
     this.hud.setState('FINISHED');
     this.fullscreen.setWakeLockActive(false);
     this.hud.showFinishScreen({
-      timeMs: this.raceTimeMs,
+      timeMs: finishMs,
+      medal,
+      score,
+      isNewPB: false,
+      unlockedNextMap: false,
+      isSignedIn: Boolean(this.auth.getUser()),
+    });
+    this.audio.playCheckpoint(true);
+    this.audio.updateEngines(0, 0, 0, 0, false, false);
+
+    void this.handleRaceFinishedAsync(this.activeMap.id, finishMs, splits);
+  }
+
+  private async handleRaceFinishedAsync(
+    mapId: string,
+    finishMs: number,
+    splits: number[]
+  ): Promise<void> {
+    const user = this.auth.getUser();
+    const achievedAt = Date.now();
+    const { medal, score } = computeMedalAndScore(mapId, finishMs);
+
+    let isNewPB = false;
+    let unlockedNextMap = false;
+    let syncBlocked = false;
+
+    if (user) {
+      // Must fetch and merge cloud times in current session before saving any better time
+      const cloudReady = !this.leaderboard.isConfigured() || (await this.leaderboard.ensureUserSynced(user, this.storage));
+      if (!cloudReady) {
+        syncBlocked = true;
+      } else {
+        const res = this.storage.recordRun(
+          mapId,
+          finishMs,
+          this.selectedMod,
+          splits,
+          achievedAt
+        );
+        isNewPB = res.isNewPB;
+        unlockedNextMap =
+          compareMedals(res.newMedal, 'silver') >= 0 &&
+          compareMedals(res.prevBestMedal, 'silver') < 0;
+
+        if (isNewPB && this.leaderboard.isConfigured()) {
+          await this.leaderboard.submitImprovedRecord(
+            user,
+            mapId,
+            res.record,
+            this.storage
+          );
+          void this.refreshWorldRecords();
+        }
+      }
+    } else {
+      const res = this.storage.recordRun(
+        mapId,
+        finishMs,
+        this.selectedMod,
+        splits,
+        achievedAt
+      );
+      isNewPB = res.isNewPB;
+      unlockedNextMap =
+        compareMedals(res.newMedal, 'silver') >= 0 &&
+        compareMedals(res.prevBestMedal, 'silver') < 0;
+    }
+
+    if (this.raceState !== 'FINISHED') return;
+
+    this.hud.showFinishScreen({
+      timeMs: finishMs,
       medal,
       score,
       isNewPB,
       unlockedNextMap,
+      isSignedIn: Boolean(user),
+      syncNotice: syncBlocked
+        ? 'Offline — cloud times could not be synced yet, so PB was not saved.'
+        : null,
     });
-    this.audio.playCheckpoint(true);
-    this.audio.updateEngines(0, 0, 0, 0, false, false);
+
+    if (this.leaderboard.isConfigured()) {
+      const entries = await this.leaderboard.getTrackLeaderboard(
+        mapId,
+        user?.uid ?? null,
+        false
+      );
+      if (this.raceState === 'FINISHED') {
+        this.hud.renderFinishLeaderboard(entries, Boolean(user));
+      }
+    } else {
+      this.hud.renderFinishLeaderboard([], Boolean(user), true);
+    }
   }
 
   private loop(now: number): void {
@@ -634,8 +745,7 @@ class PodManiaApp {
           this.physics.state.modTankSec
         );
         if (cpRes.crossedCp !== null && cpRes.splitTimeMs !== null) {
-          const pbSplits = this.storage.getMapRecord(this.activeMap.id)
-            .checkpointSplitsMs;
+          const pbSplits = this.storage.getCheckpointSplits(this.activeMap.id);
           const idx = (cpRes.splitIndex ?? cpRes.crossedCp) - 1;
           const refSplit =
             pbSplits && pbSplits[idx] !== undefined ? pbSplits[idx] : null;
@@ -651,8 +761,7 @@ class PodManiaApp {
           !cpRes.finished &&
           cpRes.splitTimeMs !== null
         ) {
-          const pbSplits = this.storage.getMapRecord(this.activeMap.id)
-            .checkpointSplitsMs;
+          const pbSplits = this.storage.getCheckpointSplits(this.activeMap.id);
           const idx = (cpRes.splitIndex ?? 1) - 1;
           const refSplit =
             pbSplits && pbSplits[idx] !== undefined ? pbSplits[idx] : null;

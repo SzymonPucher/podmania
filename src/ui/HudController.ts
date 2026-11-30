@@ -12,6 +12,7 @@ import {
   POD_MODIFICATIONS,
 } from '../pod/PodConfig';
 import type {
+  GlobalStandingEntry,
   GoogleUserProfile,
   InputSnapshot,
   MapDefinition,
@@ -22,6 +23,7 @@ import type {
   RaceState,
   TouchControlsState,
   TouchFingerState,
+  TrackLeaderboardEntry,
 } from '../types';
 
 const RAIL_ZERO_PCT =
@@ -63,6 +65,9 @@ export interface HudActions {
   onGoogleSignOut: () => void;
   onAcceptCookies: () => void;
   onDeclineCookies: () => void;
+  onOpenLeaderboards: (mapId?: string) => void;
+  onFetchTrackLeaderboard: (mapId: string, forceRefresh: boolean) => Promise<TrackLeaderboardEntry[]>;
+  onFetchGlobalLeaderboard: (forceRefresh: boolean) => Promise<GlobalStandingEntry[]>;
 }
 
 export class HudController {
@@ -81,6 +86,13 @@ export class HudController {
   private readonly menuScreenPodEl = document.getElementById('menu-screen-pod')!;
   private readonly menuScreenDifficultyEl = document.getElementById('menu-screen-difficulty')!;
   private readonly menuScreenMapEl = document.getElementById('menu-screen-map')!;
+  private readonly menuScreenLeaderboardEl = document.getElementById('menu-screen-leaderboard')!;
+  private readonly lbTabTrackBtn = document.getElementById('btn-lb-tab-track')!;
+  private readonly lbTabGlobalBtn = document.getElementById('btn-lb-tab-global')!;
+  private readonly lbTrackToolbarEl = document.getElementById('lb-track-toolbar')!;
+  private readonly lbDiffSelectEl = document.getElementById('lb-diff-select') as HTMLSelectElement;
+  private readonly lbMapSelectEl = document.getElementById('lb-map-select') as HTMLSelectElement;
+  private readonly lbContentEl = document.getElementById('lb-content')!;
   private readonly pauseEl = document.getElementById('pause-overlay')!;
   private readonly wreckedEl = document.getElementById('wrecked-overlay')!;
   private readonly finishEl = document.getElementById('finish-overlay')!;
@@ -143,6 +155,10 @@ export class HudController {
   private readonly finishTimeEl = document.getElementById('finish-time')!;
   private readonly finishMedalEl = document.getElementById('finish-medal')!;
   private readonly finishScoreEl = document.getElementById('finish-score')!;
+  private readonly finishSyncNoticeEl = document.getElementById('finish-sync-notice')!;
+  private readonly finishLbWrapEl = document.getElementById('finish-leaderboard-wrap')!;
+  private readonly finishLbRankEl = document.getElementById('finish-lb-rank')!;
+  private readonly finishLbTableEl = document.getElementById('finish-lb-table')!;
 
   private readonly authSignedOutEl = document.getElementById('menu-auth-signed-out')!;
   private readonly authSignInBtn = document.getElementById('btn-menu-google-signin') as HTMLButtonElement;
@@ -162,6 +178,9 @@ export class HudController {
   private lastWreckQuipIdx = -1;
   private currentMod: PodModificationId = 'none';
   private lastGamepadConnected = false;
+  private activeLbTab: 'track' | 'global' = 'track';
+  private lbReturnScreen: 'home' | 'map' = 'home';
+  private worldRecords: Record<string, TrackLeaderboardEntry> = {};
 
   constructor(private readonly actions: HudActions) {
     document.getElementById('btn-resume')?.addEventListener('click', () => this.actions.onResume());
@@ -184,12 +203,34 @@ export class HudController {
 
     // Menu Wizard Navigation
     document.getElementById('btn-menu-start')?.addEventListener('click', () => this.setMenuScreen('pod'));
+    document.getElementById('btn-menu-leaderboards')?.addEventListener('click', () => {
+      this.lbReturnScreen = 'home';
+      this.actions.onOpenLeaderboards();
+    });
     document.getElementById('btn-menu-options')?.addEventListener('click', () => this.setMenuScreen('options'));
     document.getElementById('btn-options-back')?.addEventListener('click', () => this.setMenuScreen('home'));
     document.getElementById('btn-pod-back')?.addEventListener('click', () => this.setMenuScreen('home'));
     document.getElementById('btn-pod-next')?.addEventListener('click', () => this.setMenuScreen('difficulty'));
     document.getElementById('btn-diff-back')?.addEventListener('click', () => this.setMenuScreen('pod'));
     document.getElementById('btn-map-back')?.addEventListener('click', () => this.setMenuScreen('difficulty'));
+    document.getElementById('btn-lb-back')?.addEventListener('click', () => this.setMenuScreen(this.lbReturnScreen));
+    document.getElementById('btn-lb-refresh')?.addEventListener('click', () => void this.refreshActiveLeaderboard(true));
+    this.lbTabTrackBtn.addEventListener('click', () => {
+      this.activeLbTab = 'track';
+      void this.refreshActiveLeaderboard(false);
+    });
+    this.lbTabGlobalBtn.addEventListener('click', () => {
+      this.activeLbTab = 'global';
+      void this.refreshActiveLeaderboard(false);
+    });
+    this.lbDiffSelectEl.addEventListener('change', () => {
+      this.populateLeaderboardMapSelect();
+      void this.refreshActiveLeaderboard(false);
+    });
+    this.lbMapSelectEl.addEventListener('change', () => {
+      void this.refreshActiveLeaderboard(false);
+    });
+    this.initLeaderboardSelectors();
     this.authSignInBtn?.addEventListener('click', () => this.actions.onGoogleSignIn());
     document.getElementById('btn-menu-google-signout')?.addEventListener('click', () => this.actions.onGoogleSignOut());
     document.getElementById('btn-cookie-accept')?.addEventListener('click', () => this.actions.onAcceptCookies());
@@ -350,7 +391,9 @@ export class HudController {
     }
   }
 
-  private setMenuScreen(screen: 'home' | 'options' | 'pod' | 'difficulty' | 'map'): void {
+  private setMenuScreen(
+    screen: 'home' | 'options' | 'pod' | 'difficulty' | 'map' | 'leaderboard'
+  ): void {
     const isCompact = screen === 'home' || screen === 'options';
     this.menuModalCardEl.classList.toggle('menu-modal-compact', isCompact);
     this.menuScreenHomeEl.classList.toggle('hidden', screen !== 'home');
@@ -358,6 +401,7 @@ export class HudController {
     this.menuScreenPodEl.classList.toggle('hidden', screen !== 'pod');
     this.menuScreenDifficultyEl.classList.toggle('hidden', screen !== 'difficulty');
     this.menuScreenMapEl.classList.toggle('hidden', screen !== 'map');
+    this.menuScreenLeaderboardEl.classList.toggle('hidden', screen !== 'leaderboard');
     this.menuModalCardEl.scrollTop = 0;
   }
 
@@ -428,7 +472,9 @@ export class HudController {
       if (tierMaps.length === 0) continue;
 
       const unlockedCount = tierMaps.filter((m) => storage.isMapUnlocked(m)).length;
-      const medalCount = tierMaps.filter((m) => storage.getMapRecord(m.id).bestMedal !== 'none').length;
+      const medalCount = tierMaps.filter(
+        (m) => storage.getMapBestMedal(m.id) !== 'none'
+      ).length;
 
       const card = document.createElement('button');
       card.type = 'button';
@@ -479,11 +525,13 @@ export class HudController {
     for (const map of tierMaps) {
       const unlocked = storage.isMapUnlocked(map);
       const record = storage.getMapRecord(map.id);
+      const bestMedal = storage.getMapBestMedal(map.id);
+      const wr = this.worldRecords[map.id];
 
       const card = document.createElement('div');
       card.className = `map-card ${map.playable && unlocked ? 'selected-playable' : ''} ${!unlocked ? 'locked' : ''}`;
 
-      const medalText = record.bestMedal === 'none' ? 'No Medal' : record.bestMedal.toUpperCase();
+      const medalText = bestMedal === 'none' ? 'No Medal' : bestMedal.toUpperCase();
       const pbText = record.bestTimeMs !== null ? formatTimeMs(record.bestTimeMs) : '--:--.---';
       const goldText = map.medalsMs ? formatTimeMs(map.medalsMs.gold) : '--:--.---';
       const laps = map.laps ?? 1;
@@ -498,6 +546,10 @@ export class HudController {
       if (isMarathon) {
         badges.push(`<span class="map-pill map-pill-marathon">3+ Min Epic</span>`);
       }
+
+      const wrHtml = wr
+        ? `<div class="map-wr-row"><span>🏆 #1: <strong>${this.escapeHtml(wr.displayName)}</strong></span><span><strong>${formatTimeMs(wr.bestTimeMs)}</strong></span></div>`
+        : '';
 
       let statusHtml = '';
       if (!unlocked && map.unlockRequirement) {
@@ -522,13 +574,24 @@ export class HudController {
             <span>Best: <strong>${pbText}</strong></span>
             <span>Medal: <strong>${medalText}</strong></span>
           </div>
-          <div style="margin-top: 12px;">${statusHtml}</div>
+          ${wrHtml}
+          <div class="map-card-actions">
+            ${statusHtml}
+            <button type="button" class="btn btn-secondary btn-map-lb" data-lb-map-id="${map.id}" title="View Track Rankings">🏆</button>
+          </div>
         </div>
       `;
 
       const playBtn = card.querySelector<HTMLButtonElement>('button[data-map-id]');
       if (playBtn) {
         playBtn.addEventListener('click', () => this.actions.onSelectMap(map.id));
+      }
+      const lbBtn = card.querySelector<HTMLButtonElement>('button[data-lb-map-id]');
+      if (lbBtn) {
+        lbBtn.addEventListener('click', () => {
+          this.lbReturnScreen = 'map';
+          this.actions.onOpenLeaderboards(map.id);
+        });
       }
 
       gridEl.appendChild(card);
@@ -679,6 +742,8 @@ export class HudController {
     score: number;
     isNewPB: boolean;
     unlockedNextMap: boolean;
+    isSignedIn?: boolean;
+    syncNotice?: string | null;
   }): void {
     this.finishTitleEl.textContent = params.isNewPB ? 'NEW PERSONAL BEST!' : 'Run Complete';
     this.finishTimeEl.textContent = formatTimeMs(params.timeMs);
@@ -693,6 +758,275 @@ export class HudController {
             : '#94a3b8';
     this.finishScoreEl.textContent = params.score.toLocaleString();
     this.finishUnlockEl.classList.toggle('hidden', !params.unlockedNextMap);
+
+    if (params.syncNotice) {
+      this.finishSyncNoticeEl.textContent = params.syncNotice;
+      this.finishSyncNoticeEl.classList.remove('hidden');
+    } else {
+      this.finishSyncNoticeEl.textContent = '';
+      this.finishSyncNoticeEl.classList.add('hidden');
+    }
+
+    this.finishLbWrapEl.classList.remove('hidden');
+    this.finishLbRankEl.textContent = 'Loading…';
+    this.finishLbTableEl.innerHTML = '<div class="lb-empty">Loading track standings…</div>';
+  }
+
+  public setWorldRecords(records: Record<string, TrackLeaderboardEntry>): void {
+    this.worldRecords = records;
+    if (this.lastStorage) {
+      this.renderFilteredMapGrid(this.lastStorage);
+    }
+  }
+
+  public async openLeaderboardScreen(initialMapId?: string): Promise<void> {
+    if (initialMapId) {
+      const map = getMapById(initialMapId);
+      const diff = map.difficulty ?? 'easy';
+      this.lbDiffSelectEl.value = diff;
+      this.populateLeaderboardMapSelect();
+      this.lbMapSelectEl.value = map.id;
+      this.activeLbTab = 'track';
+    }
+    this.setMenuScreen('leaderboard');
+    await this.refreshActiveLeaderboard(false);
+  }
+
+  private initLeaderboardSelectors(): void {
+    this.lbDiffSelectEl.innerHTML = '';
+    for (const tier of DIFFICULTY_TIERS) {
+      const opt = document.createElement('option');
+      opt.value = tier.id;
+      opt.textContent = `${tier.label} Tracks`;
+      this.lbDiffSelectEl.appendChild(opt);
+    }
+    this.populateLeaderboardMapSelect();
+  }
+
+  private populateLeaderboardMapSelect(): void {
+    const diff = (this.lbDiffSelectEl.value || 'easy') as MapDifficulty;
+    const maps = MAP_REGISTRY.filter((m) => (m.difficulty ?? 'easy') === diff);
+    this.lbMapSelectEl.innerHTML = '';
+    for (const m of maps) {
+      const opt = document.createElement('option');
+      opt.value = m.id;
+      opt.textContent = m.name;
+      this.lbMapSelectEl.appendChild(opt);
+    }
+  }
+
+  private async refreshActiveLeaderboard(forceRefresh: boolean): Promise<void> {
+    const isTrack = this.activeLbTab === 'track';
+    this.lbTabTrackBtn.classList.toggle('active', isTrack);
+    this.lbTabGlobalBtn.classList.toggle('active', !isTrack);
+    this.lbTrackToolbarEl.classList.toggle('hidden', !isTrack);
+    this.lbContentEl.innerHTML = '<div class="lb-empty">Loading rankings…</div>';
+
+    if (isTrack) {
+      const mapId = this.lbMapSelectEl.value || MAP_REGISTRY[0].id;
+      const entries = await this.actions.onFetchTrackLeaderboard(mapId, forceRefresh);
+      this.renderTrackLeaderboardTable(entries);
+    } else {
+      const entries = await this.actions.onFetchGlobalLeaderboard(forceRefresh);
+      this.renderGlobalLeaderboardTable(entries);
+    }
+  }
+
+  private renderTrackLeaderboardTable(entries: TrackLeaderboardEntry[]): void {
+    if (entries.length === 0) {
+      this.lbContentEl.innerHTML =
+        '<div class="lb-empty">No cloud times recorded on this track yet. Sign in with Google and set the first record!</div>';
+      return;
+    }
+
+    const rowsHtml = entries
+      .map((entry) => {
+        const modDef = getModificationById(entry.modification);
+        const rankCls = entry.rank <= 3 ? `lb-rank-${entry.rank}` : '';
+        const rowCls = entry.isCurrentUser ? 'lb-row-me' : '';
+        const gapText =
+          entry.rank === 1 ? '—' : `+${(entry.deltaToFirstMs / 1000).toFixed(3)}s`;
+        const medalColor = this.getMedalColor(entry.medal);
+        const medalText = entry.medal === 'none' ? '—' : entry.medal.toUpperCase();
+        const dateStr = this.formatShortDate(entry.achievedAt);
+        const fullDate = new Date(entry.achievedAt).toLocaleString();
+
+        return `
+          <tr class="${rowCls}">
+            <td class="lb-rank ${rankCls}">#${entry.rank}</td>
+            <td>${this.renderPilotCell(entry.displayName, entry.photoURL)}</td>
+            <td><span class="lb-mod-pill" style="color:${modDef.accentColor};">${this.escapeHtml(modDef.shortName)}</span></td>
+            <td><span class="lb-medal-pill" style="color:${medalColor};">${medalText}</span></td>
+            <td class="lb-time">${formatTimeMs(entry.bestTimeMs)}</td>
+            <td class="lb-gap">${gapText}</td>
+            <td class="lb-date" title="${this.escapeHtml(fullDate)}">${this.escapeHtml(dateStr)}</td>
+          </tr>
+        `;
+      })
+      .join('');
+
+    this.lbContentEl.innerHTML = `
+      <table class="lb-table">
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Pilot</th>
+            <th>Pod</th>
+            <th>Medal</th>
+            <th>Time</th>
+            <th>Gap</th>
+            <th>Date</th>
+          </tr>
+        </thead>
+        <tbody>${rowsHtml}</tbody>
+      </table>
+    `;
+  }
+
+  private renderGlobalLeaderboardTable(entries: GlobalStandingEntry[]): void {
+    if (entries.length === 0) {
+      this.lbContentEl.innerHTML =
+        '<div class="lb-empty">No global standings yet. Sign in with Google and complete a track to appear here!</div>';
+      return;
+    }
+
+    const rowsHtml = entries
+      .map((entry) => {
+        const rankCls = entry.rank <= 3 ? `lb-rank-${entry.rank}` : '';
+        const rowCls = entry.isCurrentUser ? 'lb-row-me' : '';
+        return `
+          <tr class="${rowCls}">
+            <td class="lb-rank ${rankCls}">#${entry.rank}</td>
+            <td>${this.renderPilotCell(entry.displayName, entry.photoURL)}</td>
+            <td>${entry.mapsCompleted}</td>
+            <td style="white-space:nowrap;">
+              <span style="color:var(--accent-gold);font-weight:700;">${entry.goldCount}G</span> ·
+              <span style="color:var(--accent-silver);font-weight:700;">${entry.silverCount}S</span> ·
+              <span style="color:var(--accent-bronze);font-weight:700;">${entry.bronzeCount}B</span>
+            </td>
+            <td class="lb-time">${entry.totalScore.toLocaleString()}</td>
+          </tr>
+        `;
+      })
+      .join('');
+
+    this.lbContentEl.innerHTML = `
+      <table class="lb-table">
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Pilot</th>
+            <th>Tracks</th>
+            <th>Medals</th>
+            <th>Total Score</th>
+          </tr>
+        </thead>
+        <tbody>${rowsHtml}</tbody>
+      </table>
+    `;
+  }
+
+  public renderFinishLeaderboard(
+    entries: TrackLeaderboardEntry[],
+    isSignedIn: boolean,
+    notConfigured = false
+  ): void {
+    if (notConfigured) {
+      this.finishLbWrapEl.classList.add('hidden');
+      return;
+    }
+    this.finishLbWrapEl.classList.remove('hidden');
+
+    if (entries.length === 0) {
+      this.finishLbRankEl.textContent = isSignedIn ? '' : 'Guest Mode';
+      this.finishLbTableEl.innerHTML = `<div class="lb-empty">${
+        isSignedIn
+          ? 'No cloud times recorded on this track yet.'
+          : 'Sign in with Google on the Main Menu to compete on leaderboards.'
+      }</div>`;
+      return;
+    }
+
+    const myEntry = entries.find((e) => e.isCurrentUser);
+    this.finishLbRankEl.textContent = myEntry
+      ? `Your Rank: #${myEntry.rank} / ${entries.length}`
+      : isSignedIn
+        ? `${entries.length} Pilots`
+        : 'Sign in with Google to post your time';
+
+    const topRows = entries.slice(0, 5);
+    if (myEntry && myEntry.rank > 5) {
+      topRows.push(myEntry);
+    }
+
+    const rowsHtml = topRows
+      .map((entry) => {
+        const modDef = getModificationById(entry.modification);
+        const rankCls = entry.rank <= 3 ? `lb-rank-${entry.rank}` : '';
+        const rowCls = entry.isCurrentUser ? 'lb-row-me' : '';
+        const dateStr = this.formatShortDate(entry.achievedAt);
+        return `
+          <tr class="${rowCls}">
+            <td class="lb-rank ${rankCls}">#${entry.rank}</td>
+            <td>${this.renderPilotCell(entry.displayName, entry.photoURL)}</td>
+            <td><span class="lb-mod-pill" style="color:${modDef.accentColor};">${this.escapeHtml(modDef.shortName)}</span></td>
+            <td class="lb-time">${formatTimeMs(entry.bestTimeMs)}</td>
+            <td class="lb-date">${this.escapeHtml(dateStr)}</td>
+          </tr>
+        `;
+      })
+      .join('');
+
+    this.finishLbTableEl.innerHTML = `
+      <table class="lb-table">
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Pilot</th>
+            <th>Pod</th>
+            <th>Time</th>
+            <th>Date</th>
+          </tr>
+        </thead>
+        <tbody>${rowsHtml}</tbody>
+      </table>
+    `;
+  }
+
+  private renderPilotCell(displayName: string, photoURL: string | null): string {
+    const safeName = this.escapeHtml(displayName);
+    const initial = this.escapeHtml(displayName.trim().charAt(0).toUpperCase() || 'P');
+    const avatarHtml = photoURL
+      ? `<img class="lb-avatar" src="${this.escapeHtml(photoURL)}" alt="" referrerpolicy="no-referrer" />`
+      : `<span class="lb-avatar-fallback">${initial}</span>`;
+    return `<div class="lb-pilot">${avatarHtml}<span class="lb-pilot-name" title="${safeName}">${safeName}</span></div>`;
+  }
+
+  private getMedalColor(medal: MedalTier): string {
+    if (medal === 'gold') return '#fbbf24';
+    if (medal === 'silver') return '#e2e8f0';
+    if (medal === 'bronze') return '#d97706';
+    return '#64748b';
+  }
+
+  private formatShortDate(epochMs: number): string {
+    try {
+      return new Date(epochMs).toLocaleDateString(undefined, {
+        month: 'short',
+        day: 'numeric',
+      });
+    } catch {
+      return '';
+    }
+  }
+
+  private escapeHtml(str: string): string {
+    return str
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
   }
 
   public updateTelemetry(

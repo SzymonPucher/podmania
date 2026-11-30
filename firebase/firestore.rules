@@ -1,0 +1,67 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /map_records/{docId} {
+      // Public read so guests and signed-in pilots can browse all leaderboards
+      allow read: if true;
+
+      function isValidMod(mod) {
+        return mod in ['none', 'nitro', 'cooled', 'flying'];
+      }
+
+      function hasExactSchema(data) {
+        return data.keys().hasOnly([
+          'userId',
+          'mapId',
+          'displayName',
+          'photoURL',
+          'bestTimeMs',
+          'achievedAt',
+          'modification'
+        ])
+        && data.keys().hasAll([
+          'userId',
+          'mapId',
+          'displayName',
+          'photoURL',
+          'bestTimeMs',
+          'achievedAt',
+          'modification'
+        ]);
+      }
+
+      function isValidRecord(data) {
+        return hasExactSchema(data)
+          && data.userId is string
+          && data.userId == request.auth.uid
+          && data.mapId is string
+          && data.mapId.size() > 0
+          && data.mapId.size() <= 64
+          && docId == data.mapId + '_' + request.auth.uid
+          && data.displayName is string
+          && data.displayName.size() >= 1
+          && data.displayName.size() <= 60
+          && (data.photoURL == null || (data.photoURL is string && data.photoURL.size() <= 512))
+          && data.bestTimeMs is int
+          && data.bestTimeMs >= 3000
+          && data.bestTimeMs <= 36000000
+          && data.achievedAt is int
+          && data.achievedAt > 0
+          && isValidMod(data.modification);
+      }
+
+      allow create: if request.auth != null
+        && isValidRecord(request.resource.data);
+
+      // Strictly monotonic personal best: only faster (lower) bestTimeMs can overwrite
+      allow update: if request.auth != null
+        && resource.data.userId == request.auth.uid
+        && isValidRecord(request.resource.data)
+        && request.resource.data.mapId == resource.data.mapId
+        && request.resource.data.bestTimeMs < resource.data.bestTimeMs;
+
+      allow delete: if false;
+    }
+  }
+}

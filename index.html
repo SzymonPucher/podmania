@@ -1243,6 +1243,240 @@
         margin-top: 18px;
       }
 
+      /* Leaderboards */
+      .lb-tabs {
+        display: flex;
+        gap: 8px;
+        margin-bottom: 12px;
+      }
+
+      .lb-tab-btn {
+        flex: 1;
+        padding: 9px 14px;
+        border-radius: 8px;
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        background: rgba(255, 255, 255, 0.05);
+        color: var(--text-muted);
+        font-weight: 700;
+        font-size: 13px;
+        cursor: pointer;
+        transition: all 0.15s ease;
+      }
+
+      .lb-tab-btn.active {
+        background: rgba(56, 189, 248, 0.18);
+        border-color: var(--accent-cyan);
+        color: var(--text-main);
+      }
+
+      .lb-toolbar {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-bottom: 12px;
+        align-items: center;
+      }
+
+      .lb-select {
+        flex: 1;
+        min-width: 140px;
+        padding: 8px 10px;
+        border-radius: 8px;
+        border: 1px solid rgba(255, 255, 255, 0.18);
+        background: rgba(15, 23, 42, 0.9);
+        color: var(--text-main);
+        font-size: 13px;
+        font-weight: 600;
+      }
+
+      .lb-table-wrap {
+        max-height: 360px;
+        overflow-y: auto;
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        border-radius: 10px;
+        background: rgba(2, 6, 23, 0.45);
+      }
+
+      .lb-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 13px;
+      }
+
+      .lb-table th {
+        position: sticky;
+        top: 0;
+        background: rgba(15, 23, 42, 0.96);
+        color: var(--text-muted);
+        font-size: 11px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        padding: 9px 10px;
+        text-align: left;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        z-index: 1;
+      }
+
+      .lb-table td {
+        padding: 8px 10px;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+        vertical-align: middle;
+      }
+
+      .lb-row-me {
+        background: rgba(56, 189, 248, 0.14);
+      }
+
+      .lb-row-me td:first-child {
+        border-left: 3px solid var(--accent-cyan);
+      }
+
+      .lb-rank {
+        font-weight: 800;
+        font-variant-numeric: tabular-nums;
+        width: 42px;
+      }
+
+      .lb-rank-1 { color: var(--accent-gold); }
+      .lb-rank-2 { color: var(--accent-silver); }
+      .lb-rank-3 { color: var(--accent-bronze); }
+
+      .lb-pilot {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-width: 0;
+      }
+
+      .lb-avatar {
+        width: 24px;
+        height: 24px;
+        border-radius: 50%;
+        object-fit: cover;
+        flex-shrink: 0;
+        border: 1px solid rgba(255, 255, 255, 0.25);
+      }
+
+      .lb-avatar-fallback {
+        width: 24px;
+        height: 24px;
+        border-radius: 50%;
+        flex-shrink: 0;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        background: rgba(56, 189, 248, 0.22);
+        color: var(--accent-cyan);
+        font-size: 11px;
+        font-weight: 800;
+      }
+
+      .lb-pilot-name {
+        font-weight: 600;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        max-width: 150px;
+      }
+
+      .lb-time {
+        font-variant-numeric: tabular-nums;
+        font-weight: 800;
+      }
+
+      .lb-gap {
+        font-variant-numeric: tabular-nums;
+        font-size: 11px;
+        color: var(--text-muted);
+      }
+
+      .lb-date {
+        font-size: 11px;
+        color: var(--text-muted);
+        white-space: nowrap;
+      }
+
+      .lb-mod-pill {
+        display: inline-block;
+        padding: 2px 7px;
+        border-radius: 999px;
+        font-size: 10px;
+        font-weight: 800;
+        letter-spacing: 0.05em;
+        text-transform: uppercase;
+        border: 1px solid currentColor;
+        background: rgba(255, 255, 255, 0.05);
+        white-space: nowrap;
+      }
+
+      .lb-medal-pill {
+        font-size: 11px;
+        font-weight: 800;
+        text-transform: uppercase;
+      }
+
+      .lb-empty {
+        padding: 28px 16px;
+        text-align: center;
+        color: var(--text-muted);
+        font-size: 13px;
+      }
+
+      .finish-lb-section {
+        margin-top: 14px;
+        border-top: 1px solid rgba(255, 255, 255, 0.1);
+        padding-top: 12px;
+      }
+
+      .finish-lb-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 8px;
+        font-size: 12px;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--text-muted);
+      }
+
+      .finish-sync-notice {
+        margin-top: 10px;
+        padding: 8px 12px;
+        border-radius: 8px;
+        background: rgba(245, 158, 11, 0.14);
+        border: 1px solid rgba(245, 158, 11, 0.45);
+        color: #fde68a;
+        font-size: 12px;
+      }
+
+      .map-wr-row {
+        margin-top: 6px;
+        font-size: 11px;
+        color: var(--accent-gold);
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .map-card-actions {
+        margin-top: 12px;
+        display: flex;
+        gap: 8px;
+      }
+
+      .map-card-actions .btn-primary {
+        flex: 1;
+      }
+
+      .btn-map-lb {
+        padding: 10px 12px;
+        font-size: 13px;
+        white-space: nowrap;
+      }
+
       /* Minimalistic Mobile Touch Controls */
       #touch-controls {
         position: absolute;
@@ -2585,6 +2819,7 @@
             <p class="brand-sub">Twin-turbine podracer time trials across pure dirt canyons, caves &amp; chasm jumps.</p>
             <div class="menu-home-actions">
               <button type="button" class="btn btn-primary btn-menu-home" id="btn-menu-start">Start Game</button>
+              <button type="button" class="btn btn-secondary btn-menu-home" id="btn-menu-leaderboards">Leaderboards</button>
               <button type="button" class="btn btn-secondary btn-menu-home" id="btn-menu-htp">How to Play</button>
               <button type="button" class="btn btn-secondary btn-menu-home" id="btn-menu-options">Options</button>
             </div>
@@ -2599,7 +2834,7 @@
                   </svg>
                   <span id="btn-menu-google-signin-label">Login with Google</span>
                 </button>
-                <div class="menu-auth-hint" style="margin-top: 6px;">Sign in to keep your score</div>
+                <div class="menu-auth-hint" style="margin-top: 6px;">Sign in to sync your times &amp; compete on leaderboards</div>
               </div>
               <div id="menu-account-card" class="menu-account-card hidden">
                 <div class="menu-account-info">
@@ -2708,6 +2943,24 @@
             </div>
             <div id="map-grid"></div>
           </div>
+
+          <!-- Leaderboards Screen -->
+          <div id="menu-screen-leaderboard" class="hidden">
+            <div class="wizard-header">
+              <button type="button" class="btn btn-secondary btn-fullscreen-menu" id="btn-lb-back">← Back</button>
+              <span class="menu-section-title">Leaderboards</span>
+              <button type="button" class="btn btn-secondary btn-fullscreen-menu" id="btn-lb-refresh" title="Refresh rankings">↻ Refresh</button>
+            </div>
+            <div class="lb-tabs">
+              <button type="button" class="lb-tab-btn active" id="btn-lb-tab-track">Track Rankings</button>
+              <button type="button" class="lb-tab-btn" id="btn-lb-tab-global">Global Standings</button>
+            </div>
+            <div class="lb-toolbar" id="lb-track-toolbar">
+              <select class="lb-select" id="lb-diff-select" aria-label="Difficulty filter"></select>
+              <select class="lb-select" id="lb-map-select" aria-label="Track selector"></select>
+            </div>
+            <div class="lb-table-wrap" id="lb-content"></div>
+          </div>
         </div>
       </div>
 
@@ -2776,6 +3029,14 @@
               <div class="stat-label">Score</div>
               <div class="stat-val" id="finish-score">0</div>
             </div>
+          </div>
+          <div id="finish-sync-notice" class="finish-sync-notice hidden"></div>
+          <div id="finish-leaderboard-wrap" class="finish-lb-section hidden">
+            <div class="finish-lb-header">
+              <span>Track Standings</span>
+              <span id="finish-lb-rank"></span>
+            </div>
+            <div class="lb-table-wrap" style="max-height: 200px;" id="finish-lb-table"></div>
           </div>
           <div class="modal-actions">
             <button class="btn btn-secondary" id="btn-finish-menu">Main Menu</button>

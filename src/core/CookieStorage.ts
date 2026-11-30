@@ -1,4 +1,4 @@
-import type { MapRecord, MedalTier } from '../types';
+import type { MapRecord, PodModificationId } from '../types';
 
 const CONSENT_COOKIE_NAME = 'podmania_cookie_consent';
 const DECLINE_SESSION_KEY = 'podmania_cookie_declined_session';
@@ -6,18 +6,18 @@ const ONE_YEAR_SEC = 31536000;
 
 export type CookieConsentStatus = 'accepted' | 'declined' | 'unset';
 
-const MEDAL_TO_CODE: Record<MedalTier, string> = {
-  none: 'n',
-  bronze: 'b',
-  silver: 's',
-  gold: 'g',
+const MOD_TO_CODE: Record<PodModificationId, string> = {
+  none: '0',
+  nitro: 'n',
+  cooled: 'c',
+  flying: 'f',
 };
 
-const CODE_TO_MEDAL: Record<string, MedalTier> = {
-  n: 'none',
-  b: 'bronze',
-  s: 'silver',
-  g: 'gold',
+const CODE_TO_MOD: Record<string, PodModificationId> = {
+  '0': 'none',
+  n: 'nitro',
+  c: 'cooled',
+  f: 'flying',
 };
 
 function shortUserHash(userId: string): string {
@@ -31,7 +31,7 @@ function shortUserHash(userId: string): string {
 
 function getScopePrefix(userId: string | null): string {
   const scope = userId ? `u${shortUserHash(userId)}` : 'g';
-  return `pm_s_${scope}_`;
+  return `pm_r_${scope}_`;
 }
 
 export function setCookie(name: string, value: string, maxAgeSec = ONE_YEAR_SEC): void {
@@ -93,41 +93,36 @@ export function setCookieConsentDeclined(): void {
   }
 }
 
-function serializeMapRecord(record: MapRecord): string {
-  const timePart = record.bestTimeMs !== null ? String(Math.round(record.bestTimeMs)) : '';
-  const scorePart = String(Math.round(record.bestScore));
-  const medalPart = MEDAL_TO_CODE[record.bestMedal] ?? 'n';
-  const splitsPart = (record.checkpointSplitsMs ?? []).map((s) => Math.round(s)).join(',');
-  return `${timePart}|${scorePart}|${medalPart}|${splitsPart}`;
+function serializeMapRecord(record: MapRecord): string | null {
+  if (record.bestTimeMs === null || !Number.isFinite(record.bestTimeMs)) {
+    return null;
+  }
+  const timePart = String(Math.round(record.bestTimeMs));
+  const achievedPart = String(Math.round(record.achievedAt));
+  const modPart = MOD_TO_CODE[record.modification] ?? '0';
+  return `${timePart}|${achievedPart}|${modPart}`;
 }
 
 function deserializeMapRecord(raw: string): MapRecord | null {
   const parts = raw.split('|');
-  if (parts.length < 3) return null;
+  if (parts.length !== 3) return null;
 
-  const timeStr = parts[0];
-  const bestTimeMs = timeStr === '' ? null : Number(timeStr);
-  if (bestTimeMs !== null && (!Number.isFinite(bestTimeMs) || bestTimeMs < 0)) {
+  const bestTimeMs = Number(parts[0]);
+  if (!Number.isFinite(bestTimeMs) || bestTimeMs <= 0) {
     return null;
   }
 
-  const bestScore = Number(parts[1]);
-  if (!Number.isFinite(bestScore) || bestScore < 0) return null;
+  const achievedAt = Number(parts[1]);
+  if (!Number.isFinite(achievedAt) || achievedAt <= 0) {
+    return null;
+  }
 
-  const bestMedal = CODE_TO_MEDAL[parts[2]] ?? 'none';
-  const splitsRaw = parts[3] ?? '';
-  const checkpointSplitsMs = splitsRaw
-    ? splitsRaw
-        .split(',')
-        .map((n) => Number(n))
-        .filter((n) => Number.isFinite(n) && n >= 0)
-    : [];
+  const modification = CODE_TO_MOD[parts[2]] ?? 'none';
 
   return {
-    bestTimeMs,
-    bestScore,
-    bestMedal,
-    checkpointSplitsMs,
+    bestTimeMs: Math.round(bestTimeMs),
+    achievedAt: Math.round(achievedAt),
+    modification,
   };
 }
 
@@ -136,8 +131,10 @@ export function saveMapRecordToCookie(
   mapId: string,
   record: MapRecord
 ): void {
+  const serialized = serializeMapRecord(record);
+  if (!serialized) return;
   const key = `${getScopePrefix(userId)}${mapId}`;
-  setCookie(key, serializeMapRecord(record), ONE_YEAR_SEC);
+  setCookie(key, serialized, ONE_YEAR_SEC);
 }
 
 export function loadAllMapRecordsFromCookies(

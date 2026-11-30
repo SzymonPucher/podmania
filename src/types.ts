@@ -110,13 +110,13 @@ export interface MapDefinition {
 
 export interface MapRecord {
   bestTimeMs: number | null;
-  bestScore: number;
-  bestMedal: MedalTier;
-  checkpointSplitsMs?: number[];
+  achievedAt: number;
+  modification: PodModificationId;
 }
 
 export interface SaveData {
   maps: Record<string, MapRecord>;
+  checkpointSplits?: Record<string, number[]>;
   selectedModification?: PodModificationId;
   sfxVolume?: number;
   musicVolume?: number;
@@ -262,9 +262,44 @@ export interface WreckImpactInfo {
 }
 
 export interface GoogleUserProfile {
-  sub: string;
+  uid: string;
   name: string;
-  email: string;
   picture?: string;
-  accessToken?: string;
+}
+
+export interface CloudMapRecord {
+  userId: string;
+  mapId: string;
+  displayName: string;
+  photoURL: string | null;
+  bestTimeMs: number;
+  achievedAt: number;
+  modification: PodModificationId;
+}
+
+export interface TrackLeaderboardEntry {
+  rank: number;
+  userId: string;
+  displayName: string;
+  photoURL: string | null;
+  bestTimeMs: number;
+  achievedAt: number;
+  modification: PodModificationId;
+  score: number;
+  medal: MedalTier;
+  deltaToFirstMs: number;
+  isCurrentUser: boolean;
+}
+
+export interface GlobalStandingEntry {
+  rank: number;
+  userId: string;
+  displayName: string;
+  photoURL: string | null;
+  totalScore: number;
+  mapsCompleted: number;
+  goldCount: number;
+  silverCount: number;
+  bronzeCount: number;
+  isCurrentUser: boolean;
 }
