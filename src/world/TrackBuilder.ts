@@ -894,9 +894,30 @@ export class TrackBuilder {
     const colVoidAbyss = new THREE.Color(0x05070d);
     const tmpCol = new THREE.Color();
 
+    // Compute smooth [0..1] viaduct blend per slice so canyon walls taper cleanly into/out of
+    // elevated bridge_deck and spiral_helix sections instead of jumping 70m in a single slice.
+    const viaductBlend = new Float32Array(rows);
+    const blendRadius = 6;
+    for (let r = 0; r < rows; r++) {
+      const f = this.slices[r].feature;
+      if (f === 'bridge_deck' || f === 'spiral_helix') {
+        viaductBlend[r] = 1;
+      } else {
+        let minDist = blendRadius + 1;
+        for (let k = Math.max(0, r - blendRadius); k <= Math.min(rows - 1, r + blendRadius); k++) {
+          const fk = this.slices[k].feature;
+          if (fk === 'bridge_deck' || fk === 'spiral_helix') {
+            minDist = Math.min(minDist, Math.abs(k - r));
+          }
+        }
+        viaductBlend[r] = minDist <= blendRadius ? 1 - minDist / (blendRadius + 1) : 0;
+      }
+    }
+
     for (let r = 0; r < rows; r++) {
       const s = this.slices[r];
       const halfW = s.canyonWidth * 0.5;
+      const vBlend = viaductBlend[r];
       const flatRamp =
         s.feature === 'jump_lip' ||
         s.feature === 'landing_slope' ||
@@ -916,7 +937,9 @@ export class TrackBuilder {
       const isViaductDeck =
         s.feature === 'bridge_deck' || s.feature === 'spiral_helix';
       const isCompactOpenEdge =
-        s.feature === 'crumbling_bridge' || s.feature === 'crosswind_zone';
+        s.feature === 'crumbling_bridge' ||
+        s.feature === 'crosswind_zone' ||
+        s.feature === 'void_gap';
 
       for (let c = 0; c < cols; c++) {
         const latNorm = (c / lateralSteps) * 2 - 1; // -1 to +1
@@ -928,18 +951,20 @@ export class TrackBuilder {
           d = (latNorm / 0.55) * halfW;
         } else {
           wallFrac = (absN - 0.55) / 0.45;
-          if (isViaductDeck) {
-            const curbW = s.feature === 'bridge_deck' ? 1.4 : 2.6;
-            if (wallFrac <= 0.45) {
-              d = Math.sign(latNorm) * (halfW + (wallFrac / 0.45) * curbW);
-            } else {
-              const wrapT = (wallFrac - 0.45) / 0.55;
-              d = Math.sign(latNorm) * (halfW + curbW - wrapT * (curbW + 1.4));
-            }
-          } else if (isCompactOpenEdge) {
-            d = Math.sign(latNorm) * (halfW + wallFrac * wallFrac * 18);
+          const curbW = s.feature === 'bridge_deck' ? 1.4 : 2.6;
+          let viaductD = 0;
+          if (wallFrac <= 0.45) {
+            viaductD = Math.sign(latNorm) * (halfW + (wallFrac / 0.45) * curbW);
           } else {
-            d = Math.sign(latNorm) * (halfW + wallFrac * wallFrac * 68);
+            const wrapT = (wallFrac - 0.45) / 0.55;
+            viaductD = Math.sign(latNorm) * (halfW + curbW - wrapT * (curbW + 1.4));
+          }
+          if (isViaductDeck) {
+            d = viaductD;
+          } else {
+            const baseOuter = isCompactOpenEdge ? 18 : 68;
+            const canyonD = Math.sign(latNorm) * (halfW + wallFrac * wallFrac * baseOuter);
+            d = lerp(canyonD, viaductD, vBlend);
           }
         }
 
@@ -1116,13 +1141,17 @@ export class TrackBuilder {
             const wFrac = wallD / 24;
             // 4 jagged strata steps
             const strata = Math.floor(wFrac * 4) * 0.12 + wFrac * 0.88;
-            wy += 1.4 + bank + strata * s.wallHeight + noise * 2.2;
+            const canyonY = 1.4 + bank + strata * s.wallHeight + noise * 2.2;
+            const curbY = bank + (wallFrac <= 0.45 ? (wallFrac / 0.45) * 1.4 : 1.4 - ((wallFrac - 0.45) / 0.55) * 3.8);
+            wy += lerp(canyonY, curbY, vBlend);
             tmpCol
               .copy(colTerra)
               .lerp(colSandstone, Math.min(1, wFrac * 1.4));
           } else {
             const rimFrac = Math.min(1, (wallD - 24) / 44);
-            wy += 1.4 + bank + s.wallHeight + rimFrac * 5.0 + noise * 3.4;
+            const canyonY = 1.4 + bank + s.wallHeight + rimFrac * 5.0 + noise * 3.4;
+            const curbY = bank + (wallFrac <= 0.45 ? (wallFrac / 0.45) * 1.4 : 1.4 - ((wallFrac - 0.45) / 0.55) * 3.8);
+            wy += lerp(canyonY, curbY, vBlend);
             tmpCol.copy(colSandstone).lerp(colRim, rimFrac);
           }
         }
