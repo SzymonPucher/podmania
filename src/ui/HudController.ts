@@ -134,6 +134,8 @@ export class HudController {
   private activeDifficultyFilter: MapDifficulty | 'all' = 'all';
   private minimalHud = localStorage.getItem('podmania.hudMinimal') === '1';
   private lastWreckQuipIdx = -1;
+  private currentMod: PodModificationId = 'none';
+  private lastGamepadConnected = false;
 
   constructor(private readonly actions: HudActions) {
     document.getElementById('btn-resume')?.addEventListener('click', () => this.actions.onResume());
@@ -419,6 +421,15 @@ export class HudController {
     }
   }
 
+  private updateModTankLabel(): void {
+    const keyHint = this.lastGamepadConnected ? 'RB' : 'Space';
+    if (this.currentMod === 'nitro') {
+      this.modTankLabelEl.textContent = `Nitro [${keyHint}]`;
+    } else if (this.currentMod === 'cooled') {
+      this.modTankLabelEl.textContent = `Coolant [${keyHint}]`;
+    }
+  }
+
   public configureMapHud(
     map: MapDefinition,
     storage: StorageManager,
@@ -426,6 +437,7 @@ export class HudController {
     totalLaps: number,
     selectedMod: PodModificationId
   ): void {
+    this.currentMod = selectedMod;
     const modDef = getModificationById(selectedMod);
     this.mapNameEl.textContent = map.name;
     this.hudModNameEl.textContent = modDef.shortName;
@@ -436,7 +448,7 @@ export class HudController {
       this.hudSpaceHintEl.classList.remove('hidden');
       this.hudSpaceActionEl.textContent = 'Nitro Boost';
       this.modTankSectionEl.classList.remove('hidden');
-      this.modTankLabelEl.textContent = 'Nitro [Space]';
+      this.updateModTankLabel();
       this.modTankBarEl.style.background = '#f97316';
       this.touchMidCueEl.classList.remove('hidden');
       this.touchMidCueEl.style.color = '#f97316';
@@ -445,7 +457,7 @@ export class HudController {
       this.hudSpaceHintEl.classList.remove('hidden');
       this.hudSpaceActionEl.textContent = 'Engine Coolant';
       this.modTankSectionEl.classList.remove('hidden');
-      this.modTankLabelEl.textContent = 'Coolant [Space]';
+      this.updateModTankLabel();
       this.modTankBarEl.style.background = '#38bdf8';
       this.touchMidCueEl.classList.remove('hidden');
       this.touchMidCueEl.style.color = '#38bdf8';
@@ -604,6 +616,10 @@ export class HudController {
     }
 
     // Active Modification Tank Bar (Nitro / Coolant)
+    if (input.gamepadConnected !== this.lastGamepadConnected) {
+      this.lastGamepadConnected = input.gamepadConnected;
+      this.updateModTankLabel();
+    }
     if (t.modTankMaxSec > 0) {
       const tankFrac = Math.max(0, Math.min(1, t.modTankSec / t.modTankMaxSec));
       this.modTankValEl.textContent =

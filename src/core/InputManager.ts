@@ -1,4 +1,9 @@
-import type { InputSnapshot, TouchControlsState, TouchFingerState } from '../types';
+import type {
+  GamepadControlsState,
+  InputSnapshot,
+  TouchControlsState,
+  TouchFingerState,
+} from '../types';
 
 const LEFT_POWER_MAP: Record<string, number> = {
   KeyA: -0.3,
@@ -46,6 +51,27 @@ export const TOUCH_SLIDER_PORTRAIT_FULL_FRAC =
 export const TOUCH_MID_LEFT_THRESHOLD = 0.28;
 export const TOUCH_MID_RIGHT_THRESHOLD = 0.72;
 
+/** Xbox / Standard Gamepad stick calibration */
+export const GAMEPAD_STICK_DEADZONE = 0.14;
+export const GAMEPAD_STICK_SATURATION = 0.92;
+const GAMEPAD_BUTTON_R1 = 5; // RB / R1 (Right Bumper) -> Ability (Nitro / Coolant)
+const GAMEPAD_BUTTON_VIEW = 8; // View / Back -> Respawn at Checkpoint
+const GAMEPAD_BUTTON_MENU = 9; // Menu / Start -> Pause / Resume
+
+function mapStickAxisToThrottle(rawAxisY: number): number {
+  const up = -rawAxisY; // Standard Gamepad Y axis: -1 is UP (forward), +1 is DOWN (reverse)
+  const mag = Math.abs(up);
+  if (mag <= GAMEPAD_STICK_DEADZONE) {
+    return 0;
+  }
+  const norm = Math.min(
+    1,
+    (mag - GAMEPAD_STICK_DEADZONE) /
+      (GAMEPAD_STICK_SATURATION - GAMEPAD_STICK_DEADZONE)
+  );
+  return up > 0 ? norm : -0.3 * norm;
+}
+
 export interface InputCallbacks {
   onRespawn?: () => void;
   onRestart?: () => void;
@@ -81,6 +107,17 @@ export class InputManager {
     right: createEmptyFinger(),
   };
 
+  private activeGamepadIndex: number | null = null;
+  private prevGamepadMenuPressed = false;
+  private prevGamepadViewPressed = false;
+  private readonly gamepadState: GamepadControlsState = {
+    connected: false,
+    id: null,
+    leftThrottle: 0,
+    rightThrottle: 0,
+    abilityHeld: false,
+  };
+
   private readonly handleKeyDownBound: (e: KeyboardEvent) => void;
   private readonly handleKeyUpBound: (e: KeyboardEvent) => void;
   private readonly handleBlurBound: () => void;
@@ -89,6 +126,8 @@ export class InputManager {
   private readonly handleTouchMoveBound: (e: TouchEvent) => void;
   private readonly handleTouchEndBound: (e: TouchEvent) => void;
   private readonly handleContextMenuBound: (e: Event) => void;
+  private readonly handleGamepadConnectedBound: (e: GamepadEvent) => void;
+  private readonly handleGamepadDisconnectedBound: (e: GamepadEvent) => void;
 
   constructor(callbacks: InputCallbacks = {}) {
     this.callbacks = callbacks;
@@ -102,11 +141,15 @@ export class InputManager {
     this.handleTouchMoveBound = this.handleTouchMove.bind(this);
     this.handleTouchEndBound = this.handleTouchEnd.bind(this);
     this.handleContextMenuBound = (e: Event) => e.preventDefault();
+    this.handleGamepadConnectedBound = this.handleGamepadConnected.bind(this);
+    this.handleGamepadDisconnectedBound = this.handleGamepadDisconnected.bind(this);
 
     window.addEventListener('keydown', this.handleKeyDownBound);
     window.addEventListener('keyup', this.handleKeyUpBound);
     window.addEventListener('blur', this.handleBlurBound);
     document.addEventListener('visibilitychange', this.handleVisibilityBound);
+    window.addEventListener('gamepadconnected', this.handleGamepadConnectedBound);
+    window.addEventListener('gamepaddisconnected', this.handleGamepadDisconnectedBound);
   }
 
   public attachTouchElement(el: HTMLElement): void {
@@ -144,6 +187,9 @@ export class InputManager {
     this.leftStack.length = 0;
     this.rightStack.length = 0;
     this.spaceHeld = false;
+    this.gamepadState.leftThrottle = 0;
+    this.gamepadState.rightThrottle = 0;
+    this.gamepadState.abilityHeld = false;
     this.clearTouch();
   }
 
@@ -151,7 +197,13 @@ export class InputManager {
     return this.touchState;
   }
 
+  public getGamepadState(): GamepadControlsState {
+    return this.gamepadState;
+  }
+
   public getSnapshot(): InputSnapshot {
+    this.pollGamepad();
+
     const leftActiveCode =
       this.leftStack.length > 0 ? this.leftStack[this.leftStack.length - 1] : null;
     const rightActiveCode =
@@ -161,12 +213,16 @@ export class InputManager {
       ? this.touchState.left.throttle
       : leftActiveCode !== null
         ? LEFT_POWER_MAP[leftActiveCode]
-        : 0;
+        : this.gamepadState.connected
+          ? this.gamepadState.leftThrottle
+          : 0;
     const targetRight = this.touchState.right.active
       ? this.touchState.right.throttle
       : rightActiveCode !== null
         ? RIGHT_POWER_MAP[rightActiveCode]
-        : 0;
+        : this.gamepadState.connected
+          ? this.gamepadState.rightThrottle
+          : 0;
 
     const touchModHeld =
       (this.touchState.left.active && this.touchState.left.inMiddleZone) ||
@@ -177,7 +233,8 @@ export class InputManager {
       targetRight,
       leftActiveCode,
       rightActiveCode,
-      spaceHeld: this.spaceHeld || touchModHeld,
+      spaceHeld: this.spaceHeld || touchModHeld || this.gamepadState.abilityHeld,
+      gamepadConnected: this.gamepadState.connected,
     };
   }
 
@@ -186,7 +243,127 @@ export class InputManager {
     window.removeEventListener('keyup', this.handleKeyUpBound);
     window.removeEventListener('blur', this.handleBlurBound);
     document.removeEventListener('visibilitychange', this.handleVisibilityBound);
+    window.removeEventListener('gamepadconnected', this.handleGamepadConnectedBound);
+    window.removeEventListener('gamepaddisconnected', this.handleGamepadDisconnectedBound);
     this.detachTouchElement();
+  }
+
+  private handleGamepadConnected(e: GamepadEvent): void {
+    const gp = e.gamepad;
+    if (gp.axes.length >= 4 && gp.buttons.length > GAMEPAD_BUTTON_R1) {
+      this.activeGamepadIndex = gp.index;
+      this.gamepadState.connected = true;
+      this.gamepadState.id = gp.id;
+    }
+  }
+
+  private handleGamepadDisconnected(e: GamepadEvent): void {
+    if (e.gamepad.index === this.activeGamepadIndex) {
+      this.activeGamepadIndex = null;
+      this.resetGamepadState();
+    }
+  }
+
+  private resetGamepadState(): void {
+    this.gamepadState.connected = false;
+    this.gamepadState.id = null;
+    this.gamepadState.leftThrottle = 0;
+    this.gamepadState.rightThrottle = 0;
+    this.gamepadState.abilityHeld = false;
+    this.prevGamepadMenuPressed = false;
+    this.prevGamepadViewPressed = false;
+  }
+
+  private findActiveGamepad(): Gamepad | null {
+    if (
+      typeof navigator === 'undefined' ||
+      typeof navigator.getGamepads !== 'function'
+    ) {
+      return null;
+    }
+    const pads = navigator.getGamepads();
+    if (!pads) return null;
+
+    let preferred: Gamepad | null = null;
+    let fallback: Gamepad | null = null;
+
+    for (let i = 0; i < pads.length; i++) {
+      const gp = pads[i];
+      if (!gp || !gp.connected) continue;
+      if (gp.axes.length < 4 || gp.buttons.length <= GAMEPAD_BUTTON_R1) continue;
+
+      if (this.activeGamepadIndex !== null && gp.index === this.activeGamepadIndex) {
+        return gp;
+      }
+
+      const isXboxOrStandard =
+        gp.mapping === 'standard' || /xbox|xinput|045e/i.test(gp.id);
+      if (isXboxOrStandard && !preferred) {
+        preferred = gp;
+      }
+      if (!fallback) {
+        fallback = gp;
+      }
+    }
+
+    const chosen = preferred ?? fallback;
+    this.activeGamepadIndex = chosen ? chosen.index : null;
+    return chosen;
+  }
+
+  private pollGamepad(): void {
+    if (document.hidden) {
+      this.gamepadState.leftThrottle = 0;
+      this.gamepadState.rightThrottle = 0;
+      this.gamepadState.abilityHeld = false;
+      this.prevGamepadMenuPressed = false;
+      this.prevGamepadViewPressed = false;
+      return;
+    }
+
+    const gp = this.findActiveGamepad();
+    if (!gp) {
+      if (this.gamepadState.connected) {
+        this.resetGamepadState();
+      }
+      return;
+    }
+
+    this.gamepadState.connected = true;
+    this.gamepadState.id = gp.id;
+
+    // Left stick Y (axes[1]) controls Left Engine; Right stick Y (axes[3]) controls Right Engine
+    const leftThrottle = mapStickAxisToThrottle(gp.axes[1] ?? 0);
+    const rightThrottle = mapStickAxisToThrottle(gp.axes[3] ?? 0);
+
+    // R1 / RB (buttons[5]) activates Nitro or Engine Coolant if equipped
+    const r1Btn = gp.buttons[GAMEPAD_BUTTON_R1];
+    const abilityHeld = Boolean(r1Btn && (r1Btn.pressed || r1Btn.value > 0.5));
+
+    this.gamepadState.leftThrottle = leftThrottle;
+    this.gamepadState.rightThrottle = rightThrottle;
+    this.gamepadState.abilityHeld = abilityHeld;
+
+    if (leftThrottle !== 0 || rightThrottle !== 0 || abilityHeld) {
+      this.callbacks.onAnyInteraction?.();
+    }
+
+    // Edge-triggered utility buttons: Menu/Start (Pause) and View/Back (Respawn CP)
+    const menuBtn = gp.buttons[GAMEPAD_BUTTON_MENU];
+    const menuPressed = Boolean(menuBtn && (menuBtn.pressed || menuBtn.value > 0.5));
+    if (menuPressed && !this.prevGamepadMenuPressed) {
+      this.callbacks.onAnyInteraction?.();
+      this.callbacks.onEscape?.();
+    }
+    this.prevGamepadMenuPressed = menuPressed;
+
+    const viewBtn = gp.buttons[GAMEPAD_BUTTON_VIEW];
+    const viewPressed = Boolean(viewBtn && (viewBtn.pressed || viewBtn.value > 0.5));
+    if (viewPressed && !this.prevGamepadViewPressed) {
+      this.callbacks.onAnyInteraction?.();
+      this.callbacks.onRespawn?.();
+    }
+    this.prevGamepadViewPressed = viewPressed;
   }
 
   private handleTouchStart(e: TouchEvent): void {

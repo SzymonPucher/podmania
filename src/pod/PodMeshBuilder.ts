@@ -77,6 +77,8 @@ interface DetailedCableAssembly {
   dataConduit: CableBuffer;
   mounts: CableHardwareMount[];
   sideSign: -1 | 1;
+  oscPhase: number;
+  flutterPhase: number;
 }
 
 const PLASMA_SEGMENTS = 14;
@@ -474,7 +476,7 @@ export class PodMeshBuilder {
       this.cockpitGroup.quaternion,
       t,
       t.pLeft,
-      elapsedTime
+      dt
     );
 
     this.rightEngine.pylonDummy.getWorldPosition(this.tmpA).applyMatrix4(invRoot);
@@ -487,7 +489,7 @@ export class PodMeshBuilder {
       this.cockpitGroup.quaternion,
       t,
       t.pRight,
-      elapsedTime
+      dt
     );
   }
 
@@ -1974,6 +1976,8 @@ export class PodMeshBuilder {
       dataConduit,
       mounts,
       sideSign,
+      oscPhase: sideSign * 1.4,
+      flutterPhase: sideSign * 0.8,
     };
   }
 
@@ -1995,10 +1999,11 @@ export class PodMeshBuilder {
     cockpitLocalQuat: THREE.Quaternion,
     t: PodTelemetry,
     sidePower: number,
-    elapsedTime: number
+    dt: number
   ): void {
     // Per-side tension: engine forward thrust + speed + boost + opposite-side lateral pull
     const fwdThrust = Math.max(0, sidePower);
+    const absPower = Math.abs(sidePower);
     const reverseSlack = sidePower < -0.05 ? 0.38 : 0;
     const stretchBias = THREE.MathUtils.clamp(
       -assembly.sideSign * t.cockpitLatOffset * 0.28,
@@ -2019,6 +2024,31 @@ export class PodMeshBuilder {
       1.0
     );
 
+    // Scale procedural cable vibration & conduit flutter by actual motion/thrust energy
+    // so cables hang calmly when the pod is standing still.
+    const motionEnergy = THREE.MathUtils.clamp(
+      THREE.MathUtils.smoothstep(t.speedMs, 2.5, 28) * 0.85 +
+        absPower * 0.35 +
+        t.landingBoost * 0.45 +
+        (t.nitroActive ? 0.45 : 0),
+      0,
+      1.2
+    );
+    const flutterStrength = THREE.MathUtils.clamp(
+      THREE.MathUtils.smoothstep(t.speedMs, 3.5, 36) * 0.9 +
+        absPower * 0.22 +
+        t.landingBoost * 0.35 +
+        (t.nitroActive ? 0.35 : 0),
+      0,
+      1.2
+    );
+
+    // Integrate oscillator phases continuously with dt to prevent speed-change phase jumps
+    assembly.oscPhase += dt * (6.0 + speedTaut * 14.0);
+    assembly.flutterPhase += dt * (8.5 + speedTaut * 9.0);
+    if (assembly.oscPhase > Math.PI * 200) assembly.oscPhase -= Math.PI * 200;
+    if (assembly.flutterPhase > Math.PI * 200) assembly.flutterPhase -= Math.PI * 200;
+
     const chord = this.tmpChord.copy(end).sub(start);
     const dist = Math.max(0.5, chord.length());
     chord.divideScalar(dist);
@@ -2038,12 +2068,14 @@ export class PodMeshBuilder {
     const sag = THREE.MathUtils.lerp(0.56, 0.045, tension);
     const whipLat =
       -t.cockpitLatVel * 0.042 * (1.15 - tension * 0.55) +
-      Math.sin(elapsedTime * (7.5 + speedTaut * 18.0) + assembly.sideSign * 1.4) *
-        (0.018 + (1 - tension) * 0.032 + speedTaut * 0.015);
+      Math.sin(assembly.oscPhase) *
+        motionEnergy *
+        (0.01 + (1 - tension) * 0.018 + speedTaut * 0.014);
     const whipVert =
       -t.cockpitVertVel * 0.038 * (1.15 - tension * 0.5) +
-      Math.cos(elapsedTime * (9.2 + speedTaut * 16.0) + assembly.sideSign * 0.9) *
-        (0.014 + (1 - tension) * 0.024);
+      Math.cos(assembly.oscPhase * 1.18 + assembly.sideSign * 0.9) *
+        motionEnergy *
+        (0.008 + (1 - tension) * 0.014);
 
     const handleLen = dist * 0.34;
     this.tmpP1
@@ -2063,13 +2095,19 @@ export class PodMeshBuilder {
     this.tmpCurve.v2.copy(this.tmpP2);
     this.tmpCurve.v3.copy(end);
 
-    this.updateCableBundleFromCurve(assembly, 1 - tension, elapsedTime);
+    this.updateCableBundleFromCurve(
+      assembly,
+      1 - tension,
+      assembly.flutterPhase,
+      flutterStrength
+    );
   }
 
   private updateCableBundleFromCurve(
     assembly: DetailedCableAssembly,
     slackness: number,
-    elapsedTime: number
+    flutterPhase: number,
+    flutterStrength: number
   ): void {
     // 1. Primary thick braided steel control cable
     const main = assembly.mainCable;
@@ -2147,8 +2185,9 @@ export class PodMeshBuilder {
 
         const between = this.computeBetweenClampFactor(u);
         const flutter =
-          Math.sin(elapsedTime * 11.5 + u * 18.0 + spec.phase) *
-          (0.004 + slackness * 0.008) *
+          Math.sin(flutterPhase + u * 18.0 + spec.phase) *
+          (0.004 + slackness * 0.006) *
+          flutterStrength *
           between;
         const latOff = spec.latDir * (0.024 + between * (0.016 + slackness * 0.014)) + flutter;
         const downOff =
@@ -2441,7 +2480,12 @@ export class PodMeshBuilder {
     this.tmpCurve.v2.copy(this.tmpP2);
     this.tmpCurve.v3.copy(worldEnd);
 
-    this.updateCableBundleFromCurve(assembly, 0.95, performance.now() * 0.001);
+    this.updateCableBundleFromCurve(
+      assembly,
+      0.95,
+      performance.now() * 0.0115,
+      0.75
+    );
   }
 
   public updateSeveringPlasmaWorld(

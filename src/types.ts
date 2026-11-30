@@ -128,6 +128,15 @@ export interface InputSnapshot {
   leftActiveCode: string | null;
   rightActiveCode: string | null;
   spaceHeld: boolean;
+  gamepadConnected: boolean;
+}
+
+export interface GamepadControlsState {
+  connected: boolean;
+  id: string | null;
+  leftThrottle: number;
+  rightThrottle: number;
+  abilityHeld: boolean;
 }
 
 export interface TouchFingerState {
