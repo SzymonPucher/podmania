@@ -64,6 +64,8 @@ export const POD_CONFIG = {
   coolRateIdle: 20.0,
   overheatRecoverThreshold: 70.0,
   overheatHullDamage: 10.0,
+  glacierHeatRateMult: 0.5, // 50% slower engine heat-up on ice/snow maps
+  glacierCoolRateMult: 1.5, // 50% faster engine cooldown on ice/snow maps
 
   // Pod Modifications
   modWeightScale: 0.95, // -5% acceleration and max speed for tank mods

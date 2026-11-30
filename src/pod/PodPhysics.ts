@@ -300,6 +300,10 @@ export class PodPhysics {
       ? POD_CONFIG.coolantCoolRate * coolantFrac
       : 0;
 
+    const isColdBiome = track.biome === 'glacier';
+    const heatRateMult = isColdBiome ? POD_CONFIG.glacierHeatRateMult : 1.0;
+    const coolRateMult = isColdBiome ? POD_CONFIG.glacierCoolRateMult : 1.0;
+
     // 1. Per-Engine Overheat & Spooling (overheated engine forced idle until cooled to 70%)
     const leftHeatState = this.updateEngineHeat(
       s.heatLeft,
@@ -307,7 +311,9 @@ export class PodPhysics {
       driveEnabled ? input.targetLeft : 0,
       dt,
       nitroHeatRate,
-      extraCoolRate
+      extraCoolRate,
+      heatRateMult,
+      coolRateMult
     );
     const leftJustOverheated = !s.overheatedLeft && leftHeatState.overheated;
     s.heatLeft = leftHeatState.heat;
@@ -319,7 +325,9 @@ export class PodPhysics {
       driveEnabled ? input.targetRight : 0,
       dt,
       nitroHeatRate,
-      extraCoolRate
+      extraCoolRate,
+      heatRateMult,
+      coolRateMult
     );
     const rightJustOverheated = !s.overheatedRight && rightHeatState.overheated;
     s.heatRight = rightHeatState.heat;
@@ -1341,12 +1349,14 @@ export class PodPhysics {
     target: number,
     dt: number,
     nitroOverrideRate: number | null,
-    extraCoolRate: number
+    extraCoolRate: number,
+    heatRateMult = 1.0,
+    coolRateMult = 1.0
   ): { heat: number; overheated: boolean } {
     if (overheated) {
       const nextHeat = Math.max(
         0,
-        heat - (POD_CONFIG.coolRateIdle + extraCoolRate) * dt
+        heat - (POD_CONFIG.coolRateIdle + extraCoolRate) * coolRateMult * dt
       );
       return {
         heat: nextHeat,
@@ -1380,6 +1390,12 @@ export class PodPhysics {
         );
       }
       deltaPerSec -= extraCoolRate;
+    }
+
+    if (deltaPerSec > 0) {
+      deltaPerSec *= heatRateMult;
+    } else if (deltaPerSec < 0) {
+      deltaPerSec *= coolRateMult;
     }
 
     const nextHeat = THREE.MathUtils.clamp(heat + deltaPerSec * dt, 0, 100);
