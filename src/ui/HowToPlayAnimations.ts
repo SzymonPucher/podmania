@@ -806,60 +806,279 @@ function renderTurning(
   const t = timeSec % dur;
   const progress = t / dur;
 
-  drawBackdrop(ctx, w, h, t * 170);
+  // Static grid backdrop (map stays fixed while pod traverses it)
+  drawBackdrop(ctx, w, h, 0);
 
+  // Sample 2-turn track geometry in virtual coordinates (Y-down):
+  // Straight 1 -> Turn 1 (Carve Left) -> Mid Straight -> Turn 2 (Hairpin Right) -> Exit Straight
+  const L1 = 90;
+  const R1 = 88;
+  const dTheta1 = (-70 * Math.PI) / 180;
+  const arc1 = R1 * Math.abs(dTheta1);
+  const Lmid = 26;
+  const R2 = 36;
+  const dTheta2 = (135 * Math.PI) / 180;
+  const arc2 = R2 * dTheta2;
+  const L2 = 105;
+
+  const s1 = L1;
+  const s2 = s1 + arc1;
+  const s3 = s2 + Lmid;
+  const s4 = s3 + arc2;
+  const totalLen = s4 + L2;
+
+  const theta0 = 0;
+  const theta1 = theta0 + dTheta1;
+  const theta2 = theta1 + dTheta2;
+
+  const p0 = { x: 25, y: 148 };
+  const p1 = { x: p0.x + L1, y: p0.y };
+  const c1 = { x: p1.x, y: p1.y - R1 };
+  const p2 = {
+    x: c1.x - R1 * Math.sin(theta1),
+    y: c1.y + R1 * Math.cos(theta1),
+  };
+  const p3 = {
+    x: p2.x + Lmid * Math.cos(theta1),
+    y: p2.y + Lmid * Math.sin(theta1),
+  };
+  const c2 = {
+    x: p3.x - R2 * Math.sin(theta1),
+    y: p3.y + R2 * Math.cos(theta1),
+  };
+  const p4 = {
+    x: c2.x + R2 * Math.sin(theta2),
+    y: c2.y - R2 * Math.cos(theta2),
+  };
+  const p5 = {
+    x: p4.x + L2 * Math.cos(theta2),
+    y: p4.y + L2 * Math.sin(theta2),
+  };
+
+  // Fit track cleanly above the bottom thrust meters
+  const padX = w < 380 ? 14 : 28;
+  const topY = 16;
+  const bottomY = h - 54;
+  const availW = Math.max(120, w - padX * 2);
+  const availH = Math.max(80, bottomY - topY);
+  const virtW = 348;
+  const virtH = 172;
+  const virtCx = 171;
+  const virtCy = 100;
+  const mapScale = Math.min(availW / virtW, availH / virtH);
+  const toX = (vx: number) => w * 0.5 + (vx - virtCx) * mapScale;
+  const toY = (vy: number) => topY + availH * 0.5 + (vy - virtCy) * mapScale;
+
+  const traceCenterline = () => {
+    ctx.beginPath();
+    ctx.moveTo(toX(p0.x), toY(p0.y));
+    ctx.lineTo(toX(p1.x), toY(p1.y));
+    ctx.arc(
+      toX(c1.x),
+      toY(c1.y),
+      R1 * mapScale,
+      Math.PI / 2,
+      Math.PI / 2 + dTheta1,
+      true
+    );
+    ctx.lineTo(toX(p3.x), toY(p3.y));
+    ctx.arc(
+      toX(c2.x),
+      toY(c2.y),
+      R2 * mapScale,
+      theta1 - Math.PI / 2,
+      theta2 - Math.PI / 2,
+      false
+    );
+    ctx.lineTo(toX(p5.x), toY(p5.y));
+  };
+
+  const trackW = 56 * mapScale;
+
+  // Outer canyon barrier glow
+  ctx.save();
+  ctx.lineCap = 'butt';
+  ctx.lineJoin = 'round';
+  traceCenterline();
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.28)';
+  ctx.lineWidth = trackW + 6;
+  ctx.stroke();
+
+  // Dark track roadbed
+  traceCenterline();
+  ctx.strokeStyle = 'rgba(15, 23, 42, 0.88)';
+  ctx.lineWidth = trackW;
+  ctx.stroke();
+
+  // Dashed center racing line
+  traceCenterline();
+  ctx.setLineDash([8 * mapScale, 8 * mapScale]);
+  ctx.strokeStyle = 'rgba(148, 163, 184, 0.3)';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Inside apex curb highlights for Turn 1 (amber) and Turn 2 (red)
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.arc(
+    toX(c1.x),
+    toY(c1.y),
+    (R1 - 28) * mapScale,
+    Math.PI / 2 - 0.12,
+    Math.PI / 2 + dTheta1 + 0.12,
+    true
+  );
+  ctx.strokeStyle = 'rgba(245, 158, 11, 0.65)';
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.arc(
+    toX(c2.x),
+    toY(c2.y),
+    (R2 - 28) * mapScale,
+    theta1 - Math.PI / 2 + 0.15,
+    theta2 - Math.PI / 2 - 0.15,
+    false
+  );
+  ctx.strokeStyle = 'rgba(248, 113, 113, 0.75)';
+  ctx.stroke();
+
+  // Start & finish gate ticks
+  const drawGate = (pt: { x: number; y: number }, th: number, color: string) => {
+    const nx = -Math.sin(th) * 28 * mapScale;
+    const ny = Math.cos(th) * 28 * mapScale;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(toX(pt.x) - nx, toY(pt.y) - ny);
+    ctx.lineTo(toX(pt.x) + nx, toY(pt.y) + ny);
+    ctx.stroke();
+  };
+  drawGate(p0, theta0, 'rgba(56, 189, 248, 0.55)');
+  drawGate(p5, theta2, 'rgba(52, 211, 153, 0.55)');
+  ctx.restore();
+
+  // Sample position and tangent along the track at arc-length s
+  const sampleTrack = (dist: number) => {
+    const s = Math.max(0, Math.min(totalLen, dist));
+    if (s <= s1) {
+      return { x: p0.x + s, y: p0.y, theta: theta0 };
+    }
+    if (s <= s2) {
+      const u = (s - s1) / arc1;
+      const th = theta0 + dTheta1 * u;
+      return {
+        x: c1.x - R1 * Math.sin(th),
+        y: c1.y + R1 * Math.cos(th),
+        theta: th,
+      };
+    }
+    if (s <= s3) {
+      const ds = s - s2;
+      return {
+        x: p2.x + ds * Math.cos(theta1),
+        y: p2.y + ds * Math.sin(theta1),
+        theta: theta1,
+      };
+    }
+    if (s <= s4) {
+      const u = (s - s3) / arc2;
+      const th = theta1 + dTheta2 * u;
+      return {
+        x: c2.x + R2 * Math.sin(th),
+        y: c2.y - R2 * Math.cos(th),
+        theta: th,
+      };
+    }
+    const ds = s - s4;
+    return {
+      x: p4.x + ds * Math.cos(theta2),
+      y: p4.y + ds * Math.sin(theta2),
+      theta: theta2,
+    };
+  };
+
+  // Map time t -> distance s with slight slowdown in the hairpin reverse-airbrake
+  let s: number;
+  if (t < 1.9) {
+    s = lerp(0, s1, t / 1.9);
+  } else if (t < 4.3) {
+    s = lerp(s1, s2, (t - 1.9) / 2.4);
+  } else if (t < 4.9) {
+    s = lerp(s2, s3, (t - 4.3) / 0.6);
+  } else if (t < 7.3) {
+    s = lerp(s3, s4, (t - 4.9) / 2.4);
+  } else {
+    s = lerp(s4, totalLen, (t - 7.3) / 1.7);
+  }
+
+  // Determine thrust, lean, cockpit swing, and phase banner from current segment
   let pL = 1;
   let pR = 1;
-  let angle = 0;
   let swing = 0;
   let roll = 0;
+  let slip = 0;
   let phaseText = 'BALANCED THRUST (100% / 100%) = STRAIGHT';
   let phaseTone: FrameRenderResult['phaseTone'] = 'cyan';
 
-  if (t < 2.2) {
-    pL = 1;
-    pR = 1;
-  } else if (t < 5.4) {
-    const k = Math.sin(clamp01((t - 2.2) / 3.2) * Math.PI);
+  if (s > s1 && s <= s2) {
+    const k = Math.sin(clamp01((s - s1) / arc1) * Math.PI);
     pL = lerp(1, 0.3, k);
     pR = 1;
-    angle = -0.45 * k;
     swing = 0.7 * k;
     roll = 0.55 * k;
+    slip = -0.14 * k;
     phaseText = 'CARVE LEFT: RIGHT 100% > LEFT 30%';
     phaseTone = 'amber';
-  } else {
-    const k = Math.sin(clamp01((t - 5.4) / 3.6) * Math.PI);
+  } else if (s > s3 && s <= s4) {
+    const k = Math.sin(clamp01((s - s3) / arc2) * Math.PI);
     pL = 1;
     pR = lerp(1, -0.3, k);
-    angle = 0.72 * k;
     swing = -0.95 * k;
     roll = -0.75 * k;
+    slip = 0.22 * k;
     phaseText = 'HAIRPIN RIGHT: LEFT 100% + RIGHT -30% REVERSE';
     phaseTone = 'red';
   }
 
-  // Curved canyon guide lines
-  ctx.strokeStyle = 'rgba(245, 158, 11, 0.18)';
-  ctx.lineWidth = 3;
-  for (const lane of [-85, 85]) {
+  // Subtle fading motion wake behind the pod
+  const wakeSteps = 14;
+  const wakeLen = 58;
+  for (let i = wakeSteps; i >= 1; i--) {
+    const frac = i / wakeSteps;
+    const ws = s - frac * wakeLen;
+    if (ws < 0) continue;
+    const wp = sampleTrack(ws);
+    ctx.fillStyle =
+      phaseTone === 'red'
+        ? `rgba(248, 113, 113, ${(1 - frac) * 0.35})`
+        : phaseTone === 'amber'
+          ? `rgba(245, 158, 11, ${(1 - frac) * 0.35})`
+          : `rgba(56, 189, 248, ${(1 - frac) * 0.35})`;
     ctx.beginPath();
-    ctx.moveTo(w * 0.5 + lane, 0);
-    ctx.quadraticCurveTo(w * 0.5 + lane + angle * 110, h * 0.5, w * 0.5 + lane, h);
-    ctx.stroke();
+    ctx.arc(toX(wp.x), toY(wp.y), (1 - frac) * 4.5 * mapScale + 1, 0, Math.PI * 2);
+    ctx.fill();
   }
 
+  const pose = sampleTrack(s);
+  const fadeAlpha =
+    t < 0.25 ? t / 0.25 : t > dur - 0.25 ? (dur - t) / 0.25 : 1;
+
+  ctx.save();
+  ctx.globalAlpha = clamp01(fadeAlpha);
   drawPodTopDown(ctx, {
-    cx: w * 0.5 + angle * 55,
-    cy: h * 0.48,
-    angle,
-    scale: 1.25,
+    cx: toX(pose.x),
+    cy: toY(pose.y),
+    angle: pose.theta + Math.PI / 2 + slip,
+    scale: Math.max(0.45, Math.min(0.85, mapScale * 0.5)),
     pLeft: pL,
     pRight: pR,
     cockpitSwing: swing,
     roll,
     timeSec,
   });
+  ctx.restore();
 
   // Live thrust meters in bottom corners
   const margin = w < 380 ? 14 : 24;
