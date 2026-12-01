@@ -110,6 +110,7 @@ export class HudController {
   private readonly hudSpaceHintEl = document.getElementById('hud-space-hint')!;
   private readonly hudSpaceActionEl = document.getElementById('hud-space-action')!;
   private readonly timerEl = document.getElementById('hud-timer')!;
+  private readonly fpsEl = document.getElementById('hud-fps')!;
   private readonly lapProgressEl = document.getElementById('hud-lap-progress')!;
   private readonly cpProgressEl = document.getElementById('hud-cp-progress')!;
   private readonly splitPillEl = document.getElementById('hud-split-pill')!;
@@ -181,6 +182,7 @@ export class HudController {
   private activeLbTab: 'track' | 'global' = 'track';
   private lbReturnScreen: 'home' | 'map' = 'home';
   private worldRecords: Record<string, TrackLeaderboardEntry> = {};
+  private lastRenderedFps = -1;
 
   constructor(private readonly actions: HudActions) {
     document.getElementById('btn-resume')?.addEventListener('click', () => this.actions.onResume());
@@ -1027,6 +1029,17 @@ export class HudController {
       .replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;')
       .replace(/'/g, '&#39;');
+  }
+
+  public updateFps(fps: number): void {
+    const rounded = Math.max(0, Math.round(fps));
+    if (rounded === this.lastRenderedFps) return;
+    this.lastRenderedFps = rounded;
+    this.fpsEl.textContent = `${rounded} FPS`;
+    const isLow = rounded < 30;
+    const isWarn = !isLow && rounded < 40;
+    this.fpsEl.classList.toggle('fps-low', isLow);
+    this.fpsEl.classList.toggle('fps-warn', isWarn);
   }
 
   public updateTelemetry(

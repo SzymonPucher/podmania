@@ -71,6 +71,8 @@ class PodManiaApp {
   private lastFrameTime = performance.now();
   private elapsedTime = 0;
   private bootLoaderDismissed = false;
+  private fpsFrameCount = 0;
+  private fpsSampleStart = performance.now();
 
   private readonly tmpWreckFocusPos = new THREE.Vector3();
   private readonly tmpWreckFocusVel = new THREE.Vector3();
@@ -626,6 +628,19 @@ class PodManiaApp {
     this.lastFrameTime = now;
     const dt = Math.min(0.05, Math.max(0.0001, rawDt));
     this.elapsedTime += dt;
+
+    const fpsElapsed = now - this.fpsSampleStart;
+    if (fpsElapsed > 2000) {
+      this.fpsFrameCount = 0;
+      this.fpsSampleStart = now;
+    } else {
+      this.fpsFrameCount++;
+      if (fpsElapsed >= 250) {
+        this.hud.updateFps((this.fpsFrameCount * 1000) / fpsElapsed);
+        this.fpsFrameCount = 0;
+        this.fpsSampleStart = now;
+      }
+    }
 
     const inputSnap = this.input.getSnapshot();
 

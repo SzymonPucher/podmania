@@ -3,6 +3,7 @@ import type { GroundSample, MapBiome, MapDefinition, TrackFeature, TrackStationD
 import {
   BIOME_PALETTES,
   getBiomeGroundTextures,
+  getFloatingRockTextures,
   getRampDeckTextures,
 } from './BiomeTextures';
 
@@ -1250,6 +1251,285 @@ export class TrackBuilder {
 
       const mesh = new THREE.Mesh(geo, mat);
       mesh.receiveShadow = true;
+      mesh.castShadow = false;
+      mesh.matrixAutoUpdate = false;
+      this.group.add(mesh);
+    }
+
+    this.buildUndersideTerrain(positions, cols, viaductBlend);
+  }
+
+  private buildUndersideTerrain(
+    topPositions: Float32Array,
+    topCols: number,
+    viaductBlend: Float32Array
+  ): void {
+    const rows = this.slices.length;
+    if (rows < 2) return;
+
+    const lateralSteps = topCols - 1;
+    const underSteps = 6;
+    const underCols = underSteps + 1;
+
+    // Sample every 2nd slice plus chunk, loop, void_gap, and feature transition boundaries
+    const sampledRows: number[] = [];
+    for (let r = 0; r < rows; r++) {
+      const f = this.slices[r].feature;
+      const isBoundary =
+        r === 0 ||
+        r === rows - 1 ||
+        r % 2 === 0 ||
+        r % CHUNK_SLICES === 0 ||
+        f === 'void_gap' ||
+        (r > 0 && this.slices[r - 1].feature !== f) ||
+        (r < rows - 1 && this.slices[r + 1].feature !== f);
+      if (isBoundary) {
+        sampledRows.push(r);
+      }
+    }
+
+    const underRows = sampledRows.length;
+    if (underRows < 2) return;
+
+    const positions = new Float32Array(underRows * underCols * 3);
+    const normals = new Float32Array(underRows * underCols * 3);
+    const colors = new Float32Array(underRows * underCols * 3);
+    const uvs = new Float32Array(underRows * underCols * 2);
+
+    const pal = BIOME_PALETTES[this.biome];
+    const colEdge = new THREE.Color(pal.wallStrataTint).lerp(new THREE.Color(pal.terra), 0.35);
+    const colKeel = new THREE.Color(pal.caveDark).multiplyScalar(0.85);
+    const tmpCol = new THREE.Color();
+    const topDScratch = new Float32Array(topCols);
+
+    for (let ur = 0; ur < underRows; ur++) {
+      const r = sampledRows[ur];
+      const s = this.slices[r];
+      const halfW = s.canyonWidth * 0.5;
+      const vBlend = viaductBlend[r];
+      const isCrumbling = s.feature === 'crumbling_bridge';
+      const isCompact =
+        s.feature === 'bridge_deck' ||
+        s.feature === 'spiral_helix' ||
+        s.feature === 'crosswind_zone' ||
+        s.feature === 'void_gap' ||
+        isCrumbling;
+
+      // Precompute top-surface lateral offsets for row r so underside stays strictly below top floor
+      for (let c = 0; c < topCols; c++) {
+        const idx3 = (r * topCols + c) * 3;
+        topDScratch[c] =
+          (topPositions[idx3] - s.center.x) * s.right.x +
+          (topPositions[idx3 + 2] - s.center.z) * s.right.z;
+      }
+
+      let lx: number;
+      let ly: number;
+      let lz: number;
+      let rx: number;
+      let ry: number;
+      let rz: number;
+
+      if (isCrumbling) {
+        const deckHW = halfW * 0.52;
+        const bankEdge = deckHW * Math.tan(s.bankingRad);
+        lx = s.center.x - s.right.x * deckHW;
+        ly = s.center.y - bankEdge - 0.8;
+        lz = s.center.z - s.right.z * deckHW;
+        rx = s.center.x + s.right.x * deckHW;
+        ry = s.center.y + bankEdge - 0.8;
+        rz = s.center.z + s.right.z * deckHW;
+      } else {
+        const lIdx = (r * topCols) * 3;
+        const rIdx = (r * topCols + lateralSteps) * 3;
+        lx = topPositions[lIdx];
+        ly = topPositions[lIdx + 1];
+        lz = topPositions[lIdx + 2];
+        rx = topPositions[rIdx];
+        ry = topPositions[rIdx + 1];
+        rz = topPositions[rIdx + 2];
+      }
+
+      const spanHalfW = Math.hypot(rx - lx, rz - lz) * 0.5 || halfW;
+      const halfBin = Math.max(4.0, spanHalfW / underSteps);
+
+      for (let u = 0; u < underCols; u++) {
+        const frac = u / underSteps;
+        const latNorm = frac * 2 - 1;
+        const absT = Math.abs(latNorm);
+
+        let wx: number;
+        let wy: number;
+        let wz: number;
+
+        if (u === 0) {
+          wx = lx;
+          wy = ly;
+          wz = lz;
+        } else if (u === underSteps) {
+          wx = rx;
+          wy = ry;
+          wz = rz;
+        } else {
+          wx = lerp(lx, rx, frac);
+          wz = lerp(lz, rz, frac);
+          const dU = (wx - s.center.x) * s.right.x + (wz - s.center.z) * s.right.z;
+
+          let localMinTopY = Infinity;
+          for (let c = 0; c < topCols; c++) {
+            if (Math.abs(topDScratch[c] - dU) <= halfBin) {
+              const ty = topPositions[(r * topCols + c) * 3 + 1];
+              if (ty < localMinTopY) localMinTopY = ty;
+            }
+          }
+          const bankFloorY = s.center.y + THREE.MathUtils.clamp(dU, -halfW, halfW) * Math.tan(s.bankingRad);
+          if (!Number.isFinite(localMinTopY) || isCrumbling) {
+            localMinTopY = bankFloorY;
+          }
+
+          const safeRoofY = Math.min(localMinTopY, bankFloorY) - 1.6;
+          const keelShape = Math.pow(Math.max(0, 1 - absT * absT), 0.85);
+          const crag = Math.max(-0.4, fbm2D(wx * 0.045, wz * 0.045));
+
+          const canyonDepth = lerp(5.0, 23.0, keelShape) + crag * 6.5 * keelShape;
+          const compactDepth = lerp(2.2, 9.2, keelShape) + crag * 2.6 * keelShape;
+          const dip = isCompact ? compactDepth : lerp(canyonDepth, compactDepth, vBlend);
+          wy = safeRoofY - dip;
+        }
+
+        const vIdx = (ur * underCols + u) * 3;
+        positions[vIdx] = wx;
+        positions[vIdx + 1] = wy;
+        positions[vIdx + 2] = wz;
+
+        const uvIdx = (ur * underCols + u) * 2;
+        uvs[uvIdx] = (latNorm * spanHalfW) / 18;
+        uvs[uvIdx + 1] = s.distance / 18;
+
+        const keelShade = 1 - Math.abs(latNorm);
+        const jitter = (hash2D(wx * 0.17, wz * 0.17) - 0.5) * 0.07;
+        tmpCol.copy(colEdge).lerp(colKeel, keelShade * 0.78);
+        tmpCol.offsetHSL(0, 0, jitter);
+        colors[vIdx] = tmpCol.r;
+        colors[vIdx + 1] = tmpCol.g;
+        colors[vIdx + 2] = tmpCol.b;
+      }
+    }
+
+    // Accumulate downward-oriented normals globally across sampled rows
+    for (let ur = 0; ur < underRows - 1; ur++) {
+      const f0 = this.slices[sampledRows[ur]].feature;
+      const f1 = this.slices[sampledRows[ur + 1]].feature;
+      if (f0 === 'void_gap' && f1 === 'void_gap') continue;
+
+      for (let u = 0; u < underCols - 1; u++) {
+        const a = ur * underCols + u;
+        const b = a + 1;
+        const d = (ur + 1) * underCols + u;
+        const e = d + 1;
+
+        this.accumulateFaceNormal(positions, normals, a, d, b);
+        this.accumulateFaceNormal(positions, normals, b, d, e);
+      }
+    }
+
+    for (let v = 0; v < underRows * underCols; v++) {
+      const i3 = v * 3;
+      const nx = normals[i3];
+      const ny = normals[i3 + 1];
+      const nz = normals[i3 + 2];
+      const len = Math.hypot(nx, ny, nz);
+      if (len > 1e-6) {
+        const inv = 1 / len;
+        normals[i3] *= inv;
+        normals[i3 + 1] *= inv;
+        normals[i3 + 2] *= inv;
+      } else {
+        normals[i3 + 1] = -1;
+      }
+    }
+
+    if (this.isLoop && underRows > 1) {
+      const lastRowOffset = (underRows - 1) * underCols * 3;
+      for (let u = 0; u < underCols; u++) {
+        const i0 = u * 3;
+        const i1 = lastRowOffset + i0;
+        const nx = normals[i0] + normals[i1];
+        const ny = normals[i0 + 1] + normals[i1 + 1];
+        const nz = normals[i0 + 2] + normals[i1 + 2];
+        const len = Math.hypot(nx, ny, nz) || 1;
+        normals[i0] = normals[i1] = nx / len;
+        normals[i0 + 1] = normals[i1 + 1] = ny / len;
+        normals[i0 + 2] = normals[i1 + 2] = nz / len;
+      }
+    }
+
+    const rockTex = getFloatingRockTextures();
+    const underMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        vertexColors: true,
+        map: rockTex.map,
+        roughnessMap: rockTex.roughnessMap,
+        bumpMap: rockTex.bumpMap,
+        bumpScale: 0.6,
+        flatShading: false,
+        roughness: 0.94,
+        metalness: 0.06,
+        side: THREE.FrontSide,
+      })
+    );
+
+    // Split underside into frustum-culled chunks aligned with top terrain CHUNK_SLICES
+    let chunkStartUr = 0;
+    for (let startR = 0; startR < rows - 1; startR += CHUNK_SLICES) {
+      const endR = Math.min(rows - 1, startR + CHUNK_SLICES);
+      while (chunkStartUr < underRows && sampledRows[chunkStartUr] < startR) {
+        chunkStartUr++;
+      }
+      let chunkEndUr = chunkStartUr;
+      while (chunkEndUr < underRows - 1 && sampledRows[chunkEndUr] < endR) {
+        chunkEndUr++;
+      }
+      if (chunkEndUr <= chunkStartUr) continue;
+
+      const chunkUnderRows = chunkEndUr - chunkStartUr + 1;
+      const vStart = chunkStartUr * underCols;
+      const vEnd = (chunkEndUr + 1) * underCols;
+
+      const chunkPos = positions.subarray(vStart * 3, vEnd * 3);
+      const chunkNrm = normals.subarray(vStart * 3, vEnd * 3);
+      const chunkCol = colors.subarray(vStart * 3, vEnd * 3);
+      const chunkUv = uvs.subarray(vStart * 2, vEnd * 2);
+
+      const chunkIndices: number[] = [];
+      for (let lur = 0; lur < chunkUnderRows - 1; lur++) {
+        const f0 = this.slices[sampledRows[chunkStartUr + lur]].feature;
+        const f1 = this.slices[sampledRows[chunkStartUr + lur + 1]].feature;
+        if (f0 === 'void_gap' && f1 === 'void_gap') continue;
+
+        for (let u = 0; u < underCols - 1; u++) {
+          const a = lur * underCols + u;
+          const b = a + 1;
+          const d = (lur + 1) * underCols + u;
+          const e = d + 1;
+          chunkIndices.push(a, d, b, b, d, e);
+        }
+      }
+
+      chunkStartUr = chunkEndUr;
+      if (chunkIndices.length === 0) continue;
+
+      const geo = this.trackGeo(new THREE.BufferGeometry());
+      geo.setAttribute('position', new THREE.BufferAttribute(chunkPos, 3));
+      geo.setAttribute('normal', new THREE.BufferAttribute(chunkNrm, 3));
+      geo.setAttribute('color', new THREE.BufferAttribute(chunkCol, 3));
+      geo.setAttribute('uv', new THREE.BufferAttribute(chunkUv, 2));
+      geo.setIndex(new THREE.BufferAttribute(new Uint16Array(chunkIndices), 1));
+      geo.computeBoundingBox();
+      geo.computeBoundingSphere();
+
+      const mesh = new THREE.Mesh(geo, underMat);
+      mesh.receiveShadow = false;
       mesh.castShadow = false;
       mesh.matrixAutoUpdate = false;
       this.group.add(mesh);

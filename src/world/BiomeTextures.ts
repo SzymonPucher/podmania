@@ -150,6 +150,7 @@ export const BIOME_PALETTES: Record<MapBiome, BiomePalette> = {
 const groundTextureCache = new Map<MapBiome, SurfaceTextures>();
 let cachedRampTextures: SurfaceTextures | null = null;
 let cachedStoneGateTextures: SurfaceTextures | null = null;
+let cachedFloatingRockTextures: SurfaceTextures | null = null;
 
 function configureTileTexture(canvas: HTMLCanvasElement, isSRGB: boolean): THREE.CanvasTexture {
   const tex = new THREE.CanvasTexture(canvas);
@@ -739,4 +740,104 @@ export function getStoneGateTextures(): SurfaceTextures {
     bumpMap: configureTileTexture(bumpCanvas, false),
   };
   return cachedStoneGateTextures;
+}
+
+export function getFloatingRockTextures(): SurfaceTextures {
+  if (cachedFloatingRockTextures) return cachedFloatingRockTextures;
+
+  const size = 512;
+  const { colorCanvas, cCtx, roughCanvas, rCtx, bumpCanvas, bCtx } = createCanvasTriple(size);
+  const rand = createSeededRand(6151);
+
+  paintOrganicBasePatches(size, rand, cCtx, rCtx, bCtx, {
+    baseColor: 'rgb(206, 206, 206)',
+    baseRough: 'rgb(228, 228, 228)',
+    patchCount: 180,
+    roughLow: 175,
+    roughHigh: 250,
+    bumpDelta: 34,
+  });
+
+  // Layered bedrock strata bands (periodic across 512px for seamless wrap)
+  for (let y = 0; y < size; y += 16) {
+    const phase = (y / size) * Math.PI * 2 * 8;
+    const strataShade = 190 + Math.round(Math.sin(phase) * 28);
+    const strataBump = 128 + Math.round(Math.sin(phase) * 38);
+    cCtx.fillStyle = `rgba(${strataShade}, ${strataShade}, ${strataShade}, 0.16)`;
+    cCtx.fillRect(0, y, size, 10);
+    bCtx.fillStyle = `rgba(${strataBump}, ${strataBump}, ${strataBump}, 0.24)`;
+    bCtx.fillRect(0, y, size, 10);
+  }
+
+  // Angular stone facet wedges
+  for (let i = 0; i < 85; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const w = 18 + rand() * 38;
+    const h = 14 + rand() * 28;
+    const dark = rand() > 0.45;
+    const cVal = dark ? 156 + Math.floor(rand() * 24) : 228 + Math.floor(rand() * 18);
+    const bVal = dark ? 84 : 172;
+    const rVal = dark ? 245 : 185;
+    const alpha = 0.14 + rand() * 0.12;
+    drawWrapped(size, x, y, Math.max(w, h), (wx, wy) => {
+      cCtx.fillStyle = `rgba(${cVal}, ${cVal}, ${cVal}, ${alpha})`;
+      cCtx.beginPath();
+      cCtx.moveTo(wx, wy);
+      cCtx.lineTo(wx + w, wy + h * 0.25);
+      cCtx.lineTo(wx + w * 0.72, wy + h);
+      cCtx.lineTo(wx - w * 0.15, wy + h * 0.78);
+      cCtx.closePath();
+      cCtx.fill();
+
+      bCtx.fillStyle = `rgba(${bVal}, ${bVal}, ${bVal}, ${alpha * 1.4})`;
+      bCtx.beginPath();
+      bCtx.moveTo(wx, wy);
+      bCtx.lineTo(wx + w, wy + h * 0.25);
+      bCtx.lineTo(wx + w * 0.72, wy + h);
+      bCtx.lineTo(wx - w * 0.15, wy + h * 0.78);
+      bCtx.closePath();
+      bCtx.fill();
+
+      rCtx.fillStyle = `rgba(${rVal}, ${rVal}, ${rVal}, ${alpha})`;
+      rCtx.fillRect(wx, wy, w * 0.7, h * 0.7);
+    });
+  }
+
+  // Deep fractured rock crevices
+  cCtx.lineCap = 'round';
+  bCtx.lineCap = 'round';
+  for (let i = 0; i < 165; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const ang = rand() * Math.PI * 2;
+    const len = 20 + rand() * 52;
+    const dx = Math.cos(ang) * len;
+    const dy = Math.sin(ang) * len;
+    const lw = 1.2 + rand() * 1.9;
+    drawWrapped(size, x, y, len + 4, (wx, wy) => {
+      cCtx.strokeStyle = 'rgba(92, 92, 92, 0.38)';
+      cCtx.lineWidth = lw;
+      cCtx.beginPath();
+      cCtx.moveTo(wx, wy);
+      cCtx.lineTo(wx + dx, wy + dy);
+      cCtx.stroke();
+
+      bCtx.strokeStyle = 'rgba(38, 38, 38, 0.62)';
+      bCtx.lineWidth = lw + 0.8;
+      bCtx.beginPath();
+      bCtx.moveTo(wx, wy);
+      bCtx.lineTo(wx + dx, wy + dy);
+      bCtx.stroke();
+    });
+  }
+
+  paintMineralGrit(size, rand, cCtx, rCtx, bCtx, 3800, false);
+
+  cachedFloatingRockTextures = {
+    map: configureTileTexture(colorCanvas, true),
+    roughnessMap: configureTileTexture(roughCanvas, false),
+    bumpMap: configureTileTexture(bumpCanvas, false),
+  };
+  return cachedFloatingRockTextures;
 }
