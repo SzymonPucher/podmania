@@ -1902,7 +1902,6 @@ export class TrackBuilder {
 
     const pylonBaseMatrices: THREE.Matrix4[] = [];
     const pylonCapMatrices: THREE.Matrix4[] = [];
-    const pierMatrices: THREE.Matrix4[] = [];
     const archMatrices: THREE.Matrix4[] = [];
     const streakMatrices: THREE.Matrix4[] = [];
     const streakSpeedDirs: number[] = [];
@@ -1996,29 +1995,6 @@ export class TrackBuilder {
         const wz = s.center.z + s.right.z * d;
         this.registerObstacle({ x: wx, y: s.center.y, z: wz, radius: 3.1, height: 12 });
       }
-
-      // Viaduct structural support piers under elevated decks
-      if (
-        (s.feature === 'bridge_deck' ||
-          s.feature === 'spiral_helix' ||
-          s.feature === 'crumbling_bridge') &&
-        i % 8 === 0
-      ) {
-        const halfW = s.canyonWidth * 0.5 - 1.2;
-        const tanBank = Math.tan(s.bankingRad);
-        for (const side of [-1, 1]) {
-          const bankY = side * halfW * tanBank;
-          this.dummyObj.position.set(
-            s.center.x + s.right.x * side * halfW,
-            s.center.y + bankY - 40.5,
-            s.center.z + s.right.z * side * halfW
-          );
-          this.dummyObj.rotation.set(0, yaw, 0);
-          this.dummyObj.scale.set(1, 1, 1);
-          this.dummyObj.updateMatrix();
-          pierMatrices.push(this.dummyObj.matrix.clone());
-        }
-      }
     }
 
     if (pylonBaseMatrices.length > 0) {
@@ -2042,19 +2018,6 @@ export class TrackBuilder {
         })
       );
       this.createInstancedMesh(capGeo, capMat, pylonCapMatrices);
-    }
-
-    if (pierMatrices.length > 0) {
-      const pierGeo = this.trackGeo(new THREE.CylinderGeometry(1.1, 1.8, 76, 6));
-      const pierMat = this.trackMat(
-        new THREE.MeshStandardMaterial({
-          color: 0x334155,
-          metalness: 0.45,
-          roughness: 0.65,
-          flatShading: true,
-        })
-      );
-      this.createInstancedMesh(pierGeo, pierMat, pierMatrices);
     }
 
     if (archMatrices.length > 0) {
