@@ -1271,30 +1271,11 @@ export class TrackBuilder {
     const underSteps = 6;
     const underCols = underSteps + 1;
 
-    // Sample every 2nd slice plus chunk, loop, void_gap, and feature transition boundaries
-    const sampledRows: number[] = [];
-    for (let r = 0; r < rows; r++) {
-      const f = this.slices[r].feature;
-      const isBoundary =
-        r === 0 ||
-        r === rows - 1 ||
-        r % 2 === 0 ||
-        r % CHUNK_SLICES === 0 ||
-        f === 'void_gap' ||
-        (r > 0 && this.slices[r - 1].feature !== f) ||
-        (r < rows - 1 && this.slices[r + 1].feature !== f);
-      if (isBoundary) {
-        sampledRows.push(r);
-      }
-    }
-
-    const underRows = sampledRows.length;
-    if (underRows < 2) return;
-
-    const positions = new Float32Array(underRows * underCols * 3);
-    const normals = new Float32Array(underRows * underCols * 3);
-    const colors = new Float32Array(underRows * underCols * 3);
-    const uvs = new Float32Array(underRows * underCols * 2);
+    // Sample every slice so underside outer edges weld 1-to-1 with top terrain (zero T-junction slits)
+    const positions = new Float32Array(rows * underCols * 3);
+    const normals = new Float32Array(rows * underCols * 3);
+    const colors = new Float32Array(rows * underCols * 3);
+    const uvs = new Float32Array(rows * underCols * 2);
 
     const pal = BIOME_PALETTES[this.biome];
     const colEdge = new THREE.Color(pal.wallStrataTint).lerp(new THREE.Color(pal.terra), 0.35);
@@ -1302,8 +1283,7 @@ export class TrackBuilder {
     const tmpCol = new THREE.Color();
     const topDScratch = new Float32Array(topCols);
 
-    for (let ur = 0; ur < underRows; ur++) {
-      const r = sampledRows[ur];
+    for (let r = 0; r < rows; r++) {
       const s = this.slices[r];
       const halfW = s.canyonWidth * 0.5;
       const vBlend = viaductBlend[r];
@@ -1397,12 +1377,12 @@ export class TrackBuilder {
           wy = safeRoofY - dip;
         }
 
-        const vIdx = (ur * underCols + u) * 3;
+        const vIdx = (r * underCols + u) * 3;
         positions[vIdx] = wx;
         positions[vIdx + 1] = wy;
         positions[vIdx + 2] = wz;
 
-        const uvIdx = (ur * underCols + u) * 2;
+        const uvIdx = (r * underCols + u) * 2;
         uvs[uvIdx] = (latNorm * spanHalfW) / 18;
         uvs[uvIdx + 1] = s.distance / 18;
 
@@ -1416,16 +1396,16 @@ export class TrackBuilder {
       }
     }
 
-    // Accumulate downward-oriented normals globally across sampled rows
-    for (let ur = 0; ur < underRows - 1; ur++) {
-      const f0 = this.slices[sampledRows[ur]].feature;
-      const f1 = this.slices[sampledRows[ur + 1]].feature;
+    // Accumulate downward-oriented normals globally across all slices
+    for (let r = 0; r < rows - 1; r++) {
+      const f0 = this.slices[r].feature;
+      const f1 = this.slices[r + 1].feature;
       if (f0 === 'void_gap' && f1 === 'void_gap') continue;
 
       for (let u = 0; u < underCols - 1; u++) {
-        const a = ur * underCols + u;
+        const a = r * underCols + u;
         const b = a + 1;
-        const d = (ur + 1) * underCols + u;
+        const d = (r + 1) * underCols + u;
         const e = d + 1;
 
         this.accumulateFaceNormal(positions, normals, a, d, b);
@@ -1433,7 +1413,7 @@ export class TrackBuilder {
       }
     }
 
-    for (let v = 0; v < underRows * underCols; v++) {
+    for (let v = 0; v < rows * underCols; v++) {
       const i3 = v * 3;
       const nx = normals[i3];
       const ny = normals[i3 + 1];
@@ -1449,8 +1429,8 @@ export class TrackBuilder {
       }
     }
 
-    if (this.isLoop && underRows > 1) {
-      const lastRowOffset = (underRows - 1) * underCols * 3;
+    if (this.isLoop && rows > 1) {
+      const lastRowOffset = (rows - 1) * underCols * 3;
       for (let u = 0; u < underCols; u++) {
         const i0 = u * 3;
         const i1 = lastRowOffset + i0;
@@ -1475,26 +1455,16 @@ export class TrackBuilder {
         flatShading: false,
         roughness: 0.94,
         metalness: 0.06,
-        side: THREE.FrontSide,
+        side: THREE.DoubleSide,
       })
     );
 
     // Split underside into frustum-culled chunks aligned with top terrain CHUNK_SLICES
-    let chunkStartUr = 0;
     for (let startR = 0; startR < rows - 1; startR += CHUNK_SLICES) {
       const endR = Math.min(rows - 1, startR + CHUNK_SLICES);
-      while (chunkStartUr < underRows && sampledRows[chunkStartUr] < startR) {
-        chunkStartUr++;
-      }
-      let chunkEndUr = chunkStartUr;
-      while (chunkEndUr < underRows - 1 && sampledRows[chunkEndUr] < endR) {
-        chunkEndUr++;
-      }
-      if (chunkEndUr <= chunkStartUr) continue;
-
-      const chunkUnderRows = chunkEndUr - chunkStartUr + 1;
-      const vStart = chunkStartUr * underCols;
-      const vEnd = (chunkEndUr + 1) * underCols;
+      const chunkRows = endR - startR + 1;
+      const vStart = startR * underCols;
+      const vEnd = (endR + 1) * underCols;
 
       const chunkPos = positions.subarray(vStart * 3, vEnd * 3);
       const chunkNrm = normals.subarray(vStart * 3, vEnd * 3);
@@ -1502,21 +1472,21 @@ export class TrackBuilder {
       const chunkUv = uvs.subarray(vStart * 2, vEnd * 2);
 
       const chunkIndices: number[] = [];
-      for (let lur = 0; lur < chunkUnderRows - 1; lur++) {
-        const f0 = this.slices[sampledRows[chunkStartUr + lur]].feature;
-        const f1 = this.slices[sampledRows[chunkStartUr + lur + 1]].feature;
+      for (let lr = 0; lr < chunkRows - 1; lr++) {
+        const globalR = startR + lr;
+        const f0 = this.slices[globalR].feature;
+        const f1 = this.slices[globalR + 1].feature;
         if (f0 === 'void_gap' && f1 === 'void_gap') continue;
 
         for (let u = 0; u < underCols - 1; u++) {
-          const a = lur * underCols + u;
+          const a = lr * underCols + u;
           const b = a + 1;
-          const d = (lur + 1) * underCols + u;
+          const d = (lr + 1) * underCols + u;
           const e = d + 1;
           chunkIndices.push(a, d, b, b, d, e);
         }
       }
 
-      chunkStartUr = chunkEndUr;
       if (chunkIndices.length === 0) continue;
 
       const geo = this.trackGeo(new THREE.BufferGeometry());
@@ -1534,6 +1504,131 @@ export class TrackBuilder {
       mesh.matrixAutoUpdate = false;
       this.group.add(mesh);
     }
+
+    this.buildUndersideEndCaps(
+      topPositions,
+      topCols,
+      positions,
+      underCols,
+      colEdge,
+      colKeel,
+      underMat
+    );
+  }
+
+  private buildUndersideEndCaps(
+    topPositions: Float32Array,
+    topCols: number,
+    underPositions: Float32Array,
+    underCols: number,
+    colEdge: THREE.Color,
+    colKeel: THREE.Color,
+    underMat: THREE.Material
+  ): void {
+    const rows = this.slices.length;
+    const lateralSteps = topCols - 1;
+    const underSteps = underCols - 1;
+
+    const capSlices = new Set<number>();
+    if (!this.isLoop) {
+      capSlices.add(0);
+      capSlices.add(rows - 1);
+    }
+
+    for (let r = 0; r < rows; r++) {
+      const f = this.slices[r].feature;
+      if (f === 'void_gap') {
+        const prevVoid = r > 0 && this.slices[r - 1].feature === 'void_gap';
+        const nextVoid = r < rows - 1 && this.slices[r + 1].feature === 'void_gap';
+        // Takeoff cap: slice r is start of void_gap (prev was non-void, next is void)
+        if (!prevVoid && nextVoid) {
+          capSlices.add(r);
+        }
+        // Landing cap: slice r is end of void_gap (prev was void, next is non-void)
+        if (prevVoid && !nextVoid) {
+          capSlices.add(r);
+        }
+      } else if (f === 'crumbling_bridge') {
+        if (r > 0 && this.slices[r - 1].feature !== 'crumbling_bridge') {
+          capSlices.add(r - 1);
+        }
+        if (r < rows - 1 && this.slices[r + 1].feature !== 'crumbling_bridge') {
+          capSlices.add(r + 1);
+        }
+      }
+    }
+
+    if (capSlices.size === 0) return;
+
+    const capPositions: number[] = [];
+    const capColors: number[] = [];
+    const capUvs: number[] = [];
+    const capIndices: number[] = [];
+    const tmpCol = new THREE.Color();
+
+    for (const r of capSlices) {
+      const s = this.slices[r];
+      const topBase = capPositions.length / 3;
+
+      for (let c = 0; c < topCols; c++) {
+        const idx3 = (r * topCols + c) * 3;
+        const x = topPositions[idx3];
+        const y = topPositions[idx3 + 1];
+        const z = topPositions[idx3 + 2];
+        const d = (x - s.center.x) * s.right.x + (z - s.center.z) * s.right.z;
+        capPositions.push(x, y, z);
+        capUvs.push(d / 18, y / 18);
+        tmpCol.copy(colEdge);
+        capColors.push(tmpCol.r, tmpCol.g, tmpCol.b);
+      }
+
+      const underBase = capPositions.length / 3;
+      for (let u = 0; u < underCols; u++) {
+        const idx3 = (r * underCols + u) * 3;
+        const x = underPositions[idx3];
+        const y = underPositions[idx3 + 1];
+        const z = underPositions[idx3 + 2];
+        const d = (x - s.center.x) * s.right.x + (z - s.center.z) * s.right.z;
+        const latNorm = (u / underSteps) * 2 - 1;
+        capPositions.push(x, y, z);
+        capUvs.push(d / 18, y / 18);
+        tmpCol.copy(colEdge).lerp(colKeel, (1 - Math.abs(latNorm)) * 0.78);
+        capColors.push(tmpCol.r, tmpCol.g, tmpCol.b);
+      }
+
+      let ci = 0;
+      let ui = 0;
+      while (ci < lateralSteps || ui < underSteps) {
+        const nextTopT = ci < lateralSteps ? (ci + 1) / lateralSteps : Infinity;
+        const nextUnderT = ui < underSteps ? (ui + 1) / underSteps : Infinity;
+        const tIdx = topBase + ci;
+        const uIdx = underBase + ui;
+        if (nextTopT <= nextUnderT) {
+          capIndices.push(tIdx, uIdx, tIdx + 1);
+          ci++;
+        } else {
+          capIndices.push(tIdx, uIdx, uIdx + 1);
+          ui++;
+        }
+      }
+    }
+
+    if (capIndices.length === 0) return;
+
+    const geo = this.trackGeo(new THREE.BufferGeometry());
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(capPositions, 3));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(capColors, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(capUvs, 2));
+    geo.setIndex(capIndices);
+    geo.computeVertexNormals();
+    geo.computeBoundingBox();
+    geo.computeBoundingSphere();
+
+    const capMesh = new THREE.Mesh(geo, underMat);
+    capMesh.receiveShadow = false;
+    capMesh.castShadow = false;
+    capMesh.matrixAutoUpdate = false;
+    this.group.add(capMesh);
   }
 
   private accumulateFaceNormal(
@@ -1818,10 +1913,11 @@ export class TrackBuilder {
 
       if (s.feature === 'bridge_deck' && i % 5 === 0) {
         const halfW = s.canyonWidth * 0.5 + 0.6;
+        const tanBank = Math.tan(s.bankingRad);
         for (const side of [-1, 1]) {
           this.pushPylonInstance(
             s.center.x + s.right.x * side * halfW,
-            s.center.y,
+            s.center.y + side * halfW * tanBank,
             s.center.z + s.right.z * side * halfW,
             2.8,
             yaw,
@@ -1831,10 +1927,11 @@ export class TrackBuilder {
         }
       } else if (s.feature === 'cliff_drop' && i % 4 === 0) {
         const halfW = s.canyonWidth * 0.5 - 0.8;
+        const tanBank = Math.tan(s.bankingRad);
         for (const side of [-1, 1]) {
           this.pushPylonInstance(
             s.center.x + s.right.x * side * halfW,
-            s.center.y,
+            s.center.y + side * halfW * tanBank,
             s.center.z + s.right.z * side * halfW,
             3.2,
             yaw,
@@ -1860,10 +1957,11 @@ export class TrackBuilder {
         i % 5 === 0
       ) {
         const halfW = s.canyonWidth * 0.5 - 0.4;
+        const tanBank = Math.tan(s.bankingRad);
         for (const side of [-1, 1]) {
           this.pushPylonInstance(
             s.center.x + s.right.x * side * halfW,
-            s.center.y,
+            s.center.y + side * halfW * tanBank,
             s.center.z + s.right.z * side * halfW,
             2.6,
             yaw,
@@ -1907,10 +2005,12 @@ export class TrackBuilder {
         i % 8 === 0
       ) {
         const halfW = s.canyonWidth * 0.5 - 1.2;
+        const tanBank = Math.tan(s.bankingRad);
         for (const side of [-1, 1]) {
+          const bankY = side * halfW * tanBank;
           this.dummyObj.position.set(
             s.center.x + s.right.x * side * halfW,
-            s.center.y - 38,
+            s.center.y + bankY - 40.5,
             s.center.z + s.right.z * side * halfW
           );
           this.dummyObj.rotation.set(0, yaw, 0);
