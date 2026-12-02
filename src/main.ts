@@ -207,7 +207,6 @@ class PodManiaApp {
         this.leaderboard.getTrackLeaderboard(mapId, this.auth.getUser()?.uid ?? null, forceRefresh),
       onFetchGlobalLeaderboard: (forceRefresh) =>
         this.leaderboard.getGlobalLeaderboard(this.auth.getUser()?.uid ?? null, forceRefresh),
-      onPreviewBiome: (biome) => this.menuBackdrop.setBiome(biome),
     });
     const savedSfxVolume = this.storage.getSfxVolume();
     const savedMusicVolume = this.storage.getMusicVolume();
@@ -563,7 +562,6 @@ class PodManiaApp {
     this.input.clearAll();
     this.resetPodToStart();
     this.wreckTimerSec = 0;
-    this.menuBackdrop.setBiome('desert');
     this.raceState = 'MENU';
     this.hud.renderMapMenu(this.storage, this.selectedMod);
     this.syncAuthUi();
@@ -1027,7 +1025,7 @@ class PodManiaApp {
     if (this.raceState === 'MENU') {
       this.renderPass.scene = this.menuBackdrop.scene;
       this.renderPass.camera = this.menuBackdrop.camera;
-      this.bloomPass.strength = 0.42;
+      this.bloomPass.strength = 0.22;
     } else {
       this.renderPass.scene = this.scene;
       this.renderPass.camera = this.camera;
