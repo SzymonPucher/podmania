@@ -30,6 +30,20 @@ import { CheckpointSystem } from './world/CheckpointSystem';
 import { EnvironmentSetup } from './world/EnvironmentSetup';
 import { TrackBuilder } from './world/TrackBuilder';
 
+/** Resolves after the browser has had a chance to render a frame (with a fallback for hidden tabs). */
+function waitForPaint(): Promise<void> {
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      resolve();
+    };
+    requestAnimationFrame(() => window.setTimeout(finish, 0));
+    window.setTimeout(finish, 250);
+  });
+}
+
 class PodManiaApp {
   private readonly appEl: HTMLElement;
   private readonly renderer: THREE.WebGLRenderer;
@@ -71,6 +85,7 @@ class PodManiaApp {
   private lastFrameTime = performance.now();
   private elapsedTime = 0;
   private bootLoaderDismissed = false;
+  private isLoadingMap = false;
   private fpsFrameCount = 0;
   private fpsSampleStart = performance.now();
 
@@ -276,12 +291,83 @@ class PodManiaApp {
   }
 
   private loadAndStartMap(mapId: string): void {
+    if (this.isLoadingMap) return;
     this.audio.unlock();
     if (this.activeMap.id !== mapId || !this.track) {
-      this.loadMapScene(mapId);
+      void this.loadMapWithLoadingScreen(mapId);
+      return;
     }
     this.audio.startRaceMusic();
     this.startCountdown();
+  }
+
+  /**
+   * Builds the track behind a full-screen loading overlay so the heavy synchronous
+   * geometry generation and shader compilation do not appear as a frozen menu.
+   */
+  private async loadMapWithLoadingScreen(mapId: string): Promise<void> {
+    this.isLoadingMap = true;
+    const shownAt = performance.now();
+    const map = getMapById(mapId);
+    this.input.clearAll();
+    (document.activeElement as HTMLElement | null)?.blur();
+    this.showRaceLoader(map.name, map.subtitle);
+
+    try {
+      // Let the overlay fade in and paint before blocking the main thread.
+      this.setRaceLoaderStatus('Building track');
+      await waitForPaint();
+      await waitForPaint();
+      this.loadMapScene(mapId);
+
+      this.setRaceLoaderStatus('Warming up turbines');
+      await waitForPaint();
+      try {
+        await this.renderer.compileAsync(this.scene, this.camera);
+      } catch {
+        this.renderer.compile(this.scene, this.camera);
+      }
+
+      // Allow a couple of real frames to render (texture uploads) while still hidden.
+      await waitForPaint();
+      await waitForPaint();
+
+      const minVisibleMs = 450;
+      const elapsed = performance.now() - shownAt;
+      if (elapsed < minVisibleMs) {
+        await new Promise((resolve) => window.setTimeout(resolve, minVisibleMs - elapsed));
+      }
+    } finally {
+      this.isLoadingMap = false;
+      this.hideRaceLoader();
+    }
+
+    if (this.raceState !== 'MENU') return;
+    this.audio.startRaceMusic();
+    this.startCountdown();
+  }
+
+  private showRaceLoader(title: string, subtitle: string): void {
+    const loader = document.getElementById('race-loader');
+    if (!loader) return;
+    const titleEl = document.getElementById('race-loader-title');
+    const subtitleEl = document.getElementById('race-loader-subtitle');
+    if (titleEl) titleEl.textContent = title;
+    if (subtitleEl) subtitleEl.textContent = subtitle;
+    loader.setAttribute('aria-hidden', 'false');
+    loader.classList.add('is-visible');
+  }
+
+  private setRaceLoaderStatus(text: string): void {
+    const statusEl = document.getElementById('race-loader-status');
+    if (statusEl) statusEl.textContent = text;
+  }
+
+  private hideRaceLoader(): void {
+    const loader = document.getElementById('race-loader');
+    if (!loader) return;
+    loader.classList.remove('is-visible');
+    loader.setAttribute('aria-hidden', 'true');
   }
 
   private resetPodToStart(): void {
