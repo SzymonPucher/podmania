@@ -144,11 +144,15 @@ const COOLANT_COUNT = 280;
 export class PodVFX {
   public readonly group = new THREE.Group();
 
-  private readonly dustMesh: THREE.InstancedMesh;
+  private readonly dustMesh: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>;
+  private readonly dustCenterScaleAttr: THREE.InstancedBufferAttribute;
+  private readonly dustRotAlphaAttr: THREE.InstancedBufferAttribute;
+  private readonly dustColorAttr: THREE.InstancedBufferAttribute;
   private readonly dustPool: Particle[] = [];
   private dustCursor = 0;
   private dustSpawnAccumLeft = 0;
   private dustSpawnAccumRight = 0;
+  private dustLightScale = 1.0;
 
   private readonly sparkMesh: THREE.InstancedMesh;
   private readonly sparkPool: Particle[] = [];
@@ -201,18 +205,94 @@ export class PodVFX {
   private readonly flameCoolColor = new THREE.Color(0x991100);
 
   constructor() {
-    const dustGeo = new THREE.DodecahedronGeometry(0.42, 0);
-    const dustMat = new THREE.MeshLambertMaterial({
-      color: 0xffffff,
-      flatShading: true,
+    const basePlane = new THREE.PlaneGeometry(2, 2);
+    const dustGeo = new THREE.InstancedBufferGeometry();
+    dustGeo.index = basePlane.index;
+    dustGeo.attributes.position = basePlane.attributes.position;
+    dustGeo.instanceCount = DUST_COUNT;
+    basePlane.dispose();
+
+    const centerScaleArr = new Float32Array(DUST_COUNT * 4);
+    const rotAlphaArr = new Float32Array(DUST_COUNT * 2);
+    const colorArr = new Float32Array(DUST_COUNT * 3);
+    this.dustCenterScaleAttr = new THREE.InstancedBufferAttribute(centerScaleArr, 4);
+    this.dustCenterScaleAttr.setUsage(THREE.DynamicDrawUsage);
+    this.dustRotAlphaAttr = new THREE.InstancedBufferAttribute(rotAlphaArr, 2);
+    this.dustRotAlphaAttr.setUsage(THREE.DynamicDrawUsage);
+    this.dustColorAttr = new THREE.InstancedBufferAttribute(colorArr, 3);
+    dustGeo.setAttribute('aCenterScale', this.dustCenterScaleAttr);
+    dustGeo.setAttribute('aRotAlpha', this.dustRotAlphaAttr);
+    dustGeo.setAttribute('aColor', this.dustColorAttr);
+
+    const dustMat = new THREE.ShaderMaterial({
       transparent: true,
-      opacity: 0.26,
       depthWrite: false,
-      emissive: 0x000000,
-      emissiveIntensity: 0.16,
+      blending: THREE.NormalBlending,
+      uniforms: {
+        uOpacity: { value: 0.34 },
+        uLightScale: { value: 1.0 },
+      },
+      vertexShader: `
+        attribute vec4 aCenterScale;
+        attribute vec2 aRotAlpha;
+        attribute vec3 aColor;
+        varying vec2 vLocal;
+        varying float vScreenY;
+        varying float vAlpha;
+        varying vec3 vColor;
+
+        void main() {
+          float radius = aCenterScale.w;
+          float alpha = aRotAlpha.y;
+          if (radius <= 0.0001 || alpha <= 0.001) {
+            gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+            vLocal = vec2(0.0);
+            vScreenY = 0.0;
+            vAlpha = 0.0;
+            vColor = vec3(0.0);
+            return;
+          }
+          float c = cos(aRotAlpha.x);
+          float s = sin(aRotAlpha.x);
+          vec2 rotPos = vec2(
+            position.x * c - position.y * s,
+            position.x * s + position.y * c
+          );
+          vec4 mvCenter = modelViewMatrix * vec4(aCenterScale.xyz, 1.0);
+          float camDist = max(0.0, -mvCenter.z);
+          mvCenter.xy += rotPos * radius;
+          vLocal = position.xy;
+          vScreenY = rotPos.y;
+          vAlpha = alpha * smoothstep(1.4, 5.2, camDist);
+          vColor = aColor;
+          gl_Position = projectionMatrix * mvCenter;
+        }
+      `,
+      fragmentShader: `
+        uniform float uOpacity;
+        uniform float uLightScale;
+        varying vec2 vLocal;
+        varying float vScreenY;
+        varying float vAlpha;
+        varying vec3 vColor;
+
+        void main() {
+          float r2 = dot(vLocal, vLocal);
+          if (r2 >= 1.0) discard;
+          float radial = 1.0 - r2;
+          float softCloud = radial * radial * radial;
+          float wisp = 0.88 + 0.12 * sin(vLocal.x * 4.2 + vLocal.y * 3.1) * cos(vLocal.y * 4.6 - vLocal.x * 2.7);
+          float alpha = softCloud * wisp * vAlpha * uOpacity;
+          if (alpha <= 0.002) discard;
+          float shade = mix(0.90, 1.05, vScreenY * 0.5 + 0.5) * uLightScale;
+          gl_FragColor = vec4(vColor * shade, alpha);
+        }
+      `,
     });
-    this.dustMesh = new THREE.InstancedMesh(dustGeo, dustMat, DUST_COUNT);
+
+    this.dustMesh = new THREE.Mesh(dustGeo, dustMat);
     this.dustMesh.frustumCulled = false;
+    this.dustMesh.matrixAutoUpdate = false;
     this.group.add(this.dustMesh);
 
     for (let i = 0; i < DUST_COUNT; i++) {
@@ -224,9 +304,6 @@ export class PodVFX {
         vel: new THREE.Vector3(),
         scale: 1,
       });
-      this.dummy.scale.set(0, 0, 0);
-      this.dummy.updateMatrix();
-      this.dustMesh.setMatrixAt(i, this.dummy.matrix);
     }
     this.setBiomeDustColor('desert');
 
@@ -368,32 +445,32 @@ export class PodVFX {
 
   public setBiomeDustColor(biome: MapBiome): void {
     this.currentBiome = biome;
-    const mat = this.dustMesh.material as THREE.MeshLambertMaterial;
     const pairs: Record<MapBiome, [number, number]> = {
-      desert: [0xfff1d6, 0x7a3e20],
-      volcanic: [0xcbc0bc, 0x9c462e],
-      glacier: [0xf8fafc, 0x38bdf8],
-      skyway: [0xf8fafc, 0x334155],
-      desert_geode: [0xf0dbff, 0x6b21a8],
-      badlands: [0xd9f99d, 0x2f4818],
-      starlight: [0xa5f3fc, 0x818cf8],
+      desert: [0xf2dcc0, 0xd8b48c],
+      volcanic: [0x8c7b78, 0x735c56],
+      glacier: [0xebf6ff, 0xbbe4fb],
+      skyway: [0xedf2f7, 0xcbd5e1],
+      desert_geode: [0xe8d5e8, 0xd6b89c],
+      badlands: [0xcad8a8, 0xa3b382],
+      starlight: [0xb8c4f8, 0x8b98d4],
     };
     const [primary, secondary] = pairs[biome] ?? pairs.desert;
-    mat.emissive.setHex(primary);
     this.tmpDustPrimary.setHex(primary);
     this.tmpDustSecondary.setHex(secondary);
 
+    const colArr = this.dustColorAttr.array as Float32Array;
     for (let i = 0; i < DUST_COUNT; i++) {
-      // ~65% billowing dust plume, ~35% darker/accented kicked debris clods
-      const isDebris = (i * 7 + 3) % 20 < 7;
-      this.tmpDustColor.copy(isDebris ? this.tmpDustSecondary : this.tmpDustPrimary);
-      const jitter = (((i * 37) % 11) / 10 - 0.5) * 0.08;
+      // Gentle low-contrast tonal mix across cloud puffs
+      const isSecondary = (i * 7 + 3) % 20 < 7;
+      this.tmpDustColor.copy(isSecondary ? this.tmpDustSecondary : this.tmpDustPrimary);
+      const jitter = (((i * 37) % 11) / 10 - 0.5) * 0.05;
       this.tmpDustColor.offsetHSL(0, 0, jitter);
-      this.dustMesh.setColorAt(i, this.tmpDustColor);
+      const i3 = i * 3;
+      colArr[i3] = this.tmpDustColor.r;
+      colArr[i3 + 1] = this.tmpDustColor.g;
+      colArr[i3 + 2] = this.tmpDustColor.b;
     }
-    if (this.dustMesh.instanceColor) {
-      this.dustMesh.instanceColor.needsUpdate = true;
-    }
+    this.dustColorAttr.needsUpdate = true;
   }
 
   public triggerShockwave(pos: THREE.Vector3, groundY: number): void {
@@ -586,10 +663,19 @@ export class PodVFX {
   }
 
   public clearAll(): void {
+    const csArr = this.dustCenterScaleAttr.array as Float32Array;
+    const raArr = this.dustRotAlphaAttr.array as Float32Array;
+    for (let i = 0; i < DUST_COUNT; i++) {
+      this.dustPool[i].active = false;
+      csArr[i * 4 + 3] = 0;
+      raArr[i * 2 + 1] = 0;
+    }
+    this.dustCenterScaleAttr.needsUpdate = true;
+    this.dustRotAlphaAttr.needsUpdate = true;
+
     this.dummy.scale.set(0, 0, 0);
     this.dummy.updateMatrix();
     const pools: Array<{ pool: Particle[]; mesh: THREE.InstancedMesh }> = [
-      { pool: this.dustPool, mesh: this.dustMesh },
       { pool: this.sparkPool, mesh: this.sparkMesh },
       { pool: this.flamePool, mesh: this.flameMesh },
       { pool: this.smokePool, mesh: this.smokeMesh },
@@ -735,6 +821,11 @@ export class PodVFX {
     }
 
     const profile = computeSurfaceDebrisProfile(this.currentBiome, surfaceCtx);
+    const inCave =
+      surfaceCtx?.feature === 'cave' || surfaceCtx?.feature === 'stalactite_corridor';
+    const targetLightScale = inCave ? 0.55 : 1.0;
+    this.dustLightScale += (targetLightScale - this.dustLightScale) * Math.min(1, dt * 8);
+    this.dustMesh.material.uniforms.uLightScale.value = this.dustLightScale;
     const cosR = Math.cos(t.roll);
     const sinR = Math.sin(t.roll);
     this.tmpRight.set(Math.cos(t.yaw), 0, -Math.sin(t.yaw));
@@ -902,26 +993,39 @@ export class PodVFX {
   }
 
   public stepParticlesOnly(dt: number): void {
-    // Update dust pool
+    // Update soft blurred billboard dust pool
+    const csArr = this.dustCenterScaleAttr.array as Float32Array;
+    const raArr = this.dustRotAlphaAttr.array as Float32Array;
     for (let i = 0; i < DUST_COUNT; i++) {
       const p = this.dustPool[i];
-      if (!p.active) continue;
+      const i4 = i * 4;
+      const i2 = i * 2;
+      if (!p.active) {
+        csArr[i4 + 3] = 0;
+        raArr[i2 + 1] = 0;
+        continue;
+      }
       p.age += dt;
       if (p.age >= p.life) {
         p.active = false;
-        this.dummy.scale.set(0, 0, 0);
+        csArr[i4 + 3] = 0;
+        raArr[i2 + 1] = 0;
       } else {
         p.pos.addScaledVector(p.vel, dt);
-        const u = p.age / p.life;
-        const s = p.scale * (1 + u * 2.1) * (1 - u);
-        this.dummy.position.copy(p.pos);
-        this.dummy.rotation.set(u * 2, u * 3, 0);
-        this.dummy.scale.set(s, s, s);
+        const u = Math.max(0, p.age / p.life);
+        const radius = p.scale * (0.95 + u * 2.15);
+        const fadeIn = Math.min(1, u / 0.14);
+        const fadeOut = Math.pow(Math.max(0, 1 - u), 1.55);
+        csArr[i4] = p.pos.x;
+        csArr[i4 + 1] = p.pos.y;
+        csArr[i4 + 2] = p.pos.z;
+        csArr[i4 + 3] = radius;
+        raArr[i2] = i * 1.37 + u * (i % 2 === 0 ? 1.2 : -1.2);
+        raArr[i2 + 1] = fadeIn * fadeOut;
       }
-      this.dummy.updateMatrix();
-      this.dustMesh.setMatrixAt(i, this.dummy.matrix);
     }
-    this.dustMesh.instanceMatrix.needsUpdate = true;
+    this.dustCenterScaleAttr.needsUpdate = true;
+    this.dustRotAlphaAttr.needsUpdate = true;
 
     // Update spark pool
     for (let i = 0; i < SPARK_COUNT; i++) {
