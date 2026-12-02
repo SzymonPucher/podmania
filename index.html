@@ -2012,8 +2012,19 @@
       }
 
       .htp-card {
+        position: relative;
         max-width: 820px;
-        padding: 22px 24px;
+        padding: 0 24px 22px;
+      }
+
+      .htp-sticky {
+        position: sticky;
+        top: 0;
+        z-index: 3;
+        margin: 0 -24px;
+        padding: 22px 24px 12px;
+        background: rgba(13, 19, 30, 0.98);
+        border-bottom: 1px solid rgba(255, 255, 255, 0.08);
       }
 
       .htp-header {
@@ -2022,6 +2033,74 @@
         align-items: center;
         gap: 12px;
         margin-bottom: 14px;
+      }
+
+      .htp-sections {
+        display: flex;
+        flex-direction: column;
+      }
+
+      .htp-section {
+        padding: 20px 0 22px;
+      }
+
+      .htp-section + .htp-section {
+        border-top: 1px solid rgba(255, 255, 255, 0.1);
+      }
+
+      .htp-section-num {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 22px;
+        height: 22px;
+        margin-right: 9px;
+        border-radius: 999px;
+        background: rgba(245, 158, 11, 0.24);
+        border: 1px solid var(--accent-amber);
+        color: #fff;
+        font-size: 12px;
+        font-weight: 800;
+        vertical-align: 1px;
+      }
+
+      .htp-scroll-hint {
+        position: sticky;
+        bottom: 0;
+        height: 0;
+        z-index: 3;
+        display: flex;
+        justify-content: center;
+        pointer-events: none;
+      }
+
+      .htp-scroll-hint button {
+        position: absolute;
+        bottom: 12px;
+        cursor: pointer;
+        pointer-events: auto;
+        padding: 7px 16px;
+        border-radius: 999px;
+        border: 1px solid var(--accent-amber);
+        background: rgba(11, 16, 24, 0.92);
+        color: #fef3c7;
+        font-size: 12px;
+        font-weight: 800;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);
+        animation: htp-hint-bob 1.6s ease-in-out infinite;
+        transition: opacity 0.2s ease;
+      }
+
+      .htp-scroll-hint-hidden {
+        opacity: 0;
+        pointer-events: none !important;
+      }
+
+      @keyframes htp-hint-bob {
+        0%, 100% { transform: translateY(0); }
+        50% { transform: translateY(4px); }
       }
 
       .htp-header-left {
@@ -2053,7 +2132,6 @@
         display: flex;
         flex-wrap: wrap;
         gap: 6px;
-        margin-bottom: 14px;
       }
 
       .htp-tab {
@@ -2133,7 +2211,7 @@
         background: #090e17;
       }
 
-      #htp-canvas {
+      .htp-canvas {
         display: block;
         width: 100%;
         height: 100%;
@@ -2207,15 +2285,20 @@
 
       .htp-footer {
         display: flex;
-        justify-content: space-between;
+        justify-content: center;
         align-items: center;
         gap: 10px;
-        margin-top: 16px;
+        padding-top: 16px;
+        border-top: 1px solid rgba(255, 255, 255, 0.1);
       }
 
       @media (max-width: 640px) {
         .htp-card {
-          padding: 16px;
+          padding: 0 16px 16px;
+        }
+        .htp-sticky {
+          margin: 0 -16px;
+          padding: 16px 16px 10px;
         }
         .htp-canvas-wrap {
           height: 240px;
@@ -3224,35 +3307,26 @@
 
       <!-- How to Play Modal -->
       <div id="how-to-play-overlay" class="overlay-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="htp-modal-heading">
-        <div class="modal-card htp-card">
-          <div class="htp-header">
-            <div class="htp-header-left">
-              <h2 id="htp-modal-heading">How to Play</h2>
-              <span class="htp-step-pill" id="htp-step-counter">1 / 5</span>
+        <div class="modal-card htp-card" id="htp-scroll">
+          <div class="htp-sticky" id="htp-sticky">
+            <div class="htp-header">
+              <div class="htp-header-left">
+                <h2 id="htp-modal-heading">How to Play</h2>
+              </div>
+              <button type="button" class="btn btn-secondary btn-fullscreen-menu" id="btn-htp-close" aria-label="Close How to Play">✕ Close</button>
             </div>
-            <button type="button" class="btn btn-secondary btn-fullscreen-menu" id="btn-htp-close" aria-label="Close How to Play">✕ Close</button>
+
+            <nav class="htp-tabs" id="htp-tabs" aria-label="Jump to section"></nav>
           </div>
 
-          <div class="htp-tabs" id="htp-tabs"></div>
+          <div class="htp-sections" id="htp-sections"></div>
 
-          <div class="htp-stage-bar">
-            <h3 id="htp-topic-title">Twin-Engine Control Scheme</h3>
-            <div class="htp-sub-toggle hidden" id="htp-sub-toggle"></div>
+          <div class="htp-scroll-hint" aria-hidden="true">
+            <button type="button" id="htp-scroll-hint" tabindex="-1">▼ Scroll for more</button>
           </div>
-
-          <div class="htp-canvas-wrap">
-            <canvas id="htp-canvas"></canvas>
-            <div class="htp-phase-badge" id="htp-phase-badge" data-tone="amber">FULL THRUST</div>
-            <div class="htp-progress-track">
-              <div class="htp-progress-fill" id="htp-progress-fill"></div>
-            </div>
-          </div>
-
-          <ul class="htp-takeaways" id="htp-takeaways"></ul>
 
           <div class="htp-footer">
-            <button type="button" class="btn btn-secondary" id="btn-htp-prev">← Previous</button>
-            <button type="button" class="btn btn-primary" id="btn-htp-next">Next →</button>
+            <button type="button" class="btn btn-primary" id="btn-htp-done">Got it!</button>
           </div>
         </div>
       </div>
