@@ -284,6 +284,19 @@ export class HudController {
     this.syncVolumeUi('music', Math.round(Math.max(0, Math.min(1, musicVolume)) * 100));
   }
 
+  /** Music is a perk for signed-in pilots; lock the music sliders otherwise. */
+  public setMusicLocked(locked: boolean): void {
+    for (const scope of ['menu', 'pause']) {
+      const slider = document.getElementById(`slider-${scope}-music`) as HTMLInputElement | null;
+      const hint = document.getElementById(`music-lock-${scope}`);
+      if (slider) {
+        slider.disabled = locked;
+        slider.closest('.audio-slider-row')?.classList.toggle('is-locked', locked);
+      }
+      hint?.classList.toggle('hidden', !locked);
+    }
+  }
+
   public setAuthState(
     user: GoogleUserProfile | null,
     totalScore: number,

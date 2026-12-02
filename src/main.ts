@@ -442,8 +442,11 @@ class PodManiaApp {
     statusText?: string | null;
     statusTone?: 'info' | 'error';
   }): void {
+    const user = this.auth.getUser();
+    this.audio.setMusicAllowed(user !== null);
+    this.hud.setMusicLocked(user === null);
     this.hud.setAuthState(
-      this.auth.getUser(),
+      user,
       this.storage.getTotalBestScore(),
       options
     );

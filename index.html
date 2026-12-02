@@ -903,6 +903,26 @@
         height: 6px;
       }
 
+      .audio-range:disabled {
+        cursor: not-allowed;
+        opacity: 0.4;
+        filter: grayscale(1);
+      }
+
+      .audio-slider-row.is-locked .audio-slider-header {
+        color: var(--text-muted);
+      }
+
+      .audio-slider-row.is-locked .audio-slider-val {
+        color: var(--text-muted);
+      }
+
+      .audio-lock-hint {
+        font-size: 11px;
+        font-weight: 600;
+        color: #fbbf24;
+      }
+
       .mod-grid {
         display: grid;
         grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
@@ -3029,6 +3049,7 @@
                     <span class="audio-slider-val" id="val-menu-music">100%</span>
                   </span>
                   <input class="audio-range" id="slider-menu-music" type="range" min="0" max="100" step="1" value="100" />
+                  <span class="audio-lock-hint hidden" id="music-lock-menu">🔒 Log in with Google to unlock race music</span>
                 </label>
               </div>
             </div>
@@ -3140,6 +3161,7 @@
                   <span class="audio-slider-val" id="val-pause-music">100%</span>
                 </span>
                 <input class="audio-range" id="slider-pause-music" type="range" min="0" max="100" step="1" value="100" />
+                <span class="audio-lock-hint hidden" id="music-lock-pause">🔒 Log in with Google to unlock race music</span>
               </label>
             </div>
           </div>
