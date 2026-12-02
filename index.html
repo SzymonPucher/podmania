@@ -531,6 +531,181 @@
         z-index: 20;
       }
 
+      /* Main Menu 2D Topographic Canyon Background */
+      #menu-overlay {
+        background:
+          radial-gradient(ellipse 68% 58% at 15% 22%, rgba(245, 158, 11, 0.09), transparent 68%),
+          radial-gradient(ellipse 66% 58% at 85% 78%, rgba(56, 189, 248, 0.1), transparent 68%),
+          radial-gradient(circle at 50% 50%, #111a28 0%, #0b1018 70%, #070b12 100%);
+        backdrop-filter: none;
+        overflow: hidden;
+      }
+
+      #menu-overlay > .modal-card {
+        position: relative;
+        z-index: 1;
+      }
+
+      .menu-bg-topo {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        overflow: hidden;
+        z-index: 0;
+      }
+
+      .menu-bg-topo-glow {
+        position: absolute;
+        inset: -12%;
+        background:
+          radial-gradient(circle at 22% 72%, rgba(245, 158, 11, 0.075), transparent 42%),
+          radial-gradient(circle at 78% 28%, rgba(56, 189, 248, 0.085), transparent 44%);
+        animation: menuTopoGlowBreath 18s ease-in-out infinite alternate;
+        will-change: transform, opacity;
+      }
+
+      .menu-bg-topo-svg {
+        position: absolute;
+        inset: -3%;
+        width: 106%;
+        height: 106%;
+        display: block;
+        animation: menuTopoDrift 30s ease-in-out infinite alternate;
+        will-change: transform;
+      }
+
+      .topo-contour {
+        stroke: rgba(148, 163, 184, 0.11);
+        stroke-width: 1.15;
+        vector-effect: non-scaling-stroke;
+      }
+
+      .topo-contour-cyan {
+        stroke: rgba(56, 189, 248, 0.13);
+        stroke-width: 1.2;
+        vector-effect: non-scaling-stroke;
+      }
+
+      .topo-contour-fine {
+        stroke: rgba(148, 163, 184, 0.065);
+        stroke-width: 1;
+        vector-effect: non-scaling-stroke;
+      }
+
+      .topo-racing-base {
+        stroke: rgba(245, 158, 11, 0.17);
+        stroke-width: 1.6;
+        vector-effect: non-scaling-stroke;
+      }
+
+      .topo-racing-pulse {
+        stroke: url(#topo-amber-grad);
+        stroke-width: 2.2;
+        stroke-linecap: round;
+        stroke-dasharray: 200 1600;
+        stroke-dashoffset: 0;
+        vector-effect: non-scaling-stroke;
+        animation: menuTopoTraceAmber 16s linear infinite;
+      }
+
+      .topo-cyan-base {
+        stroke: rgba(56, 189, 248, 0.14);
+        stroke-width: 1.35;
+        vector-effect: non-scaling-stroke;
+      }
+
+      .topo-cyan-pulse {
+        stroke: url(#topo-cyan-grad);
+        stroke-width: 1.9;
+        stroke-linecap: round;
+        stroke-dasharray: 150 1750;
+        stroke-dashoffset: 0;
+        vector-effect: non-scaling-stroke;
+        animation: menuTopoTraceCyan 22s linear infinite;
+      }
+
+      .topo-survey-tick {
+        stroke: rgba(148, 163, 184, 0.22);
+        stroke-width: 1;
+        vector-effect: non-scaling-stroke;
+      }
+
+      .topo-node-dot {
+        fill: rgba(251, 191, 36, 0.45);
+        animation: menuTopoNodePulse 6s ease-in-out infinite alternate;
+      }
+
+      .topo-node-dot-cyan {
+        fill: rgba(56, 189, 248, 0.45);
+        animation: menuTopoNodePulse 7.5s ease-in-out infinite alternate-reverse;
+      }
+
+      .menu-bg-topo-vignette {
+        position: absolute;
+        inset: 0;
+        background:
+          radial-gradient(ellipse 52% 58% at 50% 50%, rgba(11, 16, 24, 0.34) 0%, transparent 72%),
+          radial-gradient(ellipse 88% 88% at 50% 50%, transparent 56%, rgba(5, 8, 14, 0.62) 100%);
+      }
+
+      @keyframes menuTopoDrift {
+        0% {
+          transform: translate3d(-0.8%, -0.6%, 0) scale(1);
+        }
+        100% {
+          transform: translate3d(0.8%, 0.6%, 0) scale(1.018);
+        }
+      }
+
+      @keyframes menuTopoGlowBreath {
+        0% {
+          opacity: 0.72;
+          transform: translate3d(-1%, 0.5%, 0) scale(1);
+        }
+        100% {
+          opacity: 1;
+          transform: translate3d(1%, -0.5%, 0) scale(1.04);
+        }
+      }
+
+      @keyframes menuTopoTraceAmber {
+        from {
+          stroke-dashoffset: 1800;
+        }
+        to {
+          stroke-dashoffset: 0;
+        }
+      }
+
+      @keyframes menuTopoTraceCyan {
+        from {
+          stroke-dashoffset: 0;
+        }
+        to {
+          stroke-dashoffset: 1900;
+        }
+      }
+
+      @keyframes menuTopoNodePulse {
+        0% {
+          opacity: 0.25;
+        }
+        100% {
+          opacity: 0.85;
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .menu-bg-topo-glow,
+        .menu-bg-topo-svg,
+        .topo-racing-pulse,
+        .topo-cyan-pulse,
+        .topo-node-dot,
+        .topo-node-dot-cyan {
+          animation: none !important;
+        }
+      }
+
       .modal-card {
         width: 100%;
         max-width: 1080px;
@@ -3974,6 +4149,107 @@
 
       <!-- Menu / Wizard -->
       <div id="menu-overlay" class="overlay-backdrop hidden">
+        <div class="menu-bg-topo" aria-hidden="true">
+          <div class="menu-bg-topo-glow"></div>
+          <svg
+            class="menu-bg-topo-svg"
+            viewBox="0 0 1440 900"
+            preserveAspectRatio="xMidYMid slice"
+            fill="none"
+            xmlns="http://www.w3.org/2000/svg"
+          >
+            <defs>
+              <linearGradient id="topo-amber-grad" x1="0%" y1="100%" x2="100%" y2="0%">
+                <stop offset="0%" stop-color="#f97316" stop-opacity="0.2" />
+                <stop offset="50%" stop-color="#fbbf24" stop-opacity="0.88" />
+                <stop offset="100%" stop-color="#f59e0b" stop-opacity="0.25" />
+              </linearGradient>
+              <linearGradient id="topo-cyan-grad" x1="100%" y1="0%" x2="0%" y2="100%">
+                <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.18" />
+                <stop offset="50%" stop-color="#bae6fd" stop-opacity="0.72" />
+                <stop offset="100%" stop-color="#0ea5e9" stop-opacity="0.18" />
+              </linearGradient>
+            </defs>
+
+            <!-- Subtle faint survey grid lines -->
+            <g class="topo-contour-fine" opacity="0.55">
+              <line x1="240" y1="0" x2="240" y2="900" />
+              <line x1="720" y1="0" x2="720" y2="900" />
+              <line x1="1200" y1="0" x2="1200" y2="900" />
+              <line x1="0" y1="225" x2="1440" y2="225" />
+              <line x1="0" y1="675" x2="1440" y2="675" />
+            </g>
+
+            <!-- Upper-left canyon mesa elevation rings -->
+            <g>
+              <path class="topo-contour-fine" d="M -80 42 C 95 24, 215 96, 268 188 C 322 280, 270 398, 174 446 C 86 490, -18 468, -90 426" />
+              <path class="topo-contour" d="M -80 88 C 68 74, 174 134, 216 210 C 258 286, 214 374, 134 406 C 58 436, -16 414, -85 382" />
+              <path class="topo-contour-cyan" d="M -70 136 C 46 126, 134 174, 166 232 C 198 290, 162 348, 98 368 C 36 388, -22 368, -76 340" />
+              <path class="topo-contour" d="M -60 184 C 24 176, 94 210, 118 252 C 142 294, 112 326, 62 334 C 14 342, -26 326, -64 304" />
+              <path class="topo-contour-fine" d="M -48 228 C 6 222, 56 244, 72 270 C 88 296, 66 308, 30 308 C -4 308, -28 296, -50 280" />
+            </g>
+
+            <!-- Lower-right rift ridge elevation rings -->
+            <g>
+              <path class="topo-contour-fine" d="M 1520 456 C 1340 434, 1196 502, 1134 606 C 1072 710, 1122 838, 1236 892 C 1330 936, 1442 918, 1528 878" />
+              <path class="topo-contour" d="M 1520 508 C 1366 492, 1244 548, 1194 634 C 1144 720, 1188 818, 1280 854 C 1360 886, 1450 868, 1522 834" />
+              <path class="topo-contour-cyan" d="M 1515 562 C 1390 548, 1292 594, 1252 662 C 1212 730, 1248 798, 1322 820 C 1388 840, 1458 824, 1516 794" />
+              <path class="topo-contour" d="M 1506 618 C 1412 608, 1338 640, 1308 690 C 1278 740, 1308 780, 1362 790 C 1412 800, 1464 786, 1508 762" />
+              <path class="topo-contour-fine" d="M 1496 670 C 1434 664, 1384 684, 1364 716 C 1344 748, 1368 764, 1404 764 C 1438 764, 1472 752, 1498 734" />
+            </g>
+
+            <!-- Upper-right distant ridge contours -->
+            <g>
+              <path class="topo-contour-fine" d="M 940 -40 C 1010 56, 1124 128, 1258 140 C 1356 148, 1434 114, 1510 74" />
+              <path class="topo-contour" d="M 1020 -40 C 1084 36, 1178 92, 1290 98 C 1372 102, 1440 72, 1506 38" />
+              <path class="topo-contour-cyan" d="M 1108 -36 C 1162 20, 1236 58, 1326 60 C 1392 62, 1448 36, 1502 8" />
+            </g>
+
+            <!-- Lower-left basin contours -->
+            <g>
+              <path class="topo-contour-fine" d="M -50 740 C 74 718, 212 742, 324 812 C 392 854, 444 894, 496 942" />
+              <path class="topo-contour" d="M -50 792 C 56 774, 174 794, 268 852 C 324 886, 368 916, 412 948" />
+              <path class="topo-contour-fine" d="M -46 844 C 38 830, 134 846, 208 892 C 250 918, 286 936, 322 954" />
+            </g>
+
+            <!-- Canyon corridor sweeping contours -->
+            <path class="topo-contour-fine" d="M -60 648 C 180 618, 312 486, 514 456 C 724 424, 864 522, 1082 460 C 1244 414, 1346 286, 1500 226" />
+            <path class="topo-contour" d="M -60 694 C 194 656, 336 520, 540 488 C 756 454, 898 552, 1114 486 C 1272 438, 1368 318, 1500 264" />
+
+            <!-- Highlighted amber racing-line contour + moving pulse -->
+            <path
+              class="topo-racing-base"
+              d="M -70 672 C 188 638, 324 502, 526 472 C 740 440, 882 536, 1098 472 C 1258 426, 1358 302, 1510 244"
+            />
+            <path
+              class="topo-racing-pulse"
+              d="M -70 672 C 188 638, 324 502, 526 472 C 740 440, 882 536, 1098 472 C 1258 426, 1358 302, 1510 244"
+            />
+
+            <!-- Secondary cyan slipstream contour + counter-flowing pulse -->
+            <path
+              class="topo-cyan-base"
+              d="M -60 532 C 164 510, 326 356, 558 334 C 778 314, 916 404, 1126 346 C 1276 304, 1384 198, 1510 144"
+            />
+            <path
+              class="topo-cyan-pulse"
+              d="M -60 532 C 164 510, 326 356, 558 334 C 778 314, 916 404, 1126 346 C 1276 304, 1384 198, 1510 144"
+            />
+
+            <!-- Minimal survey crosshair ticks & checkpoint pips -->
+            <g class="topo-survey-tick">
+              <path d="M 234 225 L 246 225 M 240 219 L 240 231" />
+              <path d="M 1194 225 L 1206 225 M 1200 219 L 1200 231" />
+              <path d="M 234 675 L 246 675 M 240 669 L 240 681" />
+              <path d="M 1194 675 L 1206 675 M 1200 669 L 1200 681" />
+            </g>
+            <circle class="topo-node-dot" cx="318" cy="542" r="3" />
+            <circle class="topo-node-dot" cx="1110" cy="468" r="3" />
+            <circle class="topo-node-dot-cyan" cx="346" cy="396" r="2.6" />
+            <circle class="topo-node-dot-cyan" cx="1144" cy="340" r="2.6" />
+          </svg>
+          <div class="menu-bg-topo-vignette"></div>
+        </div>
         <div class="modal-card menu-modal-compact" id="menu-modal-card">
           <!-- Screen 1: Home -->
           <div id="menu-screen-home">
