@@ -1,81 +1,11 @@
 import * as THREE from 'three';
-import type { MapBiome } from '../types';
-
-interface CanyonPalette {
-  skyTop: number;
-  skyHorizon: number;
-  sunTop: number;
-  sunBottom: number;
-  wallRim: number;
-  gridGlow: number;
-}
-
-const BIOME_PALETTES: Record<MapBiome, CanyonPalette> = {
-  desert: {
-    skyTop: 0x0b0f26,
-    skyHorizon: 0xd95b43,
-    sunTop: 0xffe066,
-    sunBottom: 0xf43f5e,
-    wallRim: 0xf59e0b,
-    gridGlow: 0x38bdf8,
-  },
-  volcanic: {
-    skyTop: 0x12060b,
-    skyHorizon: 0xb91c1c,
-    sunTop: 0xfbbf24,
-    sunBottom: 0xdc2626,
-    wallRim: 0xf97316,
-    gridGlow: 0xf43f5e,
-  },
-  glacier: {
-    skyTop: 0x061326,
-    skyHorizon: 0x38bdf8,
-    sunTop: 0xe0f2fe,
-    sunBottom: 0x6366f1,
-    wallRim: 0x7dd3fc,
-    gridGlow: 0x22d3ee,
-  },
-  skyway: {
-    skyTop: 0x0a1630,
-    skyHorizon: 0x60a5fa,
-    sunTop: 0xfef08a,
-    sunBottom: 0x38bdf8,
-    wallRim: 0x93c5fd,
-    gridGlow: 0xfbbf24,
-  },
-  desert_geode: {
-    skyTop: 0x120b29,
-    skyHorizon: 0xa855f7,
-    sunTop: 0xfde047,
-    sunBottom: 0xec4899,
-    wallRim: 0xc084fc,
-    gridGlow: 0x34d399,
-  },
-  badlands: {
-    skyTop: 0x130c1c,
-    skyHorizon: 0xc2410c,
-    sunTop: 0xfcd34d,
-    sunBottom: 0xea580c,
-    wallRim: 0xfb923c,
-    gridGlow: 0x38bdf8,
-  },
-  starlight: {
-    skyTop: 0x050816,
-    skyHorizon: 0x4f46e5,
-    sunTop: 0x67e8f9,
-    sunBottom: 0xa855f7,
-    wallRim: 0x818cf8,
-    gridGlow: 0x38bdf8,
-  },
-};
 
 /**
- * Option C: Procedural endless "Synthwave Canyon Flyby" main menu backdrop.
+ * Procedural endless Dustveil Gorge desert canyon flyby for the main menu backdrop.
  * Single fullscreen shader pass — zero track loaded at boot, never disappears,
- * and composed specifically to frame a centered menu card:
- * - Giant striped retro-futuristic sun glowing high in the upper sky above the card
- * - Tall faceted canyon mesas rushing past along the left and right flanks
- * - Fast-scrolling glowing perspective canyon floor & twin thruster wakes beneath
+ * and styled directly after Dustveil Gorge's daylight desert canyon palette:
+ * azure desert sky with drifting wispy clouds, warm sun halo, layered red-ochre
+ * sandstone canyon walls with horizontal strata, sandy racing floor, and golden dust haze.
  */
 export class MenuBackdrop {
   public readonly scene = new THREE.Scene();
@@ -85,20 +15,6 @@ export class MenuBackdrop {
   private readonly material: THREE.ShaderMaterial;
   private readonly mesh: THREE.Mesh;
 
-  private readonly curSkyTop = new THREE.Color(BIOME_PALETTES.desert.skyTop);
-  private readonly curSkyHorizon = new THREE.Color(BIOME_PALETTES.desert.skyHorizon);
-  private readonly curSunTop = new THREE.Color(BIOME_PALETTES.desert.sunTop);
-  private readonly curSunBottom = new THREE.Color(BIOME_PALETTES.desert.sunBottom);
-  private readonly curWallRim = new THREE.Color(BIOME_PALETTES.desert.wallRim);
-  private readonly curGridGlow = new THREE.Color(BIOME_PALETTES.desert.gridGlow);
-
-  private readonly tgtSkyTop = new THREE.Color(BIOME_PALETTES.desert.skyTop);
-  private readonly tgtSkyHorizon = new THREE.Color(BIOME_PALETTES.desert.skyHorizon);
-  private readonly tgtSunTop = new THREE.Color(BIOME_PALETTES.desert.sunTop);
-  private readonly tgtSunBottom = new THREE.Color(BIOME_PALETTES.desert.sunBottom);
-  private readonly tgtWallRim = new THREE.Color(BIOME_PALETTES.desert.wallRim);
-  private readonly tgtGridGlow = new THREE.Color(BIOME_PALETTES.desert.gridGlow);
-
   constructor() {
     this.geometry = new THREE.PlaneGeometry(2, 2);
     this.material = new THREE.ShaderMaterial({
@@ -107,12 +23,6 @@ export class MenuBackdrop {
       uniforms: {
         uTime: { value: 0 },
         uResolution: { value: new THREE.Vector2(1280, 720) },
-        uSkyTop: { value: this.curSkyTop },
-        uSkyHorizon: { value: this.curSkyHorizon },
-        uSunTop: { value: this.curSunTop },
-        uSunBottom: { value: this.curSunBottom },
-        uWallRim: { value: this.curWallRim },
-        uGridGlow: { value: this.curGridGlow },
       },
       vertexShader: `
         varying vec2 vUv;
@@ -126,18 +36,12 @@ export class MenuBackdrop {
 
         uniform float uTime;
         uniform vec2 uResolution;
-        uniform vec3 uSkyTop;
-        uniform vec3 uSkyHorizon;
-        uniform vec3 uSunTop;
-        uniform vec3 uSunBottom;
-        uniform vec3 uWallRim;
-        uniform vec3 uGridGlow;
 
         varying vec2 vUv;
 
         float hash21(vec2 p) {
-          p = fract(p * vec2(123.34, 456.21));
-          p += dot(p, p + 45.32);
+          p = fract(p * vec2(127.1, 311.7));
+          p += dot(p, p + 34.53);
           return fract(p.x * p.y);
         }
 
@@ -152,51 +56,47 @@ export class MenuBackdrop {
           return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
         }
 
-        // Low-poly faceted triangle/grid noise for stylized synthwave mesas
-        float facetedNoise(vec2 p) {
-          vec2 i = floor(p);
-          vec2 f = fract(p);
-          float a = hash21(i);
-          float b = hash21(i + vec2(1.0, 0.0));
-          float c = hash21(i + vec2(0.0, 1.0));
-          float d = hash21(i + vec2(1.0, 1.0));
-          // Linear barycentric interpolation inside each triangle produces crisp facets
-          if (f.x + f.y < 1.0) {
-            return a + (b - a) * f.x + (c - a) * f.y;
-          } else {
-            return d + (c - d) * (1.0 - f.x) + (b - d) * (1.0 - f.y);
+        float fbm2(vec2 p) {
+          float v = 0.0;
+          float amp = 0.5;
+          mat2 rot = mat2(0.8, 0.6, -0.6, 0.8);
+          for (int i = 0; i < 3; i++) {
+            v += amp * valueNoise(p);
+            p = rot * p * 2.04;
+            amp *= 0.5;
           }
+          return v;
         }
 
-        // Gently winding canyon centerline
+        // Gently winding Dustveil Gorge centerline
         float canyonCenterX(float z) {
-          return sin(z * 0.038) * 3.8 + cos(z * 0.017) * 2.1;
+          return sin(z * 0.034) * 4.4 + cos(z * 0.015) * 2.6;
         }
 
-        // Procedural terraced synthwave canyon heightfield
+        // Procedural desert sandstone canyon heightfield
         float terrainHeight(vec2 xz) {
           float cx = canyonCenterX(xz.y);
           float dx = abs(xz.x - cx);
 
-          // Wide navigable canyon floor with tall stepped mesas flanking left & right
-          float wallMask = smoothstep(3.6, 13.5, dx);
-          float outerWall = smoothstep(10.0, 24.0, dx);
+          // Wide sandy canyon floor (~7.5m wide) rising into steep eroded sandstone cliffs
+          float cliffStart = 3.9 + (valueNoise(vec2(xz.y * 0.08, sign(xz.x - cx) * 3.1)) - 0.5) * 1.4;
+          float wallMask = smoothstep(cliffStart, cliffStart + 6.8, dx);
+          float plateauMask = smoothstep(cliffStart + 5.5, cliffStart + 18.0, dx);
 
-          float n1 = facetedNoise(xz * 0.16);
-          float n2 = facetedNoise(xz * 0.42 + 13.7);
-          float ridge = n1 * 0.72 + n2 * 0.28;
+          float broad = fbm2(xz * 0.085);
+          float detail = valueNoise(xz * 0.34 + 7.2);
 
-          // Stepped mesa terracing
-          float rawH = wallMask * (2.6 + ridge * 9.5) + outerWall * (4.0 + n1 * 7.0);
-          float terraced = floor(rawH * 1.15) / 1.15 + fract(rawH * 1.15) * 0.28;
+          // Natural stepped desert mesa ledges (soft eroded strata shelves)
+          float rawWall = wallMask * (3.4 + broad * 10.5) + plateauMask * (3.2 + broad * 5.2);
+          float shelf = rawWall + sin(rawWall * 1.45) * 0.24 + (detail - 0.5) * 0.55 * wallMask;
 
-          // Subtle low-poly floor ripples in the central corridor
-          float floorRipple = (1.0 - wallMask) * (n2 - 0.5) * 0.22;
-          return mix(floorRipple, terraced, wallMask);
+          // Subtle wind-swept sand dunes/ripples on the canyon floor
+          float floorDune = (1.0 - wallMask) * (valueNoise(xz * 0.24) - 0.5) * 0.26;
+          return mix(floorDune, shelf, wallMask);
         }
 
         vec3 terrainNormal(vec2 xz) {
-          float eps = 0.22;
+          float eps = 0.24;
           float hL = terrainHeight(xz - vec2(eps, 0.0));
           float hR = terrainHeight(xz + vec2(eps, 0.0));
           float hD = terrainHeight(xz - vec2(0.0, eps));
@@ -204,50 +104,29 @@ export class MenuBackdrop {
           return normalize(vec3(hL - hR, 2.0 * eps, hD - hU));
         }
 
-        vec3 renderSky(vec2 uv, vec3 rd, float aspect) {
-          // Vertical sky gradient with warm horizon glow
-          float hGrad = clamp(rd.y * 1.45 + 0.06, 0.0, 1.0);
-          vec3 sky = mix(uSkyHorizon, uSkyTop, pow(hGrad, 0.62));
+        vec3 renderDesertSky(vec3 rd, vec3 sunDir) {
+          // Dustveil Gorge exact daylight palette (EnvironmentSetup desert biome)
+          vec3 skyTop = vec3(0.176, 0.424, 0.875);      // #2d6cdf
+          vec3 skyHorizon = vec3(0.953, 0.835, 0.647);  // #f3d5a5
+          vec3 sunColor = vec3(1.0, 0.945, 0.839);      // #fff1d6
+          vec3 cloudColor = vec3(1.0, 0.953, 0.867);    // #fff3dd
 
-          // Subtle twinkling starfield in upper sky
-          vec2 starGrid = floor(uv * vec2(150.0 * aspect, 150.0));
-          float starRnd = hash21(starGrid);
-          float starMask = step(0.992, starRnd) * smoothstep(0.18, 0.62, rd.y);
-          float twinkle = 0.55 + 0.45 * sin(uTime * 2.6 + starRnd * 62.8);
-          sky += vec3(0.85, 0.94, 1.0) * starMask * twinkle * 0.75;
+          float h = clamp(rd.y, 0.0, 1.0);
+          vec3 sky = mix(skyHorizon, skyTop, pow(h, 0.55));
 
-          // Giant striped synthwave sun positioned high so it shines proudly ABOVE the centered menu card
-          vec2 sunCenter = vec2(0.5, aspect < 1.0 ? 0.80 : 0.77);
-          vec2 sunDelta = uv - sunCenter;
-          sunDelta.x *= aspect;
-          float sunDist = length(sunDelta);
-          float sunRadius = aspect < 1.0 ? 0.165 : 0.195;
+          // Warm desert sun disc + atmospheric scattering halo
+          float sunDot = max(dot(rd, sunDir), 0.0);
+          sky += sunColor * pow(sunDot, 10.0) * 0.32;
+          sky += sunColor * pow(sunDot, 96.0) * 0.65;
+          sky += vec3(1.0, 0.98, 0.92) * smoothstep(0.9982, 0.9994, sunDot) * 1.1;
 
-          // Soft atmospheric halo around the sun
-          float halo = exp(-sunDist * 4.2) * 0.52 + exp(-sunDist * 10.5) * 0.35;
-          sky += mix(uSunBottom, uSunTop, 0.55) * halo;
-
-          // Striped sun disc
-          if (sunDist < sunRadius) {
-            float sunGrad = clamp((sunDelta.y + sunRadius) / (2.0 * sunRadius), 0.0, 1.0);
-            vec3 sunCol = mix(uSunBottom, uSunTop, pow(sunGrad, 0.85));
-
-            // Iconic synthwave horizontal scan cutouts in the lower half of the sun
-            float bandY = (sunCenter.y - uv.y) / sunRadius;
-            float stripes = 1.0;
-            if (bandY > -0.05) {
-              float freq = 16.0;
-              float phase = fract(bandY * freq - uTime * 0.22);
-              float cutWidth = clamp(bandY * 0.52, 0.0, 0.68);
-              stripes = smoothstep(cutWidth, cutWidth + 0.08, phase);
-            }
-            float edgeAA = smoothstep(sunRadius, sunRadius - 0.004, sunDist);
-            sky = mix(sky, sunCol, edgeAA * stripes);
+          // Soft drifting high-altitude desert clouds
+          if (rd.y > 0.03) {
+            vec2 cloudUv = rd.xz / (rd.y + 0.22) * 1.15 + vec2(uTime * 0.014, -uTime * 0.022);
+            float c = fbm2(cloudUv);
+            float cloudMask = smoothstep(0.48, 0.78, c) * smoothstep(0.03, 0.22, rd.y) * smoothstep(0.92, 0.42, rd.y);
+            sky = mix(sky, cloudColor, cloudMask * 0.36);
           }
-
-          // Horizon mist glow band
-          float horizonBand = exp(-abs(rd.y - 0.02) * 14.0);
-          sky += uSkyHorizon * horizonBand * 0.42;
 
           return sky;
         }
@@ -257,45 +136,48 @@ export class MenuBackdrop {
           vec2 p = (vUv - 0.5) * 2.0;
           p.x *= aspect;
 
-          // Smooth endless forward flyby along the curving canyon corridor
-          float flyZ = -uTime * 15.5;
+          // Smooth endless flyby down the Dustveil Gorge canyon opening
+          float flyZ = -uTime * 14.0;
           float camX = canyonCenterX(flyZ);
-          float aheadX = canyonCenterX(flyZ - 14.0);
-          float sway = (aheadX - camX) * 0.06;
+          float aheadX = canyonCenterX(flyZ - 16.0);
+          float sway = (aheadX - camX) * 0.05;
 
-          vec3 ro = vec3(camX, 3.15 + sin(uTime * 0.65) * 0.18, flyZ);
-          vec3 target = vec3(aheadX, 2.35, flyZ - 18.0);
+          vec3 ro = vec3(camX, 3.35 + sin(uTime * 0.6) * 0.14, flyZ);
+          vec3 target = vec3(aheadX, 2.55, flyZ - 20.0);
           vec3 fwd = normalize(target - ro);
           vec3 right = normalize(cross(fwd, vec3(0.0, 1.0, 0.0)));
           vec3 up = cross(right, fwd);
 
-          // Gentle bank into canyon curves (never rotating!)
-          float bank = clamp(-sway * 0.45, -0.07, 0.07);
+          // Gentle natural banking into canyon bends
+          float bank = clamp(-sway * 0.38, -0.055, 0.055);
           float cb = cos(bank);
           float sb = sin(bank);
           vec2 bp = vec2(p.x * cb - p.y * sb, p.x * sb + p.y * cb);
 
-          // Slightly narrower focal length on portrait so flanking mesas stay visible
-          float focal = aspect < 1.0 ? 1.12 : 1.38;
+          float focal = aspect < 1.0 ? 1.15 : 1.42;
           vec3 rd = normalize(fwd * focal + right * bp.x + up * bp.y);
 
-          vec3 skyCol = renderSky(vUv, rd, aspect);
+          // High warm desert sun matching Dustveil Gorge
+          vec3 sunDir = normalize(vec3(0.42, 0.58, -0.70));
+          vec3 fogColor = vec3(0.937, 0.827, 0.659); // #efd3a8
+
+          vec3 skyCol = renderDesertSky(rd, sunDir);
           vec3 col = skyCol;
 
-          // Fast heightfield raymarch for the endless canyon
+          // Raymarch the sandstone canyon
           float t = 1.2;
-          float maxDist = 92.0;
+          float maxDist = 105.0;
           float hitDist = -1.0;
 
-          for (int i = 0; i < 46; i++) {
+          for (int i = 0; i < 48; i++) {
             vec3 pos = ro + rd * t;
             float h = terrainHeight(pos.xz);
             float diff = pos.y - h;
-            if (diff < 0.06 * (1.0 + t * 0.03)) {
+            if (diff < 0.055 * (1.0 + t * 0.028)) {
               hitDist = t;
               break;
             }
-            t += max(0.32, diff * 0.52);
+            t += max(0.30, diff * 0.52);
             if (t > maxDist) break;
           }
 
@@ -304,51 +186,56 @@ export class MenuBackdrop {
             vec3 nrm = terrainNormal(hitPos.xz);
             float cx = canyonCenterX(hitPos.z);
             float dx = abs(hitPos.x - cx);
-            float isWall = smoothstep(3.4, 7.0, dx);
+            float isWall = smoothstep(3.4, 6.2, dx);
 
-            // Stylized dark twilight-slate mesa shading with warm sun rim light
-            vec3 sunDir = normalize(vec3(0.0, 0.42, -1.0));
+            // Dustveil Gorge exact material palette (BiomeTextures desert)
+            vec3 colGroove = vec3(0.722, 0.486, 0.298);    // #b87c4c
+            vec3 colDirtEdge = vec3(0.831, 0.608, 0.384);  // #d49b62
+            vec3 colTerra = vec3(0.659, 0.353, 0.227);     // #a85a3a
+            vec3 colSandstone = vec3(0.788, 0.514, 0.310); // #c9834f
+            vec3 colStrata = vec3(0.561, 0.263, 0.157);    // #8f4328
+            vec3 colRim = vec3(0.875, 0.678, 0.478);       // #dfad7a
+
+            // Sandy canyon floor: worn racing groove in center -> golden sand shoulders
+            float grooveMix = smoothstep(1.2, 3.8, dx);
+            float sandRipple = valueNoise(vec2((hitPos.x - cx) * 1.4, hitPos.z * 0.38)) * 0.14;
+            vec3 floorCol = mix(colGroove, colDirtEdge, grooveMix) * (0.94 + sandRipple);
+
+            // Canyon walls: horizontal sedimentary sandstone strata + sun-baked rim tops
+            float strataWave = sin(hitPos.y * 2.15 + valueNoise(hitPos.xz * 0.18) * 1.9);
+            float strataFine = sin(hitPos.y * 6.4 + valueNoise(hitPos.xz * 0.45) * 1.2);
+            vec3 wallCol = mix(colSandstone, colTerra, smoothstep(-0.35, 0.55, strataWave));
+            wallCol = mix(wallCol, colStrata, smoothstep(0.45, 0.92, strataFine) * 0.55);
+
+            // Lighter sun-bleached sandstone on flatter upper ledges & rim caps
+            float flatTop = smoothstep(0.62, 0.92, nrm.y) * smoothstep(2.2, 6.5, hitPos.y);
+            wallCol = mix(wallCol, colRim, flatTop * 0.72);
+
+            // Subtle fine rock grain
+            float grain = valueNoise(hitPos.xz * 1.9 + hitPos.y * 1.3);
+            wallCol *= (0.92 + grain * 0.16);
+
+            vec3 albedo = mix(floorCol, wallCol, isWall);
+
+            // Natural daylight desert lighting (warm sun + azure sky bounce + warm sand bounce)
             float ndl = max(dot(nrm, sunDir), 0.0);
-            float rim = pow(1.0 - max(dot(nrm, -rd), 0.0), 2.4);
+            float hemi = clamp(nrm.y * 0.5 + 0.5, 0.0, 1.0);
+            vec3 ambient = mix(vec3(0.52, 0.36, 0.24), vec3(0.50, 0.64, 0.84), hemi) * 0.52;
+            vec3 sunLight = vec3(1.0, 0.92, 0.78) * ndl * 0.92;
 
-            vec3 baseWall = mix(vec3(0.05, 0.06, 0.14), vec3(0.14, 0.09, 0.22), ndl);
-            vec3 baseFloor = vec3(0.03, 0.05, 0.12);
-            vec3 surf = mix(baseFloor, baseWall, isWall);
+            // Soft canyon cavity occlusion near the base of cliffs
+            float cliffAO = mix(1.0, 0.80 + 0.20 * smoothstep(0.0, 3.2, hitPos.y), isWall);
+            vec3 lit = albedo * (ambient + sunLight) * cliffAO;
 
-            // Glowing synthwave grid lines on the canyon floor & subtle contour lines on mesas
-            float gx = abs(fract((hitPos.x - cx) * 0.5 + 0.5) - 0.5);
-            float gz = abs(fract(hitPos.z * 0.25) - 0.5);
-            float lineX = smoothstep(0.048, 0.0, gx);
-            float lineZ = smoothstep(0.045, 0.0, gz);
-            float floorGrid = max(lineX, lineZ) * (1.0 - isWall * 0.82);
-
-            // Distance fade on grid to prevent aliasing in the far horizon
-            float gridFade = exp(-hitDist * 0.024);
-            surf += uGridGlow * floorGrid * gridFade * 0.72;
-
-            // Twin glowing podracer energy-wake ribbons skimming along the canyon floor
-            float wakeL = exp(-pow((hitPos.x - cx + 1.15) * 3.4, 2.0));
-            float wakeR = exp(-pow((hitPos.x - cx - 1.15) * 3.4, 2.0));
-            float wakePulse = 0.78 + 0.22 * sin(hitPos.z * 0.6 + uTime * 9.0);
-            surf += mix(uGridGlow, uWallRim, 0.38) * (wakeL + wakeR) * (1.0 - isWall) * wakePulse * gridFade * 0.65;
-
-            // Rim-lit mesa ridges catching the retro sun glow
-            float ridgeHighlight = rim * isWall * (0.55 + 0.45 * smoothstep(2.0, 9.0, hitPos.y));
-            surf += uWallRim * ridgeHighlight * 0.92;
-
-            // Subtle horizontal contour glow on high mesa steps
-            float contour = smoothstep(0.08, 0.0, abs(fract(hitPos.y * 0.75) - 0.5)) * isWall;
-            surf += uWallRim * contour * gridFade * 0.24;
-
-            // Atmospheric horizon dust haze
-            float fogAmt = 1.0 - exp(-pow(hitDist * 0.017, 1.55));
-            col = mix(surf, skyCol, clamp(fogAmt, 0.0, 1.0));
+            // Warm dusty desert atmospheric fog blending smoothly into the horizon
+            float fogAmt = 1.0 - exp(-pow(hitDist * 0.0155, 1.45));
+            col = mix(lit, fogColor, clamp(fogAmt, 0.0, 1.0));
           }
 
-          // Subtle edge vignette for crisp centered menu legibility
+          // Gentle natural edge vignette so the centered menu card stays crisp
           vec2 vigUv = vUv - 0.5;
-          float vig = 1.0 - dot(vigUv, vigUv) * 0.52;
-          col *= clamp(vig, 0.55, 1.0);
+          float vig = 1.0 - dot(vigUv, vigUv) * 0.26;
+          col *= clamp(vig, 0.78, 1.0);
 
           gl_FragColor = vec4(col, 1.0);
         }
@@ -364,25 +251,8 @@ export class MenuBackdrop {
     this.material.uniforms.uResolution.value.set(Math.max(1, width), Math.max(1, height));
   }
 
-  public setBiome(biome: MapBiome = 'desert'): void {
-    const pal = BIOME_PALETTES[biome] ?? BIOME_PALETTES.desert;
-    this.tgtSkyTop.setHex(pal.skyTop);
-    this.tgtSkyHorizon.setHex(pal.skyHorizon);
-    this.tgtSunTop.setHex(pal.sunTop);
-    this.tgtSunBottom.setHex(pal.sunBottom);
-    this.tgtWallRim.setHex(pal.wallRim);
-    this.tgtGridGlow.setHex(pal.gridGlow);
-  }
-
-  public update(elapsed: number, dt: number): void {
+  public update(elapsed: number, _dt: number): void {
     this.material.uniforms.uTime.value = elapsed;
-    const blend = 1 - Math.exp(-3.8 * dt);
-    this.curSkyTop.lerp(this.tgtSkyTop, blend);
-    this.curSkyHorizon.lerp(this.tgtSkyHorizon, blend);
-    this.curSunTop.lerp(this.tgtSunTop, blend);
-    this.curSunBottom.lerp(this.tgtSunBottom, blend);
-    this.curWallRim.lerp(this.tgtWallRim, blend);
-    this.curGridGlow.lerp(this.tgtGridGlow, blend);
   }
 
   public dispose(): void {

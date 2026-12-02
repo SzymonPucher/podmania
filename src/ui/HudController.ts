@@ -15,7 +15,6 @@ import type {
   GlobalStandingEntry,
   GoogleUserProfile,
   InputSnapshot,
-  MapBiome,
   MapDefinition,
   MapDifficulty,
   MedalTier,
@@ -69,7 +68,6 @@ export interface HudActions {
   onOpenLeaderboards: (mapId?: string) => void;
   onFetchTrackLeaderboard: (mapId: string, forceRefresh: boolean) => Promise<TrackLeaderboardEntry[]>;
   onFetchGlobalLeaderboard: (forceRefresh: boolean) => Promise<GlobalStandingEntry[]>;
-  onPreviewBiome?: (biome: MapBiome) => void;
 }
 
 export class HudController {
@@ -419,9 +417,6 @@ export class HudController {
     this.menuScreenMapEl.classList.toggle('hidden', screen !== 'map');
     this.menuScreenLeaderboardEl.classList.toggle('hidden', screen !== 'leaderboard');
     this.menuModalCardEl.scrollTop = 0;
-    if (screen !== 'map') {
-      this.actions.onPreviewBiome?.('desert');
-    }
   }
 
   public renderModificationMenu(selectedMod: PodModificationId): void {
@@ -599,11 +594,6 @@ export class HudController {
       if (playBtn) {
         playBtn.addEventListener('click', () => this.actions.onSelectMap(map.id));
       }
-      const previewBiome = () => {
-        this.actions.onPreviewBiome?.(map.biome ?? 'desert');
-      };
-      card.addEventListener('mouseenter', previewBiome);
-      card.addEventListener('focusin', previewBiome);
       const lbBtn = card.querySelector<HTMLButtonElement>('button[data-lb-map-id]');
       if (lbBtn) {
         lbBtn.addEventListener('click', () => {
