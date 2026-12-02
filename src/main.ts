@@ -220,8 +220,6 @@ class PodManiaApp {
     this.physics.setModification(this.selectedMod);
     this.podMesh.setModification(this.selectedMod);
 
-    // Load Map 01 in background for menu backdrop
-    this.loadMapScene('map1_dustveil');
     this.showMenu();
 
     this.auth.onAuthChange((user) => {
@@ -321,6 +319,7 @@ class PodManiaApp {
       this.loadMapScene(mapId);
 
       this.setRaceLoaderStatus('Warming up turbines');
+      this.chaseCam.update(this.camera, this.physics.state, 0.016);
       await waitForPaint();
       try {
         await this.renderer.compileAsync(this.scene, this.camera);
@@ -328,7 +327,8 @@ class PodManiaApp {
         this.renderer.compile(this.scene, this.camera);
       }
 
-      // Allow a couple of real frames to render (texture uploads) while still hidden.
+      // Render a warmup frame (texture uploads) while the race loader is still covering the screen.
+      this.composer.render();
       await waitForPaint();
       await waitForPaint();
 
@@ -996,25 +996,11 @@ class PodManiaApp {
       }
     } else if (this.raceState === 'WRECKED') {
       this.podVfx.stepParticlesOnly(dt);
-    } else if (this.raceState === 'MENU') {
-      // Gentle scenic idle orbit around the podracer at Start
-      const st = this.physics.state;
-      this.podMesh.update(st, dt, this.elapsedTime);
-      const angle = this.elapsedTime * 0.25;
-      this.camera.position.set(
-        st.pos.x + Math.sin(angle) * 11,
-        st.pos.y + 3.6,
-        st.pos.z + Math.cos(angle) * 11
-      );
-      this.camera.lookAt(st.pos.x, st.pos.y + 0.8, st.pos.z - 1.5);
-      const nearFeat = this.track?.findNearestSlice(st.pos.x, st.pos.z, st.pos.y).feature;
-      const inCave = nearFeat === 'cave' || nearFeat === 'stalactite_corridor';
-      this.track?.update(st.pos, this.elapsedTime, dt);
-      this.checkpoints?.updateVisuals(this.elapsedTime);
-      this.env.update(st.pos, inCave, this.elapsedTime, dt);
     }
 
-    this.composer.render();
+    if (this.raceState !== 'MENU') {
+      this.composer.render();
+    }
     if (!this.bootLoaderDismissed) {
       this.bootLoaderDismissed = true;
       requestAnimationFrame(() => this.dismissBootLoader());
