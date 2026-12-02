@@ -11,7 +11,7 @@ interface Particle {
   scale: number;
 }
 
-const DUST_COUNT = 220;
+const DUST_COUNT = 360;
 const SPARK_COUNT = 180;
 const FLAME_COUNT = 220;
 const SMOKE_COUNT = 260;
@@ -70,12 +70,12 @@ export class PodVFX {
   private readonly flameCoolColor = new THREE.Color(0x991100);
 
   constructor() {
-    const dustGeo = new THREE.DodecahedronGeometry(0.45, 0);
+    const dustGeo = new THREE.DodecahedronGeometry(0.38, 0);
     const dustMat = new THREE.MeshLambertMaterial({
       color: 0xffffff,
       flatShading: true,
       transparent: true,
-      opacity: 0.65,
+      opacity: 0.34,
       depthWrite: false,
       emissive: 0x000000,
       emissiveIntensity: 0.16,
@@ -590,7 +590,7 @@ export class PodVFX {
 
     // Spawn twin dust ribbons beneath engines when hovering close to dirt
     if (t.clearance < 3.0 && t.speedMs > 8) {
-      this.dustSpawnAccum += dt * (20 + t.speedMs * 0.8);
+      this.dustSpawnAccum += dt * (38 + t.speedMs * 1.45);
       this.tmpRight.set(Math.cos(t.yaw), 0, -Math.sin(t.yaw));
       const fwdX = -Math.sin(t.yaw);
       const fwdZ = -Math.cos(t.yaw);
@@ -613,7 +613,7 @@ export class PodVFX {
             1.6 + Math.random() * 2.2,
             (Math.random() - 0.5) * 4
           );
-          p.scale = 0.7 + Math.random() * 0.7;
+          p.scale = 0.6 + Math.random() * 0.6;
         }
       }
     }
