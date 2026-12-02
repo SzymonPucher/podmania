@@ -438,14 +438,15 @@ function drawKeycap(
   ctx.lineWidth = state === 'idle' ? 1 : 2;
   ctx.stroke();
 
+  const isNarrow = w < 36;
   ctx.textAlign = 'center';
   ctx.fillStyle = C.text;
-  ctx.font = '800 13px "Segoe UI", system-ui, sans-serif';
-  ctx.fillText(keyLabel, x + w * 0.5, y + h * 0.48);
+  ctx.font = `800 ${isNarrow ? 11 : 13}px "Segoe UI", system-ui, sans-serif`;
+  ctx.fillText(keyLabel, x + w * 0.5, y + h * (subLabel ? 0.46 : 0.58));
 
   if (subLabel) {
     ctx.fillStyle = state === 'idle' ? C.muted : '#fef3c7';
-    ctx.font = '600 9.5px "Segoe UI", system-ui, sans-serif';
+    ctx.font = `600 ${isNarrow ? 8 : 9.5}px "Segoe UI", system-ui, sans-serif`;
     ctx.fillText(subLabel, x + w * 0.5, y + h * 0.8);
   }
 }
@@ -528,12 +529,14 @@ function renderControlsKeyboard(
 
   drawBackdrop(ctx, w, h, t * 140);
 
+  const isCompact = w < 480;
+
   // Pod preview in upper-center
   drawPodTopDown(ctx, {
     cx: w * 0.5,
-    cy: h * 0.29,
+    cy: isCompact ? h * 0.30 : h * 0.29,
     angle: podAngle,
-    scale: 1.05,
+    scale: isCompact ? 0.72 : 1.02,
     pLeft: pL,
     pRight: pR,
     cockpitSwing: swing,
@@ -542,20 +545,23 @@ function renderControlsKeyboard(
   });
 
   // Left & Right Keycap Clusters
-  const keyW = Math.min(48, (w * 0.38) / 4 - 6);
-  const keyH = 44;
-  const gap = 6;
+  const gap = isCompact ? 3 : 6;
+  const centerGap = isCompact ? 14 : 44;
+  const sidePad = isCompact ? 10 : 20;
+  const maxKeyW = Math.floor((w - sidePad * 2 - centerGap - gap * 6) / 8);
+  const keyW = Math.max(24, Math.min(48, maxKeyW));
+  const keyH = isCompact ? 36 : 44;
   const clusterW = keyW * 4 + gap * 3;
-  const yKeys = h * 0.54;
-  const leftStartX = w * 0.5 - clusterW - 22;
-  const rightStartX = w * 0.5 + 22;
+  const yKeys = isCompact ? h * 0.56 : h * 0.54;
+  const leftStartX = w * 0.5 - clusterW - centerGap * 0.5;
+  const rightStartX = w * 0.5 + centerGap * 0.5;
 
-  ctx.font = '800 10px "Segoe UI", system-ui, sans-serif';
+  ctx.font = `800 ${isCompact ? 9 : 10}px "Segoe UI", system-ui, sans-serif`;
   ctx.fillStyle = C.muted;
   ctx.textAlign = 'left';
-  ctx.fillText('LEFT ENGINE', leftStartX, yKeys - 8);
+  ctx.fillText('LEFT ENGINE', leftStartX, yKeys - 7);
   ctx.textAlign = 'right';
-  ctx.fillText('RIGHT ENGINE', rightStartX + clusterW, yKeys - 8);
+  ctx.fillText('RIGHT ENGINE', rightStartX + clusterW, yKeys - 7);
 
   const leftKeys = [
     { k: 'A', s: '-30%', rev: true },
@@ -598,13 +604,14 @@ function renderControlsKeyboard(
   });
 
   // Spacebar
-  const spaceW = Math.min(240, w * 0.42);
+  const spaceW = Math.min(240, isCompact ? w * 0.58 : w * 0.42);
+  const spaceH = isCompact ? 29 : 34;
   drawKeycap(
     ctx,
     w * 0.5 - spaceW * 0.5,
-    yKeys + keyH + 12,
+    yKeys + keyH + (isCompact ? 9 : 12),
     spaceW,
-    34,
+    spaceH,
     'SPACE',
     'Nitro / Coolant',
     spaceOn ? 'mod' : 'idle'
@@ -628,44 +635,47 @@ function renderControlsMobile(
 
   drawBackdrop(ctx, w, h, t * 90);
 
-  // Stylized phone frame
-  const phoneW = Math.min(w - 40, 440);
-  const phoneH = h - 32;
-  const px = (w - phoneW) * 0.5;
-  const py = 16;
+  const isCompact = w < 480;
 
-  drawRoundedRect(ctx, px, py, phoneW, phoneH, 16);
+  // Stylized phone frame (leave clearance for top phase & live badges)
+  const phoneW = Math.min(w - (isCompact ? 16 : 40), 440);
+  const py = isCompact ? 34 : 26;
+  const phoneH = Math.max(140, h - py - 12);
+  const px = (w - phoneW) * 0.5;
+
+  drawRoundedRect(ctx, px, py, phoneW, phoneH, isCompact ? 14 : 16);
   ctx.fillStyle = 'rgba(13, 19, 30, 0.92)';
   ctx.fill();
   ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
   ctx.lineWidth = 2;
   ctx.stroke();
 
-  // Center divider & mid-zone lines (28% / 72%)
-  const midL = px + phoneW * 0.28;
-  const midR = px + phoneW * 0.72;
+  // Center divider & mid-zone lines (29% / 71%)
+  const midL = px + phoneW * 0.29;
+  const midR = px + phoneW * 0.71;
   ctx.setLineDash([5, 5]);
   ctx.strokeStyle = 'rgba(249, 115, 22, 0.35)';
   ctx.lineWidth = 1.5;
   ctx.beginPath();
-  ctx.moveTo(midL, py + 24);
-  ctx.lineTo(midL, py + phoneH - 20);
-  ctx.moveTo(midR, py + 24);
-  ctx.lineTo(midR, py + phoneH - 20);
+  ctx.moveTo(midL, py + 18);
+  ctx.lineTo(midL, py + phoneH - 14);
+  ctx.moveTo(midR, py + 18);
+  ctx.lineTo(midR, py + phoneH - 14);
   ctx.stroke();
   ctx.setLineDash([]);
 
   // Left & Right rails
-  const railTop = py + phoneH * 0.18;
+  const railTop = py + phoneH * 0.16;
   const railBot = py + phoneH * 0.9;
-  const railZero = py + phoneH * 0.78;
+  const railZero = py + phoneH * 0.77;
   const railFull = railTop + (railBot - railTop) * 0.2;
-  const railLX = px + 22;
-  const railRX = px + phoneW - 22;
+  const railInset = isCompact ? 16 : 22;
+  const railLX = px + railInset;
+  const railRX = px + phoneW - railInset;
 
   for (const rx of [railLX, railRX]) {
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.2)';
-    ctx.lineWidth = 3;
+    ctx.lineWidth = isCompact ? 2.5 : 3;
     ctx.beginPath();
     ctx.moveTo(rx, railTop);
     ctx.lineTo(rx, railBot);
@@ -675,17 +685,18 @@ function renderControlsMobile(
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(rx - 6, railZero);
-    ctx.lineTo(rx + 6, railZero);
+    ctx.moveTo(rx - 5, railZero);
+    ctx.lineTo(rx + 5, railZero);
     ctx.stroke();
   }
 
-  ctx.font = '700 9px "Segoe UI", system-ui, sans-serif';
+  ctx.font = `700 ${isCompact ? 8 : 9}px "Segoe UI", system-ui, sans-serif`;
   ctx.fillStyle = C.muted;
   ctx.textAlign = 'left';
-  ctx.fillText('100% SNAP', railLX + 10, railFull + 3);
-  ctx.fillText('0% NEUTRAL', railLX + 10, railZero + 3);
-  ctx.fillText('-30% REV', railLX + 10, railBot + 3);
+  const lblX = railLX + (isCompact ? 7 : 10);
+  ctx.fillText(isCompact ? '100%' : '100% SNAP', lblX, railFull + 3);
+  ctx.fillText(isCompact ? '0%' : '0% NEUTRAL', lblX, railZero + 3);
+  ctx.fillText(isCompact ? '-30%' : '-30% REV', lblX, railBot + 3);
 
   // Animate two fingers
   let fLX = px + phoneW * 0.15;
@@ -754,11 +765,12 @@ function renderControlsMobile(
   drawRailFill(railRX, pR);
 
   // Pod in center of phone
+  const mobilePodScale = Math.min(0.86, Math.max(0.56, Math.min(phoneW / 380, phoneH / 205) * 0.86));
   drawPodTopDown(ctx, {
     cx: w * 0.5,
-    cy: py + phoneH * 0.48,
+    cy: py + phoneH * 0.5,
     angle: pR > pL ? -0.32 : 0,
-    scale: 0.88,
+    scale: mobilePodScale,
     pLeft: pL,
     pRight: pR,
     cockpitSwing: pR > pL ? 0.5 : 0,
@@ -767,16 +779,17 @@ function renderControlsMobile(
   });
 
   if (inMid) {
-    ctx.font = '800 10px "Segoe UI", system-ui, sans-serif';
+    ctx.font = `800 ${isCompact ? 9 : 10}px "Segoe UI", system-ui, sans-serif`;
     ctx.fillStyle = C.orange;
     ctx.textAlign = 'center';
-    ctx.fillText('NITRO / COOL ACTIVE', w * 0.5, py + 32);
+    ctx.fillText(isCompact ? 'NITRO / COOL' : 'NITRO / COOL ACTIVE', w * 0.5, py + 16);
   }
 
   // Finger rings
+  const fingerR = isCompact ? 12 : 17;
   const drawFinger = (fx: number, fy: number, active: boolean, rev: boolean, mod: boolean) => {
     ctx.beginPath();
-    ctx.arc(fx, fy, 17, 0, Math.PI * 2);
+    ctx.arc(fx, fy, fingerR, 0, Math.PI * 2);
     ctx.fillStyle = active ? 'rgba(255,255,255,0.12)' : 'rgba(255,255,255,0.03)';
     ctx.fill();
     ctx.lineWidth = 2;
@@ -790,7 +803,7 @@ function renderControlsMobile(
     ctx.stroke();
 
     ctx.beginPath();
-    ctx.arc(fx, fy, 3, 0, Math.PI * 2);
+    ctx.arc(fx, fy, isCompact ? 2.5 : 3, 0, Math.PI * 2);
     ctx.fillStyle = '#fff';
     ctx.fill();
   };
@@ -862,12 +875,14 @@ function renderControlsXbox(
 
   drawBackdrop(ctx, w, h, t * 130);
 
+  const isCompact = w < 480;
+
   // Pod preview in upper-center
   drawPodTopDown(ctx, {
     cx: w * 0.5,
-    cy: h * 0.26,
+    cy: isCompact ? h * 0.28 : h * 0.26,
     angle: podAngle,
-    scale: 0.96,
+    scale: isCompact ? 0.66 : 0.94,
     pLeft: pL,
     pRight: pR,
     cockpitSwing: swing,
@@ -876,32 +891,33 @@ function renderControlsXbox(
   });
 
   // Stylized Xbox Controller body in lower half
-  const padW = Math.max(150, Math.min(w - 136, 320));
-  const padH = Math.min(h * 0.44, 114);
+  const sideMargin = isCompact ? 46 : 68;
+  const padW = Math.max(170, Math.min(w - sideMargin * 2, 320));
+  const padH = Math.min(h * (isCompact ? 0.40 : 0.44), 112);
   const padX = (w - padW) * 0.5;
-  const padY = h * 0.5;
+  const padY = isCompact ? h * 0.54 : h * 0.5;
 
   // Shoulder Bumpers (LB / RB) along top of controller
-  const bumperW = padW * 0.27;
-  const bumperH = 20;
-  const lbX = padX + padW * 0.09;
-  const rbX = padX + padW - padW * 0.09 - bumperW;
-  const bumperY = padY - 12;
+  const bumperW = padW * 0.28;
+  const bumperH = isCompact ? 17 : 20;
+  const lbX = padX + padW * 0.08;
+  const rbX = padX + padW - padW * 0.08 - bumperW;
+  const bumperY = padY - (isCompact ? 10 : 12);
 
   // LB (idle)
-  drawRoundedRect(ctx, lbX, bumperY, bumperW, bumperH, 8);
+  drawRoundedRect(ctx, lbX, bumperY, bumperW, bumperH, 7);
   ctx.fillStyle = 'rgba(255, 255, 255, 0.07)';
   ctx.strokeStyle = 'rgba(255, 255, 255, 0.2)';
   ctx.lineWidth = 1.5;
   ctx.fill();
   ctx.stroke();
-  ctx.font = '700 10px "Segoe UI", system-ui, sans-serif';
+  ctx.font = `700 ${isCompact ? 9 : 10}px "Segoe UI", system-ui, sans-serif`;
   ctx.fillStyle = C.muted;
   ctx.textAlign = 'center';
-  ctx.fillText('LB', lbX + bumperW * 0.5, bumperY + 13.5);
+  ctx.fillText('LB', lbX + bumperW * 0.5, bumperY + (isCompact ? 11.5 : 13.5));
 
   // RB (Nitro / Coolant)
-  drawRoundedRect(ctx, rbX, bumperY, bumperW, bumperH, 8);
+  drawRoundedRect(ctx, rbX, bumperY, bumperW, bumperH, 7);
   ctx.fillStyle = rbHeld ? 'rgba(249, 115, 22, 0.45)' : 'rgba(255, 255, 255, 0.08)';
   ctx.strokeStyle = rbHeld ? C.orange : 'rgba(255, 255, 255, 0.28)';
   ctx.lineWidth = rbHeld ? 2.2 : 1.5;
@@ -912,12 +928,12 @@ function renderControlsXbox(
   ctx.fill();
   ctx.stroke();
   ctx.shadowBlur = 0;
-  ctx.font = '800 10px "Segoe UI", system-ui, sans-serif';
+  ctx.font = `800 ${isCompact ? 8.5 : 10}px "Segoe UI", system-ui, sans-serif`;
   ctx.fillStyle = rbHeld ? '#fff' : C.text;
-  ctx.fillText('RB · MOD', rbX + bumperW * 0.5, bumperY + 13.5);
+  ctx.fillText('RB · MOD', rbX + bumperW * 0.5, bumperY + (isCompact ? 11.5 : 13.5));
 
   // Main Controller Shell
-  drawRoundedRect(ctx, padX, padY, padW, padH, 26);
+  drawRoundedRect(ctx, padX, padY, padW, padH, isCompact ? 20 : 26);
   ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
   ctx.fill();
   ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
@@ -927,40 +943,46 @@ function renderControlsXbox(
   // Center Xbox Guide Emblem + View / Menu utility buttons
   const midX = padX + padW * 0.5;
   const guideY = padY + padH * 0.28;
+  const guideR = isCompact ? 8 : 10;
   ctx.beginPath();
-  ctx.arc(midX, guideY, 10, 0, Math.PI * 2);
+  ctx.arc(midX, guideY, guideR, 0, Math.PI * 2);
   ctx.fillStyle = 'rgba(52, 211, 153, 0.16)';
   ctx.fill();
   ctx.strokeStyle = 'rgba(52, 211, 153, 0.65)';
   ctx.lineWidth = 1.5;
   ctx.stroke();
-  ctx.font = '900 10px "Segoe UI", system-ui, sans-serif';
+  ctx.font = `900 ${isCompact ? 9 : 10}px "Segoe UI", system-ui, sans-serif`;
   ctx.fillStyle = C.green;
   ctx.textAlign = 'center';
-  ctx.fillText('X', midX, guideY + 3.5);
+  ctx.fillText('X', midX, guideY + 3);
 
   // View (CP) & Menu (Pause) mini pills
-  const utilY = padY + padH * 0.62;
+  const utilY = padY + padH * 0.63;
+  const utilOffset = Math.min(24, padW * 0.11);
+  const utilR = isCompact ? 6.5 : 8;
   for (const item of [
-    { x: midX - 24, sym: '⧉', lbl: 'CP' },
-    { x: midX + 24, sym: '☰', lbl: 'PAUSE' },
+    { x: midX - utilOffset, sym: '⧉', lbl: 'CP' },
+    { x: midX + utilOffset, sym: '☰', lbl: 'PAUSE' },
   ]) {
     ctx.beginPath();
-    ctx.arc(item.x, utilY, 8, 0, Math.PI * 2);
+    ctx.arc(item.x, utilY, utilR, 0, Math.PI * 2);
     ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
     ctx.fill();
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
     ctx.lineWidth = 1;
     ctx.stroke();
-    ctx.font = '700 8px "Segoe UI", system-ui, sans-serif';
+    ctx.font = `700 ${isCompact ? 7 : 8}px "Segoe UI", system-ui, sans-serif`;
     ctx.fillStyle = C.text;
-    ctx.fillText(item.sym, item.x, utilY + 3);
+    ctx.fillText(item.sym, item.x, utilY + 2.5);
     ctx.fillStyle = C.muted;
-    ctx.font = '700 8px "Segoe UI", system-ui, sans-serif';
-    ctx.fillText(item.lbl, item.x, utilY + 18);
+    ctx.font = `700 ${isCompact ? 7 : 8}px "Segoe UI", system-ui, sans-serif`;
+    ctx.fillText(item.lbl, item.x, utilY + (isCompact ? 15 : 18));
   }
 
   // Analog Stick helper
+  const wellR = Math.min(26, Math.max(16, Math.min(padW * 0.105, padH * 0.27)));
+  const knobR = Math.round(wellR * 0.52);
+  const travel = Math.round(wellR * 0.46);
   const drawAnalogStick = (
     cx: number,
     cy: number,
@@ -969,9 +991,6 @@ function renderControlsXbox(
     label: string,
     side: 'left' | 'right'
   ) => {
-    const wellR = 26;
-    const knobR = 13;
-    const travel = 12;
     const knobY = cy - stickVal * travel;
 
     // Vertical travel guide line
@@ -1021,26 +1040,31 @@ function renderControlsXbox(
     ctx.lineWidth = 2;
     ctx.stroke();
 
-    ctx.font = '800 10px "Segoe UI", system-ui, sans-serif';
+    ctx.font = `800 ${isCompact ? 8.5 : 10}px "Segoe UI", system-ui, sans-serif`;
     ctx.fillStyle = C.text;
     ctx.textAlign = 'center';
-    ctx.fillText(label, cx, knobY + 3.5);
+    ctx.fillText(label, cx, knobY + 3);
 
     // Side readout outside controller
     const pct = Math.round(power * 100);
-    const textX = side === 'left' ? padX - 12 : padX + padW + 12;
+    const textX = side === 'left' ? padX - (isCompact ? 6 : 12) : padX + padW + (isCompact ? 6 : 12);
     ctx.textAlign = side === 'left' ? 'right' : 'left';
-    ctx.font = '800 10px "Segoe UI", system-ui, sans-serif';
+    ctx.font = `800 ${isCompact ? 8.5 : 10}px "Segoe UI", system-ui, sans-serif`;
     ctx.fillStyle = C.muted;
-    ctx.fillText(side === 'left' ? 'LEFT ENG' : 'RIGHT ENG', textX, cy - 6);
-    ctx.font = '800 14px "Segoe UI", system-ui, sans-serif';
+    ctx.fillText(
+      side === 'left' ? (isCompact ? 'L ENG' : 'LEFT ENG') : (isCompact ? 'R ENG' : 'RIGHT ENG'),
+      textX,
+      cy - 5
+    );
+    ctx.font = `800 ${isCompact ? 12 : 14}px "Segoe UI", system-ui, sans-serif`;
     ctx.fillStyle =
       power < -0.02 ? C.red : rbHeld && power > 0 ? C.orange : power > 0.02 ? C.amber : C.text;
-    ctx.fillText(`${pct}%`, textX, cy + 12);
+    ctx.fillText(`${pct}%`, textX, cy + 11);
   };
 
-  drawAnalogStick(padX + padW * 0.23, padY + padH * 0.52, stickL, pL, 'LS', 'left');
-  drawAnalogStick(padX + padW * 0.77, padY + padH * 0.52, stickR, pR, 'RS', 'right');
+  const stickInset = isCompact ? 0.21 : 0.23;
+  drawAnalogStick(padX + padW * stickInset, padY + padH * 0.52, stickL, pL, 'LS', 'left');
+  drawAnalogStick(padX + padW * (1 - stickInset), padY + padH * 0.52, stickR, pR, 'RS', 'right');
 
   return { phaseText, phaseTone, progress };
 }
