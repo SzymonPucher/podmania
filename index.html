@@ -564,6 +564,40 @@
         font-size: 15px;
       }
 
+      .btn-home-fullscreen {
+        display: none;
+        border-color: rgba(56, 189, 248, 0.55);
+        background: rgba(56, 189, 248, 0.14);
+        color: #e0f2fe;
+      }
+
+      .btn-home-fullscreen:hover {
+        background: rgba(56, 189, 248, 0.24);
+      }
+
+      .btn-home-fullscreen.active-fs {
+        border-color: rgba(255, 255, 255, 0.18);
+        background: rgba(255, 255, 255, 0.08);
+        color: var(--text-main);
+      }
+
+      body.touch-mode .btn-home-fullscreen {
+        display: block;
+      }
+
+      .pause-actions {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        margin-top: 18px;
+      }
+
+      .pause-actions .btn {
+        width: 100%;
+        padding: 12px 18px;
+        font-size: 14px;
+      }
+
       .menu-auth-section {
         margin-top: 18px;
         padding-top: 16px;
@@ -1692,8 +1726,119 @@
         color: var(--accent-cyan);
       }
 
+      .mobile-action-btn.fs-available {
+        border-color: rgba(56, 189, 248, 0.75);
+        background: rgba(56, 189, 248, 0.2);
+        color: #e0f2fe;
+      }
+
+      .mobile-fs-prompt {
+        display: none;
+        position: absolute;
+        top: calc(10px + env(safe-area-inset-top, 0px));
+        left: 50%;
+        transform: translateX(-50%);
+        z-index: 15;
+        pointer-events: auto;
+        align-items: center;
+        gap: 6px;
+        padding: 4px 6px 4px 10px;
+        border-radius: 999px;
+        background: rgba(13, 19, 30, 0.92);
+        border: 1.5px solid rgba(56, 189, 248, 0.78);
+        box-shadow:
+          0 8px 24px rgba(0, 0, 0, 0.55),
+          0 0 18px rgba(56, 189, 248, 0.28);
+        backdrop-filter: blur(8px);
+        max-width: calc(100% - 24px);
+        animation: fsPromptPulse 1.8s ease-in-out infinite;
+      }
+
+      @keyframes fsPromptPulse {
+        0%, 100% {
+          box-shadow:
+            0 8px 24px rgba(0, 0, 0, 0.55),
+            0 0 14px rgba(56, 189, 248, 0.25);
+          border-color: rgba(56, 189, 248, 0.72);
+        }
+        50% {
+          box-shadow:
+            0 8px 24px rgba(0, 0, 0, 0.55),
+            0 0 24px rgba(56, 189, 248, 0.55);
+          border-color: rgba(125, 211, 252, 0.98);
+        }
+      }
+
+      .mobile-fs-prompt-btn {
+        appearance: none;
+        border: none;
+        background: transparent;
+        color: var(--text-main);
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 4px 6px;
+        cursor: pointer;
+        touch-action: manipulation;
+        text-align: left;
+      }
+
+      .mobile-fs-prompt-icon {
+        font-size: 16px;
+        line-height: 1;
+        color: var(--accent-cyan);
+        flex-shrink: 0;
+      }
+
+      .mobile-fs-prompt-text {
+        display: flex;
+        flex-direction: column;
+        line-height: 1.2;
+      }
+
+      .mobile-fs-prompt-text strong {
+        font-size: 12px;
+        font-weight: 800;
+        letter-spacing: 0.03em;
+        color: #e0f2fe;
+        white-space: nowrap;
+      }
+
+      .mobile-fs-prompt-text span {
+        font-size: 10px;
+        color: var(--text-muted);
+        white-space: nowrap;
+      }
+
+      .mobile-fs-prompt-dismiss {
+        appearance: none;
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        background: rgba(255, 255, 255, 0.08);
+        color: var(--text-muted);
+        width: 24px;
+        height: 24px;
+        border-radius: 50%;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 11px;
+        font-weight: 700;
+        cursor: pointer;
+        touch-action: manipulation;
+        flex-shrink: 0;
+      }
+
+      .mobile-fs-prompt-dismiss:active {
+        background: rgba(255, 255, 255, 0.2);
+        color: var(--text-main);
+      }
+
       body.touch-mode .mobile-actions {
         display: flex;
+      }
+
+      body.touch-mode .mobile-fs-prompt {
+        display: inline-flex;
       }
 
       body.touch-mode .controls-mini,
@@ -1704,6 +1849,12 @@
       @media (hover: none) and (pointer: coarse) {
         .mobile-actions {
           display: flex;
+        }
+        .mobile-fs-prompt {
+          display: inline-flex;
+        }
+        .btn-home-fullscreen {
+          display: block;
         }
         .controls-mini,
         .key-row {
@@ -1970,6 +2121,22 @@
         #hud .hud-fps-badge {
           font-size: 9px;
           padding: 2px 6px;
+        }
+
+        .mobile-fs-prompt {
+          top: calc(116px + env(safe-area-inset-top, 0px));
+        }
+      }
+
+      @media (max-height: 520px) {
+        .pause-actions {
+          gap: 7px;
+          margin-top: 12px;
+        }
+
+        .pause-actions .btn {
+          padding: 9px 14px;
+          font-size: 13px;
         }
       }
 
@@ -2838,7 +3005,8 @@
         .boot-plasma-b,
         .boot-brand,
         .boot-bar-runner,
-        .boot-dot {
+        .boot-dot,
+        .mobile-fs-prompt {
           animation: none !important;
         }
         .boot-bar-runner {
@@ -3099,6 +3267,17 @@
           </div>
         </div>
 
+        <div id="hud-mobile-fs-prompt" class="mobile-fs-prompt hidden" data-touch-ignore role="region" aria-label="Fullscreen option">
+          <button type="button" class="mobile-fs-prompt-btn" id="btn-hud-fs-prompt-enter">
+            <span class="mobile-fs-prompt-icon" aria-hidden="true">⛶</span>
+            <span class="mobile-fs-prompt-text">
+              <strong>Fullscreen Available</strong>
+              <span>Tap for full-screen view</span>
+            </span>
+          </button>
+          <button type="button" class="mobile-fs-prompt-dismiss" id="btn-hud-fs-prompt-dismiss" aria-label="Dismiss fullscreen prompt" title="Dismiss">✕</button>
+        </div>
+
         <div class="hud-center-alerts">
           <div id="hud-countdown" class="countdown-text hidden">3</div>
           <div id="hud-event-badge" class="event-badge hidden"></div>
@@ -3164,6 +3343,7 @@
             <p class="brand-sub">Twin-turbine podracer time trials across pure dirt canyons, caves &amp; chasm jumps.</p>
             <div class="menu-home-actions">
               <button type="button" class="btn btn-primary btn-menu-home" id="btn-menu-start">Start Game</button>
+              <button type="button" class="btn btn-secondary btn-menu-home btn-home-fullscreen" id="btn-home-fullscreen" aria-pressed="false">⛶ Enable Fullscreen</button>
               <button type="button" class="btn btn-secondary btn-menu-home" id="btn-menu-leaderboards">Leaderboards</button>
               <button type="button" class="btn btn-secondary btn-menu-home" id="btn-menu-htp">How to Play</button>
               <button type="button" class="btn btn-secondary btn-menu-home" id="btn-menu-options">Options</button>
@@ -3334,13 +3514,13 @@
               </label>
             </div>
           </div>
-          <div class="modal-actions" style="justify-content: center;">
-            <button class="btn btn-primary" id="btn-resume">Resume</button>
-            <button class="btn btn-secondary" id="btn-pause-htp">How to Play</button>
-            <button class="btn btn-secondary" id="btn-pause-fullscreen" aria-pressed="false">Fullscreen</button>
-            <button class="btn btn-secondary" id="btn-pause-hud">HUD: Full (H)</button>
-            <button class="btn btn-secondary" id="btn-pause-restart">Restart (R)</button>
-            <button class="btn btn-secondary" id="btn-pause-menu">Main Menu</button>
+          <div class="pause-actions">
+            <button type="button" class="btn btn-primary" id="btn-resume">Resume</button>
+            <button type="button" class="btn btn-secondary" id="btn-pause-restart">Restart (R)</button>
+            <button type="button" class="btn btn-secondary" id="btn-pause-fullscreen" aria-pressed="false">Fullscreen</button>
+            <button type="button" class="btn btn-secondary" id="btn-pause-hud">HUD: Full (H)</button>
+            <button type="button" class="btn btn-secondary" id="btn-pause-htp">How to Play</button>
+            <button type="button" class="btn btn-secondary" id="btn-pause-menu">Main Menu</button>
           </div>
         </div>
       </div>

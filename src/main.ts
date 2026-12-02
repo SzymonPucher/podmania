@@ -409,6 +409,7 @@ class PodManiaApp {
       this.selectedMod
     );
     this.hud.setState('COUNTDOWN');
+    this.hud.showMobileFullscreenPromptIfNeeded();
     this.hud.updateCountdown(this.countdownSec);
     this.fullscreen.setWakeLockActive(true);
     this.audio.playCountdownBeep(false);

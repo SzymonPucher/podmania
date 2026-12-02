@@ -169,9 +169,14 @@ export class HudController {
   private readonly authScoreEl = document.getElementById('menu-account-score')!;
   private readonly authStatusEl = document.getElementById('menu-auth-status')!;
   private readonly cookieBannerEl = document.getElementById('cookie-banner')!;
+  private readonly mobileFsPromptEl = document.getElementById('hud-mobile-fs-prompt');
 
   private splitHideTimeout: number | null = null;
   private badgeHideTimeout: number | null = null;
+  private fsPromptTimeout: number | null = null;
+  private isFullscreen = false;
+  private isFullscreenSupported = false;
+  private fsPromptDismissed = false;
   private activeDifficultyFilter: MapDifficulty = 'easy';
   private lastStorage: StorageManager | null = null;
   private minimalHud = localStorage.getItem('podmania.hudMinimal') === '1';
@@ -199,6 +204,15 @@ export class HudController {
     document.getElementById('btn-hud-fullscreen')?.addEventListener('click', () => this.actions.onToggleFullscreen());
     document.getElementById('btn-pause-fullscreen')?.addEventListener('click', () => this.actions.onToggleFullscreen());
     document.getElementById('btn-menu-fullscreen')?.addEventListener('click', () => this.actions.onToggleFullscreen());
+    document.getElementById('btn-home-fullscreen')?.addEventListener('click', () => this.actions.onToggleFullscreen());
+    document.getElementById('btn-hud-fs-prompt-enter')?.addEventListener('click', () => {
+      this.hideMobileFullscreenPrompt();
+      this.actions.onToggleFullscreen();
+    });
+    document.getElementById('btn-hud-fs-prompt-dismiss')?.addEventListener('click', () => {
+      this.fsPromptDismissed = true;
+      this.hideMobileFullscreenPrompt();
+    });
     document.getElementById('btn-menu-htp')?.addEventListener('click', () => this.actions.onOpenHowToPlay());
     document.getElementById('btn-pause-htp')?.addEventListener('click', () => this.actions.onOpenHowToPlay());
 
@@ -339,10 +353,61 @@ export class HudController {
     }
   }
 
+  private isMobileDevice(): boolean {
+    return (
+      document.body.classList.contains('touch-mode') ||
+      window.matchMedia('(hover: none) and (pointer: coarse)').matches
+    );
+  }
+
+  private isStandaloneDisplayMode(): boolean {
+    const nav = navigator as Navigator & { standalone?: boolean };
+    return (
+      window.matchMedia('(display-mode: standalone)').matches ||
+      window.matchMedia('(display-mode: fullscreen)').matches ||
+      Boolean(nav.standalone)
+    );
+  }
+
+  public showMobileFullscreenPromptIfNeeded(): void {
+    if (!this.mobileFsPromptEl) return;
+    if (
+      !this.isFullscreenSupported ||
+      this.isFullscreen ||
+      this.fsPromptDismissed ||
+      this.isStandaloneDisplayMode() ||
+      !this.isMobileDevice()
+    ) {
+      this.hideMobileFullscreenPrompt();
+      return;
+    }
+
+    this.mobileFsPromptEl.classList.remove('hidden');
+    if (this.fsPromptTimeout !== null) {
+      window.clearTimeout(this.fsPromptTimeout);
+    }
+    this.fsPromptTimeout = window.setTimeout(() => {
+      this.hideMobileFullscreenPrompt();
+    }, 7500);
+  }
+
+  public hideMobileFullscreenPrompt(): void {
+    if (this.fsPromptTimeout !== null) {
+      window.clearTimeout(this.fsPromptTimeout);
+      this.fsPromptTimeout = null;
+    }
+    this.mobileFsPromptEl?.classList.add('hidden');
+  }
+
   public setFullscreenState(isFullscreen: boolean, isSupported: boolean): void {
+    this.isFullscreen = isFullscreen;
+    this.isFullscreenSupported = isSupported;
+    const isStandalone = this.isStandaloneDisplayMode();
+
     const hudBtn = document.getElementById('btn-hud-fullscreen');
     const pauseBtn = document.getElementById('btn-pause-fullscreen');
     const menuBtn = document.getElementById('btn-menu-fullscreen');
+    const homeBtn = document.getElementById('btn-home-fullscreen');
 
     for (const btn of [hudBtn, pauseBtn, menuBtn]) {
       if (!btn) continue;
@@ -350,8 +415,16 @@ export class HudController {
       btn.setAttribute('aria-pressed', isFullscreen ? 'true' : 'false');
     }
 
+    if (homeBtn) {
+      homeBtn.classList.toggle('hidden', !isSupported || isStandalone);
+      homeBtn.setAttribute('aria-pressed', isFullscreen ? 'true' : 'false');
+      homeBtn.classList.toggle('active-fs', isFullscreen);
+      homeBtn.textContent = isFullscreen ? '⛶ Exit Fullscreen' : '⛶ Enable Fullscreen';
+    }
+
     if (hudBtn) {
       hudBtn.classList.toggle('active-fs', isFullscreen);
+      hudBtn.classList.toggle('fs-available', !isFullscreen && isSupported && !isStandalone);
       hudBtn.title = isFullscreen ? 'Exit Fullscreen' : 'Enter Fullscreen';
     }
     if (pauseBtn) {
@@ -359,6 +432,9 @@ export class HudController {
     }
     if (menuBtn) {
       menuBtn.textContent = isFullscreen ? 'Exit Fullscreen' : 'Fullscreen';
+    }
+    if (isFullscreen || !isSupported) {
+      this.hideMobileFullscreenPrompt();
     }
   }
 
@@ -388,7 +464,8 @@ export class HudController {
     if (state === 'MENU') {
       this.setMenuScreen('home');
     }
-    if (state !== 'COUNTDOWN') {
+    if (state !== 'COUNTDOWN' && state !== 'RACING') {
+      this.hideMobileFullscreenPrompt();
     }
     if (state === 'WRECKING' || state === 'WRECKED') {
       this.clearBadgeTimer();
