@@ -100,10 +100,6 @@ export interface MapDefinition {
   biome?: MapBiome;
   laps?: number;
   isLoop?: boolean;
-  unlockRequirement?: {
-    mapId: string;
-    minMedal: Exclude<MedalTier, 'none'>;
-  };
   stations: TrackStationDef[];
   medalsMs?: MedalTimesMs;
 }

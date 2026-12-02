@@ -152,7 +152,6 @@ export class HudController {
   );
 
   private readonly finishTitleEl = document.getElementById('finish-title')!;
-  private readonly finishUnlockEl = document.getElementById('finish-unlock-banner')!;
   private readonly finishTimeEl = document.getElementById('finish-time')!;
   private readonly finishMedalEl = document.getElementById('finish-medal')!;
   private readonly finishScoreEl = document.getElementById('finish-score')!;
@@ -473,7 +472,6 @@ export class HudController {
       const tierMaps = MAP_REGISTRY.filter((m) => (m.difficulty ?? 'easy') === tier.id);
       if (tierMaps.length === 0) continue;
 
-      const unlockedCount = tierMaps.filter((m) => storage.isMapUnlocked(m)).length;
       const medalCount = tierMaps.filter(
         (m) => storage.getMapBestMedal(m.id) !== 'none'
       ).length;
@@ -491,7 +489,6 @@ export class HudController {
           <p>${tier.subtitle}</p>
         </div>
         <div class="difficulty-card-meta">
-          <span>Unlocked: <strong>${unlockedCount}/${tierMaps.length}</strong></span>
           <span>Medals: <strong>${medalCount}/${tierMaps.length}</strong></span>
         </div>
       `;
@@ -525,13 +522,12 @@ export class HudController {
     gridEl.className = 'map-grid';
 
     for (const map of tierMaps) {
-      const unlocked = storage.isMapUnlocked(map);
       const record = storage.getMapRecord(map.id);
       const bestMedal = storage.getMapBestMedal(map.id);
       const wr = this.worldRecords[map.id];
 
       const card = document.createElement('div');
-      card.className = `map-card ${map.playable && unlocked ? 'selected-playable' : ''} ${!unlocked ? 'locked' : ''}`;
+      card.className = `map-card ${map.playable ? 'selected-playable' : ''}`;
 
       const medalText = bestMedal === 'none' ? 'No Medal' : bestMedal.toUpperCase();
       const pbText = record.bestTimeMs !== null ? formatTimeMs(record.bestTimeMs) : '--:--.---';
@@ -554,10 +550,7 @@ export class HudController {
         : '';
 
       let statusHtml = '';
-      if (!unlocked && map.unlockRequirement) {
-        const reqMap = getMapById(map.unlockRequirement.mapId);
-        statusHtml = `<button class="btn btn-secondary" disabled>LOCKED — Beat ${map.unlockRequirement.minMedal.toUpperCase()} on ${reqMap.name}</button>`;
-      } else if (!map.playable) {
+      if (!map.playable) {
         statusHtml = `<button class="btn btn-secondary" disabled>Coming Soon</button>`;
       } else {
         statusHtml = `<button class="btn btn-primary" data-map-id="${map.id}">Launch Time Trial</button>`;
@@ -743,7 +736,6 @@ export class HudController {
     medal: MedalTier;
     score: number;
     isNewPB: boolean;
-    unlockedNextMap: boolean;
     isSignedIn?: boolean;
     syncNotice?: string | null;
   }): void {
@@ -759,7 +751,6 @@ export class HudController {
             ? '#d97706'
             : '#94a3b8';
     this.finishScoreEl.textContent = params.score.toLocaleString();
-    this.finishUnlockEl.classList.toggle('hidden', !params.unlockedNextMap);
 
     if (params.syncNotice) {
       this.finishSyncNoticeEl.textContent = params.syncNotice;

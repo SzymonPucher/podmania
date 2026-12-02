@@ -13,7 +13,6 @@ import {
   computeTotalScore,
 } from './Scoring';
 import type {
-  MapDefinition,
   MapRecord,
   MedalTier,
   PodModificationId,
@@ -189,12 +188,6 @@ export class StorageManager {
 
   public getCheckpointSplits(mapId: string): number[] {
     return this.data.checkpointSplits?.[mapId] ?? [];
-  }
-
-  public isMapUnlocked(map: MapDefinition): boolean {
-    if (!map.unlockRequirement) return true;
-    const reqMedal = this.getMapBestMedal(map.unlockRequirement.mapId);
-    return compareMedals(reqMedal, map.unlockRequirement.minMedal) >= 0;
   }
 
   public recordRun(

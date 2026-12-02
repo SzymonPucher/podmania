@@ -10,7 +10,7 @@ import { GoogleAuthManager } from './core/GoogleAuthManager';
 import { InputManager } from './core/InputManager';
 import { LeaderboardService } from './core/LeaderboardService';
 import { computeMedalAndScore } from './core/Scoring';
-import { compareMedals, StorageManager } from './core/StorageManager';
+import { StorageManager } from './core/StorageManager';
 import { getMapById } from './maps/mapRegistry';
 import { FIXED_DT, WRECK_ANIM_DURATION_SEC } from './pod/PodConfig';
 import { PodDisassembly } from './pod/PodDisassembly';
@@ -532,7 +532,6 @@ class PodManiaApp {
       medal,
       score,
       isNewPB: false,
-      unlockedNextMap: false,
       isSignedIn: Boolean(this.auth.getUser()),
     });
     this.audio.playCheckpoint(true);
@@ -551,7 +550,6 @@ class PodManiaApp {
     const { medal, score } = computeMedalAndScore(mapId, finishMs);
 
     let isNewPB = false;
-    let unlockedNextMap = false;
     let syncBlocked = false;
 
     if (user) {
@@ -568,9 +566,6 @@ class PodManiaApp {
           achievedAt
         );
         isNewPB = res.isNewPB;
-        unlockedNextMap =
-          compareMedals(res.newMedal, 'silver') >= 0 &&
-          compareMedals(res.prevBestMedal, 'silver') < 0;
 
         if (isNewPB && this.leaderboard.isConfigured()) {
           await this.leaderboard.submitImprovedRecord(
@@ -591,9 +586,6 @@ class PodManiaApp {
         achievedAt
       );
       isNewPB = res.isNewPB;
-      unlockedNextMap =
-        compareMedals(res.newMedal, 'silver') >= 0 &&
-        compareMedals(res.prevBestMedal, 'silver') < 0;
     }
 
     if (this.raceState !== 'FINISHED') return;
@@ -603,7 +595,6 @@ class PodManiaApp {
       medal,
       score,
       isNewPB,
-      unlockedNextMap,
       isSignedIn: Boolean(user),
       syncNotice: syncBlocked
         ? 'Offline — cloud times could not be synced yet, so PB was not saved.'
