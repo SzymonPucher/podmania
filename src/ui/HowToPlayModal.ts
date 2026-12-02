@@ -3,36 +3,53 @@ import {
   renderHowToPlayFrame,
   type HowToPlaySceneId,
   type HowToPlayTabId,
+  type HowToPlayTopic,
 } from './HowToPlayAnimations';
+
+interface TopicCardState {
+  index: number;
+  topic: HowToPlayTopic;
+  sceneId: HowToPlaySceneId;
+  sectionEl: HTMLElement;
+  canvasEl: HTMLCanvasElement;
+  ctx: CanvasRenderingContext2D;
+  phaseBadgeEl: HTMLElement;
+  liveBadgeEl: HTMLElement;
+  progressFillEl: HTMLElement;
+  takeawaysEl: HTMLUListElement;
+  subButtons: Map<HowToPlaySceneId, HTMLButtonElement>;
+  canvasW: number;
+  canvasH: number;
+}
+
+const PREVIEW_TIME_SEC: Record<HowToPlaySceneId, number> = {
+  controls_keyboard: 1.4,
+  controls_mobile: 1.4,
+  turning: 2.2,
+  overheating: 3.1,
+  hull: 2.8,
+  landings_boost: 3.4,
+  landings_avoid: 2.6,
+};
 
 export class HowToPlayModal {
   private readonly overlayEl = document.getElementById('how-to-play-overlay')!;
   private readonly tabsEl = document.getElementById('htp-tabs')!;
-  private readonly titleEl = document.getElementById('htp-topic-title')!;
   private readonly stepCounterEl = document.getElementById('htp-step-counter')!;
-  private readonly subToggleEl = document.getElementById('htp-sub-toggle')!;
-  private readonly canvasEl = document.getElementById('htp-canvas') as HTMLCanvasElement;
-  private readonly phaseBadgeEl = document.getElementById('htp-phase-badge')!;
-  private readonly progressFillEl = document.getElementById('htp-progress-fill')!;
-  private readonly takeawaysEl = document.getElementById('htp-takeaways')!;
-  private readonly prevBtn = document.getElementById('btn-htp-prev') as HTMLButtonElement;
-  private readonly nextBtn = document.getElementById('btn-htp-next') as HTMLButtonElement;
+  private readonly feedEl = document.getElementById('htp-feed')!;
 
-  private readonly ctx: CanvasRenderingContext2D;
-  private activeTabIndex = 0;
-  private activeSceneId: HowToPlaySceneId = 'controls_keyboard';
+  private readonly tabButtons: HTMLButtonElement[] = [];
+  private readonly cards: TopicCardState[] = [];
+
+  private activeIndex = 0;
   private rafId: number | null = null;
+  private scrollSyncRafId: number | null = null;
   private animStartMs = 0;
-  private canvasW = 720;
-  private canvasH = 320;
+  private scrollLockUntilMs = 0;
   private resizeObserver: ResizeObserver | null = null;
 
   constructor() {
-    this.ctx = this.canvasEl.getContext('2d')!;
-
     document.getElementById('btn-htp-close')?.addEventListener('click', () => this.close());
-    this.prevBtn.addEventListener('click', () => this.stepTab(-1));
-    this.nextBtn.addEventListener('click', () => this.stepTab(1));
 
     this.overlayEl.addEventListener('click', (e) => {
       if (e.target === this.overlayEl) {
@@ -44,10 +61,13 @@ export class HowToPlayModal {
       if (!this.isOpen()) return;
       if (e.code === 'ArrowLeft') {
         e.preventDefault();
-        this.stepTab(-1);
+        this.jumpToTopic(
+          (this.activeIndex - 1 + this.cards.length) % this.cards.length,
+          true
+        );
       } else if (e.code === 'ArrowRight') {
         e.preventDefault();
-        this.stepTab(1);
+        this.jumpToTopic((this.activeIndex + 1) % this.cards.length, true);
       }
     });
 
@@ -60,12 +80,21 @@ export class HowToPlayModal {
       }
     });
 
-    if (typeof ResizeObserver !== 'undefined') {
-      this.resizeObserver = new ResizeObserver(() => this.syncCanvasSize());
-      this.resizeObserver.observe(this.canvasEl);
-    }
+    this.feedEl.addEventListener('scroll', () => this.scheduleScrollSync(), {
+      passive: true,
+    });
 
-    this.renderTabs();
+    this.buildTabs();
+    this.buildFeed();
+
+    if (typeof ResizeObserver !== 'undefined') {
+      this.resizeObserver = new ResizeObserver(() => {
+        if (this.isOpen()) {
+          this.syncAllCanvasSizes();
+        }
+      });
+      this.resizeObserver.observe(this.feedEl);
+    }
   }
 
   public isOpen(): boolean {
@@ -73,29 +102,34 @@ export class HowToPlayModal {
   }
 
   public open(initialTab?: HowToPlayTabId): void {
-    if (initialTab) {
-      const idx = HOW_TO_PLAY_TOPICS.findIndex((t) => t.id === initialTab);
-      this.activeTabIndex = idx >= 0 ? idx : 0;
-    } else {
-      this.activeTabIndex = 0;
+    const controlsCard = this.cards.find((c) => c.topic.id === 'controls');
+    if (controlsCard) {
+      const preferredScene: HowToPlaySceneId = this.isTouchPreferred()
+        ? 'controls_mobile'
+        : 'controls_keyboard';
+      this.setCardScene(controlsCard, preferredScene, false);
     }
 
-    this.selectTopic(this.activeTabIndex);
+    let targetIndex = 0;
+    if (initialTab) {
+      const idx = HOW_TO_PLAY_TOPICS.findIndex((t) => t.id === initialTab);
+      targetIndex = idx >= 0 ? idx : 0;
+    }
+
     this.overlayEl.classList.remove('hidden');
-    this.syncCanvasSize();
+    this.syncAllCanvasSizes();
+    this.setActiveIndex(targetIndex, true);
+    this.scrollToCard(targetIndex, false);
     this.startLoop();
   }
 
   public close(): void {
     this.stopLoop();
+    if (this.scrollSyncRafId !== null) {
+      cancelAnimationFrame(this.scrollSyncRafId);
+      this.scrollSyncRafId = null;
+    }
     this.overlayEl.classList.add('hidden');
-  }
-
-  private stepTab(delta: number): void {
-    const next =
-      (this.activeTabIndex + delta + HOW_TO_PLAY_TOPICS.length) %
-      HOW_TO_PLAY_TOPICS.length;
-    this.selectTopic(next);
   }
 
   private isTouchPreferred(): boolean {
@@ -105,77 +139,297 @@ export class HowToPlayModal {
     );
   }
 
-  private selectTopic(index: number): void {
-    this.activeTabIndex = index;
-    const topic = HOW_TO_PLAY_TOPICS[index];
-
-    if (topic.id === 'controls') {
-      this.activeSceneId = this.isTouchPreferred()
-        ? 'controls_mobile'
-        : 'controls_keyboard';
-    } else {
-      this.activeSceneId = topic.defaultScene;
-    }
-
-    this.animStartMs = performance.now();
-    this.renderTabs();
-    this.renderTopicDetails();
-  }
-
-  private renderTabs(): void {
+  private buildTabs(): void {
     this.tabsEl.innerHTML = '';
+    this.tabButtons.length = 0;
+
     HOW_TO_PLAY_TOPICS.forEach((topic, idx) => {
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = `htp-tab ${idx === this.activeTabIndex ? 'active' : ''}`;
-      btn.textContent = topic.tabLabel;
-      btn.addEventListener('click', () => this.selectTopic(idx));
+      btn.role = 'tab';
+      btn.className = 'htp-tab';
+      btn.setAttribute('aria-selected', idx === 0 ? 'true' : 'false');
+      btn.innerHTML = `<span class="htp-tab-num">${idx + 1}</span><span>${topic.tabLabel}</span>`;
+      btn.addEventListener('click', () => this.jumpToTopic(idx, true));
       this.tabsEl.appendChild(btn);
+      this.tabButtons.push(btn);
     });
   }
 
-  private renderTopicDetails(): void {
-    const topic = HOW_TO_PLAY_TOPICS[this.activeTabIndex];
-    this.titleEl.textContent = topic.title;
-    this.stepCounterEl.textContent = `${this.activeTabIndex + 1} / ${HOW_TO_PLAY_TOPICS.length}`;
+  private buildFeed(): void {
+    this.feedEl.innerHTML = '';
+    this.cards.length = 0;
 
-    this.subToggleEl.innerHTML = '';
-    if (topic.subOptions && topic.subOptions.length > 0) {
-      this.subToggleEl.classList.remove('hidden');
-      for (const opt of topic.subOptions) {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = `htp-sub-btn ${this.activeSceneId === opt.id ? 'active' : ''}`;
-        btn.textContent = opt.label;
-        btn.addEventListener('click', () => {
-          this.activeSceneId = opt.id;
-          this.animStartMs = performance.now();
-          this.renderTopicDetails();
-        });
-        this.subToggleEl.appendChild(btn);
+    HOW_TO_PLAY_TOPICS.forEach((topic, idx) => {
+      const section = document.createElement('section');
+      section.className = 'htp-section';
+      section.dataset.topicId = topic.id;
+
+      const stageBar = document.createElement('div');
+      stageBar.className = 'htp-stage-bar';
+
+      const titleWrap = document.createElement('div');
+      titleWrap.className = 'htp-stage-title-wrap';
+
+      const indexBadge = document.createElement('span');
+      indexBadge.className = 'htp-section-index';
+      indexBadge.textContent = String(idx + 1).padStart(2, '0');
+
+      const heading = document.createElement('h3');
+      heading.textContent = topic.title;
+
+      titleWrap.appendChild(indexBadge);
+      titleWrap.appendChild(heading);
+      stageBar.appendChild(titleWrap);
+
+      const subButtons = new Map<HowToPlaySceneId, HTMLButtonElement>();
+      if (topic.subOptions && topic.subOptions.length > 0) {
+        const subToggle = document.createElement('div');
+        subToggle.className = 'htp-sub-toggle';
+
+        for (const opt of topic.subOptions) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'htp-sub-btn';
+          btn.textContent = opt.label;
+          btn.addEventListener('click', () => {
+            const card = this.cards[idx];
+            if (!card) return;
+            this.setCardScene(card, opt.id, true);
+            if (this.activeIndex !== idx) {
+              this.jumpToTopic(idx, true);
+            } else {
+              this.animStartMs = performance.now();
+            }
+          });
+          subToggle.appendChild(btn);
+          subButtons.set(opt.id, btn);
+        }
+        stageBar.appendChild(subToggle);
       }
-    } else {
-      this.subToggleEl.classList.add('hidden');
-    }
 
-    const bullets = topic.takeaways[this.activeSceneId] ?? [];
-    this.takeawaysEl.innerHTML = bullets.map((b) => `<li>${b}</li>`).join('');
+      const canvasWrap = document.createElement('div');
+      canvasWrap.className = 'htp-canvas-wrap';
+
+      const canvas = document.createElement('canvas');
+      canvas.className = 'htp-canvas';
+      const ctx = canvas.getContext('2d')!;
+
+      const phaseBadge = document.createElement('div');
+      phaseBadge.className = 'htp-phase-badge';
+      phaseBadge.dataset.tone = 'amber';
+
+      const liveBadge = document.createElement('div');
+      liveBadge.className = 'htp-live-badge';
+      liveBadge.textContent = '▶ Tap to play';
+
+      const progressTrack = document.createElement('div');
+      progressTrack.className = 'htp-progress-track';
+      const progressFill = document.createElement('div');
+      progressFill.className = 'htp-progress-fill';
+      progressTrack.appendChild(progressFill);
+
+      canvasWrap.appendChild(canvas);
+      canvasWrap.appendChild(phaseBadge);
+      canvasWrap.appendChild(liveBadge);
+      canvasWrap.appendChild(progressTrack);
+
+      canvasWrap.addEventListener('click', () => {
+        if (this.activeIndex !== idx) {
+          this.jumpToTopic(idx, true);
+        }
+      });
+
+      const takeaways = document.createElement('ul');
+      takeaways.className = 'htp-takeaways';
+
+      section.appendChild(stageBar);
+      section.appendChild(canvasWrap);
+      section.appendChild(takeaways);
+      this.feedEl.appendChild(section);
+
+      const card: TopicCardState = {
+        index: idx,
+        topic,
+        sceneId: topic.defaultScene,
+        sectionEl: section,
+        canvasEl: canvas,
+        ctx,
+        phaseBadgeEl: phaseBadge,
+        liveBadgeEl: liveBadge,
+        progressFillEl: progressFill,
+        takeawaysEl: takeaways,
+        subButtons,
+        canvasW: 720,
+        canvasH: 252,
+      };
+      this.cards.push(card);
+      this.setCardScene(card, topic.defaultScene, false);
+    });
+
+    const endFooter = document.createElement('div');
+    endFooter.className = 'htp-feed-end';
+    endFooter.innerHTML = `
+      <span class="htp-feed-end-text">You've reached the end of all ${HOW_TO_PLAY_TOPICS.length} pilot mechanics.</span>
+      <div class="htp-feed-end-actions">
+        <button type="button" class="btn btn-secondary" id="btn-htp-top">↑ Back to Top</button>
+        <button type="button" class="btn btn-primary" id="btn-htp-done">Got It — Close</button>
+      </div>
+    `;
+    this.feedEl.appendChild(endFooter);
+
+    endFooter.querySelector('#btn-htp-top')?.addEventListener('click', () => {
+      this.jumpToTopic(0, true);
+    });
+    endFooter.querySelector('#btn-htp-done')?.addEventListener('click', () => {
+      this.close();
+    });
   }
 
-  private syncCanvasSize(): void {
-    const rect = this.canvasEl.getBoundingClientRect();
-    const w = Math.max(280, Math.round(rect.width || 720));
-    const h = Math.max(180, Math.round(rect.height || 320));
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    this.canvasW = w;
-    this.canvasH = h;
-    this.canvasEl.width = Math.round(w * dpr);
-    this.canvasEl.height = Math.round(h * dpr);
-    this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    if (this.isOpen()) {
-      const elapsedSec = (performance.now() - this.animStartMs) / 1000;
-      renderHowToPlayFrame(this.ctx, w, h, this.activeSceneId, elapsedSec);
+  private setCardScene(
+    card: TopicCardState,
+    sceneId: HowToPlaySceneId,
+    renderIfOpen: boolean
+  ): void {
+    card.sceneId = sceneId;
+    card.subButtons.forEach((btn, id) => {
+      btn.classList.toggle('active', id === sceneId);
+    });
+    const bullets = card.topic.takeaways[sceneId] ?? [];
+    card.takeawaysEl.innerHTML = bullets.map((b) => `<li>${b}</li>`).join('');
+
+    if (renderIfOpen && this.isOpen()) {
+      this.renderCardAt(card, PREVIEW_TIME_SEC[sceneId]);
     }
+  }
+
+  private jumpToTopic(index: number, smooth: boolean): void {
+    this.scrollLockUntilMs = performance.now() + (smooth ? 600 : 100);
+    this.setActiveIndex(index, true);
+    this.scrollToCard(index, smooth);
+  }
+
+  private scrollToCard(index: number, smooth: boolean): void {
+    const card = this.cards[index];
+    if (!card) return;
+    const targetTop = Math.max(0, card.sectionEl.offsetTop - 12);
+    this.feedEl.scrollTo({
+      top: targetTop,
+      behavior: smooth ? 'smooth' : 'auto',
+    });
+  }
+
+  private setActiveIndex(index: number, restartAnim: boolean): void {
+    const clamped = Math.max(0, Math.min(this.cards.length - 1, index));
+    const changed = clamped !== this.activeIndex;
+    this.activeIndex = clamped;
+
+    if (changed || restartAnim) {
+      this.animStartMs = performance.now();
+    }
+
+    this.stepCounterEl.textContent = `${clamped + 1} / ${this.cards.length}`;
+
+    this.tabButtons.forEach((btn, idx) => {
+      const isActive = idx === clamped;
+      btn.classList.toggle('active', isActive);
+      btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
+    });
+
+    const activeTab = this.tabButtons[clamped];
+    if (activeTab && this.isOpen()) {
+      activeTab.scrollIntoView({
+        inline: 'nearest',
+        block: 'nearest',
+        behavior: 'smooth',
+      });
+    }
+
+    this.cards.forEach((card, idx) => {
+      const isActive = idx === clamped;
+      card.sectionEl.classList.toggle('is-active', isActive);
+      card.liveBadgeEl.textContent = isActive ? '● Live' : '▶ Tap to play';
+    });
+  }
+
+  private scheduleScrollSync(): void {
+    if (this.scrollSyncRafId !== null) return;
+    this.scrollSyncRafId = requestAnimationFrame(() => {
+      this.scrollSyncRafId = null;
+      if (!this.isOpen()) return;
+      if (performance.now() < this.scrollLockUntilMs) return;
+      this.syncActiveFromScroll();
+    });
+  }
+
+  private syncActiveFromScroll(): void {
+    const feed = this.feedEl;
+    if (feed.scrollTop <= 10) {
+      if (this.activeIndex !== 0) this.setActiveIndex(0, true);
+      return;
+    }
+
+    if (feed.scrollTop + feed.clientHeight >= feed.scrollHeight - 10) {
+      const last = this.cards.length - 1;
+      if (this.activeIndex !== last) this.setActiveIndex(last, true);
+      return;
+    }
+
+    const feedRect = feed.getBoundingClientRect();
+    const focusY = feedRect.top + feedRect.height * 0.42;
+
+    let bestIdx = this.activeIndex;
+    let bestDist = Infinity;
+
+    for (const card of this.cards) {
+      const rect = card.sectionEl.getBoundingClientRect();
+      if (rect.bottom <= feedRect.top || rect.top >= feedRect.bottom) {
+        continue;
+      }
+      const centerY = (rect.top + rect.bottom) * 0.5;
+      const dist = Math.abs(centerY - focusY);
+      if (dist < bestDist) {
+        bestDist = dist;
+        bestIdx = card.index;
+      }
+    }
+
+    if (bestIdx !== this.activeIndex) {
+      this.setActiveIndex(bestIdx, true);
+    }
+  }
+
+  private syncAllCanvasSizes(): void {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    for (const card of this.cards) {
+      const rect = card.canvasEl.getBoundingClientRect();
+      const w = Math.max(260, Math.round(rect.width || 720));
+      const h = Math.max(170, Math.round(rect.height || 252));
+      card.canvasW = w;
+      card.canvasH = h;
+      card.canvasEl.width = Math.round(w * dpr);
+      card.canvasEl.height = Math.round(h * dpr);
+      card.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      const t =
+        card.index === this.activeIndex
+          ? (performance.now() - this.animStartMs) / 1000
+          : PREVIEW_TIME_SEC[card.sceneId];
+      this.renderCardAt(card, t);
+    }
+  }
+
+  private renderCardAt(card: TopicCardState, elapsedSec: number): void {
+    const res = renderHowToPlayFrame(
+      card.ctx,
+      card.canvasW,
+      card.canvasH,
+      card.sceneId,
+      elapsedSec
+    );
+    card.phaseBadgeEl.textContent = res.phaseText;
+    card.phaseBadgeEl.dataset.tone = res.phaseTone;
+    card.progressFillEl.style.width = `${Math.round(res.progress * 100)}%`;
   }
 
   private startLoop(): void {
@@ -186,17 +440,11 @@ export class HowToPlayModal {
         this.rafId = null;
         return;
       }
-      const elapsedSec = (now - this.animStartMs) / 1000;
-      const res = renderHowToPlayFrame(
-        this.ctx,
-        this.canvasW,
-        this.canvasH,
-        this.activeSceneId,
-        elapsedSec
-      );
-      this.phaseBadgeEl.textContent = res.phaseText;
-      this.phaseBadgeEl.dataset.tone = res.phaseTone;
-      this.progressFillEl.style.width = `${Math.round(res.progress * 100)}%`;
+      const activeCard = this.cards[this.activeIndex];
+      if (activeCard) {
+        const elapsedSec = (now - this.animStartMs) / 1000;
+        this.renderCardAt(activeCard, elapsedSec);
+      }
       this.rafId = requestAnimationFrame(tick);
     };
     this.rafId = requestAnimationFrame(tick);
