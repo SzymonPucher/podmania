@@ -547,8 +547,41 @@
       }
 
       .menu-modal-compact {
-        max-width: 480px;
+        max-width: 460px;
         text-align: center;
+      }
+
+      /* Always-centered menu overlay over the Synthwave Canyon Flyby */
+      #menu-overlay {
+        background: radial-gradient(
+          circle at 50% 50%,
+          rgba(7, 10, 22, 0.24) 0%,
+          rgba(7, 10, 22, 0.08) 55%,
+          rgba(5, 8, 18, 0.34) 100%
+        );
+        backdrop-filter: none;
+      }
+
+      #menu-overlay .modal-card {
+        background: rgba(10, 15, 28, 0.82);
+        backdrop-filter: blur(10px);
+        border-color: rgba(255, 255, 255, 0.16);
+      }
+
+      /* Crisp transition fade when replaying an already-built track from the menu */
+      #screen-fade {
+        position: fixed;
+        inset: 0;
+        z-index: 88;
+        background: #070b16;
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 0.18s ease;
+      }
+
+      #screen-fade.is-visible {
+        opacity: 1;
+        pointer-events: auto;
       }
 
       .menu-home-actions {
@@ -2848,6 +2881,7 @@
         </span>
       </div>
     </div>
+    <div id="screen-fade" aria-hidden="true"></div>
     <div id="race-loader" role="status" aria-live="polite" aria-hidden="true">
       <div class="boot-ambient-pulse" aria-hidden="true"></div>
       <div class="boot-stage" aria-hidden="true">
