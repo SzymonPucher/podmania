@@ -62,17 +62,23 @@ export class PodVFX {
   private readonly tmpRight = new THREE.Vector3();
   private readonly tmpSparkPos = new THREE.Vector3();
   private readonly tmpFlameColor = new THREE.Color();
+  private readonly tmpDustColor = new THREE.Color();
+  private readonly tmpDustPrimary = new THREE.Color();
+  private readonly tmpDustSecondary = new THREE.Color();
   private readonly flameHotColor = new THREE.Color(0xffee66);
   private readonly flameMidColor = new THREE.Color(0xff5500);
   private readonly flameCoolColor = new THREE.Color(0x991100);
 
   constructor() {
     const dustGeo = new THREE.DodecahedronGeometry(0.45, 0);
-    const dustMat = new THREE.MeshBasicMaterial({
-      color: 0xd9a873,
+    const dustMat = new THREE.MeshLambertMaterial({
+      color: 0xffffff,
+      flatShading: true,
       transparent: true,
-      opacity: 0.45,
+      opacity: 0.65,
       depthWrite: false,
+      emissive: 0x000000,
+      emissiveIntensity: 0.16,
     });
     this.dustMesh = new THREE.InstancedMesh(dustGeo, dustMat, DUST_COUNT);
     this.dustMesh.frustumCulled = false;
@@ -91,6 +97,7 @@ export class PodVFX {
       this.dummy.updateMatrix();
       this.dustMesh.setMatrixAt(i, this.dummy.matrix);
     }
+    this.setBiomeDustColor('desert');
 
     const sparkGeo = new THREE.BoxGeometry(0.1, 0.1, 0.45);
     const sparkMat = new THREE.MeshBasicMaterial({
@@ -229,17 +236,32 @@ export class PodVFX {
   }
 
   public setBiomeDustColor(biome: MapBiome): void {
-    const mat = this.dustMesh.material as THREE.MeshBasicMaterial;
-    const colors: Record<MapBiome, number> = {
-      desert: 0xd9a873,
-      volcanic: 0x573b36,
-      glacier: 0xdbeafe,
-      skyway: 0xe2e8f0,
-      desert_geode: 0xeab36b,
-      badlands: 0xa3b18a,
-      starlight: 0x818cf8,
+    const mat = this.dustMesh.material as THREE.MeshLambertMaterial;
+    const pairs: Record<MapBiome, [number, number]> = {
+      desert: [0xfff1d6, 0x7a3e20],
+      volcanic: [0xcbc0bc, 0x9c462e],
+      glacier: [0xf8fafc, 0x38bdf8],
+      skyway: [0xf8fafc, 0x334155],
+      desert_geode: [0xf0dbff, 0x6b21a8],
+      badlands: [0xd9f99d, 0x2f4818],
+      starlight: [0xa5f3fc, 0x818cf8],
     };
-    mat.color.setHex(colors[biome] ?? 0xd9a873);
+    const [primary, secondary] = pairs[biome] ?? pairs.desert;
+    mat.emissive.setHex(primary);
+    this.tmpDustPrimary.setHex(primary);
+    this.tmpDustSecondary.setHex(secondary);
+
+    for (let i = 0; i < DUST_COUNT; i++) {
+      // ~65% billowing dust plume, ~35% darker/accented kicked debris clods
+      const isDebris = (i * 7 + 3) % 20 < 7;
+      this.tmpDustColor.copy(isDebris ? this.tmpDustSecondary : this.tmpDustPrimary);
+      const jitter = (((i * 37) % 11) / 10 - 0.5) * 0.08;
+      this.tmpDustColor.offsetHSL(0, 0, jitter);
+      this.dustMesh.setColorAt(i, this.tmpDustColor);
+    }
+    if (this.dustMesh.instanceColor) {
+      this.dustMesh.instanceColor.needsUpdate = true;
+    }
   }
 
   public triggerShockwave(pos: THREE.Vector3, groundY: number): void {
