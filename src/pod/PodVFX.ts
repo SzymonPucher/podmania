@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import type { MapBiome, PodTelemetry, TrackFeature } from '../types';
+import { BIOME_PALETTES } from '../world/BiomeTextures';
+import { getBiomeSurfaceIrradiance } from '../world/EnvironmentSetup';
 import { getHullMalfunctionTier } from './PodConfig';
 
 export interface SurfaceSampleContext {
@@ -126,6 +128,115 @@ export function computeSurfaceDebrisProfile(
   }
 }
 
+const SURF_DUNE_CREST = new THREE.Color(0xc99c55);
+const SURF_DUNE_TROUGH = new THREE.Color(0x9e672b);
+const SURF_BRIDGE_DECK = new THREE.Color(0x475569);
+const SURF_SCREE_DARK = new THREE.Color(0x5c4738);
+const SURF_RIDGE_SPINE = new THREE.Color(0x8c3b2b);
+const SURF_CLIFF_RIM = new THREE.Color(0xd97706);
+const SURF_HAZARD_LEDGE = new THREE.Color(0x292524);
+const SURF_HAZARD_LAVA = new THREE.Color(0xff4500);
+const SURF_HAZARD_ACID = new THREE.Color(0x84cc16);
+const SURF_WATER_BED = new THREE.Color(0x0e7490);
+const SURF_WATER_EDGE = new THREE.Color(0x67e8f9);
+const SURF_SILT_BOG = new THREE.Color(0x6b4f2c);
+const _tmpColB = new THREE.Color();
+
+function computeSurfaceBaseColor(
+  biome: MapBiome,
+  ctx: SurfaceSampleContext | undefined,
+  target: THREE.Color
+): THREE.Color {
+  const pal = BIOME_PALETTES[biome] ?? BIOME_PALETTES.desert;
+  if (!ctx) {
+    return target.setHex(pal.groove).lerp(_tmpColB.setHex(pal.dirtEdge), 0.32);
+  }
+
+  const halfW = Math.max(1, ctx.canyonWidth * 0.5);
+  const uFloor = Math.min(1, Math.abs(ctx.lateralOffset) / halfW);
+
+  switch (ctx.feature) {
+    case 'sand_dunes':
+    case 'whoops_section':
+      target.copy(SURF_DUNE_TROUGH).lerp(SURF_DUNE_CREST, 0.55);
+      break;
+    case 'rough_scree':
+      target.copy(SURF_SCREE_DARK).lerp(_tmpColB.setHex(pal.dirtEdge), 0.35);
+      break;
+    case 'debris_field':
+      target
+        .setHex(pal.groove)
+        .lerp(_tmpColB.setHex(pal.dirtEdge), 0.45)
+        .lerp(SURF_SCREE_DARK, 0.28);
+      break;
+    case 'bridge_deck':
+    case 'spiral_helix':
+    case 'crumbling_bridge':
+      target.copy(SURF_BRIDGE_DECK);
+      break;
+    case 'wallride_bowl':
+      target.copy(SURF_BRIDGE_DECK).lerp(_tmpColB.setHex(pal.dirtEdge), uFloor);
+      break;
+    case 'off_camber':
+      target.copy(SURF_BRIDGE_DECK).lerp(_tmpColB.setHex(pal.dirtEdge), uFloor * 0.45);
+      break;
+    case 'asymmetric_fork':
+      if (ctx.lateralOffset < -3.5) {
+        target.copy(SURF_BRIDGE_DECK);
+      } else {
+        target.setHex(pal.groove).lerp(_tmpColB.setHex(pal.dirtEdge), uFloor);
+      }
+      break;
+    case 'silt_trench': {
+      const ribbonCenter = Math.sin(ctx.distance * 0.045) * halfW * 0.42;
+      if (Math.abs(ctx.lateralOffset - ribbonCenter) <= 4.8) {
+        target.setHex(pal.sandstone).lerp(SURF_CLIFF_RIM, 0.22);
+      } else {
+        target.copy(SURF_SILT_BOG).lerp(_tmpColB.setHex(pal.dirtEdge), 0.18);
+      }
+      break;
+    }
+    case 'cliff_drop':
+    case 'stepped_cascade':
+    case 'tabletop_jump':
+      target.setHex(pal.sandstone).lerp(_tmpColB.setHex(pal.groove), 0.35);
+      break;
+    case 'half_pipe':
+      target.setHex(pal.groove).lerp(_tmpColB.setHex(pal.sandstone), Math.pow(uFloor, 1.4));
+      break;
+    case 'hazard_pit':
+      if (uFloor < 0.42) {
+        target
+          .copy(SURF_HAZARD_LEDGE)
+          .lerp(biome === 'badlands' || biome === 'starlight' ? SURF_HAZARD_ACID : SURF_HAZARD_LAVA, 0.26);
+      } else {
+        target.copy(SURF_HAZARD_LEDGE).lerp(_tmpColB.setHex(pal.sandstone), (uFloor - 0.42) / 0.58);
+      }
+      break;
+    case 'water_ford':
+      target.copy(SURF_WATER_BED).lerp(SURF_WATER_EDGE, 0.35);
+      break;
+    case 'ridge_split':
+      target.setHex(pal.groove).lerp(_tmpColB.setHex(pal.dirtEdge), uFloor);
+      if (uFloor < 0.34) {
+        target.lerp(SURF_RIDGE_SPINE, (1 - uFloor / 0.34) * 0.65);
+      }
+      break;
+    case 'split_terrace':
+      if (ctx.lateralOffset < 0) {
+        target.setHex(pal.dirtEdge);
+      } else {
+        target.setHex(pal.groove).lerp(_tmpColB.setHex(pal.dirtEdge), uFloor * 0.5);
+      }
+      break;
+    default:
+      target.setHex(pal.groove).lerp(_tmpColB.setHex(pal.dirtEdge), Math.pow(uFloor, 1.3));
+      break;
+  }
+
+  return target;
+}
+
 interface Particle {
   active: boolean;
   age: number;
@@ -196,7 +307,9 @@ export class PodVFX {
   private readonly tmpFlameColor = new THREE.Color();
   private readonly tmpDustColor = new THREE.Color();
   private readonly tmpDustPrimary = new THREE.Color();
-  private readonly tmpDustSecondary = new THREE.Color();
+  private readonly tmpSurfaceColor = new THREE.Color();
+  private readonly biomeIrradiance = new THREE.Color(1, 1, 1);
+  private dustColorDirty = false;
   private readonly prevPodPos = new THREE.Vector3();
   private prevGroundY = 0;
   private hasPrevPodPos = false;
@@ -220,6 +333,7 @@ export class PodVFX {
     this.dustRotAlphaAttr = new THREE.InstancedBufferAttribute(rotAlphaArr, 2);
     this.dustRotAlphaAttr.setUsage(THREE.DynamicDrawUsage);
     this.dustColorAttr = new THREE.InstancedBufferAttribute(colorArr, 3);
+    this.dustColorAttr.setUsage(THREE.DynamicDrawUsage);
     dustGeo.setAttribute('aCenterScale', this.dustCenterScaleAttr);
     dustGeo.setAttribute('aRotAlpha', this.dustRotAlphaAttr);
     dustGeo.setAttribute('aColor', this.dustColorAttr);
@@ -229,7 +343,7 @@ export class PodVFX {
       depthWrite: false,
       blending: THREE.NormalBlending,
       uniforms: {
-        uOpacity: { value: 0.34 },
+        uOpacity: { value: 0.5 },
         uLightScale: { value: 1.0 },
       },
       vertexShader: `
@@ -277,14 +391,17 @@ export class PodVFX {
         varying vec3 vColor;
 
         void main() {
-          float r2 = dot(vLocal, vLocal);
-          if (r2 >= 1.0) discard;
-          float radial = 1.0 - r2;
-          float softCloud = radial * radial * radial;
-          float wisp = 0.88 + 0.12 * sin(vLocal.x * 4.2 + vLocal.y * 3.1) * cos(vLocal.y * 4.6 - vLocal.x * 2.7);
+          vec2 p = vLocal;
+          float lobe = 0.13 * sin(p.x * 3.8 + p.y * 2.9) * cos(p.y * 4.1 - p.x * 3.3)
+                     + 0.06 * sin(p.x * 7.8 - p.y * 6.4);
+          float dist = length(p) + lobe;
+          if (dist >= 0.98) discard;
+          float softCloud = smoothstep(0.98, 0.30, dist);
+          softCloud = pow(softCloud, 1.32);
+          float wisp = 0.80 + 0.20 * (0.5 + 0.5 * sin(p.x * 5.2 + p.y * 3.6) * cos(p.y * 5.5 - p.x * 3.9));
           float alpha = softCloud * wisp * vAlpha * uOpacity;
           if (alpha <= 0.002) discard;
-          float shade = mix(0.90, 1.05, vScreenY * 0.5 + 0.5) * uLightScale;
+          float shade = mix(0.90, 1.12, vScreenY * 0.5 + 0.5) * uLightScale;
           gl_FragColor = vec4(vColor * shade, alpha);
         }
       `,
@@ -443,34 +560,42 @@ export class PodVFX {
     this.group.add(this.blastRing);
   }
 
+  private computeDustLinearColor(
+    surfaceCtx: SurfaceSampleContext | undefined,
+    outColor: THREE.Color
+  ): THREE.Color {
+    computeSurfaceBaseColor(this.currentBiome, surfaceCtx, this.tmpSurfaceColor);
+    const texAvg = 0.8;
+    const avgE = (this.biomeIrradiance.r + this.biomeIrradiance.g + this.biomeIrradiance.b) / 3;
+    const fresnel = avgE * 0.018;
+    const litR = this.tmpSurfaceColor.r * texAvg * this.biomeIrradiance.r + fresnel;
+    const litG = this.tmpSurfaceColor.g * texAvg * this.biomeIrradiance.g + fresnel;
+    const litB = this.tmpSurfaceColor.b * texAvg * this.biomeIrradiance.b + fresnel;
+    outColor.setRGB(
+      Math.min(1.24, litR * 1.55 + this.biomeIrradiance.r * 0.028),
+      Math.min(1.24, litG * 1.55 + this.biomeIrradiance.g * 0.028),
+      Math.min(1.24, litB * 1.55 + this.biomeIrradiance.b * 0.028)
+    );
+    return outColor;
+  }
+
   public setBiomeDustColor(biome: MapBiome): void {
     this.currentBiome = biome;
-    const pairs: Record<MapBiome, [number, number]> = {
-      desert: [0xf2dcc0, 0xd8b48c],
-      volcanic: [0x8c7b78, 0x735c56],
-      glacier: [0xebf6ff, 0xbbe4fb],
-      skyway: [0xedf2f7, 0xcbd5e1],
-      desert_geode: [0xe8d5e8, 0xd6b89c],
-      badlands: [0xcad8a8, 0xa3b382],
-      starlight: [0xb8c4f8, 0x8b98d4],
-    };
-    const [primary, secondary] = pairs[biome] ?? pairs.desert;
-    this.tmpDustPrimary.setHex(primary);
-    this.tmpDustSecondary.setHex(secondary);
+    getBiomeSurfaceIrradiance(biome, this.biomeIrradiance);
+    this.computeDustLinearColor(undefined, this.tmpDustPrimary);
 
     const colArr = this.dustColorAttr.array as Float32Array;
     for (let i = 0; i < DUST_COUNT; i++) {
-      // Gentle low-contrast tonal mix across cloud puffs
-      const isSecondary = (i * 7 + 3) % 20 < 7;
-      this.tmpDustColor.copy(isSecondary ? this.tmpDustSecondary : this.tmpDustPrimary);
-      const jitter = (((i * 37) % 11) / 10 - 0.5) * 0.05;
-      this.tmpDustColor.offsetHSL(0, 0, jitter);
+      // Gentle +-6% tonal mix matching the lit biome surface
+      const tone = 0.94 + ((i * 37) % 13) * 0.01;
+      this.tmpDustColor.copy(this.tmpDustPrimary).multiplyScalar(tone);
       const i3 = i * 3;
       colArr[i3] = this.tmpDustColor.r;
       colArr[i3 + 1] = this.tmpDustColor.g;
       colArr[i3 + 2] = this.tmpDustColor.b;
     }
     this.dustColorAttr.needsUpdate = true;
+    this.dustColorDirty = false;
   }
 
   public triggerShockwave(pos: THREE.Vector3, groundY: number): void {
@@ -840,6 +965,7 @@ export class PodVFX {
     );
 
     if (t.speedMs > 8 && profile.dustMultiplier > 0.001) {
+      this.computeDustLinearColor(surfaceCtx, this.tmpDustPrimary);
       this.dustSpawnAccumLeft = this.spawnDustForEngine(
         t,
         dt,
@@ -919,6 +1045,7 @@ export class PodVFX {
 
     const sizeMod = 0.52 + 0.48 * prox;
     const liftMod = 0.75 + 0.3 * prox;
+    const colArr = this.dustColorAttr.array as Float32Array;
     for (let k = 0; k < count; k++) {
       const alpha = (k + 0.5) / count;
       const px = this.prevPodPos.x + (t.pos.x - this.prevPodPos.x) * alpha;
@@ -926,8 +1053,9 @@ export class PodVFX {
       const gy = this.prevGroundY + (t.groundHeight - this.prevGroundY) * alpha;
       const preBackstep = -alpha * dt;
 
-      const p = this.dustPool[this.dustCursor];
-      this.dustCursor = (this.dustCursor + 1) % DUST_COUNT;
+      const idx = this.dustCursor;
+      const p = this.dustPool[idx];
+      this.dustCursor = (idx + 1) % DUST_COUNT;
       p.active = true;
       p.age = preBackstep;
       p.life = 0.36 + Math.random() * 0.2;
@@ -942,6 +1070,13 @@ export class PodVFX {
         pz + this.tmpRight.z * latOffset + fwdZ * 1.4 + (Math.random() - 0.5) * 0.6 + p.vel.z * preBackstep
       );
       p.scale = (0.62 + Math.random() * 0.58) * profile.scaleMultiplier * sizeMod;
+
+      const tone = 0.92 + Math.random() * 0.16;
+      const i3 = idx * 3;
+      colArr[i3] = this.tmpDustPrimary.r * tone;
+      colArr[i3 + 1] = this.tmpDustPrimary.g * tone;
+      colArr[i3 + 2] = this.tmpDustPrimary.b * tone;
+      this.dustColorDirty = true;
     }
     return nextAccum;
   }
@@ -1013,9 +1148,9 @@ export class PodVFX {
       } else {
         p.pos.addScaledVector(p.vel, dt);
         const u = Math.max(0, p.age / p.life);
-        const radius = p.scale * (0.95 + u * 2.15);
-        const fadeIn = Math.min(1, u / 0.14);
-        const fadeOut = Math.pow(Math.max(0, 1 - u), 1.55);
+        const radius = p.scale * (0.76 + u * 1.48);
+        const fadeIn = Math.min(1, u / 0.1);
+        const fadeOut = Math.pow(Math.max(0, 1 - u), 1.45);
         csArr[i4] = p.pos.x;
         csArr[i4 + 1] = p.pos.y;
         csArr[i4 + 2] = p.pos.z;
@@ -1026,6 +1161,10 @@ export class PodVFX {
     }
     this.dustCenterScaleAttr.needsUpdate = true;
     this.dustRotAlphaAttr.needsUpdate = true;
+    if (this.dustColorDirty) {
+      this.dustColorAttr.needsUpdate = true;
+      this.dustColorDirty = false;
+    }
 
     // Update spark pool
     for (let i = 0; i < SPARK_COUNT; i++) {

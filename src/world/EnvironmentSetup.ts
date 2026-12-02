@@ -158,6 +158,32 @@ const BIOME_ATMOSPHERES: Record<MapBiome, BiomeAtmosphere> = {
   },
 };
 
+const _tmpSunCol = new THREE.Color();
+const _tmpHemiCol = new THREE.Color();
+
+/**
+ * Approximate horizontal-surface linear irradiance (sun + hemisphere + RoomEnvironment IBL)
+ * matching how TrackBuilder's MeshStandardMaterial terrain is lit in each biome.
+ */
+export function getBiomeSurfaceIrradiance(
+  biome: MapBiome,
+  target = new THREE.Color()
+): THREE.Color {
+  const atmo = BIOME_ATMOSPHERES[biome] ?? BIOME_ATMOSPHERES.desert;
+  _tmpSunCol.setHex(atmo.sunColor);
+  _tmpHemiCol.setHex(atmo.hemiSky);
+  // Sun dir (65, 95, 45) normalized has N.L ~= 0.769 for a horizontal track surface
+  const sunScale = (atmo.sunIntensity * 0.769) / Math.PI;
+  const hemiScale = atmo.hemiIntensity / Math.PI;
+  const envDiffuse = atmo.envIntensity * 1.45;
+  target.setRGB(
+    _tmpSunCol.r * sunScale + _tmpHemiCol.r * hemiScale + envDiffuse,
+    _tmpSunCol.g * sunScale + _tmpHemiCol.g * hemiScale + envDiffuse,
+    _tmpSunCol.b * sunScale + _tmpHemiCol.b * hemiScale + envDiffuse
+  );
+  return target;
+}
+
 export class EnvironmentSetup {
   public readonly sunLight: THREE.DirectionalLight;
   private readonly scene: THREE.Scene;
