@@ -1025,7 +1025,7 @@ class PodManiaApp {
     if (this.raceState === 'MENU') {
       this.renderPass.scene = this.menuBackdrop.scene;
       this.renderPass.camera = this.menuBackdrop.camera;
-      this.bloomPass.strength = 0.32;
+      this.bloomPass.strength = 0.38;
     } else {
       this.renderPass.scene = this.scene;
       this.renderPass.camera = this.camera;

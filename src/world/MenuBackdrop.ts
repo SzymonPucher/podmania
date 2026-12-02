@@ -1,248 +1,338 @@
 import * as THREE from 'three';
 
+const CHUNK_LENGTH = 160;
+const CHUNK_SEGS_Z = 52;
+const CHUNK_SEGS_X = 26;
+const HALF_WIDTH = 42;
+const GATE_INTERVAL = 32;
+const FLY_SPEED = 24;
+
 /**
- * Proposition #1: "Topographic LIDAR Map (Canyon Contours)" main menu backdrop.
- * Single fullscreen procedural shader pass — zero track loaded at boot, never disappears,
- * and fills the viewport evenly so an always-centered menu card floats cleanly above it:
- * - Slowly scrolling canyon topography with mathematically uniform cyan & amber contour lines
- * - Winding dashed amber racing spline threading down the canyon floor
- * - Pulsing diamond checkpoint beacons with expanding LIDAR ping rings
- * - Gentle sweeping LIDAR scan wave & subtle edge coordinate ticks
+ * Periodic canyon centerline so chunks tile seamlessly end-to-end over CHUNK_LENGTH.
+ */
+function canyonCenterX(z: number): number {
+  const k = (Math.PI * 2) / CHUNK_LENGTH;
+  return Math.sin(z * k) * 5.2 + Math.cos(z * k * 2.0) * 2.4;
+}
+
+/**
+ * Periodic deterministic ridge height for crisp faceted low-poly canyon walls.
+ */
+function ridgeNoise(x: number, z: number): number {
+  const k = (Math.PI * 2) / CHUNK_LENGTH;
+  const a = Math.sin(x * 0.27 + z * k * 3.0) * Math.cos(x * 0.14 - z * k * 2.0);
+  const b = Math.sin(x * 0.53 - z * k * 5.0 + 1.4) * 0.5;
+  const c = Math.cos(x * 0.19 + z * k * 4.0 + 2.7) * 0.35;
+  return (a + b + c) * 0.5 + 0.5;
+}
+
+function sampleCanyonY(x: number, z: number): number {
+  const cx = canyonCenterX(z);
+  const dx = Math.abs(x - cx);
+  // Wide central trench floor (~11m wide) rising into dramatic jagged canyon cliffs on left & right
+  if (dx < 5.5) {
+    return 0;
+  }
+  const t = THREE.MathUtils.clamp((dx - 5.5) / 14.0, 0, 1);
+  const smoothWall = t * t * (3 - 2 * t);
+  const outer = THREE.MathUtils.clamp((dx - 16.0) / 18.0, 0, 1);
+  const n = ridgeNoise(x, z);
+  const rawH = smoothWall * (4.2 + n * 13.5) + outer * (3.5 + n * 8.0);
+  // Slight terracing for iconic vector trench-run silhouette
+  return Math.round(rawH * 1.25) / 1.25;
+}
+
+/**
+ * Proposition #2: "Vector Canyon Trench Run (Wireframe Flyby)" main menu backdrop.
+ * Pure 3D hidden-line-removed wireframe canyon flight — zero track loaded at boot,
+ * never disappears, and frames the always-centered menu card cleanly:
+ * - Crisp glowing cyan 3D wireframe canyon walls rushing past on left and right
+ * - Dark navy occluder mesh for clean hidden-line removal (no tangled back-face lines)
+ * - Glowing amber wireframe checkpoint gate arches flying past around the screen edges
+ * - Subtle distant vector speed streaks & horizon glow fading into deep navy fog
  */
 export class MenuBackdrop {
   public readonly scene = new THREE.Scene();
-  public readonly camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  public readonly camera = new THREE.PerspectiveCamera(60, 16 / 9, 0.2, 260);
 
-  private readonly geometry: THREE.PlaneGeometry;
-  private readonly material: THREE.ShaderMaterial;
-  private readonly mesh: THREE.Mesh;
+  private readonly chunks: THREE.Group[] = [];
+  private readonly speedLines: THREE.LineSegments;
+  private readonly speedLinePositions: Float32Array;
+  private readonly speedLineCount = 48;
+
+  private readonly disposableGeos: THREE.BufferGeometry[] = [];
+  private readonly disposableMats: THREE.Material[] = [];
+
+  private flyDist = 0;
 
   constructor() {
-    this.geometry = new THREE.PlaneGeometry(2, 2);
-    this.material = new THREE.ShaderMaterial({
-      depthTest: false,
-      depthWrite: false,
-      uniforms: {
-        uTime: { value: 0 },
-        uResolution: { value: new THREE.Vector2(1280, 720) },
-      },
-      vertexShader: `
-        varying vec2 vUv;
-        void main() {
-          vUv = uv;
-          gl_Position = vec4(position.xy, 0.0, 1.0);
-        }
-      `,
-      fragmentShader: `
-        precision highp float;
+    const bgHex = 0x040812;
+    this.scene.background = new THREE.Color(bgHex);
+    this.scene.fog = new THREE.FogExp2(bgHex, 0.0105);
 
-        uniform float uTime;
-        uniform vec2 uResolution;
+    // Build shared tileable canyon chunk geometry (dark occluder + crisp cyan wireframe + amber floor centerlines)
+    const { occluderGeo, wireGeo, floorTrackGeo, gateGeo } = this.buildChunkGeometries();
 
-        varying vec2 vUv;
-
-        float hash21(vec2 p) {
-          p = fract(p * vec2(127.1, 311.7));
-          p += dot(p, p + 34.53);
-          return fract(p.x * p.y);
-        }
-
-        float valueNoise(vec2 p) {
-          vec2 i = floor(p);
-          vec2 f = fract(p);
-          f = f * f * (3.0 - 2.0 * f);
-          float a = hash21(i);
-          float b = hash21(i + vec2(1.0, 0.0));
-          float c = hash21(i + vec2(0.0, 1.0));
-          float d = hash21(i + vec2(1.0, 1.0));
-          return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
-        }
-
-        float fbm(vec2 p) {
-          float v = 0.0;
-          float amp = 0.5;
-          mat2 rot = mat2(0.8, 0.6, -0.6, 0.8);
-          for (int i = 0; i < 4; i++) {
-            v += amp * valueNoise(p);
-            p = rot * p * 2.02;
-            amp *= 0.5;
-          }
-          return v;
-        }
-
-        // Gently winding canyon centerline (spans across the screen so it frames the centered menu)
-        float canyonCenterX(float y) {
-          return sin(y * 0.42) * 1.15 + cos(y * 0.19) * 0.62;
-        }
-
-        // Continuous topographic elevation field [0..~2.4]
-        float elevation(vec2 p) {
-          float cx = canyonCenterX(p.y);
-          float dx = abs(p.x - cx);
-
-          // Deep carved canyon channel rising into broad mesa ridges
-          float valley = smoothstep(0.32, 1.75, dx);
-          float outerMesa = smoothstep(1.35, 3.1, dx);
-
-          float nBroad = fbm(p * 0.46 + vec2(4.2, 1.7));
-          float nDetail = valueNoise(p * 1.35 + vec2(9.1, 3.3));
-
-          float h = valley * (0.45 + nBroad * 1.35) + outerMesa * (0.35 + nBroad * 0.55);
-          h += (nDetail - 0.5) * 0.12 * valley;
-          // Gentle floor variation inside the canyon channel
-          h += (1.0 - valley) * nBroad * 0.14;
-          return h;
-        }
-
-        void main() {
-          float aspect = uResolution.x / max(1.0, uResolution.y);
-          float minDim = max(1.0, min(uResolution.x, uResolution.y));
-          float pxSize = 1.0 / minDim;
-
-          // World-space map coordinates (zoomed cleanly for both desktop & mobile portrait)
-          float mapScale = aspect < 1.0 ? 3.8 : 4.2;
-          vec2 centered = (vUv - 0.5) * vec2(aspect, 1.0);
-          float scrollY = uTime * 0.24;
-          vec2 mp = centered * mapScale + vec2(0.0, scrollY);
-
-          // Sample elevation & analytical gradient for mathematically uniform contour line thickness
-          float eps = 0.014;
-          float h = elevation(mp);
-          float hx = elevation(mp + vec2(eps, 0.0)) - elevation(mp - vec2(eps, 0.0));
-          float hy = elevation(mp + vec2(0.0, eps)) - elevation(mp - vec2(0.0, eps));
-          float gradMag = max(length(vec2(hx, hy)) / (2.0 * eps), 0.08);
-
-          // 1. Deep tactical blueprint navy-slate base tinted subtly by elevation
-          vec3 colDeep = vec3(0.022, 0.045, 0.095);
-          vec3 colMid  = vec3(0.038, 0.082, 0.155);
-          vec3 colHigh = vec3(0.058, 0.118, 0.205);
-          vec3 col = mix(colDeep, colMid, smoothstep(0.05, 0.95, h));
-          col = mix(col, colHigh, smoothstep(0.95, 1.85, h));
-
-          // 2. Subtle tactical coordinate grid + crosshair intersections
-          vec2 gridUv = mp * 1.25;
-          vec2 gFrac = abs(fract(gridUv - 0.5) - 0.5);
-          float gridLine = smoothstep(0.022, 0.0, min(gFrac.x, gFrac.y));
-          col += vec3(0.14, 0.42, 0.65) * gridLine * 0.13;
-
-          vec2 crossFrac = abs(fract(mp * 0.625 - 0.5) - 0.5);
-          float crossH = smoothstep(0.018, 0.0, crossFrac.y) * smoothstep(0.09, 0.05, crossFrac.x);
-          float crossV = smoothstep(0.018, 0.0, crossFrac.x) * smoothstep(0.09, 0.05, crossFrac.y);
-          col += vec3(0.22, 0.74, 0.97) * max(crossH, crossV) * 0.28;
-
-          // 3. Sweeping LIDAR scan wave (top -> bottom) that briefly energizes contours
-          float scanPos = 1.15 - fract(uTime * 0.11) * 1.35;
-          float scanDist = vUv.y - scanPos;
-          float scanTrail = smoothstep(0.24, 0.0, scanDist) * step(0.0, scanDist);
-          float scanEdge = exp(-abs(scanDist) * 110.0);
-          float scanBoost = 1.0 + scanTrail * 0.65 + scanEdge * 1.35;
-
-          // 4. Crisp anti-aliased Topographic Elevation Contours
-          float minorFreq = 12.5;
-          float minorPhase = abs(fract(h * minorFreq + 0.5) - 0.5);
-          float minorDist = minorPhase / (gradMag * minorFreq);
-          float minorWidth = pxSize * mapScale * 1.05;
-          float minorLine = smoothstep(minorWidth * 1.65, minorWidth * 0.35, minorDist);
-
-          float majorFreq = 3.125; // Every 4th contour is an index contour
-          float majorPhase = abs(fract(h * majorFreq + 0.5) - 0.5);
-          float majorDist = majorPhase / (gradMag * majorFreq);
-          float majorWidth = pxSize * mapScale * 1.55;
-          float majorLine = smoothstep(majorWidth * 1.7, majorWidth * 0.35, majorDist);
-
-          // Color palette: cyan canyon contours transitioning to warm amber on high ridge peaks
-          float peakMix = smoothstep(1.18, 1.68, h);
-          vec3 cyanMinor = vec3(0.22, 0.74, 0.97);   // #38bdf8
-          vec3 cyanMajor = vec3(0.49, 0.83, 0.99);   // #7dd3fc
-          vec3 amberPeak = vec3(0.98, 0.68, 0.15);   // #f59e0b / #fbbf24
-
-          vec3 minorCol = mix(cyanMinor, amberPeak, peakMix * 0.75);
-          vec3 majorCol = mix(cyanMajor, amberPeak, peakMix);
-
-          col += minorCol * minorLine * 0.36 * scanBoost;
-          col += majorCol * majorLine * 0.68 * scanBoost;
-
-          // Subtle LIDAR scan beam glow overlay
-          col += vec3(0.22, 0.74, 0.97) * (scanTrail * 0.055 + scanEdge * 0.22);
-
-          // 5. Dashed Racing Line Spline winding down the canyon channel
-          float cx = canyonCenterX(mp.y);
-          float cxSlope = (canyonCenterX(mp.y + 0.02) - canyonCenterX(mp.y - 0.02)) / 0.04;
-          float perpDist = abs(mp.x - cx) / sqrt(1.0 + cxSlope * cxSlope);
-
-          // Soft canyon-track corridor aura
-          float trackAura = exp(-perpDist * 5.2) * 0.16;
-          col += vec3(0.22, 0.74, 0.97) * trackAura;
-
-          // Animated amber dashed center racing line
-          float dashCycle = fract(mp.y * 2.2 - uTime * 1.15);
-          float dashMask = smoothstep(0.04, 0.1, dashCycle) * smoothstep(0.62, 0.56, dashCycle);
-          float splineWidth = pxSize * mapScale * 1.8;
-          float splineCore = smoothstep(splineWidth * 1.8, splineWidth * 0.35, perpDist) * dashMask;
-          col += vec3(0.98, 0.75, 0.14) * splineCore * 0.85;
-
-          // 6. Pulsing Checkpoint Gate Beacons spaced along the canyon spline
-          float gateSpacing = 2.1;
-          float gateIdx = floor(mp.y / gateSpacing + 0.5);
-          float gateY = gateIdx * gateSpacing;
-          vec2 gatePos = vec2(canyonCenterX(gateY), gateY);
-          vec2 gd = mp - gatePos;
-          float diamond = abs(gd.x) + abs(gd.y);
-          float radial = length(gd);
-
-          // Crisp hollow diamond marker
-          float diaRing = smoothstep(0.032, 0.008, abs(diamond - 0.11));
-          float diaDot = smoothstep(0.035, 0.01, radial);
-
-          // Expanding concentric LIDAR ping ring per gate
-          float pingPhase = fract(uTime * 0.45 + gateIdx * 0.37);
-          float pingRadius = 0.10 + pingPhase * 0.42;
-          float pingFade = (1.0 - pingPhase) * (1.0 - pingPhase);
-          float pingRing = smoothstep(0.024, 0.005, abs(radial - pingRadius)) * pingFade;
-
-          vec3 gateCol = mod(gateIdx, 2.0) < 0.5
-            ? vec3(0.98, 0.75, 0.14)   // Amber checkpoint
-            : vec3(0.38, 0.85, 0.99);  // Cyan checkpoint
-          col += gateCol * (diaRing * 0.95 + diaDot * 0.85 + pingRing * 0.65);
-
-          // 7. Subtle edge elevation ruler ticks along far left & right margins
-          float edgeLeft = smoothstep(0.022, 0.0, vUv.x);
-          float edgeRight = smoothstep(0.022, 0.0, 1.0 - vUv.x);
-          float edgeMask = max(edgeLeft, edgeRight);
-          if (edgeMask > 0.001) {
-            float tickCoord = (vUv.y * 28.0) + uTime * 1.6;
-            float tickMinor = smoothstep(0.09, 0.0, abs(fract(tickCoord) - 0.5));
-            float tickMajor = smoothstep(0.07, 0.0, abs(fract(tickCoord * 0.25) - 0.5));
-            float tickLen = mix(0.011, 0.02, tickMajor);
-            float inTick = step(min(vUv.x, 1.0 - vUv.x), tickLen);
-            col += vec3(0.35, 0.78, 0.98) * inTick * max(tickMinor * 0.32, tickMajor * 0.72);
-          }
-
-          // Gentle radial vignette so the centered menu card sits with crisp contrast
-          vec2 vigUv = vUv - 0.5;
-          float vig = 1.0 - dot(vigUv, vigUv) * 0.55;
-          col *= clamp(vig, 0.58, 1.0);
-
-          gl_FragColor = vec4(col, 1.0);
-        }
-      `,
+    const occluderMat = new THREE.MeshBasicMaterial({
+      color: bgHex,
+      polygonOffset: true,
+      polygonOffsetFactor: 1.5,
+      polygonOffsetUnits: 1.5,
     });
+    const wireMat = new THREE.LineBasicMaterial({
+      color: 0x38bdf8,
+      transparent: true,
+      opacity: 0.72,
+    });
+    const floorTrackMat = new THREE.LineBasicMaterial({
+      color: 0x7dd3fc,
+      transparent: true,
+      opacity: 0.85,
+    });
+    const gateMat = new THREE.LineBasicMaterial({
+      color: 0xfbbf24,
+      transparent: true,
+      opacity: 0.95,
+    });
+    this.disposableMats.push(occluderMat, wireMat, floorTrackMat, gateMat);
 
-    this.mesh = new THREE.Mesh(this.geometry, this.material);
-    this.mesh.frustumCulled = false;
-    this.scene.add(this.mesh);
+    // Two seamlessly tiling chunks leapfrogging forward
+    for (let c = 0; c < 2; c++) {
+      const group = new THREE.Group();
+      const occMesh = new THREE.Mesh(occluderGeo, occluderMat);
+      const wireLines = new THREE.LineSegments(wireGeo, wireMat);
+      const trackLines = new THREE.LineSegments(floorTrackGeo, floorTrackMat);
+      const gateLines = new THREE.LineSegments(gateGeo, gateMat);
+      group.add(occMesh, wireLines, trackLines, gateLines);
+      group.position.z = -c * CHUNK_LENGTH;
+      this.scene.add(group);
+      this.chunks.push(group);
+    }
+
+    // Subtle high-altitude vector speed streaks rushing overhead & flanking the trench
+    const speedGeo = new THREE.BufferGeometry();
+    this.speedLinePositions = new Float32Array(this.speedLineCount * 6);
+    for (let i = 0; i < this.speedLineCount; i++) {
+      this.resetSpeedLine(i, -Math.random() * 180);
+    }
+    speedGeo.setAttribute('position', new THREE.BufferAttribute(this.speedLinePositions, 3));
+    const speedMat = new THREE.LineBasicMaterial({
+      color: 0x7dd3fc,
+      transparent: true,
+      opacity: 0.34,
+    });
+    this.disposableGeos.push(speedGeo);
+    this.disposableMats.push(speedMat);
+    this.speedLines = new THREE.LineSegments(speedGeo, speedMat);
+    this.speedLines.frustumCulled = false;
+    this.scene.add(this.speedLines);
+
+    this.update(0, 0.016);
+  }
+
+  private buildChunkGeometries(): {
+    occluderGeo: THREE.BufferGeometry;
+    wireGeo: THREE.BufferGeometry;
+    floorTrackGeo: THREE.BufferGeometry;
+    gateGeo: THREE.BufferGeometry;
+  } {
+    const cols = CHUNK_SEGS_X + 1;
+    const rows = CHUNK_SEGS_Z + 1;
+    const positions = new Float32Array(cols * rows * 3);
+
+    for (let iz = 0; iz < rows; iz++) {
+      const z = -(iz / CHUNK_SEGS_Z) * CHUNK_LENGTH;
+      const cx = canyonCenterX(z);
+      for (let ix = 0; ix < cols; ix++) {
+        // Non-uniform X distribution: denser near canyon rim & walls, clean flat corridor in center
+        const u = (ix / CHUNK_SEGS_X) * 2 - 1; // [-1..1]
+        const shaped = Math.sign(u) * Math.pow(Math.abs(u), 1.32);
+        const x = cx + shaped * HALF_WIDTH;
+        const y = sampleCanyonY(x, z);
+
+        const idx = (iz * cols + ix) * 3;
+        positions[idx] = x;
+        positions[idx + 1] = y;
+        positions[idx + 2] = z;
+      }
+    }
+
+    // Triangle indices for hidden-line occluder mesh
+    const triIndices: number[] = [];
+    // Clean quad wireframe line indices (longitudinal + cross-section ribs — cleaner than diagonal triangulated soup)
+    const wireVerts: number[] = [];
+
+    for (let iz = 0; iz < CHUNK_SEGS_Z; iz++) {
+      for (let ix = 0; ix < CHUNK_SEGS_X; ix++) {
+        const a = iz * cols + ix;
+        const b = a + 1;
+        const c = (iz + 1) * cols + ix;
+        const d = c + 1;
+
+        triIndices.push(a, b, c, b, d, c);
+
+        // Longitudinal segment (a -> c)
+        wireVerts.push(
+          positions[a * 3], positions[a * 3 + 1], positions[a * 3 + 2],
+          positions[c * 3], positions[c * 3 + 1], positions[c * 3 + 2]
+        );
+        // Cross-section rib (a -> b)
+        wireVerts.push(
+          positions[a * 3], positions[a * 3 + 1], positions[a * 3 + 2],
+          positions[b * 3], positions[b * 3 + 1], positions[b * 3 + 2]
+        );
+      }
+      // Rightmost longitudinal edge
+      const aRight = iz * cols + CHUNK_SEGS_X;
+      const cRight = (iz + 1) * cols + CHUNK_SEGS_X;
+      wireVerts.push(
+        positions[aRight * 3], positions[aRight * 3 + 1], positions[aRight * 3 + 2],
+        positions[cRight * 3], positions[cRight * 3 + 1], positions[cRight * 3 + 2]
+      );
+    }
+
+    const occluderGeo = new THREE.BufferGeometry();
+    occluderGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    occluderGeo.setIndex(triIndices);
+
+    const wireGeo = new THREE.BufferGeometry();
+    wireGeo.setAttribute('position', new THREE.Float32BufferAttribute(wireVerts, 3));
+
+    // Twin bright canyon floor racing edge rails + center dashed line
+    const floorVerts: number[] = [];
+    for (let iz = 0; iz < CHUNK_SEGS_Z; iz++) {
+      const z0 = -(iz / CHUNK_SEGS_Z) * CHUNK_LENGTH;
+      const z1 = -((iz + 1) / CHUNK_SEGS_Z) * CHUNK_LENGTH;
+      const cx0 = canyonCenterX(z0);
+      const cx1 = canyonCenterX(z1);
+
+      // Left & right floor curb lines
+      floorVerts.push(cx0 - 4.8, 0.06, z0, cx1 - 4.8, 0.06, z1);
+      floorVerts.push(cx0 + 4.8, 0.06, z0, cx1 + 4.8, 0.06, z1);
+
+      // Dashed centerline
+      if (iz % 2 === 0) {
+        floorVerts.push(cx0, 0.06, z0, cx1, 0.06, z1);
+      }
+    }
+    const floorTrackGeo = new THREE.BufferGeometry();
+    floorTrackGeo.setAttribute('position', new THREE.Float32BufferAttribute(floorVerts, 3));
+
+    // Glowing amber wireframe checkpoint gate arches spaced cleanly along the trench
+    const gateVerts: number[] = [];
+    const gateCount = Math.floor(CHUNK_LENGTH / GATE_INTERVAL);
+    for (let g = 0; g < gateCount; g++) {
+      const gz = -(g * GATE_INTERVAL + GATE_INTERVAL * 0.5);
+      const cx = canyonCenterX(gz);
+      const wOuter = 6.2;
+      const wTop = 4.4;
+      const hMid = 6.2;
+      const hTop = 8.4;
+      const depth = 0.65;
+
+      // Double-frame arch (front & back ring connected by struts for crisp 3D depth)
+      for (const dz of [-depth * 0.5, depth * 0.5]) {
+        const z = gz + dz;
+        // Left pylon -> angled shoulder -> top crossbar -> right shoulder -> right pylon
+        gateVerts.push(
+          cx - wOuter, 0.05, z, cx - wOuter, hMid, z,
+          cx - wOuter, hMid, z, cx - wTop, hTop, z,
+          cx - wTop, hTop, z, cx + wTop, hTop, z,
+          cx + wTop, hTop, z, cx + wOuter, hMid, z,
+          cx + wOuter, hMid, z, cx + wOuter, 0.05, z
+        );
+      }
+
+      // Struts linking front and back frames
+      const zF = gz - depth * 0.5;
+      const zB = gz + depth * 0.5;
+      gateVerts.push(
+        cx - wOuter, hMid, zF, cx - wOuter, hMid, zB,
+        cx - wTop, hTop, zF, cx - wTop, hTop, zB,
+        cx + wTop, hTop, zF, cx + wTop, hTop, zB,
+        cx + wOuter, hMid, zF, cx + wOuter, hMid, zB
+      );
+
+      // Inner chevron accent ticks on the pylons
+      for (const side of [-1, 1]) {
+        const px = cx + side * wOuter;
+        const inward = -side * 0.9;
+        for (const cy of [2.2, 4.2]) {
+          gateVerts.push(
+            px, cy, gz, px + inward, cy + 0.55, gz,
+            px + inward, cy + 0.55, gz, px, cy + 1.1, gz
+          );
+        }
+      }
+    }
+    const gateGeo = new THREE.BufferGeometry();
+    gateGeo.setAttribute('position', new THREE.Float32BufferAttribute(gateVerts, 3));
+
+    this.disposableGeos.push(occluderGeo, wireGeo, floorTrackGeo, gateGeo);
+    return { occluderGeo, wireGeo, floorTrackGeo, gateGeo };
+  }
+
+  private resetSpeedLine(index: number, zPos: number): void {
+    const side = Math.random() < 0.5 ? -1 : 1;
+    const x = side * (6 + Math.random() * 24);
+    const y = 3.5 + Math.random() * 14;
+    const len = 3.5 + Math.random() * 6.5;
+    const i6 = index * 6;
+    this.speedLinePositions[i6] = x;
+    this.speedLinePositions[i6 + 1] = y;
+    this.speedLinePositions[i6 + 2] = zPos;
+    this.speedLinePositions[i6 + 3] = x;
+    this.speedLinePositions[i6 + 4] = y;
+    this.speedLinePositions[i6 + 5] = zPos - len;
   }
 
   public setSize(width: number, height: number): void {
-    this.material.uniforms.uResolution.value.set(Math.max(1, width), Math.max(1, height));
+    const aspect = Math.max(0.35, width / Math.max(1, height));
+    this.camera.aspect = aspect;
+    // Slightly wider FOV on portrait mobile so both canyon walls & amber gates frame the card
+    this.camera.fov = aspect < 1.0 ? 74 : 60;
+    this.camera.updateProjectionMatrix();
   }
 
-  public update(elapsed: number, _dt: number): void {
-    this.material.uniforms.uTime.value = elapsed;
+  public update(elapsed: number, dt: number): void {
+    this.flyDist = (this.flyDist + dt * FLY_SPEED) % CHUNK_LENGTH;
+
+    // Position the two seamless canyon chunks so they glide smoothly past the camera
+    this.chunks[0].position.z = this.flyDist;
+    this.chunks[1].position.z = this.flyDist - CHUNK_LENGTH;
+
+    // Sample the exact canyon centerline at the camera's current local Z along the repeating tile
+    const localZ = -this.flyDist;
+    const camX = canyonCenterX(localZ);
+    const lookZ = localZ - 26;
+    const lookX = canyonCenterX(lookZ);
+    const slope = (lookX - camX) / 26;
+
+    this.camera.position.set(
+      camX,
+      3.5 + Math.sin(elapsed * 0.85) * 0.16,
+      0
+    );
+    this.camera.lookAt(lookX, 2.85, -26);
+    // Gentle bank into canyon bends (never rotating!)
+    this.camera.rotation.z += THREE.MathUtils.clamp(-slope * 0.22, -0.075, 0.075);
+
+    // Advance subtle overhead vector speed streaks
+    const pos = this.speedLinePositions;
+    const dz = dt * FLY_SPEED * 1.45;
+    for (let i = 0; i < this.speedLineCount; i++) {
+      const i6 = i * 6;
+      pos[i6 + 2] += dz;
+      pos[i6 + 5] += dz;
+      if (pos[i6 + 5] > 4) {
+        this.resetSpeedLine(i, -165 - Math.random() * 40);
+      }
+    }
+    (this.speedLines.geometry.attributes.position as THREE.BufferAttribute).needsUpdate = true;
   }
 
   public dispose(): void {
-    this.geometry.dispose();
-    this.material.dispose();
+    for (const g of this.disposableGeos) g.dispose();
+    for (const m of this.disposableMats) m.dispose();
   }
 }
