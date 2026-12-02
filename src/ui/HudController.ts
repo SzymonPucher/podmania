@@ -225,7 +225,6 @@ export class HudController {
     document.getElementById('btn-menu-options')?.addEventListener('click', () => this.setMenuScreen('options'));
     document.getElementById('btn-options-back')?.addEventListener('click', () => this.setMenuScreen('home'));
     document.getElementById('btn-pod-back')?.addEventListener('click', () => this.setMenuScreen('home'));
-    document.getElementById('btn-pod-next')?.addEventListener('click', () => this.setMenuScreen('difficulty'));
     document.getElementById('btn-diff-back')?.addEventListener('click', () => this.setMenuScreen('pod'));
     document.getElementById('btn-map-back')?.addEventListener('click', () => this.setMenuScreen('difficulty'));
     document.getElementById('btn-lb-back')?.addEventListener('click', () => this.setMenuScreen(this.lbReturnScreen));
@@ -542,6 +541,7 @@ export class HudController {
 
       card.addEventListener('click', () => {
         this.actions.onSelectModification(mod.id);
+        this.setMenuScreen('difficulty');
       });
 
       this.modGridEl.appendChild(card);
