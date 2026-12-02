@@ -804,13 +804,21 @@ class PodManiaApp {
 
       if (this.raceState === 'COUNTDOWN' || this.raceState === 'RACING') {
         const st = this.physics.state;
+        const nearSlice = this.track.findNearestSlice(st.pos.x, st.pos.z, st.pos.y);
+        const lateralOffset =
+          (st.pos.x - nearSlice.center.x) * nearSlice.right.x +
+          (st.pos.z - nearSlice.center.z) * nearSlice.right.z;
         this.podMesh.update(st, dt, this.elapsedTime);
-        this.podVfx.update(st, dt);
+        this.podVfx.update(st, dt, {
+          feature: nearSlice.feature,
+          lateralOffset,
+          canyonWidth: nearSlice.canyonWidth,
+          distance: nearSlice.distance,
+        });
         this.chaseCam.update(this.camera, st, dt);
-        const nearFeat = this.track?.findNearestSlice(st.pos.x, st.pos.z, st.pos.y).feature;
-        const inCave = nearFeat === 'cave' || nearFeat === 'stalactite_corridor';
-        this.track?.update(st.pos, this.elapsedTime, dt);
-        this.checkpoints?.updateVisuals(this.elapsedTime);
+        const inCave = nearSlice.feature === 'cave' || nearSlice.feature === 'stalactite_corridor';
+        this.track.update(st.pos, this.elapsedTime, dt);
+        this.checkpoints.updateVisuals(this.elapsedTime);
         this.env.update(st.pos, inCave, this.elapsedTime, dt);
         this.audio.updateEngines(
           st.pLeft,

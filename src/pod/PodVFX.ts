@@ -1,6 +1,122 @@
 import * as THREE from 'three';
-import type { MapBiome, PodTelemetry } from '../types';
+import type { MapBiome, PodTelemetry, TrackFeature } from '../types';
 import { getHullMalfunctionTier } from './PodConfig';
+
+export interface SurfaceSampleContext {
+  feature: TrackFeature;
+  lateralOffset: number;
+  canyonWidth: number;
+  distance: number;
+}
+
+export interface SurfaceDebrisProfile {
+  dustMultiplier: number;
+  scaleMultiplier: number;
+  waterSpray: boolean;
+}
+
+const BIOME_DEBRIS_BASE: Record<MapBiome, number> = {
+  desert: 1.0,
+  desert_geode: 0.95,
+  badlands: 0.9,
+  volcanic: 0.78,
+  starlight: 0.72,
+  glacier: 0.65,
+  skyway: 0.38,
+};
+
+export function computeSurfaceDebrisProfile(
+  biome: MapBiome,
+  ctx?: SurfaceSampleContext
+): SurfaceDebrisProfile {
+  const biomeBase = BIOME_DEBRIS_BASE[biome] ?? 1.0;
+  if (!ctx) {
+    return { dustMultiplier: biomeBase, scaleMultiplier: 1.0, waterSpray: false };
+  }
+
+  const { feature, lateralOffset, canyonWidth, distance } = ctx;
+  const halfW = Math.max(1, canyonWidth * 0.5);
+  const uFloor = Math.min(1, Math.abs(lateralOffset) / halfW);
+
+  switch (feature) {
+    case 'void_gap':
+      return { dustMultiplier: 0, scaleMultiplier: 0, waterSpray: false };
+    case 'bridge_deck':
+      return { dustMultiplier: 0.04, scaleMultiplier: 0.6, waterSpray: false };
+    case 'spiral_helix':
+      return { dustMultiplier: 0.06, scaleMultiplier: 0.62, waterSpray: false };
+    case 'wallride_bowl':
+      return { dustMultiplier: 0.12, scaleMultiplier: 0.68, waterSpray: false };
+    case 'crumbling_bridge':
+      return { dustMultiplier: 0.22, scaleMultiplier: 0.72, waterSpray: false };
+
+    case 'off_camber':
+      return { dustMultiplier: 0.28 * (0.5 + 0.5 * biomeBase), scaleMultiplier: 0.78, waterSpray: false };
+    case 'half_pipe':
+      return { dustMultiplier: 0.35 * (0.5 + 0.5 * biomeBase), scaleMultiplier: 0.8, waterSpray: false };
+    case 'cliff_drop':
+      return { dustMultiplier: 0.4 * (0.5 + 0.5 * biomeBase), scaleMultiplier: 0.82, waterSpray: false };
+    case 'tabletop_jump':
+      return { dustMultiplier: 0.42 * (0.5 + 0.5 * biomeBase), scaleMultiplier: 0.82, waterSpray: false };
+    case 'stepped_cascade':
+      return { dustMultiplier: 0.45 * (0.5 + 0.5 * biomeBase), scaleMultiplier: 0.84, waterSpray: false };
+    case 'jump_lip':
+      return { dustMultiplier: 0.48 * (0.5 + 0.5 * biomeBase), scaleMultiplier: 0.85, waterSpray: false };
+    case 'cave':
+    case 'stalactite_corridor':
+      return { dustMultiplier: 0.52 * (0.5 + 0.5 * biomeBase), scaleMultiplier: 0.86, waterSpray: false };
+    case 'crosswind_zone':
+      return { dustMultiplier: 0.55 * (0.5 + 0.5 * biomeBase), scaleMultiplier: 0.88, waterSpray: false };
+
+    case 'sand_dunes':
+      return { dustMultiplier: 1.35 * Math.max(0.75, biomeBase), scaleMultiplier: 1.12, waterSpray: false };
+    case 'whoops_section':
+      return { dustMultiplier: 1.25 * Math.max(0.75, biomeBase), scaleMultiplier: 1.08, waterSpray: false };
+    case 'rough_scree':
+      return { dustMultiplier: 1.2 * Math.max(0.75, biomeBase), scaleMultiplier: 1.05, waterSpray: false };
+    case 'debris_field':
+      return { dustMultiplier: 1.15 * Math.max(0.75, biomeBase), scaleMultiplier: 1.05, waterSpray: false };
+
+    case 'asymmetric_fork':
+      return lateralOffset < -3.5
+        ? { dustMultiplier: 0.06, scaleMultiplier: 0.62, waterSpray: false }
+        : { dustMultiplier: 1.0 * biomeBase, scaleMultiplier: 1.0, waterSpray: false };
+
+    case 'silt_trench': {
+      const ribbonCenter = Math.sin(distance * 0.045) * halfW * 0.42;
+      return Math.abs(lateralOffset - ribbonCenter) <= 4.8
+        ? { dustMultiplier: 0.35, scaleMultiplier: 0.75, waterSpray: false }
+        : { dustMultiplier: 1.3, scaleMultiplier: 1.1, waterSpray: false };
+    }
+
+    case 'hazard_pit':
+      return uFloor < 0.42
+        ? { dustMultiplier: 0.15, scaleMultiplier: 0.7, waterSpray: false }
+        : { dustMultiplier: 0.45, scaleMultiplier: 0.8, waterSpray: false };
+
+    case 'water_ford':
+      return { dustMultiplier: 0.08, scaleMultiplier: 0.65, waterSpray: true };
+
+    case 'double_apex':
+    case 'funnel_squeeze':
+    case 'split_terrace':
+      return { dustMultiplier: 0.85 * biomeBase, scaleMultiplier: 0.94, waterSpray: false };
+
+    case 'landing_slope':
+    case 'finish_basin':
+    case 'rock_arch_sequence':
+    case 'ridge_split':
+    case 'half_rock_left':
+    case 'half_rock_right':
+      return { dustMultiplier: 0.95 * biomeBase, scaleMultiplier: 0.98, waterSpray: false };
+
+    case 'normal':
+    case 'chasm_floor':
+    case 'pillar_slalom':
+    default:
+      return { dustMultiplier: 1.0 * biomeBase, scaleMultiplier: 1.0, waterSpray: false };
+  }
+}
 
 interface Particle {
   active: boolean;
@@ -45,7 +161,9 @@ export class PodVFX {
   private readonly coolantPool: Particle[] = [];
   private coolantCursor = 0;
   private coolantAccum = 0;
+  private waterSprayAccum = 0;
   private nitroSparkAccum = 0;
+  private currentBiome: MapBiome = 'desert';
 
   private readonly shockRing: THREE.Mesh;
   private shockAge = -1;
@@ -236,6 +354,7 @@ export class PodVFX {
   }
 
   public setBiomeDustColor(biome: MapBiome): void {
+    this.currentBiome = biome;
     const mat = this.dustMesh.material as THREE.MeshLambertMaterial;
     const pairs: Record<MapBiome, [number, number]> = {
       desert: [0xfff1d6, 0x7a3e20],
@@ -476,12 +595,14 @@ export class PodVFX {
     this.blastRing.visible = false;
     this.wreckFlameAccum = 0;
     this.wreckSmokeAccum = 0;
+    this.dustSpawnAccum = 0;
+    this.waterSprayAccum = 0;
     this.malfunctionSmokeAccum = 0;
     this.malfunctionSparkAccum = 0;
     this.malfunctionBackfireAccum = 0;
   }
 
-  public update(t: PodTelemetry, dt: number): void {
+  public update(t: PodTelemetry, dt: number, surfaceCtx?: SurfaceSampleContext): void {
     // Overheated engine flame-spitting bursts (per engine)
     this.flameAccumLeft = this.updateEngineOverheatFlames(
       t,
@@ -588,9 +709,10 @@ export class PodVFX {
       this.overloadSparkAccum = 0;
     }
 
-    // Spawn twin dust ribbons beneath engines when hovering close to dirt
-    if (t.clearance < 3.0 && t.speedMs > 8) {
-      this.dustSpawnAccum += dt * (38 + t.speedMs * 1.45);
+    // Spawn twin dust/debris or water spray ribbons beneath engines when hovering close to surface
+    const profile = computeSurfaceDebrisProfile(this.currentBiome, surfaceCtx);
+    if (t.clearance < 3.0 && t.speedMs > 8 && profile.dustMultiplier > 0.001) {
+      this.dustSpawnAccum += dt * (38 + t.speedMs * 1.45) * profile.dustMultiplier;
       this.tmpRight.set(Math.cos(t.yaw), 0, -Math.sin(t.yaw));
       const fwdX = -Math.sin(t.yaw);
       const fwdZ = -Math.cos(t.yaw);
@@ -613,9 +735,41 @@ export class PodVFX {
             1.6 + Math.random() * 2.2,
             (Math.random() - 0.5) * 4
           );
-          p.scale = 0.6 + Math.random() * 0.6;
+          p.scale = (0.6 + Math.random() * 0.6) * profile.scaleMultiplier;
         }
       }
+    } else {
+      this.dustSpawnAccum = 0;
+    }
+
+    if (profile.waterSpray && t.clearance < 3.0 && t.speedMs > 8) {
+      this.waterSprayAccum += dt * (18 + t.speedMs * 0.75);
+      this.tmpRight.set(Math.cos(t.yaw), 0, -Math.sin(t.yaw));
+      const fwdX = -Math.sin(t.yaw);
+      const fwdZ = -Math.cos(t.yaw);
+      while (this.waterSprayAccum >= 1) {
+        this.waterSprayAccum -= 1;
+        for (const side of [-1.35, 1.35]) {
+          const p = this.coolantPool[this.coolantCursor];
+          this.coolantCursor = (this.coolantCursor + 1) % COOLANT_COUNT;
+          p.active = true;
+          p.age = 0;
+          p.life = 0.32 + Math.random() * 0.22;
+          p.pos.set(
+            t.pos.x + this.tmpRight.x * side + fwdX * 1.2 + (Math.random() - 0.5) * 0.5,
+            t.groundHeight + 0.35,
+            t.pos.z + this.tmpRight.z * side + fwdZ * 1.2 + (Math.random() - 0.5) * 0.5
+          );
+          p.vel.set(
+            t.vel.x * 0.32 - fwdX * (4 + Math.random() * 4) + side * (1.2 + Math.random() * 1.8),
+            2.4 + Math.random() * 2.8,
+            t.vel.z * 0.32 - fwdZ * (4 + Math.random() * 4) + (Math.random() - 0.5) * 3
+          );
+          p.scale = 0.55 + Math.random() * 0.45;
+        }
+      }
+    } else {
+      this.waterSprayAccum = 0;
     }
 
     this.stepParticlesOnly(dt);
