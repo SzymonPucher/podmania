@@ -155,3 +155,35 @@ export function loadAllMapRecordsFromCookies(
   }
   return records;
 }
+
+const AUDIO_PREFS_COOKIE_NAME = 'pm_audio';
+
+export interface AudioPrefs {
+  sfxVolume: number;
+  musicVolume: number;
+}
+
+function clampUnit(v: number): number {
+  return Math.max(0, Math.min(1, v));
+}
+
+/** Persists device-wide audio volumes as "sfxPct|musicPct" (e.g. "80|50"). */
+export function saveAudioPrefsToCookie(prefs: AudioPrefs): void {
+  const sfxPct = Math.round(clampUnit(prefs.sfxVolume) * 100);
+  const musicPct = Math.round(clampUnit(prefs.musicVolume) * 100);
+  setCookie(AUDIO_PREFS_COOKIE_NAME, `${sfxPct}|${musicPct}`, ONE_YEAR_SEC);
+}
+
+export function loadAudioPrefsFromCookie(): AudioPrefs | null {
+  const raw = getAllCookies()[AUDIO_PREFS_COOKIE_NAME];
+  if (!raw) return null;
+  const parts = raw.split('|');
+  if (parts.length !== 2) return null;
+  const sfxPct = Number(parts[0]);
+  const musicPct = Number(parts[1]);
+  if (!Number.isFinite(sfxPct) || !Number.isFinite(musicPct)) return null;
+  return {
+    sfxVolume: clampUnit(sfxPct / 100),
+    musicVolume: clampUnit(musicPct / 100),
+  };
+}

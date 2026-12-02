@@ -10,7 +10,7 @@ import { GoogleAuthManager } from './core/GoogleAuthManager';
 import { InputManager } from './core/InputManager';
 import { LeaderboardService } from './core/LeaderboardService';
 import { computeMedalAndScore } from './core/Scoring';
-import { compareMedals, StorageManager } from './core/StorageManager';
+import { StorageManager } from './core/StorageManager';
 import { getMapById } from './maps/mapRegistry';
 import { FIXED_DT, WRECK_ANIM_DURATION_SEC } from './pod/PodConfig';
 import { PodDisassembly } from './pod/PodDisassembly';
@@ -30,12 +30,27 @@ import { CheckpointSystem } from './world/CheckpointSystem';
 import { EnvironmentSetup } from './world/EnvironmentSetup';
 import { TrackBuilder } from './world/TrackBuilder';
 
+/** Resolves after the browser has had a chance to render a frame (with a fallback for hidden tabs). */
+function waitForPaint(): Promise<void> {
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      resolve();
+    };
+    requestAnimationFrame(() => window.setTimeout(finish, 0));
+    window.setTimeout(finish, 250);
+  });
+}
+
 class PodManiaApp {
   private readonly appEl: HTMLElement;
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene: THREE.Scene;
   private readonly camera: THREE.PerspectiveCamera;
   private readonly composer: EffectComposer;
+  private readonly bloomPass: UnrealBloomPass;
   private readonly env: EnvironmentSetup;
 
   private readonly auth = new GoogleAuthManager();
@@ -70,6 +85,9 @@ class PodManiaApp {
   private lastFrameTime = performance.now();
   private elapsedTime = 0;
   private bootLoaderDismissed = false;
+  private isLoadingMap = false;
+  private fpsFrameCount = 0;
+  private fpsSampleStart = performance.now();
 
   private readonly tmpWreckFocusPos = new THREE.Vector3();
   private readonly tmpWreckFocusVel = new THREE.Vector3();
@@ -109,18 +127,19 @@ class PodManiaApp {
     this.scene.add(this.disassembly.group);
     this.scene.add(this.podVfx.group);
 
-    // Post-processing with subtle bloom for plasma binder, jets & gates
+    // Post-processing with quarter-res bloom (UnrealBloomPass.setSize halves its input internally)
     this.composer = new EffectComposer(this.renderer);
     this.composer.setPixelRatio(initDpr);
     this.composer.setSize(initW, initH);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
-    const bloom = new UnrealBloomPass(
-      new THREE.Vector2(initW, initH),
+    this.bloomPass = new UnrealBloomPass(
+      new THREE.Vector2(Math.max(1, Math.floor(initW / 2)), Math.max(1, Math.floor(initH / 2))),
       0.35,
       0.35,
       1.05
     );
-    this.composer.addPass(bloom);
+    this.composer.addPass(this.bloomPass);
+    this.setBloomQuarterRes(initW, initH, initDpr);
     this.composer.addPass(new OutputPass());
 
     this.input = new InputManager({
@@ -238,9 +257,11 @@ class PodManiaApp {
   private loadMapScene(mapId: string): void {
     if (this.track) {
       this.scene.remove(this.track.group);
+      this.track.dispose();
     }
     if (this.checkpoints) {
       this.scene.remove(this.checkpoints.group);
+      this.checkpoints.dispose();
     }
 
     this.activeMap = getMapById(mapId);
@@ -251,7 +272,8 @@ class PodManiaApp {
     this.checkpoints = new CheckpointSystem(
       this.track,
       this.activeMap.laps ?? 1,
-      Boolean(this.activeMap.isLoop)
+      Boolean(this.activeMap.isLoop),
+      biome
     );
 
     this.scene.add(this.track.group);
@@ -269,12 +291,83 @@ class PodManiaApp {
   }
 
   private loadAndStartMap(mapId: string): void {
+    if (this.isLoadingMap) return;
     this.audio.unlock();
     if (this.activeMap.id !== mapId || !this.track) {
-      this.loadMapScene(mapId);
+      void this.loadMapWithLoadingScreen(mapId);
+      return;
     }
     this.audio.startRaceMusic();
     this.startCountdown();
+  }
+
+  /**
+   * Builds the track behind a full-screen loading overlay so the heavy synchronous
+   * geometry generation and shader compilation do not appear as a frozen menu.
+   */
+  private async loadMapWithLoadingScreen(mapId: string): Promise<void> {
+    this.isLoadingMap = true;
+    const shownAt = performance.now();
+    const map = getMapById(mapId);
+    this.input.clearAll();
+    (document.activeElement as HTMLElement | null)?.blur();
+    this.showRaceLoader(map.name, map.subtitle);
+
+    try {
+      // Let the overlay fade in and paint before blocking the main thread.
+      this.setRaceLoaderStatus('Building track');
+      await waitForPaint();
+      await waitForPaint();
+      this.loadMapScene(mapId);
+
+      this.setRaceLoaderStatus('Warming up turbines');
+      await waitForPaint();
+      try {
+        await this.renderer.compileAsync(this.scene, this.camera);
+      } catch {
+        this.renderer.compile(this.scene, this.camera);
+      }
+
+      // Allow a couple of real frames to render (texture uploads) while still hidden.
+      await waitForPaint();
+      await waitForPaint();
+
+      const minVisibleMs = 450;
+      const elapsed = performance.now() - shownAt;
+      if (elapsed < minVisibleMs) {
+        await new Promise((resolve) => window.setTimeout(resolve, minVisibleMs - elapsed));
+      }
+    } finally {
+      this.isLoadingMap = false;
+      this.hideRaceLoader();
+    }
+
+    if (this.raceState !== 'MENU') return;
+    this.audio.startRaceMusic();
+    this.startCountdown();
+  }
+
+  private showRaceLoader(title: string, subtitle: string): void {
+    const loader = document.getElementById('race-loader');
+    if (!loader) return;
+    const titleEl = document.getElementById('race-loader-title');
+    const subtitleEl = document.getElementById('race-loader-subtitle');
+    if (titleEl) titleEl.textContent = title;
+    if (subtitleEl) subtitleEl.textContent = subtitle;
+    loader.setAttribute('aria-hidden', 'false');
+    loader.classList.add('is-visible');
+  }
+
+  private setRaceLoaderStatus(text: string): void {
+    const statusEl = document.getElementById('race-loader-status');
+    if (statusEl) statusEl.textContent = text;
+  }
+
+  private hideRaceLoader(): void {
+    const loader = document.getElementById('race-loader');
+    if (!loader) return;
+    loader.classList.remove('is-visible');
+    loader.setAttribute('aria-hidden', 'true');
   }
 
   private resetPodToStart(): void {
@@ -349,8 +442,11 @@ class PodManiaApp {
     statusText?: string | null;
     statusTone?: 'info' | 'error';
   }): void {
+    const user = this.auth.getUser();
+    this.audio.setMusicAllowed(user !== null);
+    this.hud.setMusicLocked(user === null);
     this.hud.setAuthState(
-      this.auth.getUser(),
+      user,
       this.storage.getTotalBestScore(),
       options
     );
@@ -525,7 +621,6 @@ class PodManiaApp {
       medal,
       score,
       isNewPB: false,
-      unlockedNextMap: false,
       isSignedIn: Boolean(this.auth.getUser()),
     });
     this.audio.playCheckpoint(true);
@@ -544,7 +639,6 @@ class PodManiaApp {
     const { medal, score } = computeMedalAndScore(mapId, finishMs);
 
     let isNewPB = false;
-    let unlockedNextMap = false;
     let syncBlocked = false;
 
     if (user) {
@@ -561,9 +655,6 @@ class PodManiaApp {
           achievedAt
         );
         isNewPB = res.isNewPB;
-        unlockedNextMap =
-          compareMedals(res.newMedal, 'silver') >= 0 &&
-          compareMedals(res.prevBestMedal, 'silver') < 0;
 
         if (isNewPB && this.leaderboard.isConfigured()) {
           await this.leaderboard.submitImprovedRecord(
@@ -584,9 +675,6 @@ class PodManiaApp {
         achievedAt
       );
       isNewPB = res.isNewPB;
-      unlockedNextMap =
-        compareMedals(res.newMedal, 'silver') >= 0 &&
-        compareMedals(res.prevBestMedal, 'silver') < 0;
     }
 
     if (this.raceState !== 'FINISHED') return;
@@ -596,7 +684,6 @@ class PodManiaApp {
       medal,
       score,
       isNewPB,
-      unlockedNextMap,
       isSignedIn: Boolean(user),
       syncNotice: syncBlocked
         ? 'Offline — cloud times could not be synced yet, so PB was not saved.'
@@ -622,6 +709,19 @@ class PodManiaApp {
     this.lastFrameTime = now;
     const dt = Math.min(0.05, Math.max(0.0001, rawDt));
     this.elapsedTime += dt;
+
+    const fpsElapsed = now - this.fpsSampleStart;
+    if (fpsElapsed > 2000) {
+      this.fpsFrameCount = 0;
+      this.fpsSampleStart = now;
+    } else {
+      this.fpsFrameCount++;
+      if (fpsElapsed >= 250) {
+        this.hud.updateFps((this.fpsFrameCount * 1000) / fpsElapsed);
+        this.fpsFrameCount = 0;
+        this.fpsSampleStart = now;
+      }
+    }
 
     const inputSnap = this.input.getSnapshot();
 
@@ -785,12 +885,22 @@ class PodManiaApp {
 
       if (this.raceState === 'COUNTDOWN' || this.raceState === 'RACING') {
         const st = this.physics.state;
+        const nearSlice = this.track.findNearestSlice(st.pos.x, st.pos.z, st.pos.y);
+        const lateralOffset =
+          (st.pos.x - nearSlice.center.x) * nearSlice.right.x +
+          (st.pos.z - nearSlice.center.z) * nearSlice.right.z;
         this.podMesh.update(st, dt, this.elapsedTime);
-        this.podVfx.update(st, dt);
+        this.podVfx.update(st, dt, {
+          feature: nearSlice.feature,
+          lateralOffset,
+          canyonWidth: nearSlice.canyonWidth,
+          distance: nearSlice.distance,
+        });
         this.chaseCam.update(this.camera, st, dt);
-        const nearFeat = this.track?.findNearestSlice(st.pos.x, st.pos.z, st.pos.y).feature;
-        const inCave = nearFeat === 'cave' || nearFeat === 'stalactite_corridor';
-        this.env.update(st.pos, inCave);
+        const inCave = nearSlice.feature === 'cave' || nearSlice.feature === 'stalactite_corridor';
+        this.track.update(st.pos, this.elapsedTime, dt);
+        this.checkpoints.updateVisuals(this.elapsedTime);
+        this.env.update(st.pos, inCave, this.elapsedTime, dt);
         this.audio.updateEngines(
           st.pLeft,
           st.pRight,
@@ -858,7 +968,9 @@ class PodManiaApp {
         this.tmpWreckFocusPos.y
       ).feature;
       const inCave = nearFeat === 'cave' || nearFeat === 'stalactite_corridor';
-      this.env.update(this.tmpWreckFocusPos, inCave);
+      this.track.update(this.tmpWreckFocusPos, this.elapsedTime, dt);
+      this.checkpoints?.updateVisuals(this.elapsedTime);
+      this.env.update(this.tmpWreckFocusPos, inCave, this.elapsedTime, dt);
 
       this.hud.updateWreckSequence(
         this.wreckTimerSec,
@@ -887,7 +999,9 @@ class PodManiaApp {
       this.camera.lookAt(st.pos.x, st.pos.y + 0.8, st.pos.z - 1.5);
       const nearFeat = this.track?.findNearestSlice(st.pos.x, st.pos.z, st.pos.y).feature;
       const inCave = nearFeat === 'cave' || nearFeat === 'stalactite_corridor';
-      this.env.update(st.pos, inCave);
+      this.track?.update(st.pos, this.elapsedTime, dt);
+      this.checkpoints?.updateVisuals(this.elapsedTime);
+      this.env.update(st.pos, inCave, this.elapsedTime, dt);
     }
 
     this.composer.render();
@@ -935,6 +1049,12 @@ class PodManiaApp {
     });
   }
 
+  private setBloomQuarterRes(w: number, h: number, dpr: number): void {
+    const bw = Math.max(32, Math.floor((w * dpr) / 2));
+    const bh = Math.max(32, Math.floor((h * dpr) / 2));
+    this.bloomPass.setSize(bw, bh);
+  }
+
   private onResize(): void {
     const { width: w, height: h } = this.getViewportSize();
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -944,6 +1064,7 @@ class PodManiaApp {
     this.renderer.setSize(w, h, false);
     this.composer.setPixelRatio(dpr);
     this.composer.setSize(w, h);
+    this.setBloomQuarterRes(w, h, dpr);
   }
 
   private registerServiceWorker(): void {

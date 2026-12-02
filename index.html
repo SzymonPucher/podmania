@@ -903,6 +903,26 @@
         height: 6px;
       }
 
+      .audio-range:disabled {
+        cursor: not-allowed;
+        opacity: 0.4;
+        filter: grayscale(1);
+      }
+
+      .audio-slider-row.is-locked .audio-slider-header {
+        color: var(--text-muted);
+      }
+
+      .audio-slider-row.is-locked .audio-slider-val {
+        color: var(--text-muted);
+      }
+
+      .audio-lock-hint {
+        font-size: 11px;
+        font-weight: 600;
+        color: #fbbf24;
+      }
+
       .mod-grid {
         display: grid;
         grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
@@ -1120,10 +1140,6 @@
         background: rgba(245, 158, 11, 0.08);
       }
 
-      .map-card.locked {
-        opacity: 0.62;
-      }
-
       .map-card h3 {
         margin: 0;
         font-size: 18px;
@@ -1191,19 +1207,6 @@
 
       .controls-guide strong {
         color: var(--text-main);
-      }
-
-      .unlock-banner {
-        margin: 14px 0;
-        padding: 12px 16px;
-        border-radius: 10px;
-        background: rgba(251, 191, 36, 0.16);
-        border: 1px solid var(--accent-gold);
-        color: #fef3c7;
-        font-weight: 800;
-        letter-spacing: 0.06em;
-        text-align: center;
-        text-transform: uppercase;
       }
 
       .finish-stats-grid {
@@ -1814,6 +1817,33 @@
         align-items: flex-start;
         gap: 6px;
       }
+      #hud .hud-corner-right {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-end;
+        gap: 6px;
+        flex-shrink: 0;
+      }
+      #hud .hud-fps-badge {
+        background: rgba(64, 68, 76, 0.8);
+        color: #f8fafc;
+        border-radius: 8px;
+        padding: 3px 8px;
+        font-size: 11px;
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+        letter-spacing: 0.05em;
+        line-height: 1.2;
+        transition: background-color 0.15s ease, color 0.15s ease;
+      }
+      #hud .hud-fps-badge.fps-warn {
+        background: rgba(234, 179, 8, 0.9);
+        color: #0f172a;
+      }
+      #hud .hud-fps-badge.fps-low {
+        background: rgba(220, 38, 38, 0.92);
+        color: #ffffff;
+      }
       #hud .speed-damper-center {
         width: 120px;
         text-align: left;
@@ -1865,7 +1895,8 @@
       #hud.hud-minimal .hull-section,
       #hud.hud-minimal .mod-tank-section,
       #hud.hud-minimal .cp-row,
-      #hud.hud-minimal .hud-right-box {
+      #hud.hud-minimal .hud-right-box,
+      #hud.hud-minimal .hud-fps-badge {
         display: none !important;
       }
       #hud.hud-minimal .mobile-actions { margin-top: 0; }
@@ -1934,6 +1965,11 @@
         #hud .split-pill {
           font-size: 9px;
           padding: 1px 5px;
+        }
+
+        #hud .hud-fps-badge {
+          font-size: 9px;
+          padding: 2px 6px;
         }
       }
 
@@ -2229,6 +2265,69 @@
         opacity: 0;
         transform: scale(1.03);
         pointer-events: none;
+      }
+
+      /* Race Loading Screen (shown while a track is being built) */
+      #race-loader {
+        position: fixed;
+        inset: 0;
+        z-index: 90;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 18px;
+        padding: calc(24px + env(safe-area-inset-top, 0px))
+          calc(24px + env(safe-area-inset-right, 0px))
+          calc(24px + env(safe-area-inset-bottom, 0px))
+          calc(24px + env(safe-area-inset-left, 0px));
+        background: radial-gradient(circle at 50% 42%, #152236 0%, #0b1018 70%, #070b12 100%);
+        overflow: hidden;
+        opacity: 0;
+        visibility: hidden;
+        pointer-events: none;
+        transform: scale(1.02);
+        transition: opacity 0.25s ease, transform 0.25s ease, visibility 0s linear 0.25s;
+      }
+
+      #race-loader.is-visible {
+        opacity: 1;
+        visibility: visible;
+        pointer-events: auto;
+        transform: scale(1);
+        transition: opacity 0.2s ease, transform 0.2s ease, visibility 0s linear 0s;
+      }
+
+      .race-loader-eyebrow {
+        position: relative;
+        font-size: 11px;
+        font-weight: 800;
+        letter-spacing: 0.28em;
+        text-transform: uppercase;
+        color: #38bdf8;
+      }
+
+      .race-loader-title {
+        position: relative;
+        margin: -10px 0 0;
+        font-size: clamp(24px, 5.4vw, 36px);
+        font-weight: 900;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        text-align: center;
+        background: linear-gradient(90deg, #fbbf24, #f97316, #38bdf8);
+        -webkit-background-clip: text;
+        background-clip: text;
+        -webkit-text-fill-color: transparent;
+      }
+
+      .race-loader-subtitle {
+        position: relative;
+        margin-top: -12px;
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--text-muted);
+        text-align: center;
       }
 
       .boot-ambient-pulse {
@@ -2666,6 +2765,80 @@
         </span>
       </div>
     </div>
+    <div id="race-loader" role="status" aria-live="polite" aria-hidden="true">
+      <div class="boot-ambient-pulse" aria-hidden="true"></div>
+      <div class="boot-stage" aria-hidden="true">
+        <div class="boot-ring"></div>
+        <svg class="boot-pod-svg" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="rl-turbine-grad" x1="0%" y1="0%" x2="0%" y2="100%">
+              <stop offset="0%" stop-color="#fbbf24" />
+              <stop offset="55%" stop-color="#f97316" />
+              <stop offset="100%" stop-color="#9a3412" />
+            </linearGradient>
+            <linearGradient id="rl-plasma-grad" x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stop-color="#38bdf8" />
+              <stop offset="50%" stop-color="#e0f2fe" />
+              <stop offset="100%" stop-color="#38bdf8" />
+            </linearGradient>
+            <linearGradient id="rl-cockpit-grad" x1="0%" y1="0%" x2="0%" y2="100%">
+              <stop offset="0%" stop-color="#e2e8f0" />
+              <stop offset="100%" stop-color="#64748b" />
+            </linearGradient>
+            <linearGradient id="rl-flame-grad" x1="0%" y1="0%" x2="0%" y2="100%">
+              <stop offset="0%" stop-color="#e0f2fe" />
+              <stop offset="35%" stop-color="#38bdf8" />
+              <stop offset="75%" stop-color="#f97316" />
+              <stop offset="100%" stop-color="rgba(249, 115, 22, 0)" />
+            </linearGradient>
+          </defs>
+          <g stroke-linecap="round">
+            <line class="boot-streak s1" x1="26" y1="0" x2="26" y2="32" stroke="rgba(56, 189, 248, 0.45)" stroke-width="2" />
+            <line class="boot-streak s2" x1="174" y1="0" x2="174" y2="28" stroke="rgba(251, 191, 36, 0.4)" stroke-width="2" />
+            <line class="boot-streak s3" x1="100" y1="0" x2="100" y2="22" stroke="rgba(148, 163, 184, 0.3)" stroke-width="1.5" />
+            <line class="boot-streak s4" x1="48" y1="0" x2="48" y2="24" stroke="rgba(251, 191, 36, 0.28)" stroke-width="1.5" />
+            <line class="boot-streak s5" x1="152" y1="0" x2="152" y2="30" stroke="rgba(56, 189, 248, 0.35)" stroke-width="2" />
+          </g>
+          <g class="boot-pod-rig">
+            <line x1="66" y1="106" x2="91" y2="132" stroke="#94a3b8" stroke-width="3" stroke-linecap="round" />
+            <line x1="134" y1="106" x2="109" y2="132" stroke="#94a3b8" stroke-width="3" stroke-linecap="round" />
+            <path class="boot-plasma-a" d="M 74 66 Q 100 54 126 66" fill="none" stroke="url(#rl-plasma-grad)" stroke-width="5" stroke-linecap="round" />
+            <path class="boot-plasma-b" d="M 74 68 Q 100 80 126 68" fill="none" stroke="#38bdf8" stroke-width="2.5" stroke-linecap="round" />
+            <g class="boot-turbine-l">
+              <path class="boot-flame l" d="M 55 113 L 62 146 L 69 113 Z" fill="url(#rl-flame-grad)" />
+              <rect x="49" y="42" width="26" height="68" rx="12" fill="url(#rl-turbine-grad)" />
+              <rect x="55" y="36" width="14" height="10" rx="5" fill="#38bdf8" />
+              <rect x="54" y="108" width="16" height="9" rx="4" fill="#38bdf8" opacity="0.9" />
+            </g>
+            <g class="boot-turbine-r">
+              <path class="boot-flame r" d="M 131 113 L 138 146 L 145 113 Z" fill="url(#rl-flame-grad)" />
+              <rect x="125" y="42" width="26" height="68" rx="12" fill="url(#rl-turbine-grad)" />
+              <rect x="131" y="36" width="14" height="10" rx="5" fill="#38bdf8" />
+              <rect x="130" y="108" width="16" height="9" rx="4" fill="#38bdf8" opacity="0.9" />
+            </g>
+            <g class="boot-cockpit">
+              <path d="M 100 118 L 118 144 L 110 164 L 90 164 L 82 144 Z" fill="url(#rl-cockpit-grad)" />
+              <ellipse cx="100" cy="141" rx="8.5" ry="10.5" fill="#0ea5e9" />
+              <ellipse cx="100" cy="138" rx="4" ry="4.5" fill="#bae6fd" opacity="0.85" />
+            </g>
+          </g>
+        </svg>
+      </div>
+      <div class="race-loader-eyebrow">Time Trial</div>
+      <div class="race-loader-title" id="race-loader-title">Loading Track</div>
+      <div class="race-loader-subtitle" id="race-loader-subtitle"></div>
+      <div class="boot-bar-track" aria-hidden="true">
+        <div class="boot-bar-runner"></div>
+      </div>
+      <div class="boot-status">
+        <span id="race-loader-status">Preparing track</span>
+        <span class="boot-dots" aria-hidden="true">
+          <span class="boot-dot">.</span>
+          <span class="boot-dot">.</span>
+          <span class="boot-dot">.</span>
+        </span>
+      </div>
+    </div>
     <div id="app">
       <!-- Minimalistic Mobile Touch Controls -->
       <div id="touch-controls" class="hidden">
@@ -2731,13 +2904,16 @@
           </div>
           </div>
 
-          <div class="panel hud-timer-box">
-            <div class="timer-value" id="hud-timer">00:00.000</div>
-            <div class="cp-row">
-              <span id="hud-lap-progress" class="lap-pill hidden">LAP 1 / 3</span>
-              <span id="hud-cp-progress">CP 0 / 5</span>
-              <span id="hud-split-pill" class="split-pill hidden">+0.000s</span>
+          <div class="hud-corner-right">
+            <div class="panel hud-timer-box">
+              <div class="timer-value" id="hud-timer">00:00.000</div>
+              <div class="cp-row">
+                <span id="hud-lap-progress" class="lap-pill hidden">LAP 1 / 3</span>
+                <span id="hud-cp-progress">CP 0 / 5</span>
+                <span id="hud-split-pill" class="split-pill hidden">+0.000s</span>
+              </div>
             </div>
+            <div id="hud-fps" class="hud-fps-badge">-- FPS</div>
           </div>
 
           <div class="panel hud-right-box hidden">
@@ -2863,16 +3039,17 @@
                 <label class="audio-slider-row" for="slider-menu-sfx">
                   <span class="audio-slider-header">
                     <span>SFX Volume</span>
-                    <span class="audio-slider-val" id="val-menu-sfx">100%</span>
+                    <span class="audio-slider-val" id="val-menu-sfx">80%</span>
                   </span>
-                  <input class="audio-range" id="slider-menu-sfx" type="range" min="0" max="100" step="1" value="100" />
+                  <input class="audio-range" id="slider-menu-sfx" type="range" min="0" max="100" step="1" value="80" />
                 </label>
                 <label class="audio-slider-row" for="slider-menu-music">
                   <span class="audio-slider-header">
                     <span>Music Volume</span>
-                    <span class="audio-slider-val" id="val-menu-music">100%</span>
+                    <span class="audio-slider-val" id="val-menu-music">50%</span>
                   </span>
-                  <input class="audio-range" id="slider-menu-music" type="range" min="0" max="100" step="1" value="100" />
+                  <input class="audio-range" id="slider-menu-music" type="range" min="0" max="100" step="1" value="50" />
+                  <span class="audio-lock-hint hidden" id="music-lock-menu">🔒 Log in with Google to unlock race music</span>
                 </label>
               </div>
             </div>
@@ -2974,16 +3151,17 @@
               <label class="audio-slider-row" for="slider-pause-sfx">
                 <span class="audio-slider-header">
                   <span>SFX Volume</span>
-                  <span class="audio-slider-val" id="val-pause-sfx">100%</span>
+                  <span class="audio-slider-val" id="val-pause-sfx">80%</span>
                 </span>
-                <input class="audio-range" id="slider-pause-sfx" type="range" min="0" max="100" step="1" value="100" />
+                <input class="audio-range" id="slider-pause-sfx" type="range" min="0" max="100" step="1" value="80" />
               </label>
               <label class="audio-slider-row" for="slider-pause-music">
                 <span class="audio-slider-header">
                   <span>Music Volume</span>
-                  <span class="audio-slider-val" id="val-pause-music">100%</span>
+                  <span class="audio-slider-val" id="val-pause-music">50%</span>
                 </span>
-                <input class="audio-range" id="slider-pause-music" type="range" min="0" max="100" step="1" value="100" />
+                <input class="audio-range" id="slider-pause-music" type="range" min="0" max="100" step="1" value="50" />
+                <span class="audio-lock-hint hidden" id="music-lock-pause">🔒 Log in with Google to unlock race music</span>
               </label>
             </div>
           </div>
@@ -3015,7 +3193,6 @@
       <div id="finish-overlay" class="overlay-backdrop hidden">
         <div class="modal-card" style="max-width: 560px;">
           <h2 style="margin: 0;" id="finish-title">Run Complete</h2>
-          <div id="finish-unlock-banner" class="unlock-banner hidden">NEXT MAP UNLOCKED!</div>
           <div class="finish-stats-grid">
             <div class="stat-box">
               <div class="stat-label">Time</div>

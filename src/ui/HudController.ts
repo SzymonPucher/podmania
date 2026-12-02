@@ -110,6 +110,7 @@ export class HudController {
   private readonly hudSpaceHintEl = document.getElementById('hud-space-hint')!;
   private readonly hudSpaceActionEl = document.getElementById('hud-space-action')!;
   private readonly timerEl = document.getElementById('hud-timer')!;
+  private readonly fpsEl = document.getElementById('hud-fps')!;
   private readonly lapProgressEl = document.getElementById('hud-lap-progress')!;
   private readonly cpProgressEl = document.getElementById('hud-cp-progress')!;
   private readonly splitPillEl = document.getElementById('hud-split-pill')!;
@@ -151,7 +152,6 @@ export class HudController {
   );
 
   private readonly finishTitleEl = document.getElementById('finish-title')!;
-  private readonly finishUnlockEl = document.getElementById('finish-unlock-banner')!;
   private readonly finishTimeEl = document.getElementById('finish-time')!;
   private readonly finishMedalEl = document.getElementById('finish-medal')!;
   private readonly finishScoreEl = document.getElementById('finish-score')!;
@@ -181,6 +181,7 @@ export class HudController {
   private activeLbTab: 'track' | 'global' = 'track';
   private lbReturnScreen: 'home' | 'map' = 'home';
   private worldRecords: Record<string, TrackLeaderboardEntry> = {};
+  private lastRenderedFps = -1;
 
   constructor(private readonly actions: HudActions) {
     document.getElementById('btn-resume')?.addEventListener('click', () => this.actions.onResume());
@@ -281,6 +282,19 @@ export class HudController {
   public setAudioVolumes(sfxVolume: number, musicVolume: number): void {
     this.syncVolumeUi('sfx', Math.round(Math.max(0, Math.min(1, sfxVolume)) * 100));
     this.syncVolumeUi('music', Math.round(Math.max(0, Math.min(1, musicVolume)) * 100));
+  }
+
+  /** Music is a perk for signed-in pilots; lock the music sliders otherwise. */
+  public setMusicLocked(locked: boolean): void {
+    for (const scope of ['menu', 'pause']) {
+      const slider = document.getElementById(`slider-${scope}-music`) as HTMLInputElement | null;
+      const hint = document.getElementById(`music-lock-${scope}`);
+      if (slider) {
+        slider.disabled = locked;
+        slider.closest('.audio-slider-row')?.classList.toggle('is-locked', locked);
+      }
+      hint?.classList.toggle('hidden', !locked);
+    }
   }
 
   public setAuthState(
@@ -471,7 +485,6 @@ export class HudController {
       const tierMaps = MAP_REGISTRY.filter((m) => (m.difficulty ?? 'easy') === tier.id);
       if (tierMaps.length === 0) continue;
 
-      const unlockedCount = tierMaps.filter((m) => storage.isMapUnlocked(m)).length;
       const medalCount = tierMaps.filter(
         (m) => storage.getMapBestMedal(m.id) !== 'none'
       ).length;
@@ -489,7 +502,6 @@ export class HudController {
           <p>${tier.subtitle}</p>
         </div>
         <div class="difficulty-card-meta">
-          <span>Unlocked: <strong>${unlockedCount}/${tierMaps.length}</strong></span>
           <span>Medals: <strong>${medalCount}/${tierMaps.length}</strong></span>
         </div>
       `;
@@ -523,13 +535,12 @@ export class HudController {
     gridEl.className = 'map-grid';
 
     for (const map of tierMaps) {
-      const unlocked = storage.isMapUnlocked(map);
       const record = storage.getMapRecord(map.id);
       const bestMedal = storage.getMapBestMedal(map.id);
       const wr = this.worldRecords[map.id];
 
       const card = document.createElement('div');
-      card.className = `map-card ${map.playable && unlocked ? 'selected-playable' : ''} ${!unlocked ? 'locked' : ''}`;
+      card.className = `map-card ${map.playable ? 'selected-playable' : ''}`;
 
       const medalText = bestMedal === 'none' ? 'No Medal' : bestMedal.toUpperCase();
       const pbText = record.bestTimeMs !== null ? formatTimeMs(record.bestTimeMs) : '--:--.---';
@@ -552,10 +563,7 @@ export class HudController {
         : '';
 
       let statusHtml = '';
-      if (!unlocked && map.unlockRequirement) {
-        const reqMap = getMapById(map.unlockRequirement.mapId);
-        statusHtml = `<button class="btn btn-secondary" disabled>LOCKED — Beat ${map.unlockRequirement.minMedal.toUpperCase()} on ${reqMap.name}</button>`;
-      } else if (!map.playable) {
+      if (!map.playable) {
         statusHtml = `<button class="btn btn-secondary" disabled>Coming Soon</button>`;
       } else {
         statusHtml = `<button class="btn btn-primary" data-map-id="${map.id}">Launch Time Trial</button>`;
@@ -741,7 +749,6 @@ export class HudController {
     medal: MedalTier;
     score: number;
     isNewPB: boolean;
-    unlockedNextMap: boolean;
     isSignedIn?: boolean;
     syncNotice?: string | null;
   }): void {
@@ -757,7 +764,6 @@ export class HudController {
             ? '#d97706'
             : '#94a3b8';
     this.finishScoreEl.textContent = params.score.toLocaleString();
-    this.finishUnlockEl.classList.toggle('hidden', !params.unlockedNextMap);
 
     if (params.syncNotice) {
       this.finishSyncNoticeEl.textContent = params.syncNotice;
@@ -1027,6 +1033,17 @@ export class HudController {
       .replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;')
       .replace(/'/g, '&#39;');
+  }
+
+  public updateFps(fps: number): void {
+    const rounded = Math.max(0, Math.round(fps));
+    if (rounded === this.lastRenderedFps) return;
+    this.lastRenderedFps = rounded;
+    this.fpsEl.textContent = `${rounded} FPS`;
+    const isLow = rounded < 30;
+    const isWarn = !isLow && rounded < 40;
+    this.fpsEl.classList.toggle('fps-low', isLow);
+    this.fpsEl.classList.toggle('fps-warn', isWarn);
   }
 
   public updateTelemetry(

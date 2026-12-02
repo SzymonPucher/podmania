@@ -96,8 +96,8 @@ export class AudioEngine {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
   private sfxGain: GainNode | null = null;
-  private sfxVolume = 1;
-  private musicVolume = 1;
+  private sfxVolume = 0.8;
+  private musicVolume = 0.5;
   private thrusterOutGain: GainNode | null = null;
   private thrusterLimiter: DynamicsCompressorNode | null = null;
   private stereoMerger: ChannelMergerNode | null = null;
@@ -112,6 +112,7 @@ export class AudioEngine {
   private musicAudio: HTMLAudioElement | null = null;
   private musicGain: GainNode | null = null;
   private musicShouldPlay = false;
+  private musicAllowed = false;
   private pendingMusicSeekSec: number | null = null;
   private musicStopTimer: number | null = null;
 
@@ -326,6 +327,19 @@ export class AudioEngine {
     return this.musicVolume;
   }
 
+  /** Race music is only available to signed-in players; SFX are always on. */
+  public setMusicAllowed(allowed: boolean): void {
+    if (this.musicAllowed === allowed) return;
+    this.musicAllowed = allowed;
+    if (!allowed) {
+      this.stopRaceMusic(0.4);
+    }
+  }
+
+  public isMusicAllowed(): boolean {
+    return this.musicAllowed;
+  }
+
   public suspend(): void {
     this.wasEngineActive = false;
     if (this.musicAudio && !this.musicAudio.paused) {
@@ -395,6 +409,7 @@ export class AudioEngine {
 
   public startRaceMusic(): void {
     this.unlock();
+    if (!this.musicAllowed) return;
     if (!this.musicAudio) {
       this.initMusicGraph();
     }
@@ -433,6 +448,7 @@ export class AudioEngine {
   }
 
   public resumeRaceMusic(): void {
+    if (!this.musicAllowed) return;
     if (!this.musicAudio || !this.musicGain || !this.ctx) return;
     if (this.musicStopTimer !== null) {
       window.clearTimeout(this.musicStopTimer);
