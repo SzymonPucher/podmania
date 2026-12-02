@@ -112,7 +112,7 @@ class PodManiaApp {
     this.scene.add(this.disassembly.group);
     this.scene.add(this.podVfx.group);
 
-    // Post-processing with half-res bloom for plasma binder, jets, embers & gates
+    // Post-processing with quarter-res bloom (UnrealBloomPass.setSize halves its input internally)
     this.composer = new EffectComposer(this.renderer);
     this.composer.setPixelRatio(initDpr);
     this.composer.setSize(initW, initH);
@@ -124,7 +124,7 @@ class PodManiaApp {
       1.05
     );
     this.composer.addPass(this.bloomPass);
-    this.setBloomHalfRes(initW, initH, initDpr);
+    this.setBloomQuarterRes(initW, initH, initDpr);
     this.composer.addPass(new OutputPass());
 
     this.input = new InputManager({
@@ -969,7 +969,7 @@ class PodManiaApp {
     });
   }
 
-  private setBloomHalfRes(w: number, h: number, dpr: number): void {
+  private setBloomQuarterRes(w: number, h: number, dpr: number): void {
     const bw = Math.max(32, Math.floor((w * dpr) / 2));
     const bh = Math.max(32, Math.floor((h * dpr) / 2));
     this.bloomPass.setSize(bw, bh);
@@ -984,7 +984,7 @@ class PodManiaApp {
     this.renderer.setSize(w, h, false);
     this.composer.setPixelRatio(dpr);
     this.composer.setSize(w, h);
-    this.setBloomHalfRes(w, h, dpr);
+    this.setBloomQuarterRes(w, h, dpr);
   }
 
   private registerServiceWorker(): void {
