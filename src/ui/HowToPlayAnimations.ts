@@ -726,13 +726,14 @@ function renderControlsMobile(
     phaseText = 'BELOW NOTCH: -30% REVERSE (SHARP LEFT)';
     phaseTone = 'red';
   } else if (t < 6.5) {
-    const k = smoothstep(4.3, 5.2, t);
-    fLY = railFull;
+    const kUp = smoothstep(4.3, 4.7, t);
+    const kIn = smoothstep(4.65, 5.45, t);
+    fLY = lerp(railBot, railFull, kUp);
     fRY = railFull;
-    fLX = lerp(px + phoneW * 0.15, px + phoneW * 0.36, k);
-    pL = 1;
+    fLX = lerp(px + phoneW * 0.15, px + phoneW * 0.36, kIn);
+    pL = lerp(-0.3, 1, kUp);
     pR = 1;
-    inMid = k > 0.6;
+    inMid = kIn > 0.6;
     phaseText = 'SLIDE INWARD: ACTIVATE NITRO / COOLANT';
     phaseTone = 'amber';
   } else {
@@ -764,16 +765,17 @@ function renderControlsMobile(
   drawRailFill(railLX, pL);
   drawRailFill(railRX, pR);
 
-  // Pod in center of phone
+  // Pod in center of phone — turn gradually in proportion to differential thrust
+  const turnFactor = Math.max(-1, Math.min(1, (pL - pR) / 1.3));
   const mobilePodScale = Math.min(0.86, Math.max(0.56, Math.min(phoneW / 380, phoneH / 205) * 0.86));
   drawPodTopDown(ctx, {
     cx: w * 0.5,
     cy: py + phoneH * 0.5,
-    angle: pR > pL ? -0.32 : 0,
+    angle: turnFactor * 0.42,
     scale: mobilePodScale,
     pLeft: pL,
     pRight: pR,
-    cockpitSwing: pR > pL ? 0.5 : 0,
+    cockpitSwing: -turnFactor * 0.65,
     nitro: inMid,
     timeSec,
   });
