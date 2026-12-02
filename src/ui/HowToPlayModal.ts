@@ -96,6 +96,12 @@ export class HowToPlayModal {
       });
       this.resizeObserver.observe(this.feedEl);
     }
+
+    window.addEventListener('resize', () => {
+      if (this.isOpen()) {
+        this.syncAllCanvasSizes();
+      }
+    });
   }
 
   public isOpen(): boolean {
@@ -140,6 +146,11 @@ export class HowToPlayModal {
       document.body.classList.contains('touch-mode') ||
       window.matchMedia('(hover: none) and (pointer: coarse)').matches
     );
+  }
+
+  private isPortraitMobile(): boolean {
+    const isPortrait = window.matchMedia('(orientation: portrait)').matches;
+    return isPortrait && (this.isTouchPreferred() || window.innerWidth <= 640);
   }
 
   private isGamepadConnected(): boolean {
@@ -419,15 +430,16 @@ export class HowToPlayModal {
 
   private syncAllCanvasSizes(): void {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const zoom = this.isPortraitMobile() ? 0.8 : 1;
     for (const card of this.cards) {
       const rect = card.canvasEl.getBoundingClientRect();
-      const w = Math.max(260, Math.round(rect.width || 720));
-      const h = Math.max(170, Math.round(rect.height || 252));
-      card.canvasW = w;
-      card.canvasH = h;
-      card.canvasEl.width = Math.round(w * dpr);
-      card.canvasEl.height = Math.round(h * dpr);
-      card.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const cssW = Math.max(260, Math.round(rect.width || 720));
+      const cssH = Math.max(170, Math.round(rect.height || 252));
+      card.canvasW = Math.round(cssW / zoom);
+      card.canvasH = Math.round(cssH / zoom);
+      card.canvasEl.width = Math.round(cssW * dpr);
+      card.canvasEl.height = Math.round(cssH * dpr);
+      card.ctx.setTransform(dpr * zoom, 0, 0, dpr * zoom, 0, 0);
 
       const t =
         card.index === this.activeIndex
