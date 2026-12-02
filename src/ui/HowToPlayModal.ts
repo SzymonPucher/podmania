@@ -25,6 +25,7 @@ interface TopicCardState {
 const PREVIEW_TIME_SEC: Record<HowToPlaySceneId, number> = {
   controls_keyboard: 1.4,
   controls_mobile: 1.4,
+  controls_xbox: 1.4,
   turning: 2.2,
   overheating: 3.1,
   hull: 2.8,
@@ -104,9 +105,11 @@ export class HowToPlayModal {
   public open(initialTab?: HowToPlayTabId): void {
     const controlsCard = this.cards.find((c) => c.topic.id === 'controls');
     if (controlsCard) {
-      const preferredScene: HowToPlaySceneId = this.isTouchPreferred()
-        ? 'controls_mobile'
-        : 'controls_keyboard';
+      const preferredScene: HowToPlaySceneId = this.isGamepadConnected()
+        ? 'controls_xbox'
+        : this.isTouchPreferred()
+          ? 'controls_mobile'
+          : 'controls_keyboard';
       this.setCardScene(controlsCard, preferredScene, false);
     }
 
@@ -137,6 +140,21 @@ export class HowToPlayModal {
       document.body.classList.contains('touch-mode') ||
       window.matchMedia('(hover: none) and (pointer: coarse)').matches
     );
+  }
+
+  private isGamepadConnected(): boolean {
+    if (typeof navigator === 'undefined' || typeof navigator.getGamepads !== 'function') {
+      return false;
+    }
+    const pads = navigator.getGamepads();
+    if (!pads) return false;
+    for (let i = 0; i < pads.length; i++) {
+      const gp = pads[i];
+      if (gp && gp.connected && gp.axes.length >= 4) {
+        return true;
+      }
+    }
+    return false;
   }
 
   private buildTabs(): void {

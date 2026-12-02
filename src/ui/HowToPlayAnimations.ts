@@ -10,6 +10,7 @@ export type HowToPlayTabId =
 export type HowToPlaySceneId =
   | 'controls_keyboard'
   | 'controls_mobile'
+  | 'controls_xbox'
   | 'turning'
   | 'overheating'
   | 'hull'
@@ -50,6 +51,7 @@ export const HOW_TO_PLAY_TOPICS: HowToPlayTopic[] = [
     subOptions: [
       { id: 'controls_keyboard', label: 'Keyboard' },
       { id: 'controls_mobile', label: 'Mobile Touch' },
+      { id: 'controls_xbox', label: 'Xbox Controller' },
     ],
     takeaways: {
       controls_keyboard: [
@@ -62,6 +64,12 @@ export const HOW_TO_PLAY_TOPICS: HowToPlayTopic[] = [
         '<strong>Twin Sliders:</strong> Left &amp; right screen halves control each engine independently. Higher = more thrust; release = 0%.',
         '<strong>Full Snap &amp; Reverse:</strong> Top 20% of each rail snaps to <strong>100%</strong>; sliding below the bottom notch engages <strong>-30% Reverse</strong>.',
         '<strong>Center Mod Zone:</strong> Slide either finger inward past the dashed line to activate <strong>Nitro</strong> or <strong>Coolant</strong> while keeping throttle.',
+      ],
+      controls_xbox: [
+        '<strong>Left Stick (Up / Down):</strong> Smoothly controls <strong>Left Engine</strong> from <strong>0% to 100%</strong> forward, or pull down for <strong>-30% Reverse</strong>. Center = 0%.',
+        '<strong>Right Stick (Up / Down):</strong> Smoothly controls <strong>Right Engine</strong> from <strong>0% to 100%</strong> forward, or pull down for <strong>-30% Reverse</strong>. Center = 0%.',
+        '<strong>Mod Tank:</strong> Hold <kbd>RB</kbd> (Right Bumper) to activate <strong>Nitro Boost</strong> or <strong>Engine Coolant</strong> (if equipped).',
+        '<strong>Quick Buttons:</strong> <kbd>View</kbd> Last Checkpoint · <kbd>Menu</kbd> Pause / Resume.',
       ],
     },
   },
@@ -789,6 +797,250 @@ function renderControlsMobile(
 
   drawFinger(fLX, fLY, t < 6.5, pL < 0, inMid);
   drawFinger(fRX, fRY, t < 6.5, pR < 0, false);
+
+  return { phaseText, phaseTone, progress };
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Scene 1C: Controls — Xbox Controller                                      */
+/* -------------------------------------------------------------------------- */
+function renderControlsXbox(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  timeSec: number
+): FrameRenderResult {
+  const dur = 8.4;
+  const t = timeSec % dur;
+  const progress = t / dur;
+
+  // Beats:
+  // 0.0-2.1: Smooth push up on both sticks -> 100% Full Thrust
+  // 2.1-3.9: Pull down on both sticks -> -30% Reverse Airbrake
+  // 3.9-6.1: Left Stick UP (100%) + Right Stick LOW (25%) -> Carve Right
+  // 6.1-8.4: Both Sticks UP (100%) + Hold RB -> Nitro / Coolant
+  let stickL = 0; // +1 = up, -1 = down
+  let stickR = 0;
+  let rbHeld = false;
+  let podAngle = 0;
+  let swing = 0;
+  let phaseText = 'FULL THRUST: PUSH BOTH STICKS UP';
+  let phaseTone: FrameRenderResult['phaseTone'] = 'amber';
+
+  if (t < 2.1) {
+    const k = smoothstep(0.05, 0.9, t);
+    stickL = k;
+    stickR = k;
+    phaseText = 'FULL THRUST: LEFT & RIGHT STICKS UP (100%)';
+    phaseTone = 'amber';
+  } else if (t < 3.9) {
+    const k = smoothstep(2.1, 2.75, t);
+    stickL = lerp(1, -1, k);
+    stickR = lerp(1, -1, k);
+    phaseText = 'REVERSE AIRBRAKE: PULL STICKS DOWN (-30%)';
+    phaseTone = 'red';
+  } else if (t < 6.1) {
+    const k = smoothstep(3.9, 4.5, t);
+    stickL = lerp(-1, 1, k);
+    stickR = lerp(-1, 0.25, k);
+    const turnEase = Math.sin(clamp01((t - 4.1) / 2.0) * Math.PI);
+    podAngle = turnEase * 0.42;
+    swing = -turnEase * 0.65;
+    phaseText = 'CARVE RIGHT: LEFT STICK HIGH + RIGHT LOW';
+    phaseTone = 'green';
+  } else {
+    const k = smoothstep(6.1, 6.6, t);
+    stickL = 1;
+    stickR = lerp(0.25, 1, k);
+    rbHeld = t > 6.35;
+    phaseText = 'MOD TANK: HOLD RB (NITRO / COOLANT)';
+    phaseTone = 'amber';
+  }
+
+  const pL = stickL >= 0 ? stickL : stickL * 0.3;
+  const pR = stickR >= 0 ? stickR : stickR * 0.3;
+
+  drawBackdrop(ctx, w, h, t * 130);
+
+  // Pod preview in upper-center
+  drawPodTopDown(ctx, {
+    cx: w * 0.5,
+    cy: h * 0.26,
+    angle: podAngle,
+    scale: 0.96,
+    pLeft: pL,
+    pRight: pR,
+    cockpitSwing: swing,
+    nitro: rbHeld,
+    timeSec,
+  });
+
+  // Stylized Xbox Controller body in lower half
+  const padW = Math.max(150, Math.min(w - 136, 320));
+  const padH = Math.min(h * 0.44, 114);
+  const padX = (w - padW) * 0.5;
+  const padY = h * 0.5;
+
+  // Shoulder Bumpers (LB / RB) along top of controller
+  const bumperW = padW * 0.27;
+  const bumperH = 20;
+  const lbX = padX + padW * 0.09;
+  const rbX = padX + padW - padW * 0.09 - bumperW;
+  const bumperY = padY - 12;
+
+  // LB (idle)
+  drawRoundedRect(ctx, lbX, bumperY, bumperW, bumperH, 8);
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.07)';
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.2)';
+  ctx.lineWidth = 1.5;
+  ctx.fill();
+  ctx.stroke();
+  ctx.font = '700 10px "Segoe UI", system-ui, sans-serif';
+  ctx.fillStyle = C.muted;
+  ctx.textAlign = 'center';
+  ctx.fillText('LB', lbX + bumperW * 0.5, bumperY + 13.5);
+
+  // RB (Nitro / Coolant)
+  drawRoundedRect(ctx, rbX, bumperY, bumperW, bumperH, 8);
+  ctx.fillStyle = rbHeld ? 'rgba(249, 115, 22, 0.45)' : 'rgba(255, 255, 255, 0.08)';
+  ctx.strokeStyle = rbHeld ? C.orange : 'rgba(255, 255, 255, 0.28)';
+  ctx.lineWidth = rbHeld ? 2.2 : 1.5;
+  if (rbHeld) {
+    ctx.shadowColor = C.orange;
+    ctx.shadowBlur = 12;
+  }
+  ctx.fill();
+  ctx.stroke();
+  ctx.shadowBlur = 0;
+  ctx.font = '800 10px "Segoe UI", system-ui, sans-serif';
+  ctx.fillStyle = rbHeld ? '#fff' : C.text;
+  ctx.fillText('RB · MOD', rbX + bumperW * 0.5, bumperY + 13.5);
+
+  // Main Controller Shell
+  drawRoundedRect(ctx, padX, padY, padW, padH, 26);
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  // Center Xbox Guide Emblem + View / Menu utility buttons
+  const midX = padX + padW * 0.5;
+  const guideY = padY + padH * 0.28;
+  ctx.beginPath();
+  ctx.arc(midX, guideY, 10, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(52, 211, 153, 0.16)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(52, 211, 153, 0.65)';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  ctx.font = '900 10px "Segoe UI", system-ui, sans-serif';
+  ctx.fillStyle = C.green;
+  ctx.textAlign = 'center';
+  ctx.fillText('X', midX, guideY + 3.5);
+
+  // View (CP) & Menu (Pause) mini pills
+  const utilY = padY + padH * 0.62;
+  for (const item of [
+    { x: midX - 24, sym: '⧉', lbl: 'CP' },
+    { x: midX + 24, sym: '☰', lbl: 'PAUSE' },
+  ]) {
+    ctx.beginPath();
+    ctx.arc(item.x, utilY, 8, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.font = '700 8px "Segoe UI", system-ui, sans-serif';
+    ctx.fillStyle = C.text;
+    ctx.fillText(item.sym, item.x, utilY + 3);
+    ctx.fillStyle = C.muted;
+    ctx.font = '700 8px "Segoe UI", system-ui, sans-serif';
+    ctx.fillText(item.lbl, item.x, utilY + 18);
+  }
+
+  // Analog Stick helper
+  const drawAnalogStick = (
+    cx: number,
+    cy: number,
+    stickVal: number,
+    power: number,
+    label: string,
+    side: 'left' | 'right'
+  ) => {
+    const wellR = 26;
+    const knobR = 13;
+    const travel = 12;
+    const knobY = cy - stickVal * travel;
+
+    // Vertical travel guide line
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.18)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - wellR + 4);
+    ctx.lineTo(cx, cy + wellR - 4);
+    ctx.stroke();
+
+    // Stick well
+    ctx.beginPath();
+    ctx.arc(cx, cy, wellR, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(2, 6, 23, 0.72)';
+    ctx.fill();
+    ctx.strokeStyle =
+      rbHeld && power > 0
+        ? C.orange
+        : power > 0.05
+          ? C.amber
+          : power < -0.05
+            ? C.red
+            : 'rgba(255, 255, 255, 0.22)';
+    ctx.lineWidth = Math.abs(power) > 0.05 ? 2 : 1.5;
+    ctx.stroke();
+
+    // Thumbstick cap
+    ctx.beginPath();
+    ctx.arc(cx, knobY, knobR, 0, Math.PI * 2);
+    ctx.fillStyle =
+      rbHeld && power > 0
+        ? 'rgba(249, 115, 22, 0.45)'
+        : power > 0.05
+          ? 'rgba(245, 158, 11, 0.4)'
+          : power < -0.05
+            ? 'rgba(248, 113, 113, 0.42)'
+            : 'rgba(148, 163, 184, 0.25)';
+    ctx.fill();
+    ctx.strokeStyle =
+      rbHeld && power > 0
+        ? C.orange
+        : power > 0.05
+          ? C.amber
+          : power < -0.05
+            ? C.red
+            : '#cbd5e1';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    ctx.font = '800 10px "Segoe UI", system-ui, sans-serif';
+    ctx.fillStyle = C.text;
+    ctx.textAlign = 'center';
+    ctx.fillText(label, cx, knobY + 3.5);
+
+    // Side readout outside controller
+    const pct = Math.round(power * 100);
+    const textX = side === 'left' ? padX - 12 : padX + padW + 12;
+    ctx.textAlign = side === 'left' ? 'right' : 'left';
+    ctx.font = '800 10px "Segoe UI", system-ui, sans-serif';
+    ctx.fillStyle = C.muted;
+    ctx.fillText(side === 'left' ? 'LEFT ENG' : 'RIGHT ENG', textX, cy - 6);
+    ctx.font = '800 14px "Segoe UI", system-ui, sans-serif';
+    ctx.fillStyle =
+      power < -0.02 ? C.red : rbHeld && power > 0 ? C.orange : power > 0.02 ? C.amber : C.text;
+    ctx.fillText(`${pct}%`, textX, cy + 12);
+  };
+
+  drawAnalogStick(padX + padW * 0.23, padY + padH * 0.52, stickL, pL, 'LS', 'left');
+  drawAnalogStick(padX + padW * 0.77, padY + padH * 0.52, stickR, pR, 'RS', 'right');
 
   return { phaseText, phaseTone, progress };
 }
@@ -1850,6 +2102,8 @@ export function renderHowToPlayFrame(
       return renderControlsKeyboard(ctx, w, h, timeSec);
     case 'controls_mobile':
       return renderControlsMobile(ctx, w, h, timeSec);
+    case 'controls_xbox':
+      return renderControlsXbox(ctx, w, h, timeSec);
     case 'turning':
       return renderTurning(ctx, w, h, timeSec);
     case 'overheating':
