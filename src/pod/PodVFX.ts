@@ -35,13 +35,26 @@ function computeEngineGroundProximity(engClearance: number): number {
   return Math.min(1.65, Math.pow(norm, 1.35));
 }
 
+const MIN_DUST_INTENSITY = 0.4;
+
+function makeSurfaceDebrisProfile(
+  dustMultiplier: number,
+  scaleMultiplier: number,
+  waterSpray = false
+): SurfaceDebrisProfile {
+  if (dustMultiplier < MIN_DUST_INTENSITY) {
+    return { dustMultiplier: 0, scaleMultiplier: 0, waterSpray };
+  }
+  return { dustMultiplier, scaleMultiplier, waterSpray };
+}
+
 export function computeSurfaceDebrisProfile(
   biome: MapBiome,
   ctx?: SurfaceSampleContext
 ): SurfaceDebrisProfile {
   const biomeBase = BIOME_DEBRIS_BASE[biome] ?? 1.0;
   if (!ctx) {
-    return { dustMultiplier: biomeBase, scaleMultiplier: 1.0, waterSpray: false };
+    return makeSurfaceDebrisProfile(biomeBase, 1.0);
   }
 
   const { feature, lateralOffset, canyonWidth, distance } = ctx;
@@ -50,67 +63,61 @@ export function computeSurfaceDebrisProfile(
 
   switch (feature) {
     case 'void_gap':
-      return { dustMultiplier: 0, scaleMultiplier: 0, waterSpray: false };
     case 'bridge_deck':
-      return { dustMultiplier: 0.04, scaleMultiplier: 0.6, waterSpray: false };
     case 'spiral_helix':
-      return { dustMultiplier: 0.06, scaleMultiplier: 0.62, waterSpray: false };
     case 'wallride_bowl':
-      return { dustMultiplier: 0.12, scaleMultiplier: 0.68, waterSpray: false };
     case 'crumbling_bridge':
-      return { dustMultiplier: 0.22, scaleMultiplier: 0.72, waterSpray: false };
-
     case 'off_camber':
-      return { dustMultiplier: 0.28 * (0.5 + 0.5 * biomeBase), scaleMultiplier: 0.78, waterSpray: false };
     case 'half_pipe':
-      return { dustMultiplier: 0.35 * (0.5 + 0.5 * biomeBase), scaleMultiplier: 0.8, waterSpray: false };
+      return { dustMultiplier: 0, scaleMultiplier: 0, waterSpray: false };
+
     case 'cliff_drop':
-      return { dustMultiplier: 0.4 * (0.5 + 0.5 * biomeBase), scaleMultiplier: 0.82, waterSpray: false };
+      return makeSurfaceDebrisProfile(0.4 * (0.5 + 0.5 * biomeBase), 0.82);
     case 'tabletop_jump':
-      return { dustMultiplier: 0.42 * (0.5 + 0.5 * biomeBase), scaleMultiplier: 0.82, waterSpray: false };
+      return makeSurfaceDebrisProfile(0.42 * (0.5 + 0.5 * biomeBase), 0.82);
     case 'stepped_cascade':
-      return { dustMultiplier: 0.45 * (0.5 + 0.5 * biomeBase), scaleMultiplier: 0.84, waterSpray: false };
+      return makeSurfaceDebrisProfile(0.45 * (0.5 + 0.5 * biomeBase), 0.84);
     case 'jump_lip':
-      return { dustMultiplier: 0.48 * (0.5 + 0.5 * biomeBase), scaleMultiplier: 0.85, waterSpray: false };
+      return makeSurfaceDebrisProfile(0.48 * (0.5 + 0.5 * biomeBase), 0.85);
     case 'cave':
     case 'stalactite_corridor':
-      return { dustMultiplier: 0.52 * (0.5 + 0.5 * biomeBase), scaleMultiplier: 0.86, waterSpray: false };
+      return makeSurfaceDebrisProfile(0.52 * (0.5 + 0.5 * biomeBase), 0.86);
     case 'crosswind_zone':
-      return { dustMultiplier: 0.55 * (0.5 + 0.5 * biomeBase), scaleMultiplier: 0.88, waterSpray: false };
+      return makeSurfaceDebrisProfile(0.55 * (0.5 + 0.5 * biomeBase), 0.88);
 
     case 'sand_dunes':
-      return { dustMultiplier: 1.35 * Math.max(0.75, biomeBase), scaleMultiplier: 1.12, waterSpray: false };
+      return makeSurfaceDebrisProfile(1.35 * Math.max(0.75, biomeBase), 1.12);
     case 'whoops_section':
-      return { dustMultiplier: 1.25 * Math.max(0.75, biomeBase), scaleMultiplier: 1.08, waterSpray: false };
+      return makeSurfaceDebrisProfile(1.25 * Math.max(0.75, biomeBase), 1.08);
     case 'rough_scree':
-      return { dustMultiplier: 1.2 * Math.max(0.75, biomeBase), scaleMultiplier: 1.05, waterSpray: false };
+      return makeSurfaceDebrisProfile(1.2 * Math.max(0.75, biomeBase), 1.05);
     case 'debris_field':
-      return { dustMultiplier: 1.15 * Math.max(0.75, biomeBase), scaleMultiplier: 1.05, waterSpray: false };
+      return makeSurfaceDebrisProfile(1.15 * Math.max(0.75, biomeBase), 1.05);
 
     case 'asymmetric_fork':
       return lateralOffset < -3.5
-        ? { dustMultiplier: 0.06, scaleMultiplier: 0.62, waterSpray: false }
-        : { dustMultiplier: 1.0 * biomeBase, scaleMultiplier: 1.0, waterSpray: false };
+        ? { dustMultiplier: 0, scaleMultiplier: 0, waterSpray: false }
+        : makeSurfaceDebrisProfile(1.0 * biomeBase, 1.0);
 
     case 'silt_trench': {
       const ribbonCenter = Math.sin(distance * 0.045) * halfW * 0.42;
       return Math.abs(lateralOffset - ribbonCenter) <= 4.8
-        ? { dustMultiplier: 0.35, scaleMultiplier: 0.75, waterSpray: false }
-        : { dustMultiplier: 1.3, scaleMultiplier: 1.1, waterSpray: false };
+        ? { dustMultiplier: 0, scaleMultiplier: 0, waterSpray: false }
+        : makeSurfaceDebrisProfile(1.3, 1.1);
     }
 
     case 'hazard_pit':
       return uFloor < 0.42
-        ? { dustMultiplier: 0.15, scaleMultiplier: 0.7, waterSpray: false }
-        : { dustMultiplier: 0.45, scaleMultiplier: 0.8, waterSpray: false };
+        ? { dustMultiplier: 0, scaleMultiplier: 0, waterSpray: false }
+        : makeSurfaceDebrisProfile(0.45, 0.8);
 
     case 'water_ford':
-      return { dustMultiplier: 0.08, scaleMultiplier: 0.65, waterSpray: true };
+      return { dustMultiplier: 0, scaleMultiplier: 0, waterSpray: true };
 
     case 'double_apex':
     case 'funnel_squeeze':
     case 'split_terrace':
-      return { dustMultiplier: 0.85 * biomeBase, scaleMultiplier: 0.94, waterSpray: false };
+      return makeSurfaceDebrisProfile(0.85 * biomeBase, 0.94);
 
     case 'landing_slope':
     case 'finish_basin':
@@ -118,13 +125,13 @@ export function computeSurfaceDebrisProfile(
     case 'ridge_split':
     case 'half_rock_left':
     case 'half_rock_right':
-      return { dustMultiplier: 0.95 * biomeBase, scaleMultiplier: 0.98, waterSpray: false };
+      return makeSurfaceDebrisProfile(0.95 * biomeBase, 0.98);
 
     case 'normal':
     case 'chasm_floor':
     case 'pillar_slalom':
     default:
-      return { dustMultiplier: 1.0 * biomeBase, scaleMultiplier: 1.0, waterSpray: false };
+      return makeSurfaceDebrisProfile(1.0 * biomeBase, 1.0);
   }
 }
 
