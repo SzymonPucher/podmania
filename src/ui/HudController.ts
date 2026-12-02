@@ -17,7 +17,7 @@ import type {
   InputSnapshot,
   MapDefinition,
   MapDifficulty,
-  MedalTier,
+  MasteryStars,
   PodModificationId,
   PodTelemetry,
   RaceState,
@@ -153,7 +153,7 @@ export class HudController {
 
   private readonly finishTitleEl = document.getElementById('finish-title')!;
   private readonly finishTimeEl = document.getElementById('finish-time')!;
-  private readonly finishMedalEl = document.getElementById('finish-medal')!;
+  private readonly finishMasteryEl = document.getElementById('finish-mastery')!;
   private readonly finishScoreEl = document.getElementById('finish-score')!;
   private readonly finishSyncNoticeEl = document.getElementById('finish-sync-notice')!;
   private readonly finishLbWrapEl = document.getElementById('finish-leaderboard-wrap')!;
@@ -562,9 +562,11 @@ export class HudController {
       const tierMaps = MAP_REGISTRY.filter((m) => (m.difficulty ?? 'easy') === tier.id);
       if (tierMaps.length === 0) continue;
 
-      const medalCount = tierMaps.filter(
-        (m) => storage.getMapBestMedal(m.id) !== 'none'
-      ).length;
+      const earnedStars = tierMaps.reduce(
+        (sum, m) => sum + storage.getMapBestStars(m.id),
+        0
+      );
+      const maxTierStars = tierMaps.length * 3;
 
       const card = document.createElement('button');
       card.type = 'button';
@@ -579,7 +581,7 @@ export class HudController {
           <p>${tier.subtitle}</p>
         </div>
         <div class="difficulty-card-meta">
-          <span>Medals: <strong>${medalCount}/${tierMaps.length}</strong></span>
+          <span>Mastery: <strong class="lb-stars-summary">★ ${earnedStars}<span class="lb-stars-max">/${maxTierStars}</span></strong></span>
         </div>
       `;
 
@@ -613,15 +615,15 @@ export class HudController {
 
     for (const map of tierMaps) {
       const record = storage.getMapRecord(map.id);
-      const bestMedal = storage.getMapBestMedal(map.id);
+      const bestStars = storage.getMapBestStars(map.id);
       const wr = this.worldRecords[map.id];
 
       const card = document.createElement('div');
       card.className = `map-card ${map.playable ? 'selected-playable' : ''}`;
 
-      const medalText = bestMedal === 'none' ? 'No Medal' : bestMedal.toUpperCase();
+      const starsHtml = this.renderMasteryStarsHtml(bestStars);
       const pbText = record.bestTimeMs !== null ? formatTimeMs(record.bestTimeMs) : '--:--.---';
-      const goldText = map.medalsMs ? formatTimeMs(map.medalsMs.gold) : '--:--.---';
+      const threeStarText = map.medalsMs ? formatTimeMs(map.medalsMs.gold) : '--:--.---';
       const laps = map.laps ?? 1;
       const isMarathon = (map.medalsMs?.gold ?? 0) >= 180000;
 
@@ -636,7 +638,7 @@ export class HudController {
       }
 
       const wrHtml = wr
-        ? `<div class="map-wr-row"><span>🏆 #1: <strong>${this.escapeHtml(wr.displayName)}</strong></span><span><strong>${formatTimeMs(wr.bestTimeMs)}</strong></span></div>`
+        ? `<div class="map-wr-row"><span>🥇 #1: <strong>${this.escapeHtml(wr.displayName)}</strong></span><span><strong>${formatTimeMs(wr.bestTimeMs)}</strong></span></div>`
         : '';
 
       let statusHtml = '';
@@ -655,9 +657,9 @@ export class HudController {
         </div>
         <div>
           <div class="map-stats">
-            <span>Gold: <strong>${goldText}</strong></span>
+            <span>★★★: <strong>${threeStarText}</strong></span>
             <span>Best: <strong>${pbText}</strong></span>
-            <span>Medal: <strong>${medalText}</strong></span>
+            <span>Mastery: ${starsHtml}</span>
           </div>
           ${wrHtml}
           <div class="map-card-actions">
@@ -823,7 +825,7 @@ export class HudController {
 
   public showFinishScreen(params: {
     timeMs: number;
-    medal: MedalTier;
+    stars: MasteryStars;
     score: number;
     isNewPB: boolean;
     isSignedIn?: boolean;
@@ -831,15 +833,7 @@ export class HudController {
   }): void {
     this.finishTitleEl.textContent = params.isNewPB ? 'NEW PERSONAL BEST!' : 'Run Complete';
     this.finishTimeEl.textContent = formatTimeMs(params.timeMs);
-    this.finishMedalEl.textContent = params.medal.toUpperCase();
-    this.finishMedalEl.style.color =
-      params.medal === 'gold'
-        ? '#fbbf24'
-        : params.medal === 'silver'
-          ? '#e2e8f0'
-          : params.medal === 'bronze'
-            ? '#d97706'
-            : '#94a3b8';
+    this.finishMasteryEl.innerHTML = this.renderMasteryStarsHtml(params.stars);
     this.finishScoreEl.textContent = params.score.toLocaleString();
 
     if (params.syncNotice) {
@@ -929,17 +923,17 @@ export class HudController {
         const rowCls = entry.isCurrentUser ? 'lb-row-me' : '';
         const gapText =
           entry.rank === 1 ? '—' : `+${(entry.deltaToFirstMs / 1000).toFixed(3)}s`;
-        const medalColor = this.getMedalColor(entry.medal);
-        const medalText = entry.medal === 'none' ? '—' : entry.medal.toUpperCase();
+        const starsHtml = this.renderMasteryStarsHtml(entry.stars);
+        const rankLabel = this.formatRankWithPodium(entry.rank);
         const dateStr = this.formatShortDate(entry.achievedAt);
         const fullDate = new Date(entry.achievedAt).toLocaleString();
 
         return `
           <tr class="${rowCls}">
-            <td class="lb-rank ${rankCls}">#${entry.rank}</td>
+            <td class="lb-rank ${rankCls}">${rankLabel}</td>
             <td>${this.renderPilotCell(entry.displayName, entry.photoURL)}</td>
             <td><span class="lb-mod-pill" style="color:${modDef.accentColor};">${this.escapeHtml(modDef.shortName)}</span></td>
-            <td><span class="lb-medal-pill" style="color:${medalColor};">${medalText}</span></td>
+            <td>${starsHtml}</td>
             <td class="lb-time">${formatTimeMs(entry.bestTimeMs)}</td>
             <td class="lb-gap">${gapText}</td>
             <td class="lb-date" title="${this.escapeHtml(fullDate)}">${this.escapeHtml(dateStr)}</td>
@@ -955,7 +949,7 @@ export class HudController {
             <th>#</th>
             <th>Pilot</th>
             <th>Pod</th>
-            <th>Medal</th>
+            <th>Mastery</th>
             <th>Time</th>
             <th>Gap</th>
             <th>Date</th>
@@ -977,15 +971,19 @@ export class HudController {
       .map((entry) => {
         const rankCls = entry.rank <= 3 ? `lb-rank-${entry.rank}` : '';
         const rowCls = entry.isCurrentUser ? 'lb-row-me' : '';
+        const rankLabel = this.formatRankWithPodium(entry.rank);
         return `
           <tr class="${rowCls}">
-            <td class="lb-rank ${rankCls}">#${entry.rank}</td>
+            <td class="lb-rank ${rankCls}">${rankLabel}</td>
             <td>${this.renderPilotCell(entry.displayName, entry.photoURL)}</td>
             <td>${entry.mapsCompleted}</td>
-            <td style="white-space:nowrap;">
-              <span style="color:var(--accent-gold);font-weight:700;">${entry.goldCount}G</span> ·
-              <span style="color:var(--accent-silver);font-weight:700;">${entry.silverCount}S</span> ·
-              <span style="color:var(--accent-bronze);font-weight:700;">${entry.bronzeCount}B</span>
+            <td style="white-space:nowrap;" title="Track Podiums: #1 Gold · #2 Silver · #3 Bronze">
+              <span style="color:var(--accent-gold);font-weight:700;">🥇${entry.goldCount}</span> ·
+              <span style="color:var(--accent-silver);font-weight:700;">🥈${entry.silverCount}</span> ·
+              <span style="color:var(--accent-bronze);font-weight:700;">🥉${entry.bronzeCount}</span>
+            </td>
+            <td style="white-space:nowrap;" title="Track Mastery Stars earned across all tracks">
+              <span class="lb-stars-summary">★ ${entry.totalStars}<span class="lb-stars-max">/${entry.maxStars}</span></span>
             </td>
             <td class="lb-time">${entry.totalScore.toLocaleString()}</td>
           </tr>
@@ -1000,7 +998,8 @@ export class HudController {
             <th>#</th>
             <th>Pilot</th>
             <th>Tracks</th>
-            <th>Medals</th>
+            <th title="Track Leaderboard Podiums (#1 / #2 / #3)">Podiums</th>
+            <th title="Track Mastery Stars">Stars</th>
             <th>Total Score</th>
           </tr>
         </thead>
@@ -1032,7 +1031,7 @@ export class HudController {
 
     const myEntry = entries.find((e) => e.isCurrentUser);
     this.finishLbRankEl.textContent = myEntry
-      ? `Your Rank: #${myEntry.rank} / ${entries.length}`
+      ? `Your Rank: ${this.formatRankWithPodium(myEntry.rank)} / ${entries.length}`
       : isSignedIn
         ? `${entries.length} Pilots`
         : 'Sign in with Google to post your time';
@@ -1048,9 +1047,10 @@ export class HudController {
         const rankCls = entry.rank <= 3 ? `lb-rank-${entry.rank}` : '';
         const rowCls = entry.isCurrentUser ? 'lb-row-me' : '';
         const dateStr = this.formatShortDate(entry.achievedAt);
+        const rankLabel = this.formatRankWithPodium(entry.rank);
         return `
           <tr class="${rowCls}">
-            <td class="lb-rank ${rankCls}">#${entry.rank}</td>
+            <td class="lb-rank ${rankCls}">${rankLabel}</td>
             <td>${this.renderPilotCell(entry.displayName, entry.photoURL)}</td>
             <td><span class="lb-mod-pill" style="color:${modDef.accentColor};">${this.escapeHtml(modDef.shortName)}</span></td>
             <td class="lb-time">${formatTimeMs(entry.bestTimeMs)}</td>
@@ -1085,11 +1085,19 @@ export class HudController {
     return `<div class="lb-pilot">${avatarHtml}<span class="lb-pilot-name" title="${safeName}">${safeName}</span></div>`;
   }
 
-  private getMedalColor(medal: MedalTier): string {
-    if (medal === 'gold') return '#fbbf24';
-    if (medal === 'silver') return '#e2e8f0';
-    if (medal === 'bronze') return '#d97706';
-    return '#64748b';
+  private formatRankWithPodium(rank: number): string {
+    if (rank === 1) return '🥇 #1';
+    if (rank === 2) return '🥈 #2';
+    if (rank === 3) return '🥉 #3';
+    return `#${rank}`;
+  }
+
+  private renderMasteryStarsHtml(stars: MasteryStars): string {
+    const filled = '★'.repeat(stars);
+    const empty = '☆'.repeat(3 - stars);
+    const label = `${stars} / 3 Mastery Stars`;
+    const cls = stars === 3 ? 'mastery-stars mastery-stars-3' : 'mastery-stars';
+    return `<span class="${cls}" title="${label}" aria-label="${label}"><span class="star-filled">${filled}</span><span class="star-empty">${empty}</span></span>`;
   }
 
   private formatShortDate(epochMs: number): string {

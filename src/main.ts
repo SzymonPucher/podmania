@@ -9,7 +9,7 @@ import { FullscreenManager } from './core/FullscreenManager';
 import { GoogleAuthManager } from './core/GoogleAuthManager';
 import { InputManager } from './core/InputManager';
 import { LeaderboardService } from './core/LeaderboardService';
-import { computeMedalAndScore } from './core/Scoring';
+import { computeStarsAndScore } from './core/Scoring';
 import { StorageManager } from './core/StorageManager';
 import { getMapById } from './maps/mapRegistry';
 import { FIXED_DT, WRECK_ANIM_DURATION_SEC } from './pod/PodConfig';
@@ -624,13 +624,13 @@ class PodManiaApp {
 
     const finishMs = Math.round(this.raceTimeMs);
     const splits = [...this.checkpoints.getSplits()];
-    const { medal, score } = computeMedalAndScore(this.activeMap.id, finishMs);
+    const { stars, score } = computeStarsAndScore(this.activeMap.id, finishMs);
 
     this.hud.setState('FINISHED');
     this.fullscreen.setWakeLockActive(false);
     this.hud.showFinishScreen({
       timeMs: finishMs,
-      medal,
+      stars,
       score,
       isNewPB: false,
       isSignedIn: Boolean(this.auth.getUser()),
@@ -648,7 +648,7 @@ class PodManiaApp {
   ): Promise<void> {
     const user = this.auth.getUser();
     const achievedAt = Date.now();
-    const { medal, score } = computeMedalAndScore(mapId, finishMs);
+    const { stars, score } = computeStarsAndScore(mapId, finishMs);
 
     let isNewPB = false;
     let syncBlocked = false;
@@ -693,7 +693,7 @@ class PodManiaApp {
 
     this.hud.showFinishScreen({
       timeMs: finishMs,
-      medal,
+      stars,
       score,
       isNewPB,
       isSignedIn: Boolean(user),

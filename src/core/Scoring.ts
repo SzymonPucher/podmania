@@ -1,51 +1,47 @@
 import { getMapById } from '../maps/mapRegistry';
-import type { MapRecord, MedalTier } from '../types';
+import type { MapRecord, MasteryStars, PodiumMedal } from '../types';
 
-const DEFAULT_MEDALS_MS = {
+const DEFAULT_TARGET_TIMES_MS = {
   gold: 39000,
   silver: 45000,
   bronze: 75000,
 } as const;
 
-const MEDAL_RANK: Record<MedalTier, number> = {
-  none: 0,
-  bronze: 1,
-  silver: 2,
-  gold: 3,
-};
-
-export function compareMedals(a: MedalTier, b: MedalTier): number {
-  return MEDAL_RANK[a] - MEDAL_RANK[b];
+export function getPodiumMedalForRank(rank: number): PodiumMedal {
+  if (rank === 1) return 'gold';
+  if (rank === 2) return 'silver';
+  if (rank === 3) return 'bronze';
+  return 'none';
 }
 
-export function computeMedal(mapId: string, timeMs: number | null): MedalTier {
+export function computeMasteryStars(mapId: string, timeMs: number | null): MasteryStars {
   if (timeMs === null || !Number.isFinite(timeMs) || timeMs <= 0) {
-    return 'none';
+    return 0;
   }
-  const medals = getMapById(mapId).medalsMs ?? DEFAULT_MEDALS_MS;
-  if (timeMs <= medals.gold) return 'gold';
-  if (timeMs <= medals.silver) return 'silver';
-  if (timeMs <= medals.bronze) return 'bronze';
-  return 'none';
+  const targets = getMapById(mapId).medalsMs ?? DEFAULT_TARGET_TIMES_MS;
+  if (timeMs <= targets.gold) return 3;
+  if (timeMs <= targets.silver) return 2;
+  if (timeMs <= targets.bronze) return 1;
+  return 0;
 }
 
 export function computeScore(mapId: string, timeMs: number | null): number {
   if (timeMs === null || !Number.isFinite(timeMs) || timeMs <= 0) {
     return 0;
   }
-  const medals = getMapById(mapId).medalsMs ?? DEFAULT_MEDALS_MS;
+  const targets = getMapById(mapId).medalsMs ?? DEFAULT_TARGET_TIMES_MS;
   return Math.max(
     500,
-    Math.round(100000 * Math.pow(medals.bronze / Math.max(1000, timeMs), 1.6))
+    Math.round(100000 * Math.pow(targets.bronze / Math.max(1000, timeMs), 1.6))
   );
 }
 
-export function computeMedalAndScore(
+export function computeStarsAndScore(
   mapId: string,
   timeMs: number | null
-): { medal: MedalTier; score: number } {
+): { stars: MasteryStars; score: number } {
   return {
-    medal: computeMedal(mapId, timeMs),
+    stars: computeMasteryStars(mapId, timeMs),
     score: computeScore(mapId, timeMs),
   };
 }

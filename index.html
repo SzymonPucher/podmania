@@ -225,10 +225,10 @@
         font-variant-numeric: tabular-nums;
       }
 
-      .medal-label-gold { color: var(--accent-gold); font-weight: 700; }
-      .medal-label-silver { color: var(--accent-silver); font-weight: 700; }
-      .medal-label-bronze { color: var(--accent-bronze); font-weight: 700; }
-      .medal-label-pb { color: var(--accent-cyan); font-weight: 700; }
+      .medal-label-gold { color: var(--accent-cyan); font-weight: 700; letter-spacing: 0.06em; }
+      .medal-label-silver { color: var(--accent-cyan); font-weight: 700; letter-spacing: 0.06em; opacity: 0.85; }
+      .medal-label-bronze { color: var(--accent-cyan); font-weight: 700; letter-spacing: 0.06em; opacity: 0.7; }
+      .medal-label-pb { color: var(--accent-green); font-weight: 700; }
 
       .hull-section {
         margin-top: 2px;
@@ -1365,7 +1365,8 @@
       .lb-rank {
         font-weight: 800;
         font-variant-numeric: tabular-nums;
-        width: 42px;
+        min-width: 54px;
+        white-space: nowrap;
       }
 
       .lb-rank-1 { color: var(--accent-gold); }
@@ -1440,10 +1441,36 @@
         white-space: nowrap;
       }
 
-      .lb-medal-pill {
-        font-size: 11px;
+      .mastery-stars {
+        display: inline-flex;
+        align-items: center;
+        letter-spacing: 0.06em;
         font-weight: 800;
-        text-transform: uppercase;
+        white-space: nowrap;
+      }
+
+      .mastery-stars .star-filled {
+        color: var(--accent-cyan);
+      }
+
+      .mastery-stars-3 .star-filled {
+        text-shadow: 0 0 10px rgba(56, 189, 248, 0.55);
+      }
+
+      .mastery-stars .star-empty {
+        color: rgba(148, 163, 184, 0.32);
+      }
+
+      .lb-stars-summary {
+        color: var(--accent-cyan);
+        font-weight: 800;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .lb-stars-max {
+        color: var(--text-muted);
+        font-weight: 600;
+        font-size: 0.85em;
       }
 
       .lb-empty {
@@ -3289,11 +3316,11 @@
 
           <div class="panel hud-right-box hidden">
             <div class="medal-targets hidden">
-              <span class="medal-label-gold">GOLD</span>
+              <span class="medal-label-gold">★★★</span>
               <span id="hud-target-gold">00:39.000</span>
-              <span class="medal-label-silver">SILVER</span>
+              <span class="medal-label-silver">★★☆</span>
               <span id="hud-target-silver">00:45.000</span>
-              <span class="medal-label-bronze">BRONZE</span>
+              <span class="medal-label-bronze">★☆☆</span>
               <span id="hud-target-bronze">01:15.000</span>
               <span class="medal-label-pb">BEST</span>
               <span id="hud-target-pb">--:--.---</span>
@@ -3579,8 +3606,8 @@
               <div class="stat-val" id="finish-time">00:00.000</div>
             </div>
             <div class="stat-box">
-              <div class="stat-label">Medal</div>
-              <div class="stat-val" id="finish-medal">NONE</div>
+              <div class="stat-label">Mastery</div>
+              <div class="stat-val" id="finish-mastery">☆☆☆</div>
             </div>
             <div class="stat-box">
               <div class="stat-label">Score</div>
@@ -3624,7 +3651,7 @@
       <!-- Cookie Consent Banner -->
       <div id="cookie-banner" class="cookie-banner hidden" role="region" aria-label="Cookie consent">
         <div class="cookie-banner-text">
-          <strong>Save your scores &amp; times:</strong> PodMania uses browser cookies to store your best times, scores, and medals for each map across sessions on this device.
+          <strong>Save your scores &amp; times:</strong> PodMania uses browser cookies to store your best times, scores, and mastery stars for each map across sessions on this device.
         </div>
         <div class="cookie-banner-actions">
           <button type="button" class="btn btn-secondary" id="btn-cookie-decline">Decline</button>

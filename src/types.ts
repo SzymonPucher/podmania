@@ -1,6 +1,10 @@
 import type * as THREE from 'three';
 
-export type MedalTier = 'none' | 'bronze' | 'silver' | 'gold';
+/** True leaderboard podium medal based on rank (#1 Gold, #2 Silver, #3 Bronze). */
+export type PodiumMedal = 'none' | 'bronze' | 'silver' | 'gold';
+
+/** Track mastery star rating (0-3) based on predefined track target times. */
+export type MasteryStars = 0 | 1 | 2 | 3;
 
 export type MapDifficulty = 'easy' | 'medium' | 'hard' | 'expert';
 
@@ -282,7 +286,8 @@ export interface TrackLeaderboardEntry {
   achievedAt: number;
   modification: PodModificationId;
   score: number;
-  medal: MedalTier;
+  podiumMedal: PodiumMedal;
+  stars: MasteryStars;
   deltaToFirstMs: number;
   isCurrentUser: boolean;
 }
@@ -294,8 +299,15 @@ export interface GlobalStandingEntry {
   photoURL: string | null;
   totalScore: number;
   mapsCompleted: number;
+  /** Number of #1 track leaderboard positions (Gold podium medals). */
   goldCount: number;
+  /** Number of #2 track leaderboard positions (Silver podium medals). */
   silverCount: number;
+  /** Number of #3 track leaderboard positions (Bronze podium medals). */
   bronzeCount: number;
+  /** Sum of Track Mastery Stars earned across all tracks. */
+  totalStars: number;
+  /** Maximum possible Track Mastery Stars across all playable tracks. */
+  maxStars: number;
   isCurrentUser: boolean;
 }

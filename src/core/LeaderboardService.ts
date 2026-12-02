@@ -8,7 +8,13 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import { getFirebaseDb, isFirebaseConfigured } from './FirebaseClient';
-import { computeMedalAndScore, computeScore } from './Scoring';
+import { MAP_REGISTRY } from '../maps/mapRegistry';
+import {
+  computeMasteryStars,
+  computeScore,
+  computeStarsAndScore,
+  getPodiumMedalForRank,
+} from './Scoring';
 import type { StorageManager } from './StorageManager';
 import type {
   CloudMapRecord,
@@ -260,9 +266,10 @@ export class LeaderboardService {
 
     const firstTime = filtered[0]?.bestTimeMs ?? 0;
     return filtered.map((rec, idx) => {
-      const { medal, score } = computeMedalAndScore(rec.mapId, rec.bestTimeMs);
+      const rank = idx + 1;
+      const { stars, score } = computeStarsAndScore(rec.mapId, rec.bestTimeMs);
       return {
-        rank: idx + 1,
+        rank,
         userId: rec.userId,
         displayName: rec.displayName,
         photoURL: rec.photoURL,
@@ -270,7 +277,8 @@ export class LeaderboardService {
         achievedAt: rec.achievedAt,
         modification: rec.modification,
         score,
-        medal,
+        podiumMedal: getPodiumMedalForRank(rank),
+        stars,
         deltaToFirstMs: idx === 0 ? 0 : rec.bestTimeMs - firstTime,
         isCurrentUser: currentUserId !== null && rec.userId === currentUserId,
       };
@@ -296,7 +304,7 @@ export class LeaderboardService {
 
     const result: Record<string, TrackLeaderboardEntry> = {};
     for (const [mapId, rec] of Object.entries(bestByMap)) {
-      const { medal, score } = computeMedalAndScore(mapId, rec.bestTimeMs);
+      const { stars, score } = computeStarsAndScore(mapId, rec.bestTimeMs);
       result[mapId] = {
         rank: 1,
         userId: rec.userId,
@@ -306,7 +314,8 @@ export class LeaderboardService {
         achievedAt: rec.achievedAt,
         modification: rec.modification,
         score,
-        medal,
+        podiumMedal: 'gold',
+        stars,
         deltaToFirstMs: 0,
         isCurrentUser: false,
       };
@@ -319,6 +328,7 @@ export class LeaderboardService {
     forceRefresh = false
   ): Promise<GlobalStandingEntry[]> {
     const all = await this.fetchAllRecords(forceRefresh);
+    const maxStars = MAP_REGISTRY.filter((m) => m.playable).length * 3;
     const byUser = new Map<
       string,
       {
@@ -331,37 +341,58 @@ export class LeaderboardService {
         goldCount: number;
         silverCount: number;
         bronzeCount: number;
+        totalStars: number;
       }
     >();
 
+    // Group records by map to compute true podium positions (#1 Gold, #2 Silver, #3 Bronze)
+    const byMap = new Map<string, CloudMapRecord[]>();
     for (const rec of all) {
-      const { medal } = computeMedalAndScore(rec.mapId, rec.bestTimeMs);
-      const score = computeScore(rec.mapId, rec.bestTimeMs);
-      let entry = byUser.get(rec.userId);
-      if (!entry) {
-        entry = {
-          userId: rec.userId,
-          displayName: rec.displayName,
-          photoURL: rec.photoURL,
-          latestAchievedAt: rec.achievedAt,
-          totalScore: 0,
-          mapsCompleted: 0,
-          goldCount: 0,
-          silverCount: 0,
-          bronzeCount: 0,
-        };
-        byUser.set(rec.userId, entry);
-      } else if (rec.achievedAt >= entry.latestAchievedAt) {
-        entry.displayName = rec.displayName;
-        entry.photoURL = rec.photoURL;
-        entry.latestAchievedAt = rec.achievedAt;
+      let list = byMap.get(rec.mapId);
+      if (!list) {
+        list = [];
+        byMap.set(rec.mapId, list);
       }
+      list.push(rec);
+    }
 
-      entry.totalScore += score;
-      entry.mapsCompleted += 1;
-      if (medal === 'gold') entry.goldCount += 1;
-      else if (medal === 'silver') entry.silverCount += 1;
-      else if (medal === 'bronze') entry.bronzeCount += 1;
+    for (const records of byMap.values()) {
+      records.sort((a, b) => {
+        if (a.bestTimeMs !== b.bestTimeMs) return a.bestTimeMs - b.bestTimeMs;
+        return a.achievedAt - b.achievedAt;
+      });
+
+      records.forEach((rec, idx) => {
+        const stars = computeMasteryStars(rec.mapId, rec.bestTimeMs);
+        const score = computeScore(rec.mapId, rec.bestTimeMs);
+        let entry = byUser.get(rec.userId);
+        if (!entry) {
+          entry = {
+            userId: rec.userId,
+            displayName: rec.displayName,
+            photoURL: rec.photoURL,
+            latestAchievedAt: rec.achievedAt,
+            totalScore: 0,
+            mapsCompleted: 0,
+            goldCount: 0,
+            silverCount: 0,
+            bronzeCount: 0,
+            totalStars: 0,
+          };
+          byUser.set(rec.userId, entry);
+        } else if (rec.achievedAt >= entry.latestAchievedAt) {
+          entry.displayName = rec.displayName;
+          entry.photoURL = rec.photoURL;
+          entry.latestAchievedAt = rec.achievedAt;
+        }
+
+        entry.totalScore += score;
+        entry.mapsCompleted += 1;
+        entry.totalStars += stars;
+        if (idx === 0) entry.goldCount += 1;
+        else if (idx === 1) entry.silverCount += 1;
+        else if (idx === 2) entry.bronzeCount += 1;
+      });
     }
 
     const sorted = Array.from(byUser.values()).sort((a, b) => {
@@ -369,6 +400,7 @@ export class LeaderboardService {
       if (b.goldCount !== a.goldCount) return b.goldCount - a.goldCount;
       if (b.silverCount !== a.silverCount) return b.silverCount - a.silverCount;
       if (b.bronzeCount !== a.bronzeCount) return b.bronzeCount - a.bronzeCount;
+      if (b.totalStars !== a.totalStars) return b.totalStars - a.totalStars;
       return b.mapsCompleted - a.mapsCompleted;
     });
 
@@ -382,6 +414,8 @@ export class LeaderboardService {
       goldCount: item.goldCount,
       silverCount: item.silverCount,
       bronzeCount: item.bronzeCount,
+      totalStars: item.totalStars,
+      maxStars,
       isCurrentUser: currentUserId !== null && item.userId === currentUserId,
     }));
   }

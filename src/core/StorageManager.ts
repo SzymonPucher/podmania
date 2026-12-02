@@ -10,14 +10,13 @@ import {
   type CookieConsentStatus,
 } from './CookieStorage';
 import {
-  compareMedals,
-  computeMedal,
-  computeMedalAndScore,
+  computeMasteryStars,
+  computeStarsAndScore,
   computeTotalScore,
 } from './Scoring';
 import type {
   MapRecord,
-  MedalTier,
+  MasteryStars,
   PodModificationId,
   SaveData,
 } from '../types';
@@ -40,8 +39,6 @@ function isUnitNumber(v: unknown): v is number {
 function getStorageKey(userId: string | null): string {
   return userId ? `${STORAGE_KEY}_${userId}` : STORAGE_KEY;
 }
-
-export { compareMedals };
 
 export class StorageManager {
   private activeUserId: string | null = null;
@@ -202,8 +199,8 @@ export class StorageManager {
     );
   }
 
-  public getMapBestMedal(mapId: string): MedalTier {
-    return computeMedal(mapId, this.getMapRecord(mapId).bestTimeMs);
+  public getMapBestStars(mapId: string): MasteryStars {
+    return computeMasteryStars(mapId, this.getMapRecord(mapId).bestTimeMs);
   }
 
   public getCheckpointSplits(mapId: string): number[] {
@@ -218,22 +215,22 @@ export class StorageManager {
     achievedAt: number = Date.now()
   ): {
     isNewPB: boolean;
-    prevBestMedal: MedalTier;
-    newMedal: MedalTier;
+    prevBestStars: MasteryStars;
+    newStars: MasteryStars;
     score: number;
     record: MapRecord;
   } {
     const roundedTimeMs = Math.round(timeMs);
     const existing = this.getMapRecord(mapId);
-    const prevBestMedal = computeMedal(mapId, existing.bestTimeMs);
-    const { medal: newMedal, score } = computeMedalAndScore(mapId, roundedTimeMs);
+    const prevBestStars = computeMasteryStars(mapId, existing.bestTimeMs);
+    const { stars: newStars, score } = computeStarsAndScore(mapId, roundedTimeMs);
     const isNewPB = existing.bestTimeMs === null || roundedTimeMs < existing.bestTimeMs;
 
     if (!isNewPB) {
       return {
         isNewPB: false,
-        prevBestMedal,
-        newMedal,
+        prevBestStars,
+        newStars,
         score,
         record: existing,
       };
@@ -258,8 +255,8 @@ export class StorageManager {
 
     return {
       isNewPB: true,
-      prevBestMedal,
-      newMedal,
+      prevBestStars,
+      newStars,
       score,
       record: updated,
     };
