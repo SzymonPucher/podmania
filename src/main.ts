@@ -488,6 +488,17 @@ class PodManiaApp {
     await this.syncAuthenticatedUser(user);
   }
 
+  private getSyncErrorNotice(): string {
+    const code = this.leaderboard.getLastSyncError();
+    if (code === 'permission-denied') {
+      return 'Cloud sync blocked by Firestore rules — publish firebase/firestore.rules in Firebase Console.';
+    }
+    if (code === 'not-found' || code === 'failed-precondition') {
+      return 'Firestore database not ready — create Cloud Firestore in Firebase Console.';
+    }
+    return 'Offline — cloud times could not be synced yet, so PB was not saved.';
+  }
+
   private async syncAuthenticatedUser(user: GoogleUserProfile): Promise<void> {
     this.syncAuthUi({ busy: false, statusText: 'Syncing cloud times…', statusTone: 'info' });
     const synced = await this.leaderboard.ensureUserSynced(user, this.storage);
@@ -496,9 +507,9 @@ class PodManiaApp {
       busy: false,
       statusText:
         !synced && this.leaderboard.isConfigured()
-          ? 'Offline — cloud sync will retry automatically.'
+          ? this.getSyncErrorNotice()
           : null,
-      statusTone: 'info',
+      statusTone: !synced && this.leaderboard.getLastSyncError() === 'permission-denied' ? 'error' : 'info',
     });
     void this.refreshWorldRecords();
   }
@@ -685,9 +696,7 @@ class PodManiaApp {
       score,
       isNewPB,
       isSignedIn: Boolean(user),
-      syncNotice: syncBlocked
-        ? 'Offline — cloud times could not be synced yet, so PB was not saved.'
-        : null,
+      syncNotice: syncBlocked ? this.getSyncErrorNotice() : null,
     });
 
     if (this.leaderboard.isConfigured()) {

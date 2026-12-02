@@ -65,6 +65,7 @@ export class LeaderboardService {
   private cacheFetchedAt = 0;
   private syncedUserId: string | null = null;
   private syncInFlight: { userId: string; promise: Promise<boolean> } | null = null;
+  private lastSyncError: string | null = null;
 
   constructor() {
     this.loadSessionCache();
@@ -78,9 +79,14 @@ export class LeaderboardService {
     return this.syncedUserId === userId;
   }
 
+  public getLastSyncError(): string | null {
+    return this.lastSyncError;
+  }
+
   public clearSessionSync(): void {
     this.syncedUserId = null;
     this.syncInFlight = null;
+    this.lastSyncError = null;
   }
 
   /**
@@ -156,8 +162,15 @@ export class LeaderboardService {
       }
 
       this.syncedUserId = user.uid;
+      this.lastSyncError = null;
       return true;
-    } catch {
+    } catch (err: unknown) {
+      const code =
+        typeof err === 'object' && err !== null && 'code' in err
+          ? String((err as { code?: unknown }).code)
+          : 'unknown';
+      this.lastSyncError = code;
+      console.warn('[PodMania] Cloud sync failed:', code, err);
       return false;
     }
   }
