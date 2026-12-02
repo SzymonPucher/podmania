@@ -127,11 +127,11 @@ interface Particle {
   scale: number;
 }
 
-const DUST_COUNT = 360;
+const DUST_COUNT = 720;
 const SPARK_COUNT = 180;
 const FLAME_COUNT = 220;
 const SMOKE_COUNT = 260;
-const COOLANT_COUNT = 120;
+const COOLANT_COUNT = 280;
 
 export class PodVFX {
   public readonly group = new THREE.Group();
@@ -183,17 +183,20 @@ export class PodVFX {
   private readonly tmpDustColor = new THREE.Color();
   private readonly tmpDustPrimary = new THREE.Color();
   private readonly tmpDustSecondary = new THREE.Color();
+  private readonly prevPodPos = new THREE.Vector3();
+  private prevGroundY = 0;
+  private hasPrevPodPos = false;
   private readonly flameHotColor = new THREE.Color(0xffee66);
   private readonly flameMidColor = new THREE.Color(0xff5500);
   private readonly flameCoolColor = new THREE.Color(0x991100);
 
   constructor() {
-    const dustGeo = new THREE.DodecahedronGeometry(0.38, 0);
+    const dustGeo = new THREE.DodecahedronGeometry(0.42, 0);
     const dustMat = new THREE.MeshLambertMaterial({
       color: 0xffffff,
       flatShading: true,
       transparent: true,
-      opacity: 0.34,
+      opacity: 0.26,
       depthWrite: false,
       emissive: 0x000000,
       emissiveIntensity: 0.16,
@@ -597,6 +600,7 @@ export class PodVFX {
     this.wreckSmokeAccum = 0;
     this.dustSpawnAccum = 0;
     this.waterSprayAccum = 0;
+    this.hasPrevPodPos = false;
     this.malfunctionSmokeAccum = 0;
     this.malfunctionSparkAccum = 0;
     this.malfunctionBackfireAccum = 0;
@@ -709,33 +713,51 @@ export class PodVFX {
       this.overloadSparkAccum = 0;
     }
 
-    // Spawn twin dust/debris or water spray ribbons beneath engines when hovering close to surface
+    // Spawn continuous sub-frame-interpolated dust/debris or water spray ribbons beneath engines
+    let distMoved = this.hasPrevPodPos ? t.pos.distanceTo(this.prevPodPos) : 0;
+    if (!this.hasPrevPodPos || distMoved > 30) {
+      this.prevPodPos.copy(t.pos);
+      this.prevGroundY = t.groundHeight;
+      this.hasPrevPodPos = true;
+      distMoved = 0;
+    }
+
     const profile = computeSurfaceDebrisProfile(this.currentBiome, surfaceCtx);
     if (t.clearance < 3.0 && t.speedMs > 8 && profile.dustMultiplier > 0.001) {
-      this.dustSpawnAccum += dt * (38 + t.speedMs * 1.45) * profile.dustMultiplier;
-      this.tmpRight.set(Math.cos(t.yaw), 0, -Math.sin(t.yaw));
-      const fwdX = -Math.sin(t.yaw);
-      const fwdZ = -Math.cos(t.yaw);
+      this.dustSpawnAccum += (distMoved * 2.2 + dt * 12) * profile.dustMultiplier;
+      const spawnPairs = Math.min(24, Math.floor(this.dustSpawnAccum));
+      this.dustSpawnAccum -= spawnPairs;
 
-      while (this.dustSpawnAccum >= 1) {
-        this.dustSpawnAccum -= 1;
-        for (const side of [-1.35, 1.35]) {
-          const p = this.dustPool[this.dustCursor];
-          this.dustCursor = (this.dustCursor + 1) % DUST_COUNT;
-          p.active = true;
-          p.age = 0;
-          p.life = 0.45 + Math.random() * 0.25;
-          p.pos.set(
-            t.pos.x + this.tmpRight.x * side + fwdX * 1.4 + (Math.random() - 0.5) * 0.6,
-            t.groundHeight + 0.3,
-            t.pos.z + this.tmpRight.z * side + fwdZ * 1.4 + (Math.random() - 0.5) * 0.6
-          );
-          p.vel.set(
-            (Math.random() - 0.5) * 4,
-            1.6 + Math.random() * 2.2,
-            (Math.random() - 0.5) * 4
-          );
-          p.scale = (0.6 + Math.random() * 0.6) * profile.scaleMultiplier;
+      if (spawnPairs > 0) {
+        this.tmpRight.set(Math.cos(t.yaw), 0, -Math.sin(t.yaw));
+        const fwdX = -Math.sin(t.yaw);
+        const fwdZ = -Math.cos(t.yaw);
+
+        for (let k = 0; k < spawnPairs; k++) {
+          const alpha = (k + 0.5) / spawnPairs;
+          const px = this.prevPodPos.x + (t.pos.x - this.prevPodPos.x) * alpha;
+          const pz = this.prevPodPos.z + (t.pos.z - this.prevPodPos.z) * alpha;
+          const gy = this.prevGroundY + (t.groundHeight - this.prevGroundY) * alpha;
+          const preBackstep = -alpha * dt;
+
+          for (const side of [-1.35, 1.35]) {
+            const p = this.dustPool[this.dustCursor];
+            this.dustCursor = (this.dustCursor + 1) % DUST_COUNT;
+            p.active = true;
+            p.age = preBackstep;
+            p.life = 0.36 + Math.random() * 0.2;
+            p.vel.set(
+              (Math.random() - 0.5) * 4,
+              1.6 + Math.random() * 2.2,
+              (Math.random() - 0.5) * 4
+            );
+            p.pos.set(
+              px + this.tmpRight.x * side + fwdX * 1.4 + (Math.random() - 0.5) * 0.6 + p.vel.x * preBackstep,
+              gy + 0.3 + p.vel.y * preBackstep,
+              pz + this.tmpRight.z * side + fwdZ * 1.4 + (Math.random() - 0.5) * 0.6 + p.vel.z * preBackstep
+            );
+            p.scale = (0.62 + Math.random() * 0.58) * profile.scaleMultiplier;
+          }
         }
       }
     } else {
@@ -743,35 +765,48 @@ export class PodVFX {
     }
 
     if (profile.waterSpray && t.clearance < 3.0 && t.speedMs > 8) {
-      this.waterSprayAccum += dt * (18 + t.speedMs * 0.75);
-      this.tmpRight.set(Math.cos(t.yaw), 0, -Math.sin(t.yaw));
-      const fwdX = -Math.sin(t.yaw);
-      const fwdZ = -Math.cos(t.yaw);
-      while (this.waterSprayAccum >= 1) {
-        this.waterSprayAccum -= 1;
-        for (const side of [-1.35, 1.35]) {
-          const p = this.coolantPool[this.coolantCursor];
-          this.coolantCursor = (this.coolantCursor + 1) % COOLANT_COUNT;
-          p.active = true;
-          p.age = 0;
-          p.life = 0.32 + Math.random() * 0.22;
-          p.pos.set(
-            t.pos.x + this.tmpRight.x * side + fwdX * 1.2 + (Math.random() - 0.5) * 0.5,
-            t.groundHeight + 0.35,
-            t.pos.z + this.tmpRight.z * side + fwdZ * 1.2 + (Math.random() - 0.5) * 0.5
-          );
-          p.vel.set(
-            t.vel.x * 0.32 - fwdX * (4 + Math.random() * 4) + side * (1.2 + Math.random() * 1.8),
-            2.4 + Math.random() * 2.8,
-            t.vel.z * 0.32 - fwdZ * (4 + Math.random() * 4) + (Math.random() - 0.5) * 3
-          );
-          p.scale = 0.55 + Math.random() * 0.45;
+      this.waterSprayAccum += distMoved * 1.4 + dt * 8;
+      const sprayPairs = Math.min(16, Math.floor(this.waterSprayAccum));
+      this.waterSprayAccum -= sprayPairs;
+
+      if (sprayPairs > 0) {
+        this.tmpRight.set(Math.cos(t.yaw), 0, -Math.sin(t.yaw));
+        const fwdX = -Math.sin(t.yaw);
+        const fwdZ = -Math.cos(t.yaw);
+
+        for (let k = 0; k < sprayPairs; k++) {
+          const alpha = (k + 0.5) / sprayPairs;
+          const px = this.prevPodPos.x + (t.pos.x - this.prevPodPos.x) * alpha;
+          const pz = this.prevPodPos.z + (t.pos.z - this.prevPodPos.z) * alpha;
+          const gy = this.prevGroundY + (t.groundHeight - this.prevGroundY) * alpha;
+          const preBackstep = -alpha * dt;
+
+          for (const side of [-1.35, 1.35]) {
+            const p = this.coolantPool[this.coolantCursor];
+            this.coolantCursor = (this.coolantCursor + 1) % COOLANT_COUNT;
+            p.active = true;
+            p.age = preBackstep;
+            p.life = 0.32 + Math.random() * 0.22;
+            p.vel.set(
+              t.vel.x * 0.32 - fwdX * (4 + Math.random() * 4) + side * (1.2 + Math.random() * 1.8),
+              2.4 + Math.random() * 2.8,
+              t.vel.z * 0.32 - fwdZ * (4 + Math.random() * 4) + (Math.random() - 0.5) * 3
+            );
+            p.pos.set(
+              px + this.tmpRight.x * side + fwdX * 1.2 + (Math.random() - 0.5) * 0.5 + p.vel.x * preBackstep,
+              gy + 0.35 + p.vel.y * preBackstep,
+              pz + this.tmpRight.z * side + fwdZ * 1.2 + (Math.random() - 0.5) * 0.5 + p.vel.z * preBackstep
+            );
+            p.scale = 0.55 + Math.random() * 0.45;
+          }
         }
       }
     } else {
       this.waterSprayAccum = 0;
     }
 
+    this.prevPodPos.copy(t.pos);
+    this.prevGroundY = t.groundHeight;
     this.stepParticlesOnly(dt);
   }
 
