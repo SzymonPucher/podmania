@@ -1,15 +1,17 @@
 import * as THREE from 'three';
-import type { MapBiome, PodTelemetry, TrackFeature } from '../types';
-import { BIOME_PALETTES } from '../world/BiomeTextures';
-import { getBiomeSurfaceIrradiance } from '../world/EnvironmentSetup';
+import type { MapBiome, PodTelemetry } from '../types';
+import {
+  ASYM_FORK_DIVIDER_X,
+  computeSurfaceBaseColor,
+  getBiomeSurfaceIrradiance,
+  getSiltRibbonCenter,
+  HAZARD_CORE_U,
+  SILT_RIBBON_HALF_WIDTH,
+  type SurfaceSampleContext,
+} from '../world/BiomeTextures';
 import { getHullMalfunctionTier } from './PodConfig';
 
-export interface SurfaceSampleContext {
-  feature: TrackFeature;
-  lateralOffset: number;
-  canyonWidth: number;
-  distance: number;
-}
+export type { SurfaceSampleContext };
 
 export interface SurfaceDebrisProfile {
   dustMultiplier: number;
@@ -95,19 +97,19 @@ export function computeSurfaceDebrisProfile(
       return makeSurfaceDebrisProfile(1.15 * Math.max(0.75, biomeBase), 1.05);
 
     case 'asymmetric_fork':
-      return lateralOffset < -3.5
+      return lateralOffset < ASYM_FORK_DIVIDER_X
         ? { dustMultiplier: 0, scaleMultiplier: 0, waterSpray: false }
         : makeSurfaceDebrisProfile(1.0 * biomeBase, 1.0);
 
     case 'silt_trench': {
-      const ribbonCenter = Math.sin(distance * 0.045) * halfW * 0.42;
-      return Math.abs(lateralOffset - ribbonCenter) <= 4.8
+      const ribbonCenter = getSiltRibbonCenter(distance, halfW);
+      return Math.abs(lateralOffset - ribbonCenter) <= SILT_RIBBON_HALF_WIDTH
         ? { dustMultiplier: 0, scaleMultiplier: 0, waterSpray: false }
         : makeSurfaceDebrisProfile(1.3, 1.1);
     }
 
     case 'hazard_pit':
-      return uFloor < 0.42
+      return uFloor < HAZARD_CORE_U
         ? { dustMultiplier: 0, scaleMultiplier: 0, waterSpray: false }
         : makeSurfaceDebrisProfile(0.45, 0.8);
 
@@ -133,115 +135,6 @@ export function computeSurfaceDebrisProfile(
     default:
       return makeSurfaceDebrisProfile(1.0 * biomeBase, 1.0);
   }
-}
-
-const SURF_DUNE_CREST = new THREE.Color(0xc99c55);
-const SURF_DUNE_TROUGH = new THREE.Color(0x9e672b);
-const SURF_BRIDGE_DECK = new THREE.Color(0x475569);
-const SURF_SCREE_DARK = new THREE.Color(0x5c4738);
-const SURF_RIDGE_SPINE = new THREE.Color(0x8c3b2b);
-const SURF_CLIFF_RIM = new THREE.Color(0xd97706);
-const SURF_HAZARD_LEDGE = new THREE.Color(0x292524);
-const SURF_HAZARD_LAVA = new THREE.Color(0xff4500);
-const SURF_HAZARD_ACID = new THREE.Color(0x84cc16);
-const SURF_WATER_BED = new THREE.Color(0x0e7490);
-const SURF_WATER_EDGE = new THREE.Color(0x67e8f9);
-const SURF_SILT_BOG = new THREE.Color(0x6b4f2c);
-const _tmpColB = new THREE.Color();
-
-function computeSurfaceBaseColor(
-  biome: MapBiome,
-  ctx: SurfaceSampleContext | undefined,
-  target: THREE.Color
-): THREE.Color {
-  const pal = BIOME_PALETTES[biome] ?? BIOME_PALETTES.desert;
-  if (!ctx) {
-    return target.setHex(pal.groove).lerp(_tmpColB.setHex(pal.dirtEdge), 0.32);
-  }
-
-  const halfW = Math.max(1, ctx.canyonWidth * 0.5);
-  const uFloor = Math.min(1, Math.abs(ctx.lateralOffset) / halfW);
-
-  switch (ctx.feature) {
-    case 'sand_dunes':
-    case 'whoops_section':
-      target.copy(SURF_DUNE_TROUGH).lerp(SURF_DUNE_CREST, 0.55);
-      break;
-    case 'rough_scree':
-      target.copy(SURF_SCREE_DARK).lerp(_tmpColB.setHex(pal.dirtEdge), 0.35);
-      break;
-    case 'debris_field':
-      target
-        .setHex(pal.groove)
-        .lerp(_tmpColB.setHex(pal.dirtEdge), 0.45)
-        .lerp(SURF_SCREE_DARK, 0.28);
-      break;
-    case 'bridge_deck':
-    case 'spiral_helix':
-    case 'crumbling_bridge':
-      target.copy(SURF_BRIDGE_DECK);
-      break;
-    case 'wallride_bowl':
-      target.copy(SURF_BRIDGE_DECK).lerp(_tmpColB.setHex(pal.dirtEdge), uFloor);
-      break;
-    case 'off_camber':
-      target.copy(SURF_BRIDGE_DECK).lerp(_tmpColB.setHex(pal.dirtEdge), uFloor * 0.45);
-      break;
-    case 'asymmetric_fork':
-      if (ctx.lateralOffset < -3.5) {
-        target.copy(SURF_BRIDGE_DECK);
-      } else {
-        target.setHex(pal.groove).lerp(_tmpColB.setHex(pal.dirtEdge), uFloor);
-      }
-      break;
-    case 'silt_trench': {
-      const ribbonCenter = Math.sin(ctx.distance * 0.045) * halfW * 0.42;
-      if (Math.abs(ctx.lateralOffset - ribbonCenter) <= 4.8) {
-        target.setHex(pal.sandstone).lerp(SURF_CLIFF_RIM, 0.22);
-      } else {
-        target.copy(SURF_SILT_BOG).lerp(_tmpColB.setHex(pal.dirtEdge), 0.18);
-      }
-      break;
-    }
-    case 'cliff_drop':
-    case 'stepped_cascade':
-    case 'tabletop_jump':
-      target.setHex(pal.sandstone).lerp(_tmpColB.setHex(pal.groove), 0.35);
-      break;
-    case 'half_pipe':
-      target.setHex(pal.groove).lerp(_tmpColB.setHex(pal.sandstone), Math.pow(uFloor, 1.4));
-      break;
-    case 'hazard_pit':
-      if (uFloor < 0.42) {
-        target
-          .copy(SURF_HAZARD_LEDGE)
-          .lerp(biome === 'badlands' || biome === 'starlight' ? SURF_HAZARD_ACID : SURF_HAZARD_LAVA, 0.26);
-      } else {
-        target.copy(SURF_HAZARD_LEDGE).lerp(_tmpColB.setHex(pal.sandstone), (uFloor - 0.42) / 0.58);
-      }
-      break;
-    case 'water_ford':
-      target.copy(SURF_WATER_BED).lerp(SURF_WATER_EDGE, 0.35);
-      break;
-    case 'ridge_split':
-      target.setHex(pal.groove).lerp(_tmpColB.setHex(pal.dirtEdge), uFloor);
-      if (uFloor < 0.34) {
-        target.lerp(SURF_RIDGE_SPINE, (1 - uFloor / 0.34) * 0.65);
-      }
-      break;
-    case 'split_terrace':
-      if (ctx.lateralOffset < 0) {
-        target.setHex(pal.dirtEdge);
-      } else {
-        target.setHex(pal.groove).lerp(_tmpColB.setHex(pal.dirtEdge), uFloor * 0.5);
-      }
-      break;
-    default:
-      target.setHex(pal.groove).lerp(_tmpColB.setHex(pal.dirtEdge), Math.pow(uFloor, 1.3));
-      break;
-  }
-
-  return target;
 }
 
 interface Particle {

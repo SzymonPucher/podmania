@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { MapBiome } from '../types';
+import type { MapBiome, TrackFeature } from '../types';
 
 export interface SurfaceTextures {
   map: THREE.CanvasTexture;
@@ -146,6 +146,259 @@ export const BIOME_PALETTES: Record<MapBiome, BiomePalette> = {
     particleColor: 0xa5b4fc,
   },
 };
+
+export interface BiomeLighting {
+  hemiSky: number;
+  hemiGround: number;
+  hemiIntensity: number;
+  sunColor: number;
+  sunIntensity: number;
+  envIntensity: number;
+}
+
+export const BIOME_LIGHTING: Record<MapBiome, BiomeLighting> = {
+  desert: {
+    hemiSky: 0x9bd0ff,
+    hemiGround: 0xc98a55,
+    hemiIntensity: 0.85,
+    sunColor: 0xfff1d6,
+    sunIntensity: 2.35,
+    envIntensity: 0.9,
+  },
+  volcanic: {
+    hemiSky: 0xff8a5b,
+    hemiGround: 0x451a12,
+    hemiIntensity: 0.8,
+    sunColor: 0xffb380,
+    sunIntensity: 2.1,
+    envIntensity: 0.8,
+  },
+  glacier: {
+    hemiSky: 0xa8d8f0,
+    hemiGround: 0x4c7fa3,
+    hemiIntensity: 0.36,
+    sunColor: 0xd8eef8,
+    sunIntensity: 0.82,
+    envIntensity: 0.48,
+  },
+  skyway: {
+    hemiSky: 0x93c5fd,
+    hemiGround: 0xb8966e,
+    hemiIntensity: 0.38,
+    sunColor: 0xf5e6cc,
+    sunIntensity: 0.88,
+    envIntensity: 0.5,
+  },
+  desert_geode: {
+    hemiSky: 0xe6c88a,
+    hemiGround: 0x854d0e,
+    hemiIntensity: 0.42,
+    sunColor: 0xf5dcc0,
+    sunIntensity: 0.98,
+    envIntensity: 0.52,
+  },
+  badlands: {
+    hemiSky: 0xbef264,
+    hemiGround: 0x4b5320,
+    hemiIntensity: 0.52,
+    sunColor: 0xecfccb,
+    sunIntensity: 1.35,
+    envIntensity: 0.62,
+  },
+  starlight: {
+    hemiSky: 0x818cf8,
+    hemiGround: 0x312e81,
+    hemiIntensity: 0.55,
+    sunColor: 0xc7d2fe,
+    sunIntensity: 1.45,
+    envIntensity: 0.68,
+  },
+};
+
+const _tmpSunCol = new THREE.Color();
+const _tmpHemiCol = new THREE.Color();
+
+/**
+ * Approximate horizontal-surface linear irradiance (sun + hemisphere + RoomEnvironment IBL)
+ * matching how TrackBuilder's MeshStandardMaterial terrain is lit in each biome.
+ */
+export function getBiomeSurfaceIrradiance(
+  biome: MapBiome,
+  target = new THREE.Color()
+): THREE.Color {
+  const light = BIOME_LIGHTING[biome] ?? BIOME_LIGHTING.desert;
+  _tmpSunCol.setHex(light.sunColor);
+  _tmpHemiCol.setHex(light.hemiSky);
+  // Sun dir (65, 95, 45) normalized has N.L ~= 0.769 for a horizontal track surface
+  const sunScale = (light.sunIntensity * 0.769) / Math.PI;
+  const hemiScale = light.hemiIntensity / Math.PI;
+  const envDiffuse = light.envIntensity * 1.45;
+  target.setRGB(
+    _tmpSunCol.r * sunScale + _tmpHemiCol.r * hemiScale + envDiffuse,
+    _tmpSunCol.g * sunScale + _tmpHemiCol.g * hemiScale + envDiffuse,
+    _tmpSunCol.b * sunScale + _tmpHemiCol.b * hemiScale + envDiffuse
+  );
+  return target;
+}
+
+export const TRACK_FEATURE_COLORS = {
+  duneCrest: 0xc99c55,
+  duneTrough: 0x9e672b,
+  ridgeSpine: 0x8c3b2b,
+  bridgeDeck: 0x475569,
+  bridgeEdge: 0xc78114,
+  screeDark: 0x5c4738,
+  cliffRim: 0xd97706,
+  halfPipeRim: 0x38bdf8,
+  hazardLava: 0xff4500,
+  hazardAcid: 0x84cc16,
+  hazardLedge: 0x292524,
+  waterBed: 0x0e7490,
+  waterEdge: 0x67e8f9,
+  siltBog: 0x6b4f2c,
+  shaleSlick: 0x475569,
+  voidAbyss: 0x05070d,
+} as const;
+
+export const SILT_RIBBON_HALF_WIDTH = 4.8;
+export const HAZARD_CORE_U = 0.42;
+export const ASYM_FORK_DIVIDER_X = -3.5;
+
+export function getSiltRibbonCenter(distance: number, halfW: number): number {
+  return Math.sin(distance * 0.045) * halfW * 0.42;
+}
+
+export interface SurfaceSampleContext {
+  feature: TrackFeature;
+  lateralOffset: number;
+  canyonWidth: number;
+  distance: number;
+}
+
+const _tmpSurfLerp = new THREE.Color();
+const _tmpSurfAccent = new THREE.Color();
+
+export function computeSurfaceBaseColor(
+  biome: MapBiome,
+  ctx: SurfaceSampleContext | undefined,
+  target: THREE.Color
+): THREE.Color {
+  const pal = BIOME_PALETTES[biome] ?? BIOME_PALETTES.desert;
+  if (!ctx) {
+    return target.setHex(pal.groove).lerp(_tmpSurfLerp.setHex(pal.dirtEdge), 0.32);
+  }
+
+  const halfW = Math.max(1, ctx.canyonWidth * 0.5);
+  const uFloor = Math.min(1, Math.abs(ctx.lateralOffset) / halfW);
+
+  switch (ctx.feature) {
+    case 'sand_dunes':
+    case 'whoops_section':
+      target
+        .setHex(TRACK_FEATURE_COLORS.duneTrough)
+        .lerp(_tmpSurfLerp.setHex(TRACK_FEATURE_COLORS.duneCrest), 0.55);
+      break;
+    case 'rough_scree':
+      target
+        .setHex(TRACK_FEATURE_COLORS.screeDark)
+        .lerp(_tmpSurfLerp.setHex(pal.dirtEdge), 0.35);
+      break;
+    case 'debris_field':
+      target
+        .setHex(pal.groove)
+        .lerp(_tmpSurfLerp.setHex(pal.dirtEdge), 0.45)
+        .lerp(_tmpSurfAccent.setHex(TRACK_FEATURE_COLORS.screeDark), 0.28);
+      break;
+    case 'bridge_deck':
+    case 'spiral_helix':
+    case 'crumbling_bridge':
+      target.setHex(TRACK_FEATURE_COLORS.bridgeDeck);
+      break;
+    case 'wallride_bowl':
+      target
+        .setHex(TRACK_FEATURE_COLORS.bridgeDeck)
+        .lerp(_tmpSurfLerp.setHex(pal.dirtEdge), uFloor);
+      break;
+    case 'off_camber':
+      target
+        .setHex(TRACK_FEATURE_COLORS.shaleSlick)
+        .lerp(_tmpSurfLerp.setHex(pal.dirtEdge), uFloor * 0.45);
+      break;
+    case 'asymmetric_fork':
+      if (ctx.lateralOffset < ASYM_FORK_DIVIDER_X) {
+        target.setHex(TRACK_FEATURE_COLORS.bridgeDeck);
+      } else {
+        target.setHex(pal.groove).lerp(_tmpSurfLerp.setHex(pal.dirtEdge), uFloor);
+      }
+      break;
+    case 'silt_trench': {
+      const ribbonCenter = getSiltRibbonCenter(ctx.distance, halfW);
+      if (Math.abs(ctx.lateralOffset - ribbonCenter) <= SILT_RIBBON_HALF_WIDTH) {
+        target
+          .setHex(pal.sandstone)
+          .lerp(_tmpSurfLerp.setHex(TRACK_FEATURE_COLORS.cliffRim), 0.22);
+      } else {
+        target
+          .setHex(TRACK_FEATURE_COLORS.siltBog)
+          .lerp(_tmpSurfLerp.setHex(pal.dirtEdge), 0.18);
+      }
+      break;
+    }
+    case 'cliff_drop':
+    case 'stepped_cascade':
+    case 'tabletop_jump':
+      target.setHex(pal.sandstone).lerp(_tmpSurfLerp.setHex(pal.groove), 0.35);
+      break;
+    case 'half_pipe':
+      target
+        .setHex(pal.groove)
+        .lerp(_tmpSurfLerp.setHex(pal.sandstone), Math.pow(uFloor, 1.4));
+      break;
+    case 'hazard_pit':
+      if (uFloor < HAZARD_CORE_U) {
+        const coreHex =
+          biome === 'badlands' || biome === 'starlight'
+            ? TRACK_FEATURE_COLORS.hazardAcid
+            : TRACK_FEATURE_COLORS.hazardLava;
+        target
+          .setHex(TRACK_FEATURE_COLORS.hazardLedge)
+          .lerp(_tmpSurfLerp.setHex(coreHex), 0.26);
+      } else {
+        target
+          .setHex(TRACK_FEATURE_COLORS.hazardLedge)
+          .lerp(_tmpSurfLerp.setHex(pal.sandstone), (uFloor - HAZARD_CORE_U) / (1 - HAZARD_CORE_U));
+      }
+      break;
+    case 'water_ford':
+      target
+        .setHex(TRACK_FEATURE_COLORS.waterBed)
+        .lerp(_tmpSurfLerp.setHex(TRACK_FEATURE_COLORS.waterEdge), 0.35);
+      break;
+    case 'ridge_split':
+      target.setHex(pal.groove).lerp(_tmpSurfLerp.setHex(pal.dirtEdge), uFloor);
+      if (uFloor < 0.34) {
+        target.lerp(
+          _tmpSurfAccent.setHex(TRACK_FEATURE_COLORS.ridgeSpine),
+          (1 - uFloor / 0.34) * 0.65
+        );
+      }
+      break;
+    case 'split_terrace':
+      if (ctx.lateralOffset < 0) {
+        target.setHex(pal.dirtEdge);
+      } else {
+        target.setHex(pal.groove).lerp(_tmpSurfLerp.setHex(pal.dirtEdge), uFloor * 0.5);
+      }
+      break;
+    default:
+      target
+        .setHex(pal.groove)
+        .lerp(_tmpSurfLerp.setHex(pal.dirtEdge), Math.pow(uFloor, 1.3));
+      break;
+  }
+
+  return target;
+}
 
 const groundTextureCache = new Map<MapBiome, SurfaceTextures>();
 let cachedRampTextures: SurfaceTextures | null = null;

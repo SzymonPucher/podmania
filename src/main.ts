@@ -124,6 +124,7 @@ class PodManiaApp {
       1.05
     );
     this.composer.addPass(this.bloomPass);
+    this.setBloomHalfRes(initW, initH, initDpr);
     this.composer.addPass(new OutputPass());
 
     this.input = new InputManager({
@@ -968,6 +969,12 @@ class PodManiaApp {
     });
   }
 
+  private setBloomHalfRes(w: number, h: number, dpr: number): void {
+    const bw = Math.max(32, Math.floor((w * dpr) / 2));
+    const bh = Math.max(32, Math.floor((h * dpr) / 2));
+    this.bloomPass.setSize(bw, bh);
+  }
+
   private onResize(): void {
     const { width: w, height: h } = this.getViewportSize();
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -977,10 +984,7 @@ class PodManiaApp {
     this.renderer.setSize(w, h, false);
     this.composer.setPixelRatio(dpr);
     this.composer.setSize(w, h);
-    this.bloomPass.resolution.set(
-      Math.max(1, Math.floor(w / 2)),
-      Math.max(1, Math.floor(h / 2))
-    );
+    this.setBloomHalfRes(w, h, dpr);
   }
 
   private registerServiceWorker(): void {

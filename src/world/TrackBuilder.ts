@@ -1,10 +1,15 @@
 import * as THREE from 'three';
 import type { GroundSample, MapBiome, MapDefinition, TrackFeature, TrackStationDef } from '../types';
 import {
+  ASYM_FORK_DIVIDER_X,
   BIOME_PALETTES,
   getBiomeGroundTextures,
   getFloatingRockTextures,
   getRampDeckTextures,
+  getSiltRibbonCenter,
+  HAZARD_CORE_U,
+  SILT_RIBBON_HALF_WIDTH,
+  TRACK_FEATURE_COLORS,
 } from './BiomeTextures';
 
 export interface SampledSlice {
@@ -61,6 +66,7 @@ interface CrystalAnchor {
 
 const CELL_SIZE = 8;
 const SLICE_CELL_SIZE = 48;
+const SLICE_GRID_PAD = 64;
 const OBSTACLE_CELL_SIZE = 16;
 const CHUNK_SLICES = 48;
 const MAX_CAVE_LIGHTS = 4;
@@ -174,9 +180,9 @@ export class TrackBuilder {
     this.buildSliceSpatialGrid();
     this.startSlice = this.slices[2];
     this.buildCheckpointList(map.stations, curve, approxLen);
-    this.initCaveLightPool();
     this.buildTerrainMesh();
     this.buildCaveCeilings();
+    this.initCaveLightPool();
     this.buildFeatureProps();
     this.buildDecorativeProps();
   }
@@ -401,7 +407,10 @@ export class TrackBuilder {
           best = s;
         }
       }
-      return best;
+      // Only accept the local grid hit when guaranteed closer than any slice omitted outside SLICE_GRID_PAD
+      if (bestD2 <= SLICE_GRID_PAD * SLICE_GRID_PAD) {
+        return best;
+      }
     }
 
     let best = this.slices[0];
@@ -428,8 +437,9 @@ export class TrackBuilder {
 
     if (this.caveAnchors.length === 0 || this.caveLights.length === 0) return;
 
+    const lightCount = this.caveLights.length;
     const maxDistSq = 120 * 120;
-    for (let k = 0; k < MAX_CAVE_LIGHTS; k++) {
+    for (let k = 0; k < lightCount; k++) {
       this.nearestLightIdx[k] = -1;
       this.nearestLightDistSq[k] = maxDistSq;
     }
@@ -440,10 +450,10 @@ export class TrackBuilder {
       const dy = a.y - podPos.y;
       const dz = a.z - podPos.z;
       const d2 = dx * dx + dy * dy + dz * dz;
-      if (d2 >= this.nearestLightDistSq[MAX_CAVE_LIGHTS - 1]) continue;
+      if (d2 >= this.nearestLightDistSq[lightCount - 1]) continue;
 
-      // Insert sorted into top 4
-      let slot = MAX_CAVE_LIGHTS - 1;
+      // Insert sorted into active pool
+      let slot = lightCount - 1;
       while (slot > 0 && d2 < this.nearestLightDistSq[slot - 1]) {
         this.nearestLightDistSq[slot] = this.nearestLightDistSq[slot - 1];
         this.nearestLightIdx[slot] = this.nearestLightIdx[slot - 1];
@@ -453,7 +463,7 @@ export class TrackBuilder {
       this.nearestLightIdx[slot] = i;
     }
 
-    for (let k = 0; k < MAX_CAVE_LIGHTS; k++) {
+    for (let k = 0; k < lightCount; k++) {
       const idx = this.nearestLightIdx[k];
       const light = this.caveLights[k];
       if (idx < 0) {
@@ -471,6 +481,7 @@ export class TrackBuilder {
   }
 
   public dispose(): void {
+    // Shared cached textures from BiomeTextures.ts are intentionally kept alive across map switches.
     for (let i = 0; i < this.disposableGeometries.length; i++) {
       this.disposableGeometries[i].dispose();
     }
@@ -523,7 +534,7 @@ export class TrackBuilder {
     const limit = this.isLoop ? this.slices.length - 1 : this.slices.length;
     for (let i = 0; i < limit; i++) {
       const s = this.slices[i];
-      const pad = s.canyonWidth * 0.5 + 64;
+      const pad = s.canyonWidth * 0.5 + SLICE_GRID_PAD;
       const minX = Math.floor((s.center.x - pad) / SLICE_CELL_SIZE);
       const maxX = Math.floor((s.center.x + pad) / SLICE_CELL_SIZE);
       const minZ = Math.floor((s.center.z - pad) / SLICE_CELL_SIZE);
@@ -543,7 +554,9 @@ export class TrackBuilder {
   }
 
   private initCaveLightPool(): void {
-    for (let i = 0; i < MAX_CAVE_LIGHTS; i++) {
+    if (this.caveAnchors.length === 0) return;
+    const poolCount = Math.min(MAX_CAVE_LIGHTS, this.caveAnchors.length);
+    for (let i = 0; i < poolCount; i++) {
       const pt = new THREE.PointLight(0xffffff, 0, 38, 1.4);
       pt.matrixAutoUpdate = true;
       this.caveLights.push(pt);
@@ -795,23 +808,25 @@ export class TrackBuilder {
     const colSandstone = new THREE.Color(pal.sandstone);
     const colRim = new THREE.Color(pal.rim);
 
-    const colDuneCrest = new THREE.Color(0xc99c55);
-    const colDuneTrough = new THREE.Color(0x9e672b);
-    const colRidgeSpine = new THREE.Color(0x8c3b2b);
-    const colBridgeDeck = new THREE.Color(0x475569);
-    const colBridgeEdge = new THREE.Color(0xc78114);
-    const colScreeDark = new THREE.Color(0x5c4738);
-    const colCliffRim = new THREE.Color(0xd97706);
-    const colHalfPipeRim = new THREE.Color(0x38bdf8);
+    const colDuneCrest = new THREE.Color(TRACK_FEATURE_COLORS.duneCrest);
+    const colDuneTrough = new THREE.Color(TRACK_FEATURE_COLORS.duneTrough);
+    const colRidgeSpine = new THREE.Color(TRACK_FEATURE_COLORS.ridgeSpine);
+    const colBridgeDeck = new THREE.Color(TRACK_FEATURE_COLORS.bridgeDeck);
+    const colBridgeEdge = new THREE.Color(TRACK_FEATURE_COLORS.bridgeEdge);
+    const colScreeDark = new THREE.Color(TRACK_FEATURE_COLORS.screeDark);
+    const colCliffRim = new THREE.Color(TRACK_FEATURE_COLORS.cliffRim);
+    const colHalfPipeRim = new THREE.Color(TRACK_FEATURE_COLORS.halfPipeRim);
     const colHazardCore = new THREE.Color(
-      this.biome === 'badlands' || this.biome === 'starlight' ? 0x84cc16 : 0xff4500
+      this.biome === 'badlands' || this.biome === 'starlight'
+        ? TRACK_FEATURE_COLORS.hazardAcid
+        : TRACK_FEATURE_COLORS.hazardLava
     );
-    const colHazardLedge = new THREE.Color(0x292524);
-    const colWaterBed = new THREE.Color(0x0e7490);
-    const colWaterEdge = new THREE.Color(0x67e8f9);
-    const colSiltBog = new THREE.Color(0x6b4f2c);
-    const colShaleSlick = new THREE.Color(0x475569);
-    const colVoidAbyss = new THREE.Color(0x05070d);
+    const colHazardLedge = new THREE.Color(TRACK_FEATURE_COLORS.hazardLedge);
+    const colWaterBed = new THREE.Color(TRACK_FEATURE_COLORS.waterBed);
+    const colWaterEdge = new THREE.Color(TRACK_FEATURE_COLORS.waterEdge);
+    const colSiltBog = new THREE.Color(TRACK_FEATURE_COLORS.siltBog);
+    const colShaleSlick = new THREE.Color(TRACK_FEATURE_COLORS.shaleSlick);
+    const colVoidAbyss = new THREE.Color(TRACK_FEATURE_COLORS.voidAbyss);
     const tmpCol = new THREE.Color();
 
     const viaductBlend = new Float32Array(rows);
@@ -971,17 +986,17 @@ export class TrackBuilder {
               tmpCol.copy(uFloor > 0.48 ? colCliffRim : colBridgeDeck);
             }
           } else if (s.feature === 'hazard_pit') {
-            if (uFloor < 0.42) {
-              wy -= 0.65 * (1 - uFloor / 0.42);
-              tmpCol.copy(colHazardCore).lerp(colHazardLedge, (uFloor / 0.42) * 0.35);
+            if (uFloor < HAZARD_CORE_U) {
+              wy -= 0.65 * (1 - uFloor / HAZARD_CORE_U);
+              tmpCol.copy(colHazardCore).lerp(colHazardLedge, (uFloor / HAZARD_CORE_U) * 0.35);
             } else {
-              wy += 1.35 + (uFloor - 0.42) * 0.8 + bank * 0.5;
-              tmpCol.copy(colHazardLedge).lerp(colSandstone, (uFloor - 0.42) / 0.58);
+              wy += 1.35 + (uFloor - HAZARD_CORE_U) * 0.8 + bank * 0.5;
+              tmpCol.copy(colHazardLedge).lerp(colSandstone, (uFloor - HAZARD_CORE_U) / (1 - HAZARD_CORE_U));
             }
           } else if (s.feature === 'silt_trench') {
-            const ribbonCenter = Math.sin(s.distance * 0.045) * halfW * 0.42;
+            const ribbonCenter = getSiltRibbonCenter(s.distance, halfW);
             const distRibbon = Math.abs(d - ribbonCenter);
-            if (distRibbon <= 4.8) {
+            if (distRibbon <= SILT_RIBBON_HALF_WIDTH) {
               wy += 0.65 + bank;
               tmpCol.copy(colSandstone).lerp(colCliffRim, 0.25);
             } else {
@@ -1001,12 +1016,12 @@ export class TrackBuilder {
             wy += -0.3 + uFloor * uFloor * 0.85 + bank * 0.5;
             tmpCol.copy(colWaterBed).lerp(colWaterEdge, Math.pow(uFloor, 1.6) * 0.65);
           } else if (s.feature === 'asymmetric_fork') {
-            const divDist = Math.abs(d + 3.5);
+            const divDist = Math.abs(d - ASYM_FORK_DIVIDER_X);
             if (divDist < 3.8) {
               const ridge = Math.pow(1 - divDist / 3.8, 1.4) * 5.2;
               wy += ridge + bank;
               tmpCol.copy(colRidgeSpine).lerp(colTerra, 0.5);
-            } else if (d < -3.5) {
+            } else if (d < ASYM_FORK_DIVIDER_X) {
               wy += bank + 0.2;
               tmpCol.copy(colBridgeDeck).lerp(colHalfPipeRim, 0.22);
             } else {

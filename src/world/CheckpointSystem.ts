@@ -305,6 +305,7 @@ export class CheckpointSystem {
   }
 
   public dispose(): void {
+    // Textures from getStoneGateTextures() are cached and shared across maps; keep them alive.
     for (let i = 0; i < this.disposableGeos.length; i++) {
       this.disposableGeos[i].dispose();
     }
