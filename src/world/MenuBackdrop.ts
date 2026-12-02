@@ -4,7 +4,6 @@ const CHUNK_LENGTH = 160;
 const CHUNK_SEGS_Z = 52;
 const CHUNK_SEGS_X = 26;
 const HALF_WIDTH = 42;
-const GATE_INTERVAL = 32;
 const FLY_SPEED = 24;
 
 /**
@@ -70,8 +69,8 @@ export class MenuBackdrop {
     this.scene.background = new THREE.Color(bgHex);
     this.scene.fog = new THREE.FogExp2(bgHex, 0.0105);
 
-    // Build shared tileable canyon chunk geometry (dark occluder + crisp cyan wireframe + amber floor centerlines)
-    const { occluderGeo, wireGeo, floorTrackGeo, gateGeo } = this.buildChunkGeometries();
+    // Build shared tileable canyon chunk geometry (dark occluder + crisp cyan wireframe + floor centerlines)
+    const { occluderGeo, wireGeo, floorTrackGeo } = this.buildChunkGeometries();
 
     const occluderMat = new THREE.MeshBasicMaterial({
       color: bgHex,
@@ -89,12 +88,7 @@ export class MenuBackdrop {
       transparent: true,
       opacity: 0.85,
     });
-    const gateMat = new THREE.LineBasicMaterial({
-      color: 0xfbbf24,
-      transparent: true,
-      opacity: 0.95,
-    });
-    this.disposableMats.push(occluderMat, wireMat, floorTrackMat, gateMat);
+    this.disposableMats.push(occluderMat, wireMat, floorTrackMat);
 
     // Two seamlessly tiling chunks leapfrogging forward
     for (let c = 0; c < 2; c++) {
@@ -102,8 +96,7 @@ export class MenuBackdrop {
       const occMesh = new THREE.Mesh(occluderGeo, occluderMat);
       const wireLines = new THREE.LineSegments(wireGeo, wireMat);
       const trackLines = new THREE.LineSegments(floorTrackGeo, floorTrackMat);
-      const gateLines = new THREE.LineSegments(gateGeo, gateMat);
-      group.add(occMesh, wireLines, trackLines, gateLines);
+      group.add(occMesh, wireLines, trackLines);
       group.position.z = -c * CHUNK_LENGTH;
       this.scene.add(group);
       this.chunks.push(group);
@@ -134,7 +127,6 @@ export class MenuBackdrop {
     occluderGeo: THREE.BufferGeometry;
     wireGeo: THREE.BufferGeometry;
     floorTrackGeo: THREE.BufferGeometry;
-    gateGeo: THREE.BufferGeometry;
   } {
     const cols = CHUNK_SEGS_X + 1;
     const rows = CHUNK_SEGS_Z + 1;
@@ -218,58 +210,8 @@ export class MenuBackdrop {
     const floorTrackGeo = new THREE.BufferGeometry();
     floorTrackGeo.setAttribute('position', new THREE.Float32BufferAttribute(floorVerts, 3));
 
-    // Glowing amber wireframe checkpoint gate arches spaced cleanly along the trench
-    const gateVerts: number[] = [];
-    const gateCount = Math.floor(CHUNK_LENGTH / GATE_INTERVAL);
-    for (let g = 0; g < gateCount; g++) {
-      const gz = -(g * GATE_INTERVAL + GATE_INTERVAL * 0.5);
-      const cx = canyonCenterX(gz);
-      const wOuter = 6.2;
-      const wTop = 4.4;
-      const hMid = 6.2;
-      const hTop = 8.4;
-      const depth = 0.65;
-
-      // Double-frame arch (front & back ring connected by struts for crisp 3D depth)
-      for (const dz of [-depth * 0.5, depth * 0.5]) {
-        const z = gz + dz;
-        // Left pylon -> angled shoulder -> top crossbar -> right shoulder -> right pylon
-        gateVerts.push(
-          cx - wOuter, 0.05, z, cx - wOuter, hMid, z,
-          cx - wOuter, hMid, z, cx - wTop, hTop, z,
-          cx - wTop, hTop, z, cx + wTop, hTop, z,
-          cx + wTop, hTop, z, cx + wOuter, hMid, z,
-          cx + wOuter, hMid, z, cx + wOuter, 0.05, z
-        );
-      }
-
-      // Struts linking front and back frames
-      const zF = gz - depth * 0.5;
-      const zB = gz + depth * 0.5;
-      gateVerts.push(
-        cx - wOuter, hMid, zF, cx - wOuter, hMid, zB,
-        cx - wTop, hTop, zF, cx - wTop, hTop, zB,
-        cx + wTop, hTop, zF, cx + wTop, hTop, zB,
-        cx + wOuter, hMid, zF, cx + wOuter, hMid, zB
-      );
-
-      // Inner chevron accent ticks on the pylons
-      for (const side of [-1, 1]) {
-        const px = cx + side * wOuter;
-        const inward = -side * 0.9;
-        for (const cy of [2.2, 4.2]) {
-          gateVerts.push(
-            px, cy, gz, px + inward, cy + 0.55, gz,
-            px + inward, cy + 0.55, gz, px, cy + 1.1, gz
-          );
-        }
-      }
-    }
-    const gateGeo = new THREE.BufferGeometry();
-    gateGeo.setAttribute('position', new THREE.Float32BufferAttribute(gateVerts, 3));
-
-    this.disposableGeos.push(occluderGeo, wireGeo, floorTrackGeo, gateGeo);
-    return { occluderGeo, wireGeo, floorTrackGeo, gateGeo };
+    this.disposableGeos.push(occluderGeo, wireGeo, floorTrackGeo);
+    return { occluderGeo, wireGeo, floorTrackGeo };
   }
 
   private resetSpeedLine(index: number, zPos: number): void {
