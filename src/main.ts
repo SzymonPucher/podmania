@@ -28,6 +28,7 @@ import { HudController } from './ui/HudController';
 import { ChaseCamera } from './world/ChaseCamera';
 import { CheckpointSystem } from './world/CheckpointSystem';
 import { EnvironmentSetup } from './world/EnvironmentSetup';
+import { MenuBackdrop } from './world/MenuBackdrop';
 import { TrackBuilder } from './world/TrackBuilder';
 
 /** Resolves after the browser has had a chance to render a frame (with a fallback for hidden tabs). */
@@ -50,8 +51,10 @@ class PodManiaApp {
   private readonly scene: THREE.Scene;
   private readonly camera: THREE.PerspectiveCamera;
   private readonly composer: EffectComposer;
+  private readonly renderPass: RenderPass;
   private readonly bloomPass: UnrealBloomPass;
   private readonly env: EnvironmentSetup;
+  private readonly menuBackdrop = new MenuBackdrop();
 
   private readonly auth = new GoogleAuthManager();
   private readonly storage = new StorageManager(this.auth.getUser()?.uid ?? null);
@@ -123,6 +126,7 @@ class PodManiaApp {
     );
 
     this.env = new EnvironmentSetup(this.scene, this.renderer);
+    this.menuBackdrop.setSize(initW, initH);
     this.scene.add(this.podMesh.podRoot);
     this.scene.add(this.disassembly.group);
     this.scene.add(this.podVfx.group);
@@ -131,7 +135,8 @@ class PodManiaApp {
     this.composer = new EffectComposer(this.renderer);
     this.composer.setPixelRatio(initDpr);
     this.composer.setSize(initW, initH);
-    this.composer.addPass(new RenderPass(this.scene, this.camera));
+    this.renderPass = new RenderPass(this.menuBackdrop.scene, this.menuBackdrop.camera);
+    this.composer.addPass(this.renderPass);
     this.bloomPass = new UnrealBloomPass(
       new THREE.Vector2(Math.max(1, Math.floor(initW / 2)), Math.max(1, Math.floor(initH / 2))),
       0.35,
@@ -202,6 +207,7 @@ class PodManiaApp {
         this.leaderboard.getTrackLeaderboard(mapId, this.auth.getUser()?.uid ?? null, forceRefresh),
       onFetchGlobalLeaderboard: (forceRefresh) =>
         this.leaderboard.getGlobalLeaderboard(this.auth.getUser()?.uid ?? null, forceRefresh),
+      onPreviewBiome: (biome) => this.menuBackdrop.setBiome(biome),
     });
     const savedSfxVolume = this.storage.getSfxVolume();
     const savedMusicVolume = this.storage.getMusicVolume();
@@ -220,8 +226,7 @@ class PodManiaApp {
     this.physics.setModification(this.selectedMod);
     this.podMesh.setModification(this.selectedMod);
 
-    // Load Map 01 in background for menu backdrop
-    this.loadMapScene('map1_dustveil');
+    // Show Synthwave Canyon Flyby menu immediately (no track built until player selects one)
     this.showMenu();
 
     this.auth.onAuthChange((user) => {
@@ -297,8 +302,26 @@ class PodManiaApp {
       void this.loadMapWithLoadingScreen(mapId);
       return;
     }
-    this.audio.startRaceMusic();
-    this.startCountdown();
+    void this.startCachedMapWithFade();
+  }
+
+  private async startCachedMapWithFade(): Promise<void> {
+    this.isLoadingMap = true;
+    this.input.clearAll();
+    (document.activeElement as HTMLElement | null)?.blur();
+    const fadeEl = document.getElementById('screen-fade');
+    fadeEl?.classList.add('is-visible');
+    try {
+      await new Promise((resolve) => window.setTimeout(resolve, 180));
+      if (this.raceState === 'MENU') {
+        this.audio.startRaceMusic();
+        this.startCountdown();
+      }
+      await waitForPaint();
+    } finally {
+      fadeEl?.classList.remove('is-visible');
+      this.isLoadingMap = false;
+    }
   }
 
   /**
@@ -540,6 +563,7 @@ class PodManiaApp {
     this.input.clearAll();
     this.resetPodToStart();
     this.wreckTimerSec = 0;
+    this.menuBackdrop.setBiome('desert');
     this.raceState = 'MENU';
     this.hud.renderMapMenu(this.storage, this.selectedMod);
     this.syncAuthUi();
@@ -996,21 +1020,18 @@ class PodManiaApp {
     } else if (this.raceState === 'WRECKED') {
       this.podVfx.stepParticlesOnly(dt);
     } else if (this.raceState === 'MENU') {
-      // Gentle scenic idle orbit around the podracer at Start
-      const st = this.physics.state;
-      this.podMesh.update(st, dt, this.elapsedTime);
-      const angle = this.elapsedTime * 0.25;
-      this.camera.position.set(
-        st.pos.x + Math.sin(angle) * 11,
-        st.pos.y + 3.6,
-        st.pos.z + Math.cos(angle) * 11
-      );
-      this.camera.lookAt(st.pos.x, st.pos.y + 0.8, st.pos.z - 1.5);
-      const nearFeat = this.track?.findNearestSlice(st.pos.x, st.pos.z, st.pos.y).feature;
-      const inCave = nearFeat === 'cave' || nearFeat === 'stalactite_corridor';
-      this.track?.update(st.pos, this.elapsedTime, dt);
-      this.checkpoints?.updateVisuals(this.elapsedTime);
-      this.env.update(st.pos, inCave, this.elapsedTime, dt);
+      // Procedural endless Synthwave Canyon Flyby (independent of playable track)
+      this.menuBackdrop.update(this.elapsedTime, dt);
+    }
+
+    if (this.raceState === 'MENU') {
+      this.renderPass.scene = this.menuBackdrop.scene;
+      this.renderPass.camera = this.menuBackdrop.camera;
+      this.bloomPass.strength = 0.42;
+    } else {
+      this.renderPass.scene = this.scene;
+      this.renderPass.camera = this.camera;
+      this.bloomPass.strength = 0.35;
     }
 
     this.composer.render();
@@ -1069,6 +1090,7 @@ class PodManiaApp {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
+    this.menuBackdrop.setSize(w, h);
     this.renderer.setPixelRatio(dpr);
     this.renderer.setSize(w, h, false);
     this.composer.setPixelRatio(dpr);
