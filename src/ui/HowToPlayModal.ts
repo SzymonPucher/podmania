@@ -148,9 +148,18 @@ export class HowToPlayModal {
     );
   }
 
-  private isPortraitMobile(): boolean {
+  private getCanvasZoom(): number {
     const isPortrait = window.matchMedia('(orientation: portrait)').matches;
-    return isPortrait && (this.isTouchPreferred() || window.innerWidth <= 640);
+    if (isPortrait && (this.isTouchPreferred() || window.innerWidth <= 640)) {
+      return 0.8;
+    }
+    const isCompactLandscape =
+      window.matchMedia('(orientation: landscape)').matches &&
+      (window.innerHeight <= 540 || this.isTouchPreferred());
+    if (isCompactLandscape) {
+      return 0.8;
+    }
+    return 1;
   }
 
   private isGamepadConnected(): boolean {
@@ -430,11 +439,11 @@ export class HowToPlayModal {
 
   private syncAllCanvasSizes(): void {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const zoom = this.isPortraitMobile() ? 0.8 : 1;
+    const zoom = this.getCanvasZoom();
     for (const card of this.cards) {
       const rect = card.canvasEl.getBoundingClientRect();
-      const cssW = Math.max(260, Math.round(rect.width || 720));
-      const cssH = Math.max(170, Math.round(rect.height || 252));
+      const cssW = Math.max(240, Math.round(rect.width || 720));
+      const cssH = Math.max(150, Math.round(rect.height || 252));
       card.canvasW = Math.round(cssW / zoom);
       card.canvasH = Math.round(cssH / zoom);
       card.canvasEl.width = Math.round(cssW * dpr);
