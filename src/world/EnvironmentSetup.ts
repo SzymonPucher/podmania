@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import type { MapBiome } from '../types';
-import { BiomeAtmosphereParticles } from './BiomeAtmosphereParticles';
 
 interface BiomeAtmosphere {
   topColor: number;
@@ -167,7 +166,6 @@ export class EnvironmentSetup {
   private readonly skyMat: THREE.ShaderMaterial;
   private readonly pmremTarget: THREE.WebGLRenderTarget;
   private readonly skyMesh: THREE.Mesh;
-  private readonly particles: BiomeAtmosphereParticles;
   private currentBiome: MapBiome = 'desert';
   private caveBlend = 0;
   private readonly caveFogColor = new THREE.Color(0x121622);
@@ -357,9 +355,6 @@ export class EnvironmentSetup {
     this.skyMesh = new THREE.Mesh(skyGeo, this.skyMat);
     scene.add(this.skyMesh);
 
-    this.particles = new BiomeAtmosphereParticles(240);
-    scene.add(this.particles.points);
-
     // Bright TMNF-style daylight illumination
     this.hemiLight = new THREE.HemisphereLight(0x9bd0ff, 0xc98a55, 0.85);
     scene.add(this.hemiLight);
@@ -405,10 +400,9 @@ export class EnvironmentSetup {
     this.sunLight.color.setHex(cfg.sunColor);
     this.sunLight.intensity = cfg.sunIntensity;
     this.scene.environmentIntensity = cfg.envIntensity;
-    this.particles.setBiome(biome);
   }
 
-  public update(podPos: THREE.Vector3, inCave = false, elapsedTime = 0, dt = 0.016): void {
+  public update(podPos: THREE.Vector3, inCave = false, elapsedTime = 0, _dt = 0.016): void {
     // Smoothly darken ambient, sun, environment, and fog inside caves so engines stand out
     const targetBlend = inCave ? 1 : 0;
     this.caveBlend += (targetBlend - this.caveBlend) * 0.12;
@@ -422,8 +416,6 @@ export class EnvironmentSetup {
     this.skyMat.uniforms.uTime.value = elapsedTime;
     // Keep sky dome centered on pod
     this.skyMesh.position.set(podPos.x, 0, podPos.z);
-
-    this.particles.update(podPos, elapsedTime, dt, inCave);
 
     // Snap shadow frustum to 0.25m world increments to eliminate shadow swimming
     const snap = 0.25;
@@ -440,6 +432,5 @@ export class EnvironmentSetup {
     this.skyMesh.geometry.dispose();
     this.skyMat.dispose();
     this.pmremTarget.dispose();
-    this.particles.dispose();
   }
 }
