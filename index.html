@@ -2016,7 +2016,7 @@
         color: #ffffff;
       }
       #hud .speed-damper-center {
-        width: 120px;
+        width: 168px;
         text-align: left;
         gap: 4px;
         text-shadow: 0 2px 10px rgba(0, 0, 0, 0.7);
@@ -2058,10 +2058,10 @@
       #hud .heat-row { font-size: 9px; }
       #hud .hud-toggle-btn { display: inline-block; }
 
-      /* Speed + time only */
-      #hud.hud-minimal .hud-bottom,
-      #hud.hud-minimal .hud-left-info .map-title-tag,
-      #hud.hud-minimal .hud-left-info .mod-badge-tag,
+      /* Minimal HUD: speed, time, and engine heat */
+      #hud.hud-minimal .engine-widget .engine-header,
+      #hud.hud-minimal .engine-widget .key-row,
+      #hud.hud-minimal .engine-widget .thrust-bar-track,
       #hud.hud-minimal .hud-left-info .controls-mini,
       #hud.hud-minimal .hull-section,
       #hud.hud-minimal .mod-tank-section,
@@ -2070,21 +2070,19 @@
       #hud.hud-minimal .hud-fps-badge {
         display: none !important;
       }
-      #hud.hud-minimal .mobile-actions { margin-top: 0; }
-      #hud.hud-minimal .mobile-action-btn { background: rgba(64, 68, 76, 0.8); }
+      #hud .mobile-actions { margin-top: 0; }
+      #hud .mobile-action-btn { background: rgba(64, 68, 76, 0.8); }
+      #hud .mobile-action-btn:active { background: rgba(255, 255, 255, 0.22); }
       /* Grey rounded backdrops (80% opacity) */
       #hud .speed-damper-center,
       #hud .hud-timer-box,
-      #hud .hud-left-info,
       #hud .engine-widget {
         background: rgba(64, 68, 76, 0.8);
         border-radius: 10px;
         padding: 8px 12px;
       }
-      #hud .hud-left-info { opacity: 1; }
+      #hud .hud-left-info { opacity: 1; padding: 0; background: none; }
       #hud .engine-widget { opacity: 1; border: 1px solid transparent; }
-      #hud.hud-minimal .hud-left-info { padding: 0; background: none; }
-      #hud.hud-minimal .hud-left-info:has(.mobile-actions:not([style*="none"])) { padding: 0; }
 
       @media (orientation: portrait) and (max-width: 1440px) {
         #hud {
@@ -2103,7 +2101,7 @@
         }
 
         #hud .speed-damper-center {
-          width: 84px;
+          width: 136px;
           padding: 5px 8px;
           gap: 2px;
         }
@@ -3526,8 +3524,6 @@
                 </div>
               </div>
           <div class="panel hud-left-info">
-            <div class="map-title-tag" id="hud-map-name">Dustveil Gorge</div>
-            <div class="mod-badge-tag" id="hud-mod-name">Stock Pod</div>
             <div class="controls-mini hidden">
               <div><kbd>Backspace</kbd> Last CP &nbsp; <kbd>R</kbd> Restart</div>
               <div><kbd>Esc</kbd> Menu &nbsp; <kbd>M</kbd> Mute</div>

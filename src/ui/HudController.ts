@@ -105,8 +105,6 @@ export class HudController {
   private readonly diffWizardGridEl = document.getElementById('difficulty-wizard-grid')!;
   private readonly mapGridEl = document.getElementById('map-grid')!;
 
-  private readonly mapNameEl = document.getElementById('hud-map-name')!;
-  private readonly hudModNameEl = document.getElementById('hud-mod-name')!;
   private readonly hudSpaceHintEl = document.getElementById('hud-space-hint')!;
   private readonly hudSpaceActionEl = document.getElementById('hud-space-action')!;
   private readonly timerEl = document.getElementById('hud-timer')!;
@@ -450,7 +448,7 @@ export class HudController {
   private applyMinimalHud(): void {
     this.hudEl.classList.toggle('hud-minimal', this.minimalHud);
     const pauseBtn = document.getElementById('btn-pause-hud');
-    if (pauseBtn) pauseBtn.textContent = this.minimalHud ? 'HUD: Speed + Time (H)' : 'HUD: Full (H)';  }
+    if (pauseBtn) pauseBtn.textContent = this.minimalHud ? 'HUD: Minimal (H)' : 'HUD: Full (H)';  }
 
   public setState(state: RaceState): void {
     const showTouch = state === 'COUNTDOWN' || state === 'RACING';
@@ -704,11 +702,6 @@ export class HudController {
     selectedMod: PodModificationId
   ): void {
     this.currentMod = selectedMod;
-    const modDef = getModificationById(selectedMod);
-    this.mapNameEl.textContent = map.name;
-    this.hudModNameEl.textContent = modDef.shortName;
-    this.hudModNameEl.style.borderColor = modDef.accentColor;
-    this.hudModNameEl.style.color = modDef.accentColor;
 
     if (selectedMod === 'nitro') {
       this.hudSpaceHintEl.classList.remove('hidden');
