@@ -1,11 +1,13 @@
 import * as THREE from 'three';
 
 /**
- * Procedural endless Dustveil Gorge desert canyon flyby for the main menu backdrop.
- * Single fullscreen shader pass — zero track loaded at boot, never disappears,
- * and styled directly after Dustveil Gorge's daylight desert canyon palette:
- * azure desert sky with drifting wispy clouds, warm sun halo, layered red-ochre
- * sandstone canyon walls with horizontal strata, sandy racing floor, and golden dust haze.
+ * Proposition #1: "Topographic LIDAR Map (Canyon Contours)" main menu backdrop.
+ * Single fullscreen procedural shader pass — zero track loaded at boot, never disappears,
+ * and fills the viewport evenly so an always-centered menu card floats cleanly above it:
+ * - Slowly scrolling canyon topography with mathematically uniform cyan & amber contour lines
+ * - Winding dashed amber racing spline threading down the canyon floor
+ * - Pulsing diamond checkpoint beacons with expanding LIDAR ping rings
+ * - Gentle sweeping LIDAR scan wave & subtle edge coordinate ticks
  */
 export class MenuBackdrop {
   public readonly scene = new THREE.Scene();
@@ -56,186 +58,170 @@ export class MenuBackdrop {
           return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
         }
 
-        float fbm2(vec2 p) {
+        float fbm(vec2 p) {
           float v = 0.0;
           float amp = 0.5;
           mat2 rot = mat2(0.8, 0.6, -0.6, 0.8);
-          for (int i = 0; i < 3; i++) {
+          for (int i = 0; i < 4; i++) {
             v += amp * valueNoise(p);
-            p = rot * p * 2.04;
+            p = rot * p * 2.02;
             amp *= 0.5;
           }
           return v;
         }
 
-        // Gently winding Dustveil Gorge centerline
-        float canyonCenterX(float z) {
-          return sin(z * 0.034) * 4.4 + cos(z * 0.015) * 2.6;
+        // Gently winding canyon centerline (spans across the screen so it frames the centered menu)
+        float canyonCenterX(float y) {
+          return sin(y * 0.42) * 1.15 + cos(y * 0.19) * 0.62;
         }
 
-        // Procedural desert sandstone canyon heightfield
-        float terrainHeight(vec2 xz) {
-          float cx = canyonCenterX(xz.y);
-          float dx = abs(xz.x - cx);
+        // Continuous topographic elevation field [0..~2.4]
+        float elevation(vec2 p) {
+          float cx = canyonCenterX(p.y);
+          float dx = abs(p.x - cx);
 
-          // Wide sandy canyon floor (~7.5m wide) rising into steep eroded sandstone cliffs
-          float cliffStart = 3.9 + (valueNoise(vec2(xz.y * 0.08, sign(xz.x - cx) * 3.1)) - 0.5) * 1.4;
-          float wallMask = smoothstep(cliffStart, cliffStart + 6.8, dx);
-          float plateauMask = smoothstep(cliffStart + 5.5, cliffStart + 18.0, dx);
+          // Deep carved canyon channel rising into broad mesa ridges
+          float valley = smoothstep(0.32, 1.75, dx);
+          float outerMesa = smoothstep(1.35, 3.1, dx);
 
-          float broad = fbm2(xz * 0.085);
-          float detail = valueNoise(xz * 0.34 + 7.2);
+          float nBroad = fbm(p * 0.46 + vec2(4.2, 1.7));
+          float nDetail = valueNoise(p * 1.35 + vec2(9.1, 3.3));
 
-          // Natural stepped desert mesa ledges (soft eroded strata shelves)
-          float rawWall = wallMask * (3.4 + broad * 10.5) + plateauMask * (3.2 + broad * 5.2);
-          float shelf = rawWall + sin(rawWall * 1.45) * 0.24 + (detail - 0.5) * 0.55 * wallMask;
-
-          // Subtle wind-swept sand dunes/ripples on the canyon floor
-          float floorDune = (1.0 - wallMask) * (valueNoise(xz * 0.24) - 0.5) * 0.26;
-          return mix(floorDune, shelf, wallMask);
-        }
-
-        vec3 terrainNormal(vec2 xz) {
-          float eps = 0.24;
-          float hL = terrainHeight(xz - vec2(eps, 0.0));
-          float hR = terrainHeight(xz + vec2(eps, 0.0));
-          float hD = terrainHeight(xz - vec2(0.0, eps));
-          float hU = terrainHeight(xz + vec2(0.0, eps));
-          return normalize(vec3(hL - hR, 2.0 * eps, hD - hU));
-        }
-
-        vec3 renderDesertSky(vec3 rd, vec3 sunDir) {
-          // Dustveil Gorge exact daylight palette (EnvironmentSetup desert biome)
-          vec3 skyTop = vec3(0.176, 0.424, 0.875);      // #2d6cdf
-          vec3 skyHorizon = vec3(0.953, 0.835, 0.647);  // #f3d5a5
-          vec3 sunColor = vec3(1.0, 0.945, 0.839);      // #fff1d6
-          vec3 cloudColor = vec3(1.0, 0.953, 0.867);    // #fff3dd
-
-          float h = clamp(rd.y, 0.0, 1.0);
-          vec3 sky = mix(skyHorizon, skyTop, pow(h, 0.55));
-
-          // Warm desert sun disc + atmospheric scattering halo
-          float sunDot = max(dot(rd, sunDir), 0.0);
-          sky += sunColor * pow(sunDot, 10.0) * 0.32;
-          sky += sunColor * pow(sunDot, 96.0) * 0.65;
-          sky += vec3(1.0, 0.98, 0.92) * smoothstep(0.9982, 0.9994, sunDot) * 1.1;
-
-          // Soft drifting high-altitude desert clouds
-          if (rd.y > 0.03) {
-            vec2 cloudUv = rd.xz / (rd.y + 0.22) * 1.15 + vec2(uTime * 0.014, -uTime * 0.022);
-            float c = fbm2(cloudUv);
-            float cloudMask = smoothstep(0.48, 0.78, c) * smoothstep(0.03, 0.22, rd.y) * smoothstep(0.92, 0.42, rd.y);
-            sky = mix(sky, cloudColor, cloudMask * 0.36);
-          }
-
-          return sky;
+          float h = valley * (0.45 + nBroad * 1.35) + outerMesa * (0.35 + nBroad * 0.55);
+          h += (nDetail - 0.5) * 0.12 * valley;
+          // Gentle floor variation inside the canyon channel
+          h += (1.0 - valley) * nBroad * 0.14;
+          return h;
         }
 
         void main() {
           float aspect = uResolution.x / max(1.0, uResolution.y);
-          vec2 p = (vUv - 0.5) * 2.0;
-          p.x *= aspect;
+          float minDim = max(1.0, min(uResolution.x, uResolution.y));
+          float pxSize = 1.0 / minDim;
 
-          // Smooth endless flyby down the Dustveil Gorge canyon opening
-          float flyZ = -uTime * 14.0;
-          float camX = canyonCenterX(flyZ);
-          float aheadX = canyonCenterX(flyZ - 16.0);
-          float sway = (aheadX - camX) * 0.05;
+          // World-space map coordinates (zoomed cleanly for both desktop & mobile portrait)
+          float mapScale = aspect < 1.0 ? 3.8 : 4.2;
+          vec2 centered = (vUv - 0.5) * vec2(aspect, 1.0);
+          float scrollY = uTime * 0.24;
+          vec2 mp = centered * mapScale + vec2(0.0, scrollY);
 
-          vec3 ro = vec3(camX, 3.35 + sin(uTime * 0.6) * 0.14, flyZ);
-          vec3 target = vec3(aheadX, 2.55, flyZ - 20.0);
-          vec3 fwd = normalize(target - ro);
-          vec3 right = normalize(cross(fwd, vec3(0.0, 1.0, 0.0)));
-          vec3 up = cross(right, fwd);
+          // Sample elevation & analytical gradient for mathematically uniform contour line thickness
+          float eps = 0.014;
+          float h = elevation(mp);
+          float hx = elevation(mp + vec2(eps, 0.0)) - elevation(mp - vec2(eps, 0.0));
+          float hy = elevation(mp + vec2(0.0, eps)) - elevation(mp - vec2(0.0, eps));
+          float gradMag = max(length(vec2(hx, hy)) / (2.0 * eps), 0.08);
 
-          // Gentle natural banking into canyon bends
-          float bank = clamp(-sway * 0.38, -0.055, 0.055);
-          float cb = cos(bank);
-          float sb = sin(bank);
-          vec2 bp = vec2(p.x * cb - p.y * sb, p.x * sb + p.y * cb);
+          // 1. Deep tactical blueprint navy-slate base tinted subtly by elevation
+          vec3 colDeep = vec3(0.022, 0.045, 0.095);
+          vec3 colMid  = vec3(0.038, 0.082, 0.155);
+          vec3 colHigh = vec3(0.058, 0.118, 0.205);
+          vec3 col = mix(colDeep, colMid, smoothstep(0.05, 0.95, h));
+          col = mix(col, colHigh, smoothstep(0.95, 1.85, h));
 
-          float focal = aspect < 1.0 ? 1.15 : 1.42;
-          vec3 rd = normalize(fwd * focal + right * bp.x + up * bp.y);
+          // 2. Subtle tactical coordinate grid + crosshair intersections
+          vec2 gridUv = mp * 1.25;
+          vec2 gFrac = abs(fract(gridUv - 0.5) - 0.5);
+          float gridLine = smoothstep(0.022, 0.0, min(gFrac.x, gFrac.y));
+          col += vec3(0.14, 0.42, 0.65) * gridLine * 0.13;
 
-          // High warm desert sun matching Dustveil Gorge
-          vec3 sunDir = normalize(vec3(0.42, 0.58, -0.70));
-          vec3 fogColor = vec3(0.937, 0.827, 0.659); // #efd3a8
+          vec2 crossFrac = abs(fract(mp * 0.625 - 0.5) - 0.5);
+          float crossH = smoothstep(0.018, 0.0, crossFrac.y) * smoothstep(0.09, 0.05, crossFrac.x);
+          float crossV = smoothstep(0.018, 0.0, crossFrac.x) * smoothstep(0.09, 0.05, crossFrac.y);
+          col += vec3(0.22, 0.74, 0.97) * max(crossH, crossV) * 0.28;
 
-          vec3 skyCol = renderDesertSky(rd, sunDir);
-          vec3 col = skyCol;
+          // 3. Sweeping LIDAR scan wave (top -> bottom) that briefly energizes contours
+          float scanPos = 1.15 - fract(uTime * 0.11) * 1.35;
+          float scanDist = vUv.y - scanPos;
+          float scanTrail = smoothstep(0.24, 0.0, scanDist) * step(0.0, scanDist);
+          float scanEdge = exp(-abs(scanDist) * 110.0);
+          float scanBoost = 1.0 + scanTrail * 0.65 + scanEdge * 1.35;
 
-          // Raymarch the sandstone canyon
-          float t = 1.2;
-          float maxDist = 105.0;
-          float hitDist = -1.0;
+          // 4. Crisp anti-aliased Topographic Elevation Contours
+          float minorFreq = 12.5;
+          float minorPhase = abs(fract(h * minorFreq + 0.5) - 0.5);
+          float minorDist = minorPhase / (gradMag * minorFreq);
+          float minorWidth = pxSize * mapScale * 1.05;
+          float minorLine = smoothstep(minorWidth * 1.65, minorWidth * 0.35, minorDist);
 
-          for (int i = 0; i < 48; i++) {
-            vec3 pos = ro + rd * t;
-            float h = terrainHeight(pos.xz);
-            float diff = pos.y - h;
-            if (diff < 0.055 * (1.0 + t * 0.028)) {
-              hitDist = t;
-              break;
-            }
-            t += max(0.30, diff * 0.52);
-            if (t > maxDist) break;
+          float majorFreq = 3.125; // Every 4th contour is an index contour
+          float majorPhase = abs(fract(h * majorFreq + 0.5) - 0.5);
+          float majorDist = majorPhase / (gradMag * majorFreq);
+          float majorWidth = pxSize * mapScale * 1.55;
+          float majorLine = smoothstep(majorWidth * 1.7, majorWidth * 0.35, majorDist);
+
+          // Color palette: cyan canyon contours transitioning to warm amber on high ridge peaks
+          float peakMix = smoothstep(1.18, 1.68, h);
+          vec3 cyanMinor = vec3(0.22, 0.74, 0.97);   // #38bdf8
+          vec3 cyanMajor = vec3(0.49, 0.83, 0.99);   // #7dd3fc
+          vec3 amberPeak = vec3(0.98, 0.68, 0.15);   // #f59e0b / #fbbf24
+
+          vec3 minorCol = mix(cyanMinor, amberPeak, peakMix * 0.75);
+          vec3 majorCol = mix(cyanMajor, amberPeak, peakMix);
+
+          col += minorCol * minorLine * 0.36 * scanBoost;
+          col += majorCol * majorLine * 0.68 * scanBoost;
+
+          // Subtle LIDAR scan beam glow overlay
+          col += vec3(0.22, 0.74, 0.97) * (scanTrail * 0.055 + scanEdge * 0.22);
+
+          // 5. Dashed Racing Line Spline winding down the canyon channel
+          float cx = canyonCenterX(mp.y);
+          float cxSlope = (canyonCenterX(mp.y + 0.02) - canyonCenterX(mp.y - 0.02)) / 0.04;
+          float perpDist = abs(mp.x - cx) / sqrt(1.0 + cxSlope * cxSlope);
+
+          // Soft canyon-track corridor aura
+          float trackAura = exp(-perpDist * 5.2) * 0.16;
+          col += vec3(0.22, 0.74, 0.97) * trackAura;
+
+          // Animated amber dashed center racing line
+          float dashCycle = fract(mp.y * 2.2 - uTime * 1.15);
+          float dashMask = smoothstep(0.04, 0.1, dashCycle) * smoothstep(0.62, 0.56, dashCycle);
+          float splineWidth = pxSize * mapScale * 1.8;
+          float splineCore = smoothstep(splineWidth * 1.8, splineWidth * 0.35, perpDist) * dashMask;
+          col += vec3(0.98, 0.75, 0.14) * splineCore * 0.85;
+
+          // 6. Pulsing Checkpoint Gate Beacons spaced along the canyon spline
+          float gateSpacing = 2.1;
+          float gateIdx = floor(mp.y / gateSpacing + 0.5);
+          float gateY = gateIdx * gateSpacing;
+          vec2 gatePos = vec2(canyonCenterX(gateY), gateY);
+          vec2 gd = mp - gatePos;
+          float diamond = abs(gd.x) + abs(gd.y);
+          float radial = length(gd);
+
+          // Crisp hollow diamond marker
+          float diaRing = smoothstep(0.032, 0.008, abs(diamond - 0.11));
+          float diaDot = smoothstep(0.035, 0.01, radial);
+
+          // Expanding concentric LIDAR ping ring per gate
+          float pingPhase = fract(uTime * 0.45 + gateIdx * 0.37);
+          float pingRadius = 0.10 + pingPhase * 0.42;
+          float pingFade = (1.0 - pingPhase) * (1.0 - pingPhase);
+          float pingRing = smoothstep(0.024, 0.005, abs(radial - pingRadius)) * pingFade;
+
+          vec3 gateCol = mod(gateIdx, 2.0) < 0.5
+            ? vec3(0.98, 0.75, 0.14)   // Amber checkpoint
+            : vec3(0.38, 0.85, 0.99);  // Cyan checkpoint
+          col += gateCol * (diaRing * 0.95 + diaDot * 0.85 + pingRing * 0.65);
+
+          // 7. Subtle edge elevation ruler ticks along far left & right margins
+          float edgeLeft = smoothstep(0.022, 0.0, vUv.x);
+          float edgeRight = smoothstep(0.022, 0.0, 1.0 - vUv.x);
+          float edgeMask = max(edgeLeft, edgeRight);
+          if (edgeMask > 0.001) {
+            float tickCoord = (vUv.y * 28.0) + uTime * 1.6;
+            float tickMinor = smoothstep(0.09, 0.0, abs(fract(tickCoord) - 0.5));
+            float tickMajor = smoothstep(0.07, 0.0, abs(fract(tickCoord * 0.25) - 0.5));
+            float tickLen = mix(0.011, 0.02, tickMajor);
+            float inTick = step(min(vUv.x, 1.0 - vUv.x), tickLen);
+            col += vec3(0.35, 0.78, 0.98) * inTick * max(tickMinor * 0.32, tickMajor * 0.72);
           }
 
-          if (hitDist > 0.0) {
-            vec3 hitPos = ro + rd * hitDist;
-            vec3 nrm = terrainNormal(hitPos.xz);
-            float cx = canyonCenterX(hitPos.z);
-            float dx = abs(hitPos.x - cx);
-            float isWall = smoothstep(3.4, 6.2, dx);
-
-            // Dustveil Gorge exact material palette (BiomeTextures desert)
-            vec3 colGroove = vec3(0.722, 0.486, 0.298);    // #b87c4c
-            vec3 colDirtEdge = vec3(0.831, 0.608, 0.384);  // #d49b62
-            vec3 colTerra = vec3(0.659, 0.353, 0.227);     // #a85a3a
-            vec3 colSandstone = vec3(0.788, 0.514, 0.310); // #c9834f
-            vec3 colStrata = vec3(0.561, 0.263, 0.157);    // #8f4328
-            vec3 colRim = vec3(0.875, 0.678, 0.478);       // #dfad7a
-
-            // Sandy canyon floor: worn racing groove in center -> golden sand shoulders
-            float grooveMix = smoothstep(1.2, 3.8, dx);
-            float sandRipple = valueNoise(vec2((hitPos.x - cx) * 1.4, hitPos.z * 0.38)) * 0.14;
-            vec3 floorCol = mix(colGroove, colDirtEdge, grooveMix) * (0.94 + sandRipple);
-
-            // Canyon walls: horizontal sedimentary sandstone strata + sun-baked rim tops
-            float strataWave = sin(hitPos.y * 2.15 + valueNoise(hitPos.xz * 0.18) * 1.9);
-            float strataFine = sin(hitPos.y * 6.4 + valueNoise(hitPos.xz * 0.45) * 1.2);
-            vec3 wallCol = mix(colSandstone, colTerra, smoothstep(-0.35, 0.55, strataWave));
-            wallCol = mix(wallCol, colStrata, smoothstep(0.45, 0.92, strataFine) * 0.55);
-
-            // Lighter sun-bleached sandstone on flatter upper ledges & rim caps
-            float flatTop = smoothstep(0.62, 0.92, nrm.y) * smoothstep(2.2, 6.5, hitPos.y);
-            wallCol = mix(wallCol, colRim, flatTop * 0.72);
-
-            // Subtle fine rock grain
-            float grain = valueNoise(hitPos.xz * 1.9 + hitPos.y * 1.3);
-            wallCol *= (0.92 + grain * 0.16);
-
-            vec3 albedo = mix(floorCol, wallCol, isWall);
-
-            // Natural daylight desert lighting (warm sun + azure sky bounce + warm sand bounce)
-            float ndl = max(dot(nrm, sunDir), 0.0);
-            float hemi = clamp(nrm.y * 0.5 + 0.5, 0.0, 1.0);
-            vec3 ambient = mix(vec3(0.52, 0.36, 0.24), vec3(0.50, 0.64, 0.84), hemi) * 0.52;
-            vec3 sunLight = vec3(1.0, 0.92, 0.78) * ndl * 0.92;
-
-            // Soft canyon cavity occlusion near the base of cliffs
-            float cliffAO = mix(1.0, 0.80 + 0.20 * smoothstep(0.0, 3.2, hitPos.y), isWall);
-            vec3 lit = albedo * (ambient + sunLight) * cliffAO;
-
-            // Warm dusty desert atmospheric fog blending smoothly into the horizon
-            float fogAmt = 1.0 - exp(-pow(hitDist * 0.0155, 1.45));
-            col = mix(lit, fogColor, clamp(fogAmt, 0.0, 1.0));
-          }
-
-          // Gentle natural edge vignette so the centered menu card stays crisp
+          // Gentle radial vignette so the centered menu card sits with crisp contrast
           vec2 vigUv = vUv - 0.5;
-          float vig = 1.0 - dot(vigUv, vigUv) * 0.26;
-          col *= clamp(vig, 0.78, 1.0);
+          float vig = 1.0 - dot(vigUv, vigUv) * 0.55;
+          col *= clamp(vig, 0.58, 1.0);
 
           gl_FragColor = vec4(col, 1.0);
         }
