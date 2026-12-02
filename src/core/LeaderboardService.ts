@@ -19,7 +19,7 @@ import type {
   TrackLeaderboardEntry,
 } from '../types';
 
-const COLLECTION_NAME = 'map_records';
+const COLLECTION_NAME = 'podmania_map_records';
 const SESSION_CACHE_KEY = 'podmania_leaderboard_cache_v1';
 const CACHE_TTL_MS = 60_000;
 const VALID_MODS = new Set<PodModificationId>(['none', 'nitro', 'cooled', 'flying']);

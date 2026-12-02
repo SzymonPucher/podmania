@@ -2,7 +2,7 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
-    match /map_records/{docId} {
+    match /podmania_map_records/{docId} {
       // Public read so guests and signed-in pilots can browse all leaderboards
       allow read: if true;
 
