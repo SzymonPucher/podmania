@@ -1,9 +1,12 @@
 import {
   getCookieConsent,
   loadAllMapRecordsFromCookies,
+  loadAudioPrefsFromCookie,
+  saveAudioPrefsToCookie,
   saveMapRecordToCookie,
   setCookieConsentAccepted,
   setCookieConsentDeclined,
+  type AudioPrefs,
   type CookieConsentStatus,
 } from './CookieStorage';
 import {
@@ -22,6 +25,17 @@ import type {
 const VALID_MODS = new Set<PodModificationId>(['none', 'nitro', 'cooled', 'flying']);
 
 const STORAGE_KEY = 'podmania_save_v2';
+const AUDIO_PREFS_KEY = 'podmania_audio_v1';
+const DEFAULT_SFX_VOLUME = 0.8;
+const DEFAULT_MUSIC_VOLUME = 0.5;
+
+function clampUnit(v: number): number {
+  return Math.max(0, Math.min(1, v));
+}
+
+function isUnitNumber(v: unknown): v is number {
+  return typeof v === 'number' && Number.isFinite(v);
+}
 
 function getStorageKey(userId: string | null): string {
   return userId ? `${STORAGE_KEY}_${userId}` : STORAGE_KEY;
@@ -32,11 +46,14 @@ export { compareMedals };
 export class StorageManager {
   private activeUserId: string | null = null;
   private data: SaveData;
+  /** Null until the player customizes volumes (defaults apply). */
+  private audioPrefs: AudioPrefs | null;
 
   constructor(userId: string | null = null) {
     this.activeUserId = userId;
     this.data = this.load(getStorageKey(userId));
     this.mergeCookiesIfAccepted();
+    this.audioPrefs = this.loadAudioPrefs();
   }
 
   public getActiveUserId(): string | null {
@@ -51,6 +68,9 @@ export class StorageManager {
     setCookieConsentAccepted();
     this.mergeCookiesIfAccepted();
     this.saveAllMapsToCookies();
+    if (this.audioPrefs) {
+      saveAudioPrefsToCookie(this.audioPrefs);
+    }
   }
 
   public declineCookies(): void {
@@ -256,23 +276,71 @@ export class StorageManager {
   }
 
   public getSfxVolume(): number {
-    const v = this.data.sfxVolume;
-    return typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 1;
+    return this.audioPrefs?.sfxVolume ?? DEFAULT_SFX_VOLUME;
   }
 
   public setSfxVolume(volume: number): void {
-    this.data.sfxVolume = Math.max(0, Math.min(1, volume));
-    this.save();
+    this.saveAudioPrefs({
+      sfxVolume: clampUnit(volume),
+      musicVolume: this.getMusicVolume(),
+    });
   }
 
   public getMusicVolume(): number {
-    const v = this.data.musicVolume;
-    return typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 1;
+    return this.audioPrefs?.musicVolume ?? DEFAULT_MUSIC_VOLUME;
   }
 
   public setMusicVolume(volume: number): void {
-    this.data.musicVolume = Math.max(0, Math.min(1, volume));
-    this.save();
+    this.saveAudioPrefs({
+      sfxVolume: this.getSfxVolume(),
+      musicVolume: clampUnit(volume),
+    });
+  }
+
+  /**
+   * Audio volumes are device-wide (not per account). Priority:
+   * cookie → device localStorage → legacy per-save values → defaults.
+   */
+  private loadAudioPrefs(): AudioPrefs | null {
+    const fromCookie = loadAudioPrefsFromCookie();
+    if (fromCookie) return fromCookie;
+
+    try {
+      const raw = window.localStorage.getItem(AUDIO_PREFS_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as Partial<AudioPrefs>;
+        if (isUnitNumber(parsed.sfxVolume) && isUnitNumber(parsed.musicVolume)) {
+          return {
+            sfxVolume: clampUnit(parsed.sfxVolume),
+            musicVolume: clampUnit(parsed.musicVolume),
+          };
+        }
+      }
+    } catch {
+      // Ignore storage errors
+    }
+
+    const legacySfx = this.data.sfxVolume;
+    const legacyMusic = this.data.musicVolume;
+    if (isUnitNumber(legacySfx) || isUnitNumber(legacyMusic)) {
+      return {
+        sfxVolume: isUnitNumber(legacySfx) ? clampUnit(legacySfx) : DEFAULT_SFX_VOLUME,
+        musicVolume: isUnitNumber(legacyMusic) ? clampUnit(legacyMusic) : DEFAULT_MUSIC_VOLUME,
+      };
+    }
+    return null;
+  }
+
+  private saveAudioPrefs(prefs: AudioPrefs): void {
+    this.audioPrefs = prefs;
+    try {
+      window.localStorage.setItem(AUDIO_PREFS_KEY, JSON.stringify(prefs));
+    } catch {
+      // Ignore storage quota or private browsing errors
+    }
+    if (getCookieConsent() === 'accepted') {
+      saveAudioPrefsToCookie(prefs);
+    }
   }
 
   private load(key: string = getStorageKey(this.activeUserId)): SaveData {

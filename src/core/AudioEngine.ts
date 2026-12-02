@@ -96,8 +96,8 @@ export class AudioEngine {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
   private sfxGain: GainNode | null = null;
-  private sfxVolume = 1;
-  private musicVolume = 1;
+  private sfxVolume = 0.8;
+  private musicVolume = 0.5;
   private thrusterOutGain: GainNode | null = null;
   private thrusterLimiter: DynamicsCompressorNode | null = null;
   private stereoMerger: ChannelMergerNode | null = null;
