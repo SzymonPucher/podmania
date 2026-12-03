@@ -3,11 +3,6 @@ import type { MapBiome } from '../types';
 import { BIOME_PALETTES, getStoneGateTextures } from './BiomeTextures';
 import type { CheckpointMarkerData, TrackBuilder } from './TrackBuilder';
 
-interface GateVisual {
-  data: CheckpointMarkerData;
-  stripMesh: THREE.Mesh;
-}
-
 export interface CheckpointSnapshot {
   pos: THREE.Vector3;
   yaw: number;
@@ -21,12 +16,9 @@ export class CheckpointSystem {
   public readonly totalLaps: number;
   public readonly isLoop: boolean;
 
-  private readonly gates: GateVisual[] = [];
+  private readonly gates: CheckpointMarkerData[] = [];
   private readonly disposableGeos: THREE.BufferGeometry[] = [];
   private readonly disposableMats: THREE.Material[] = [];
-  private readonly activeGateMat: THREE.MeshStandardMaterial;
-  private readonly inactiveGateMat: THREE.MeshStandardMaterial;
-  private readonly finishGateMat: THREE.MeshStandardMaterial;
 
   private nextCpIndex = 0;
   private currentLap = 1;
@@ -54,26 +46,6 @@ export class CheckpointSystem {
     };
 
     const pal = BIOME_PALETTES[biome] ?? BIOME_PALETTES.desert;
-    this.activeGateMat = new THREE.MeshStandardMaterial({
-      color: 0x38bdf8,
-      emissive: 0x38bdf8,
-      emissiveIntensity: 2.0,
-      roughness: 0.2,
-    });
-    this.inactiveGateMat = new THREE.MeshStandardMaterial({
-      color: 0x334155,
-      emissive: 0x0f172a,
-      emissiveIntensity: 0.45,
-      roughness: 0.4,
-    });
-    this.finishGateMat = new THREE.MeshStandardMaterial({
-      color: 0xfbbf24,
-      emissive: 0xf59e0b,
-      emissiveIntensity: 1.9,
-      roughness: 0.2,
-    });
-    this.disposableMats.push(this.activeGateMat, this.inactiveGateMat, this.finishGateMat);
-
     const stoneMatrices: THREE.Matrix4[] = [];
     const stoneColors: THREE.Color[] = [];
     const stonePalette = [
@@ -94,13 +66,6 @@ export class CheckpointSystem {
         stoneColors,
         dummy
       );
-      const startStrips = this.createGateEnergyStripMesh(
-        start.center,
-        start.tangent,
-        start.canyonWidth,
-        this.finishGateMat
-      );
-      this.group.add(startStrips);
     }
 
     // Checkpoints + Finish/Lap gate pillars
@@ -115,19 +80,7 @@ export class CheckpointSystem {
         stoneColors,
         dummy
       );
-      const stripMat = cp.isFinish
-        ? this.finishGateMat
-        : i === 0
-          ? this.activeGateMat
-          : this.inactiveGateMat;
-      const stripMesh = this.createGateEnergyStripMesh(
-        cp.position,
-        cp.tangent,
-        cp.canyonWidth,
-        stripMat
-      );
-      this.group.add(stripMesh);
-      this.gates.push({ data: cp, stripMesh });
+      this.gates.push(cp);
     }
 
     if (stoneMatrices.length > 0) {
@@ -174,7 +127,6 @@ export class CheckpointSystem {
       modTankSec,
     };
     this.prevPodPos.copy(startPos);
-    this.syncGateHighlightMaterials();
   }
 
   public getSnapshot(): CheckpointSnapshot {
@@ -198,12 +150,6 @@ export class CheckpointSystem {
     return this.splitsMs;
   }
 
-  public updateVisuals(elapsedTime: number): void {
-    const pulse = 1.65 + 0.65 * Math.sin(elapsedTime * 4.5);
-    this.activeGateMat.emissiveIntensity = pulse;
-    this.finishGateMat.emissiveIntensity = 1.55 + 0.45 * Math.sin(elapsedTime * 3.0);
-  }
-
   public syncPrevPos(podPos: THREE.Vector3): void {
     this.prevPodPos.copy(podPos);
   }
@@ -220,8 +166,8 @@ export class CheckpointSystem {
     finished: boolean;
     splitTimeMs: number | null;
   } {
-    const activeGate = this.gates[this.nextCpIndex];
-    if (!activeGate) {
+    const cp = this.gates[this.nextCpIndex];
+    if (!cp) {
       this.prevPodPos.copy(podPos);
       return {
         crossedCp: null,
@@ -232,7 +178,6 @@ export class CheckpointSystem {
       };
     }
 
-    const cp = activeGate.data;
     const prevDot =
       (this.prevPodPos.x - cp.position.x) * cp.tangent.x +
       (this.prevPodPos.z - cp.position.z) * cp.tangent.z;
@@ -269,7 +214,6 @@ export class CheckpointSystem {
             modTankSec,
           };
           this.nextCpIndex = 0;
-          this.syncGateHighlightMaterials();
           return {
             crossedCp: null,
             completedLap,
@@ -296,7 +240,6 @@ export class CheckpointSystem {
         modTankSec,
       };
       this.nextCpIndex++;
-      this.syncGateHighlightMaterials();
       return {
         crossedCp: cpNum,
         completedLap: null,
@@ -325,19 +268,6 @@ export class CheckpointSystem {
       this.disposableMats[i].dispose();
     }
     this.disposableMats.length = 0;
-  }
-
-  private syncGateHighlightMaterials(): void {
-    for (let i = 0; i < this.gates.length; i++) {
-      const g = this.gates[i];
-      if (g.data.isFinish) {
-        g.stripMesh.material = this.finishGateMat;
-      } else if (i === this.nextCpIndex) {
-        g.stripMesh.material = this.activeGateMat;
-      } else {
-        g.stripMesh.material = this.inactiveGateMat;
-      }
-    }
   }
 
   private appendPillarStoneInstances(
@@ -386,18 +316,14 @@ export class CheckpointSystem {
 
       // Stacked stone column courses
       for (let r = 0; r < rows; r++) {
-        // Leave a recessed neck on the second-to-top course for the glowing beacon collar
-        const isLanternNeck = r === rows - 2;
-        const courseWidth = isLanternNeck ? blockT * 0.78 : blockT;
-        const courseDepth = isLanternNeck ? depth * 0.8 : depth;
-        const masonryJitter = isLanternNeck ? 0 : (r % 2 ? 0.04 : -0.04);
+        const masonryJitter = r % 2 ? 0.04 : -0.04;
         pushStone(
           px + masonryJitter,
           rowH * (r + 0.5),
           0,
-          courseWidth,
+          blockT,
           rowH * 0.96,
-          courseDepth,
+          depth,
           stonePalette[(r + (s > 0 ? 1 : 0)) % 3]
         );
       }
@@ -407,66 +333,5 @@ export class CheckpointSystem {
       pushStone(px, pillarH + 0.72, 0, blockT * 0.82, 0.52, depth * 0.82, stonePalette[1]);
       pushStone(px, pillarH + 1.24, 0, blockT * 0.52, 0.56, depth * 0.52, stonePalette[0]);
     }
-  }
-
-  private createGateEnergyStripMesh(
-    pos: THREE.Vector3,
-    tangent: THREE.Vector3,
-    width: number,
-    mat: THREE.Material
-  ): THREE.Mesh {
-    const hw = width * 0.48;
-    const pillarH = 12.4;
-    const blockT = 1.5;
-    const depth = 2.0;
-    const innerX = hw - blockT * 0.5 - 0.07;
-    const lanternY = pillarH - (pillarH / 10) * 1.5;
-
-    const positions: number[] = [];
-    const normals: number[] = [];
-    const indices: number[] = [];
-
-    const pushBox = (cx: number, cy: number, cz: number, sx: number, sy: number, sz: number, rotZ = 0) => {
-      const base = new THREE.BoxGeometry(sx, sy, sz);
-      if (rotZ !== 0) base.rotateZ(rotZ);
-      base.translate(cx, cy, cz);
-      const pAttr = base.getAttribute('position') as THREE.BufferAttribute;
-      const nAttr = base.getAttribute('normal') as THREE.BufferAttribute;
-      const idxAttr = base.getIndex()!;
-      const vOffset = positions.length / 3;
-      for (let i = 0; i < pAttr.count; i++) {
-        positions.push(pAttr.getX(i), pAttr.getY(i), pAttr.getZ(i));
-        normals.push(nAttr.getX(i), nAttr.getY(i), nAttr.getZ(i));
-      }
-      for (let i = 0; i < idxAttr.count; i++) {
-        indices.push(vOffset + idxAttr.getX(i));
-      }
-      base.dispose();
-    };
-
-    for (const s of [-1, 1]) {
-      const px = s * hw;
-      // Full-height inner corridor beacon bar
-      pushBox(s * innerX, pillarH * 0.47, 0, 0.22, pillarH * 0.86, 0.55);
-      // Front & rear vertical sightline strips for high-speed readability
-      pushBox(px, pillarH * 0.47, depth * 0.5 + 0.06, 0.34, pillarH * 0.82, 0.14);
-      pushBox(px, pillarH * 0.47, -(depth * 0.5 + 0.06), 0.34, pillarH * 0.82, 0.14);
-      // Recessed upper beacon lantern collar wrapping around the pillar neck
-      pushBox(px, lanternY, 0, blockT * 0.96, 0.72, depth * 0.96);
-    }
-
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-    geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
-    geo.setIndex(indices);
-    geo.computeBoundingSphere();
-    this.disposableGeos.push(geo);
-
-    const mesh = new THREE.Mesh(geo, mat);
-    mesh.position.copy(pos);
-    mesh.rotation.y = Math.atan2(-tangent.x, -tangent.z);
-    mesh.matrixAutoUpdate = false;
-    mesh.updateMatrix();
-    return mesh;
   }
 }

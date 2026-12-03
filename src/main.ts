@@ -1202,7 +1202,6 @@ class PodManiaApp {
         this.chaseCam.update(this.camera, st, dt);
         const inCave = nearSlice.feature === 'cave' || nearSlice.feature === 'stalactite_corridor';
         this.track.update(st.pos, this.elapsedTime, dt);
-        this.checkpoints.updateVisuals(this.elapsedTime);
         this.env.update(st.pos, inCave, this.elapsedTime, dt);
         this.audio.updateEngines(
           st.pLeft,
@@ -1272,7 +1271,6 @@ class PodManiaApp {
       ).feature;
       const inCave = nearFeat === 'cave' || nearFeat === 'stalactite_corridor';
       this.track.update(this.tmpWreckFocusPos, this.elapsedTime, dt);
-      this.checkpoints?.updateVisuals(this.elapsedTime);
       this.env.update(this.tmpWreckFocusPos, inCave, this.elapsedTime, dt);
 
       this.hud.updateWreckSequence(
