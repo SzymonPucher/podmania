@@ -83,9 +83,9 @@ export class CheckpointSystem {
     ];
     const dummy = new THREE.Object3D();
 
-    // Start arch (on open tracks; closed loops share the Start/Finish gate at u=0)
+    // Start gate pillars (on open tracks; closed loops share the Start/Finish gate at u=0)
     if (!this.isLoop) {
-      this.appendArchStoneInstances(
+      this.appendPillarStoneInstances(
         start.center,
         start.tangent,
         start.canyonWidth,
@@ -103,10 +103,10 @@ export class CheckpointSystem {
       this.group.add(startStrips);
     }
 
-    // Checkpoints + Finish/Lap arch
+    // Checkpoints + Finish/Lap gate pillars
     for (let i = 0; i < track.checkpoints.length; i++) {
       const cp = track.checkpoints[i];
-      this.appendArchStoneInstances(
+      this.appendPillarStoneInstances(
         cp.position,
         cp.tangent,
         cp.canyonWidth,
@@ -244,16 +244,10 @@ export class CheckpointSystem {
       (podPos.x - cp.position.x) * (podPos.x - cp.position.x) +
       (podPos.z - cp.position.z) * (podPos.z - cp.position.z);
     const maxRadius = cp.canyonWidth * 0.78;
-    const vertDist = Math.abs(podPos.y - cp.position.y);
 
     this.prevPodPos.copy(podPos);
 
-    if (
-      prevDot <= 0 &&
-      currDot > 0 &&
-      lateralSq <= maxRadius * maxRadius &&
-      vertDist <= 28
-    ) {
+    if (prevDot <= 0 && currDot > 0 && lateralSq <= maxRadius * maxRadius) {
       const denom = currDot - prevDot;
       const alpha = denom > 1e-6 ? Math.max(0, Math.min(1, -prevDot / denom)) : 1;
       const exactTimeMs =
@@ -346,7 +340,7 @@ export class CheckpointSystem {
     }
   }
 
-  private appendArchStoneInstances(
+  private appendPillarStoneInstances(
     pos: THREE.Vector3,
     tangent: THREE.Vector3,
     width: number,
@@ -360,48 +354,59 @@ export class CheckpointSystem {
     const localMat = new THREE.Matrix4();
 
     const hw = width * 0.48;
-    const pillarH = 6.2;
-    const blockT = 1.5;
+    const pillarH = 12.4;
+    const blockT = 1.5; // Keep exact column width of the original arches
     const depth = 2.0;
 
-    // Stacked pillar blocks
-    const rows = 6;
-    const rowH = pillarH / rows;
-    for (const s of [-1, 1]) {
-      for (let r = 0; r < rows; r++) {
-        dummy.position.set(s * hw + (r % 2 ? 0.05 : -0.05), rowH * (r + 0.5), 0);
-        dummy.rotation.set(0, 0, 0);
-        dummy.scale.set(blockT, rowH * 0.98, depth);
-        dummy.updateMatrix();
-        localMat.copy(parentMat).multiply(dummy.matrix);
-        matricesOut.push(localMat.clone());
-        colorsOut.push(stonePalette[(r + (s > 0 ? 1 : 0)) % 3]);
-      }
-    }
-
-    // Semicircular arch of stone blocks
-    const n = 13;
-    const midR = hw;
-    const arcLen = (Math.PI * midR) / n;
-    for (let i = 0; i < n; i++) {
-      const a = Math.PI - ((i + 0.5) * Math.PI) / n;
-      dummy.position.set(Math.cos(a) * midR, pillarH + Math.sin(a) * midR, 0);
-      dummy.rotation.set(0, 0, a);
-      dummy.scale.set(blockT, arcLen * 1.04, depth);
+    const pushStone = (
+      x: number,
+      y: number,
+      z: number,
+      sx: number,
+      sy: number,
+      sz: number,
+      color: THREE.Color
+    ) => {
+      dummy.position.set(x, y, z);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(sx, sy, sz);
       dummy.updateMatrix();
       localMat.copy(parentMat).multiply(dummy.matrix);
       matricesOut.push(localMat.clone());
-      colorsOut.push(stonePalette[i % 3]);
-    }
+      colorsOut.push(color);
+    };
 
-    // Keystone
-    dummy.position.set(0, pillarH + midR + 0.05, 0);
-    dummy.rotation.set(0, 0, Math.PI / 2);
-    dummy.scale.set(blockT * 1.2, arcLen * 1.2, depth * 1.1);
-    dummy.updateMatrix();
-    localMat.copy(parentMat).multiply(dummy.matrix);
-    matricesOut.push(localMat.clone());
-    colorsOut.push(stonePalette[1]);
+    const rows = 10;
+    const rowH = pillarH / rows;
+    for (const s of [-1, 1]) {
+      const px = s * hw;
+
+      // Grounded plinth anchored into banked/sloped terrain
+      pushStone(px, -0.35, 0, blockT, 1.3, depth * 1.14, stonePalette[2]);
+
+      // Stacked stone column courses
+      for (let r = 0; r < rows; r++) {
+        // Leave a recessed neck on the second-to-top course for the glowing beacon collar
+        const isLanternNeck = r === rows - 2;
+        const courseWidth = isLanternNeck ? blockT * 0.78 : blockT;
+        const courseDepth = isLanternNeck ? depth * 0.8 : depth;
+        const masonryJitter = isLanternNeck ? 0 : (r % 2 ? 0.04 : -0.04);
+        pushStone(
+          px + masonryJitter,
+          rowH * (r + 0.5),
+          0,
+          courseWidth,
+          rowH * 0.96,
+          courseDepth,
+          stonePalette[(r + (s > 0 ? 1 : 0)) % 3]
+        );
+      }
+
+      // Sculpted cornice & stepped obelisk cap (never wider than blockT)
+      pushStone(px, pillarH + 0.24, 0, blockT, 0.46, depth * 1.12, stonePalette[2]);
+      pushStone(px, pillarH + 0.72, 0, blockT * 0.82, 0.52, depth * 0.82, stonePalette[1]);
+      pushStone(px, pillarH + 1.24, 0, blockT * 0.52, 0.56, depth * 0.52, stonePalette[0]);
+    }
   }
 
   private createGateEnergyStripMesh(
@@ -410,8 +415,13 @@ export class CheckpointSystem {
     width: number,
     mat: THREE.Material
   ): THREE.Mesh {
-    const hw = width * 0.48 - 0.82;
-    const pillarH = 6.2;
+    const hw = width * 0.48;
+    const pillarH = 12.4;
+    const blockT = 1.5;
+    const depth = 2.0;
+    const innerX = hw - blockT * 0.5 - 0.07;
+    const lanternY = pillarH - (pillarH / 10) * 1.5;
+
     const positions: number[] = [];
     const normals: number[] = [];
     const indices: number[] = [];
@@ -434,10 +444,16 @@ export class CheckpointSystem {
       base.dispose();
     };
 
-    // Inner pillar beacon bars (left & right) + crown chevron
-    pushBox(-hw, pillarH * 0.5, 0, 0.24, pillarH * 0.9, 0.55);
-    pushBox(hw, pillarH * 0.5, 0, 0.24, pillarH * 0.9, 0.55);
-    pushBox(0, pillarH + width * 0.48 - 1.05, 0, 2.2, 0.28, 0.65);
+    for (const s of [-1, 1]) {
+      const px = s * hw;
+      // Full-height inner corridor beacon bar
+      pushBox(s * innerX, pillarH * 0.47, 0, 0.22, pillarH * 0.86, 0.55);
+      // Front & rear vertical sightline strips for high-speed readability
+      pushBox(px, pillarH * 0.47, depth * 0.5 + 0.06, 0.34, pillarH * 0.82, 0.14);
+      pushBox(px, pillarH * 0.47, -(depth * 0.5 + 0.06), 0.34, pillarH * 0.82, 0.14);
+      // Recessed upper beacon lantern collar wrapping around the pillar neck
+      pushBox(px, lanternY, 0, blockT * 0.96, 0.72, depth * 0.96);
+    }
 
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
