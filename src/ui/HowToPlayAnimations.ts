@@ -76,6 +76,7 @@ export const HOW_TO_PLAY_TOPICS: HowToPlayTopic[] = [
         '<strong>Right Stick (Up / Down):</strong> Smoothly controls <strong>Right Engine</strong> from <strong>0% to 100%</strong> forward, or pull down for <strong>-30% Reverse</strong>. Center = 0%.',
         '<strong>Mod Tank:</strong> Hold <kbd>RB</kbd> (Right Bumper) to activate <strong>Nitro Boost</strong> or <strong>Engine Coolant</strong> (if equipped).',
         '<strong>Quick Buttons:</strong> <kbd>View</kbd> Last Checkpoint · <kbd>Menu</kbd> Pause / Resume.',
+        '<strong>Menus:</strong> <kbd>D-Pad</kbd> / <kbd>Left Stick</kbd> Navigate · <kbd>A</kbd> Select · <kbd>B</kbd> Back · <kbd>LB</kbd>/<kbd>RB</kbd> Tabs · <kbd>Right Stick</kbd> Scroll.',
       ],
     },
   },

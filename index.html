@@ -3786,6 +3786,105 @@
           transform: translateX(33%);
         }
       }
+      /* Xbox / Gamepad Menu Navigation Focus & Hint Bar */
+      body.gamepad-nav-active .gp-focused {
+        outline: 2.5px solid var(--accent-amber) !important;
+        outline-offset: 3px;
+        box-shadow:
+          0 0 0 4px rgba(245, 158, 11, 0.28),
+          0 0 22px rgba(245, 158, 11, 0.45) !important;
+        position: relative;
+        z-index: 3;
+      }
+
+      body.gamepad-nav-active .mod-card.gp-focused,
+      body.gamepad-nav-active .difficulty-card.gp-focused {
+        transform: translateY(-3px);
+        border-color: var(--accent-amber);
+      }
+
+      body.gamepad-nav-active input.audio-range.gp-focused {
+        outline-offset: 5px;
+        border-radius: 6px;
+      }
+
+      body.gamepad-nav-active .audio-slider-row:has(.audio-range.gp-focused) {
+        border-color: rgba(245, 158, 11, 0.65);
+        background: rgba(245, 158, 11, 0.08);
+      }
+
+      .gamepad-nav-hints {
+        position: fixed;
+        left: 50%;
+        bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+        transform: translateX(-50%);
+        z-index: 55;
+        pointer-events: none;
+        display: inline-flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: center;
+        gap: 14px;
+        padding: 7px 16px;
+        border-radius: 999px;
+        background: rgba(11, 16, 24, 0.88);
+        border: 1px solid rgba(245, 158, 11, 0.32);
+        box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
+        backdrop-filter: blur(8px);
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--text-muted);
+        white-space: nowrap;
+      }
+
+      .gp-hint-item {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+
+      .gp-btn-pill {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 22px;
+        height: 20px;
+        padding: 0 6px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.12);
+        border: 1px solid rgba(255, 255, 255, 0.26);
+        color: var(--text-main);
+        font-size: 10px;
+        font-weight: 800;
+        letter-spacing: 0.04em;
+      }
+
+      .gp-btn-pill.gp-btn-a {
+        background: rgba(52, 211, 153, 0.22);
+        border-color: rgba(52, 211, 153, 0.65);
+        color: #a7f3d0;
+      }
+
+      .gp-btn-pill.gp-btn-b {
+        background: rgba(248, 113, 113, 0.22);
+        border-color: rgba(248, 113, 113, 0.65);
+        color: #fecaca;
+      }
+
+      .gp-btn-pill.gp-btn-x {
+        background: rgba(56, 189, 248, 0.22);
+        border-color: rgba(56, 189, 248, 0.65);
+        color: #bae6fd;
+      }
+
+      @media (max-width: 640px) {
+        .gamepad-nav-hints {
+          font-size: 11px;
+          gap: 10px;
+          padding: 6px 12px;
+          max-width: calc(100vw - 24px);
+        }
+      }
     </style>
   </head>
   <body>
@@ -4896,6 +4995,17 @@
           <button type="button" class="btn btn-secondary" id="btn-cookie-decline">Decline</button>
           <button type="button" class="btn btn-primary" id="btn-cookie-accept">Accept Cookies</button>
         </div>
+      </div>
+
+      <!-- Gamepad Menu Navigation Hint Bar -->
+      <div id="gamepad-nav-hints" class="gamepad-nav-hints hidden" aria-hidden="true">
+        <span class="gp-hint-item"><span class="gp-btn-pill">L / D-Pad</span> Navigate</span>
+        <span class="gp-hint-item"><span class="gp-btn-pill gp-btn-a">A</span> Select</span>
+        <span class="gp-hint-item"><span class="gp-btn-pill gp-btn-b">B</span> Back</span>
+        <span class="gp-hint-item hidden" id="gp-hint-adjust"><span class="gp-btn-pill">◄ ►</span> Adjust</span>
+        <span class="gp-hint-item hidden" id="gp-hint-cycle"><span class="gp-btn-pill gp-btn-a">A</span>/<span class="gp-btn-pill gp-btn-x">X</span> Cycle</span>
+        <span class="gp-hint-item hidden" id="gp-hint-tabs"><span class="gp-btn-pill">LB / RB</span> Tabs</span>
+        <span class="gp-hint-item hidden" id="gp-hint-scroll"><span class="gp-btn-pill">R</span> Scroll</span>
       </div>
 
       <div id="app-version" class="app-version" aria-hidden="true"></div>

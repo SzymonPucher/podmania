@@ -233,6 +233,11 @@ export class InputManager {
     return this.gamepadState;
   }
 
+  public getActiveGamepad(): Gamepad | null {
+    if (document.hidden) return null;
+    return this.findActiveGamepad();
+  }
+
   public getSnapshot(): InputSnapshot {
     this.pollGamepad();
 

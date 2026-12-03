@@ -37,6 +37,7 @@ import type {
   PodModificationId,
   RaceState,
 } from './types';
+import { GamepadMenuNavigator } from './ui/GamepadMenuNavigator';
 import { HowToPlayModal } from './ui/HowToPlayModal';
 import { HudController } from './ui/HudController';
 import { ChaseCamera } from './world/ChaseCamera';
@@ -75,6 +76,7 @@ class PodManiaApp {
   private readonly input: InputManager;
   private readonly hud: HudController;
   private readonly howToPlay = new HowToPlayModal();
+  private readonly gamepadMenu: GamepadMenuNavigator;
   private resizeRafId: number | null = null;
   private fullscreenResizeTimer: number | null = null;
 
@@ -258,6 +260,18 @@ class PodManiaApp {
     this.hud.setCookieBannerVisible(
       this.storage.getCookieConsentStatus() === 'unset'
     );
+
+    this.gamepadMenu = new GamepadMenuNavigator({
+      isGameplayActive: () =>
+        (this.raceState === 'COUNTDOWN' ||
+          this.raceState === 'RACING' ||
+          this.raceState === 'WRECKING') &&
+        !this.howToPlay.isOpen() &&
+        !this.hud.isNewPilotTipVisible() &&
+        !this.hud.isHowToPlaySuggestionVisible(),
+      onBack: () => this.handleGamepadBack(),
+      onAnyInteraction: () => this.audio.unlock(),
+    });
 
     this.selectedMod = this.storage.getSelectedModification();
     this.physics.setModification(this.selectedMod);
@@ -662,7 +676,13 @@ class PodManiaApp {
       this.dismissNewPilotTip();
       return;
     }
-    if (this.raceState === 'RACING') {
+    if (this.hud.isHowToPlaySuggestionVisible()) {
+      this.hud.dismissHowToPlaySuggestionAndContinue();
+      return;
+    }
+    if (this.raceState === 'MENU') {
+      this.hud.handleMenuBack();
+    } else if (this.raceState === 'RACING') {
       this.pauseRace();
     } else if (this.raceState === 'PAUSED') {
       this.resumeRace();
@@ -671,6 +691,32 @@ class PodManiaApp {
       this.raceState === 'WRECKING' ||
       this.raceState === 'WRECKED'
     ) {
+      this.showMenu();
+    }
+  }
+
+  private handleGamepadBack(): void {
+    if (this.howToPlay.isOpen()) {
+      this.howToPlay.close();
+      return;
+    }
+    if (this.hud.isNewPilotTipVisible()) {
+      this.dismissNewPilotTip();
+      return;
+    }
+    if (this.hud.isHowToPlaySuggestionVisible()) {
+      this.hud.dismissHowToPlaySuggestionAndContinue();
+      return;
+    }
+    if (this.hud.isKeyListening()) {
+      this.hud.cancelKeyListening();
+      return;
+    }
+    if (this.raceState === 'MENU') {
+      this.hud.handleMenuBack();
+    } else if (this.raceState === 'PAUSED') {
+      this.resumeRace();
+    } else if (this.raceState === 'FINISHED') {
       this.showMenu();
     }
   }
@@ -958,6 +1004,7 @@ class PodManiaApp {
     }
 
     const inputSnap = this.input.getSnapshot();
+    this.gamepadMenu.update(now, dt, this.input.getActiveGamepad());
 
     if (this.raceState === 'COUNTDOWN') {
       const nitroJumpStart = this.selectedMod === 'nitro' && inputSnap.spaceHeld;

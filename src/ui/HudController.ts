@@ -222,6 +222,7 @@ export class HudController {
   private currentMod: PodModificationId = 'none';
   private lastGamepadConnected = false;
   private activeLbTab: 'track' | 'global' = 'track';
+  private activeMenuScreen: 'home' | 'options' | 'pod' | 'difficulty' | 'map' | 'leaderboard' = 'home';
   private lbReturnScreen: 'home' | 'map' = 'home';
   private worldRecords: Record<string, TrackLeaderboardEntry> = {};
   private lastRenderedFps = -1;
@@ -432,6 +433,10 @@ export class HudController {
     this.renderKeyBindingsUi();
   }
 
+  public isKeyListening(): boolean {
+    return this.listeningAction !== null;
+  }
+
   private showKeybindsStatus(message: string, warn: boolean): void {
     this.keybindsStatusEl.textContent = message;
     this.keybindsStatusEl.classList.toggle('warn', warn);
@@ -546,6 +551,16 @@ export class HudController {
 
   public setHowToPlaySuggestionVisible(visible: boolean): void {
     this.htpSuggestionEl.classList.toggle('hidden', !visible);
+  }
+
+  public isHowToPlaySuggestionVisible(): boolean {
+    return !this.htpSuggestionEl.classList.contains('hidden');
+  }
+
+  public dismissHowToPlaySuggestionAndContinue(): void {
+    this.actions.onDismissHowToPlaySuggestion();
+    this.setHowToPlaySuggestionVisible(false);
+    this.setMenuScreen('pod');
   }
 
   public setNewPilotTipVisible(visible: boolean): void {
@@ -774,6 +789,7 @@ export class HudController {
   private setMenuScreen(
     screen: 'home' | 'options' | 'pod' | 'difficulty' | 'map' | 'leaderboard'
   ): void {
+    this.activeMenuScreen = screen;
     if (screen !== 'options') {
       this.cancelKeyListening();
     }
@@ -786,6 +802,26 @@ export class HudController {
     this.menuScreenMapEl.classList.toggle('hidden', screen !== 'map');
     this.menuScreenLeaderboardEl.classList.toggle('hidden', screen !== 'leaderboard');
     this.menuModalCardEl.scrollTop = 0;
+  }
+
+  public handleMenuBack(): boolean {
+    if (this.activeMenuScreen === 'options' || this.activeMenuScreen === 'pod') {
+      this.setMenuScreen('home');
+      return true;
+    }
+    if (this.activeMenuScreen === 'difficulty') {
+      this.setMenuScreen('pod');
+      return true;
+    }
+    if (this.activeMenuScreen === 'map') {
+      this.setMenuScreen('difficulty');
+      return true;
+    }
+    if (this.activeMenuScreen === 'leaderboard') {
+      this.setMenuScreen(this.lbReturnScreen);
+      return true;
+    }
+    return false;
   }
 
   public renderModificationMenu(selectedMod: PodModificationId): void {
