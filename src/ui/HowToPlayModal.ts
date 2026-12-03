@@ -14,7 +14,6 @@ interface TopicCardState {
   canvasEl: HTMLCanvasElement;
   ctx: CanvasRenderingContext2D;
   phaseBadgeEl: HTMLElement;
-  liveBadgeEl: HTMLElement;
   progressFillEl: HTMLElement;
   takeawaysEl: HTMLUListElement;
   subButtons: Map<HowToPlaySceneId, HTMLButtonElement>;
@@ -257,10 +256,6 @@ export class HowToPlayModal {
       phaseBadge.className = 'htp-phase-badge';
       phaseBadge.dataset.tone = 'amber';
 
-      const liveBadge = document.createElement('div');
-      liveBadge.className = 'htp-live-badge';
-      liveBadge.textContent = '▶ Tap to play';
-
       const progressTrack = document.createElement('div');
       progressTrack.className = 'htp-progress-track';
       const progressFill = document.createElement('div');
@@ -269,7 +264,6 @@ export class HowToPlayModal {
 
       canvasWrap.appendChild(canvas);
       canvasWrap.appendChild(phaseBadge);
-      canvasWrap.appendChild(liveBadge);
       canvasWrap.appendChild(progressTrack);
 
       canvasWrap.addEventListener('click', () => {
@@ -294,7 +288,6 @@ export class HowToPlayModal {
         canvasEl: canvas,
         ctx,
         phaseBadgeEl: phaseBadge,
-        liveBadgeEl: liveBadge,
         progressFillEl: progressFill,
         takeawaysEl: takeaways,
         subButtons,
@@ -386,7 +379,6 @@ export class HowToPlayModal {
     this.cards.forEach((card, idx) => {
       const isActive = idx === clamped;
       card.sectionEl.classList.toggle('is-active', isActive);
-      card.liveBadgeEl.textContent = isActive ? '● Live' : '▶ Tap to play';
     });
   }
 
@@ -468,6 +460,7 @@ export class HowToPlayModal {
     );
     card.phaseBadgeEl.textContent = res.phaseText;
     card.phaseBadgeEl.dataset.tone = res.phaseTone;
+    card.phaseBadgeEl.style.display = res.phaseText ? '' : 'none';
     card.progressFillEl.style.width = `${Math.round(res.progress * 100)}%`;
   }
 

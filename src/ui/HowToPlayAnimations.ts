@@ -5,7 +5,8 @@ export type HowToPlayTabId =
   | 'turning'
   | 'overheating'
   | 'hull'
-  | 'landings';
+  | 'landings_boost'
+  | 'landings_avoid';
 
 export type HowToPlaySceneId =
   | 'controls_keyboard'
@@ -114,14 +115,10 @@ export const HOW_TO_PLAY_TOPICS: HowToPlayTopic[] = [
     },
   },
   {
-    id: 'landings',
-    tabLabel: 'Jump Landings',
-    title: 'Jump Cooldown & Vector Boost',
+    id: 'landings_boost',
+    tabLabel: 'Safe Landing & Boost',
+    title: 'Safe Landing & Vector Boost',
     defaultScene: 'landings_boost',
-    subOptions: [
-      { id: 'landings_boost', label: 'Safe Landing & Boost' },
-      { id: 'landings_avoid', label: 'Air Damage & Crashes' },
-    ],
     takeaways: {
       landings_boost: [
         `<strong>1. Shut Off Mid-Air (${COAST_OFF_SEC}s Cooldown):</strong> Cut <strong>both</strong> boosters to <strong>0%</strong> for at least <strong>${COAST_OFF_SEC}s</strong> until <em>COAST READY</em>. Firing above ${HIGH_AIR_CLEARANCE_M}m (after ${TAKEOFF_GRACE_SEC}s grace) damages your hull and resets the timer.`,
@@ -129,6 +126,14 @@ export const HOW_TO_PLAY_TOPICS: HowToPlayTopic[] = [
         '<strong>Any Forward % Works:</strong> You do <em>not</em> need 100% — any forward thrust on both engines (30%, 70%, 100%, or touch >0%) triggers a safe landing, with higher % giving a stronger speed boost.',
         '<strong>Flying Engines Mod:</strong> Prevents airborne booster damage and skips the cooldown (keep boosters on to land safely, without Vector Boost).',
       ],
+    },
+  },
+  {
+    id: 'landings_avoid',
+    tabLabel: 'Air Damage & Crashes',
+    title: 'Air Damage & Crashes',
+    defaultScene: 'landings_avoid',
+    takeaways: {
       landings_avoid: [
         `<strong>Airborne Booster Damage:</strong> Using standard boosters mid-air above <strong>${HIGH_AIR_CLEARANCE_M}m</strong> (after ${TAKEOFF_GRACE_SEC}s takeoff grace) damages your hull continuously and resets the <strong>${COAST_OFF_SEC}s</strong> cooldown.`,
         `<strong>Missed ${FLARE_WINDOW_MS} ms Flare:</strong> Landing without both boosters active (or before the ${COAST_OFF_SEC}s cooldown finishes) causes <strong>-6% to -55%</strong> hull damage and scrubs <strong>35%</strong> speed.`,
@@ -1861,7 +1866,6 @@ function renderLandingsBoost(
   let hull = 100;
   let coastFrac = 0;
   let stepIndex = 0;
-  let phaseText = 'RUN 1/2 · LAUNCH OFF RAMP';
   let phaseTone: FrameRenderResult['phaseTone'] = 'amber';
 
   if (rt < launchEnd) {
@@ -1871,9 +1875,6 @@ function renderLandingsBoost(
     pitch = k < 0.5 ? 0 : -0.35;
     thrust = 1;
     stepIndex = 0;
-    phaseText = isSecondRun
-      ? 'RUN 2/2 (NO FLARE) · LAUNCH OFF RAMP'
-      : 'RUN 1/2 (WITH FLARE) · LAUNCH OFF RAMP';
   } else if (rt < touchTime) {
     const airK = (rt - launchEnd) / (touchTime - launchEnd);
     px = lerp(rampEndX, landStartX + 20, airK);
@@ -1885,22 +1886,13 @@ function renderLandingsBoost(
     if (!isSecondRun && rt >= flareStart) {
       thrust = 1;
       stepIndex = 3;
-      phaseText = `RUN 1/2 · IGNITE RIGHT BEFORE GROUND (≤${FLARE_WINDOW_MS}ms)!`;
       phaseTone = 'green';
     } else {
       thrust = 0;
       stepIndex = coastFrac >= 1 ? 2 : 1;
       if (isSecondRun) {
-        phaseText =
-          coastFrac >= 1
-            ? 'RUN 2/2 · READY, BUT NO POWER APPLIED...'
-            : `RUN 2/2 · SHUT OFF BOOSTERS (${COAST_OFF_SEC}s)`;
         phaseTone = coastFrac >= 1 ? 'red' : 'amber';
       } else {
-        phaseText =
-          coastFrac >= 1
-            ? `RUN 1/2 · COAST READY ✓ — WAIT FOR GROUND`
-            : `RUN 1/2 · SHUT OFF BOOSTERS (${COAST_OFF_SEC}s COOLDOWN)`;
         phaseTone = coastFrac >= 1 ? 'cyan' : 'amber';
       }
     }
@@ -1913,7 +1905,6 @@ function renderLandingsBoost(
       thrust = 1;
       boost = true;
       stepIndex = 3;
-      phaseText = 'RUN 1/2 · SAFE LANDING + VECTOR BOOST! (0% DMG)';
       phaseTone = 'green';
 
       if (k < 0.45) {
@@ -1933,7 +1924,6 @@ function renderLandingsBoost(
       overload = true;
       hull = 64;
       stepIndex = 2;
-      phaseText = 'RUN 2/2 · NO POWER APPLIED → HARD IMPACT! (-36% HULL)';
       phaseTone = 'red';
 
       if (k < 0.55) {
@@ -2008,11 +1998,11 @@ function renderLandingsBoost(
   ctx.font = w < 380 ? '700 8.5px "Segoe UI", system-ui, sans-serif' : '700 9.5px "Segoe UI", system-ui, sans-serif';
   ctx.fillText(stepStr, w * 0.5, h - 12);
 
-  return { phaseText, phaseTone, progress };
+  return { phaseText: '', phaseTone, progress };
 }
 
 /* -------------------------------------------------------------------------- */
-/*  Scene 5B: Jump Landings — What to Avoid                                   */
+/*  Scene 6: Air Damage & Crashes                                             */
 /* -------------------------------------------------------------------------- */
 function renderLandingsAvoid(
   ctx: CanvasRenderingContext2D,
@@ -2057,7 +2047,6 @@ function renderLandingsAvoid(
   const arc = Math.sin(clamp01(localT * 1.15) * Math.PI);
   let py = lerp(groundY - 56, groundY - 22, clamp01(localT * 1.15)) - arc * 102;
   let hull = 100;
-  let phaseText = `AIR OVERLOAD: BOOSTERS >${HIGH_AIR_CLEARANCE_M}m DAMAGE HULL!`;
   const phaseTone: FrameRenderResult['phaseTone'] = 'red';
 
   ctx.font = '700 9.5px "Segoe UI", system-ui, sans-serif';
@@ -2094,10 +2083,6 @@ function renderLandingsAvoid(
         ctx.stroke();
       }
     }
-    phaseText =
-      localT < 0.7
-        ? `MISSED ${FLARE_WINDOW_MS}ms FLARE BEFORE TOUCHDOWN...`
-        : 'HARD IMPACT! -36% HULL & -35% SPEED';
     drawSidePod(ctx, px, py, 0.22, 0, false, localT >= 0.7, timeSec);
   }
 
@@ -2113,7 +2098,7 @@ function renderLandingsAvoid(
     `${hull}%`
   );
 
-  return { phaseText, phaseTone, progress };
+  return { phaseText: '', phaseTone, progress };
 }
 
 export function renderHowToPlayFrame(
