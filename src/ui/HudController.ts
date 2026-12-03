@@ -279,6 +279,9 @@ export class HudController {
     });
     document.getElementById('btn-new-pilot-tip-htp')?.addEventListener('click', () => {
       this.setNewPilotTipVisible(false);
+      if (this.pauseEl.classList.contains('hidden') && this.wreckedEl.classList.contains('hidden')) {
+        this.setState('PAUSED');
+      }
       this.actions.onOpenHowToPlay();
     });
     document.getElementById('btn-menu-leaderboards')?.addEventListener('click', () => {

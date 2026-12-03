@@ -633,11 +633,13 @@ class PodManiaApp {
     this.audio.stopRaceMusic(0.4);
   }
 
-  private pauseRace(): void {
+  private pauseRace(showPauseOverlay = true): void {
     if (this.raceState !== 'RACING') return;
     this.input.clearTouch();
     this.raceState = 'PAUSED';
-    this.hud.setState('PAUSED');
+    if (showPauseOverlay) {
+      this.hud.setState('PAUSED');
+    }
     this.fullscreen.setWakeLockActive(false);
     this.audio.updateEngines(0, 0, 0, 0, false, false);
     this.audio.pauseRaceMusic();
@@ -719,7 +721,7 @@ class PodManiaApp {
       return false;
     }
 
-    this.pauseRace();
+    this.pauseRace(false);
     this.showNewPilotTip();
     return true;
   }
