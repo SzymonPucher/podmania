@@ -1227,7 +1227,6 @@ export class HudController {
           <tr class="${rowCls}">
             <td class="lb-rank ${rankCls}">${rankLabel}</td>
             <td>${this.renderPilotCell(entry.displayName, entry.photoURL)}</td>
-            <td>${entry.mapsCompleted}</td>
             <td style="white-space:nowrap;" title="Track Podiums: #1 Gold · #2 Silver · #3 Bronze">
               <span style="color:var(--accent-gold);font-weight:700;">🥇${entry.goldCount}</span> ·
               <span style="color:var(--accent-silver);font-weight:700;">🥈${entry.silverCount}</span> ·
@@ -1248,7 +1247,6 @@ export class HudController {
           <tr>
             <th>#</th>
             <th>Pilot</th>
-            <th>Tracks</th>
             <th title="Track Leaderboard Podiums (#1 / #2 / #3)">Podiums</th>
             <th title="Track Mastery Stars">Stars</th>
             <th>Total Score</th>
