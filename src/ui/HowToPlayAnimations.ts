@@ -2018,7 +2018,9 @@ function renderLandingsAvoid(
 
   const groundY = h * 0.78;
   const rampEndX = w * 0.22;
-  const landStartX = w * 0.68;
+  const landStartX = w * 0.65;
+  const landSlopeY = (x: number) =>
+    lerp(groundY - 12, groundY + 12, clamp01((x - landStartX) / (w - landStartX)));
 
   ctx.strokeStyle = C.amber;
   ctx.lineWidth = 2.5;
@@ -2039,25 +2041,34 @@ function renderLandingsAvoid(
   ctx.stroke();
   ctx.setLineDash([]);
 
-  // First half: Air Overload + Crash (0 - 3.7s). Second half: Un-flared Hard Impact (3.7 - 7.4s).
+  // First half: Air Overload + Speed/Distance + Crash (0 - 3.7s). Second half: Un-flared Shorter Hard Impact (3.7 - 7.4s).
   const isOverloadBeat = t < 3.7;
   const localT = isOverloadBeat ? t / 3.7 : (t - 3.7) / 3.7;
   const impactStart = 0.7;
   const isImpact = localT >= impactStart;
   const impactK = clamp01((localT - impactStart) / (1 - impactStart));
 
+  const shortLandX = landStartX + 16;
+  const farLandX = w * 0.83;
+  const landX = isOverloadBeat ? farLandX : shortLandX;
+  const slideEndX = isOverloadBeat ? w * 0.95 : w * 0.82;
+  const landY = landSlopeY(landX);
+
   let px: number;
   let py: number;
   if (!isImpact) {
     const k = localT / impactStart;
-    px = lerp(rampEndX, landStartX + 16, k);
-    py = lerp(groundY - 56, groundY - 20, k) - Math.sin(k * Math.PI) * 95;
+    // Thrusters in mid-air accelerate the pod forward and carry it further
+    const xK = isOverloadBeat ? lerp(k, k * k, 0.25) : k;
+    px = lerp(rampEndX, landX, xK);
+    const arcHeight = isOverloadBeat ? 108 : 92;
+    py = lerp(groundY - 56, landY - 8, k) - Math.sin(k * Math.PI) * arcHeight;
   } else {
-    px = lerp(landStartX + 16, w * 0.82, impactK);
-    py = groundY - 12;
+    px = lerp(landX, slideEndX, impactK);
+    py = landSlopeY(px) - 2;
     if (impactK < 0.6) {
       ctx.beginPath();
-      ctx.arc(landStartX + 16, groundY - 10, 10 + impactK * 45, 0, Math.PI * 2);
+      ctx.arc(landX, landY, 10 + impactK * 45, 0, Math.PI * 2);
       ctx.strokeStyle = `rgba(248, 113, 113, ${1 - impactK * 1.6})`;
       ctx.lineWidth = 3;
       ctx.stroke();
@@ -2069,13 +2080,28 @@ function renderLandingsAvoid(
   ctx.font = '700 9.5px "Segoe UI", system-ui, sans-serif';
   ctx.fillStyle = 'rgba(248, 113, 113, 0.85)';
   ctx.textAlign = 'center';
-  ctx.fillText(`HIGH AIR (>${HIGH_AIR_CLEARANCE_M}m)`, w * 0.45, highAirY - 6);
+  ctx.fillText(`HIGH AIR (>${HIGH_AIR_CLEARANCE_M}m)`, w * 0.43, highAirY - 6);
 
   let hull = 100;
   if (isOverloadBeat) {
     const airK = clamp01(localT / impactStart);
     hull = isImpact ? 32 : Math.round(lerp(100, 68, airK));
     const pitch = isImpact ? 0.22 : lerp(-0.3, 0.22, airK);
+
+    if (!isImpact) {
+      // Speed streaks behind the pod to show mid-air acceleration
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.55)';
+      ctx.lineWidth = 1.5;
+      for (let i = 0; i < 3; i++) {
+        const sy = py - 8 + i * 7;
+        const len = 18 + (i % 2) * 10;
+        ctx.beginPath();
+        ctx.moveTo(px - 22, sy);
+        ctx.lineTo(px - 22 - len, sy + 2);
+        ctx.stroke();
+      }
+    }
+
     drawSidePod(ctx, px, py, pitch, 1.0, false, true, timeSec);
     if (!isImpact) {
       // Sparks during airborne engine overload
@@ -2085,11 +2111,34 @@ function renderLandingsAvoid(
         const sy = py + Math.cos(timeSec * 35 + i * 3) * 14;
         ctx.fillRect(sx, sy, 3, 3);
       }
+    } else {
+      // Distance comparison marker vs no-thrust landing
+      ctx.setLineDash([3, 3]);
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.55)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(shortLandX, landSlopeY(shortLandX) + 12);
+      ctx.lineTo(farLandX, landSlopeY(farLandX) + 12);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.font = '800 8.5px "Segoe UI", system-ui, sans-serif';
+      ctx.fillStyle = C.cyan;
+      ctx.textAlign = 'center';
+      ctx.fillText('+SPEED · FURTHER', (shortLandX + farLandX) * 0.5, landSlopeY(farLandX) + 24);
     }
   } else {
     hull = isImpact ? 64 : 100;
     drawSidePod(ctx, px, py, 0.22, 0, false, isImpact, timeSec);
   }
+
+  ctx.font = '800 10px "Segoe UI", system-ui, sans-serif';
+  ctx.textAlign = 'left';
+  ctx.fillStyle = isOverloadBeat ? C.cyan : C.red;
+  ctx.fillText(
+    isOverloadBeat ? 'AIR THRUST: +SPEED & DISTANCE (DMG!)' : 'NO THRUST: SHORTER + HARD IMPACT',
+    14,
+    22
+  );
 
   drawGaugeBar(
     ctx,
