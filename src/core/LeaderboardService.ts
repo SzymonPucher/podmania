@@ -1,8 +1,6 @@
 import {
-  collection,
   doc,
   getDoc,
-  getDocs,
   setDoc,
   type Firestore,
 } from 'firebase/firestore';
@@ -26,14 +24,11 @@ import type {
 
 const LEADERBOARD_COLLECTION = 'podmania_leaderboard';
 const LEADERBOARD_DOC_ID = 'all';
-const LEGACY_COLLECTION_NAME = 'podmania_map_records';
 const SESSION_CACHE_KEY = 'podmania_leaderboard_cache_v2';
 const CACHE_TTL_MS = 60_000;
 const MIN_VALID_TIME_MS = 3000;
 const MAX_VALID_TIME_MS = 36_000_000;
 const MAX_PHOTO_URL_LEN = 512;
-const MAX_SINGLE_DOC_PLAYERS = 100;
-const MAX_MAPS_PER_PLAYER = 50;
 const VALID_MODS = new Set<PodModificationId>(['none', 'nitro', 'cooled', 'flying']);
 
 interface CompactMapRecord {
@@ -48,10 +43,8 @@ interface CompactPlayerEntry {
   maps: Record<string, CompactMapRecord>;
 }
 
-type SingleDocData = Record<string, CompactPlayerEntry>;
-
 type CloudReadResult =
-  | { ok: true; exists: boolean; records: CloudMapRecord[] }
+  | { ok: true; records: CloudMapRecord[] }
   | { ok: false; errorCode: string };
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -160,78 +153,10 @@ function parseSingleDocData(raw: Record<string, unknown>): CloudMapRecord[] {
   return records;
 }
 
-function buildSingleDocFromRecords(records: CloudMapRecord[]): SingleDocData {
-  const byUser = new Map<
-    string,
-    {
-      displayName: string;
-      photoURL: string | null;
-      latestAchievedAt: number;
-      maps: Record<string, CompactMapRecord>;
-    }
-  >();
-
-  for (const rec of records) {
-    if (!rec.userId || !rec.mapId || rec.mapId.length > 64) continue;
-    if (!isValidCloudTimeMs(rec.bestTimeMs)) continue;
-    const achievedAt =
-      Number.isFinite(rec.achievedAt) && rec.achievedAt > 0
-        ? Math.round(rec.achievedAt)
-        : Date.now();
-    const modification: PodModificationId = VALID_MODS.has(rec.modification)
-      ? rec.modification
-      : 'none';
-
-    let entry = byUser.get(rec.userId);
-    if (!entry) {
-      if (byUser.size >= MAX_SINGLE_DOC_PLAYERS) continue;
-      entry = {
-        displayName: sanitizeDisplayName(rec.displayName),
-        photoURL: sanitizePhotoUrl(rec.photoURL),
-        latestAchievedAt: achievedAt,
-        maps: {},
-      };
-      byUser.set(rec.userId, entry);
-    } else if (achievedAt >= entry.latestAchievedAt) {
-      entry.displayName = sanitizeDisplayName(rec.displayName);
-      entry.photoURL = sanitizePhotoUrl(rec.photoURL);
-      entry.latestAchievedAt = achievedAt;
-    }
-
-    const existing = entry.maps[rec.mapId];
-    const bestTimeMs = Math.round(rec.bestTimeMs);
-    if (!existing && Object.keys(entry.maps).length >= MAX_MAPS_PER_PLAYER) {
-      continue;
-    }
-    if (
-      !existing ||
-      bestTimeMs < existing.bestTimeMs ||
-      (bestTimeMs === existing.bestTimeMs && achievedAt < existing.achievedAt)
-    ) {
-      entry.maps[rec.mapId] = {
-        bestTimeMs,
-        achievedAt,
-        modification,
-      };
-    }
-  }
-
-  const out: SingleDocData = {};
-  for (const [uid, entry] of byUser.entries()) {
-    out[uid] = {
-      displayName: entry.displayName,
-      photoURL: entry.photoURL,
-      maps: entry.maps,
-    };
-  }
-  return out;
-}
-
 export class LeaderboardService {
   private cachedRecords: CloudMapRecord[] | null = null;
   private cacheFetchedAt = 0;
   private hasFetchedThisSession = false;
-  private singleDocKnownExists = false;
   private cloudReadInFlight: Promise<CloudReadResult> | null = null;
   private syncedUserId: string | null = null;
   private syncInFlight: { userId: string; promise: Promise<boolean> } | null = null;
@@ -289,13 +214,11 @@ export class LeaderboardService {
     if (
       !forceNetwork &&
       this.hasFetchedThisSession &&
-      this.singleDocKnownExists &&
       this.cachedRecords !== null &&
       now - this.cacheFetchedAt < CACHE_TTL_MS
     ) {
       return Promise.resolve({
         ok: true,
-        exists: true,
         records: this.cachedRecords,
       });
     }
@@ -308,16 +231,12 @@ export class LeaderboardService {
       try {
         const ref = doc(db, LEADERBOARD_COLLECTION, LEADERBOARD_DOC_ID);
         const snap = await getDoc(ref);
-        if (!snap.exists()) {
-          return { ok: true as const, exists: false, records: [] };
-        }
-        const records = parseSingleDocData(snap.data());
+        const records = snap.exists() ? parseSingleDocData(snap.data()) : [];
         this.cachedRecords = records;
         this.cacheFetchedAt = Date.now();
         this.hasFetchedThisSession = true;
-        this.singleDocKnownExists = true;
         this.saveSessionCache();
-        return { ok: true as const, exists: true, records };
+        return { ok: true as const, records };
       } catch (err: unknown) {
         return { ok: false as const, errorCode: extractErrorCode(err) };
       }
@@ -329,16 +248,6 @@ export class LeaderboardService {
 
     this.cloudReadInFlight = promise;
     return promise;
-  }
-
-  private async fetchLegacyRecords(db: Firestore): Promise<CloudMapRecord[]> {
-    const snap = await getDocs(collection(db, LEGACY_COLLECTION_NAME));
-    const records: CloudMapRecord[] = [];
-    snap.forEach((docSnap) => {
-      const parsed = normalizeCloudRecord(docSnap.data());
-      if (parsed) records.push(parsed);
-    });
-    return records;
   }
 
   private extractUserMaps(
@@ -368,56 +277,13 @@ export class LeaderboardService {
     if (!db) return false;
 
     try {
-      let readRes = await this.readSingleDoc(db, !this.hasFetchedThisSession);
+      const readRes = await this.readSingleDoc(db, !this.hasFetchedThisSession);
       if (!readRes.ok) {
         this.lastSyncError = readRes.errorCode;
         console.warn('[PodMania] Cloud sync failed:', readRes.errorCode);
         return false;
       }
 
-      const allRef = doc(db, LEADERBOARD_COLLECTION, LEADERBOARD_DOC_ID);
-
-      // Single one-time migration from legacy `podmania_map_records` into `podmania_leaderboard/all`
-      if (!readRes.exists) {
-        const legacyRecords = await this.fetchLegacyRecords(db);
-        const cloudMaps = this.extractUserMaps(legacyRecords, user.uid);
-        const { toUpload } = storage.reconcileWithCloud(cloudMaps);
-
-        const mergedRecords = [...legacyRecords];
-        for (const [mapId, rec] of Object.entries(toUpload)) {
-          if (!isValidCloudTimeMs(rec.bestTimeMs) || !mapId || mapId.length > 64) continue;
-          mergedRecords.push(this.buildCloudRecord(user, mapId, rec));
-        }
-
-        const seedDoc = buildSingleDocFromRecords(mergedRecords);
-        try {
-          await setDoc(allRef, seedDoc);
-          const seededRecords = parseSingleDocData(seedDoc);
-          this.cachedRecords = seededRecords;
-          this.cacheFetchedAt = Date.now();
-          this.hasFetchedThisSession = true;
-          this.singleDocKnownExists = true;
-          this.saveSessionCache();
-          this.syncedUserId = user.uid;
-          this.lastSyncError = null;
-          return true;
-        } catch (seedErr: unknown) {
-          const seedCode = extractErrorCode(seedErr);
-          if (seedCode === 'permission-denied' || seedCode === 'already-exists') {
-            // Another pilot may have created `podmania_leaderboard/all` concurrently; re-read once.
-            readRes = await this.readSingleDoc(db, true);
-            if (!readRes.ok || !readRes.exists) {
-              this.lastSyncError = seedCode;
-              console.warn('[PodMania] Cloud migration failed:', seedCode, seedErr);
-              return false;
-            }
-          } else {
-            throw seedErr;
-          }
-        }
-      }
-
-      // Normal steady-state sync: 0 extra reads (reuses the single doc), at most 1 merged write for user.uid
       const cloudMaps = this.extractUserMaps(readRes.records, user.uid);
       const { toUpload } = storage.reconcileWithCloud(cloudMaps);
       const mapsPatch: Record<string, CompactMapRecord> = {};
@@ -430,6 +296,7 @@ export class LeaderboardService {
       }
 
       if (uploadedRecords.length > 0) {
+        const allRef = doc(db, LEADERBOARD_COLLECTION, LEADERBOARD_DOC_ID);
         const playerPatch: CompactPlayerEntry = {
           displayName: sanitizeDisplayName(user.name),
           photoURL: sanitizePhotoUrl(user.picture),
@@ -516,21 +383,7 @@ export class LeaderboardService {
     if (!readRes.ok) {
       return this.cachedRecords ?? [];
     }
-
-    if (readRes.exists) {
-      return readRes.records;
-    }
-
-    // Fallback for guests before the first signed-in user runs the one-time migration
-    try {
-      const legacyRecords = await this.fetchLegacyRecords(db);
-      this.cachedRecords = legacyRecords;
-      this.cacheFetchedAt = Date.now();
-      this.saveSessionCache();
-      return legacyRecords;
-    } catch {
-      return this.cachedRecords ?? [];
-    }
+    return readRes.records;
   }
 
   public async getTrackLeaderboard(
