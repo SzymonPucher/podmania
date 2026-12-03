@@ -1651,6 +1651,30 @@
         font-variant-numeric: tabular-nums;
       }
 
+      @media (max-width: 560px), (hover: none) and (pointer: coarse) and (max-width: 900px) {
+        .finish-stats-grid {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 10px;
+          margin: 14px 0;
+        }
+
+        .finish-stats-grid .stat-box {
+          padding: 10px 8px;
+        }
+
+        .finish-stats-grid .stat-box:last-child {
+          grid-column: 1 / -1;
+        }
+
+        .finish-stats-grid .stat-val {
+          font-size: clamp(18px, 4.8vw, 22px);
+        }
+
+        #finish-overlay .modal-card {
+          padding: 20px 18px;
+        }
+      }
+
       .modal-actions {
         display: flex;
         flex-wrap: wrap;
