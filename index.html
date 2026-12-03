@@ -2296,8 +2296,13 @@
       }
 
       body.touch-mode .controls-mini,
-      body.touch-mode .key-row {
+      body.touch-mode .key-row,
+      body.touch-mode .keybinds-panel {
         display: none;
+      }
+
+      body.touch-mode .menu-modal-options {
+        max-width: 480px;
       }
 
       @media (hover: none) and (pointer: coarse) {
@@ -2311,8 +2316,12 @@
           display: block;
         }
         .controls-mini,
-        .key-row {
+        .key-row,
+        .keybinds-panel {
           display: none;
+        }
+        .menu-modal-options {
+          max-width: 480px;
         }
       }
 
@@ -4585,7 +4594,7 @@
                 </label>
               </div>
             </div>
-            <div class="audio-settings-panel">
+            <div class="audio-settings-panel keybinds-panel">
               <div class="keybinds-header-row">
                 <div class="keybinds-title-wrap">
                   <span class="menu-section-title">Keyboard Controls</span>
