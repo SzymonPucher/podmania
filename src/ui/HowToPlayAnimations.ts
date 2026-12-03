@@ -2175,10 +2175,11 @@ function renderLandingsAvoid(
   ctx.font = '800 10px "Segoe UI", system-ui, sans-serif';
   ctx.textAlign = 'left';
   ctx.fillStyle = isOverloadBeat ? C.cyan : C.red;
+  ctx.fillText(isOverloadBeat ? 'AIR THRUST:' : 'NO THRUST:', 14, 22);
   ctx.fillText(
-    isOverloadBeat ? 'AIR THRUST: +SPEED & DISTANCE (DMG!)' : 'NO THRUST: SHORTER + HARD IMPACT',
+    isOverloadBeat ? '+SPEED & DISTANCE (DMG!)' : 'SHORTER + HARD IMPACT',
     14,
-    22
+    35
   );
 
   drawGaugeBar(
