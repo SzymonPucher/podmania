@@ -2039,14 +2039,31 @@ function renderLandingsAvoid(
   ctx.stroke();
   ctx.setLineDash([]);
 
-  // First half: Air Overload (0 - 3.7s). Second half: Un-flared Hard Impact (3.7 - 7.4s).
+  // First half: Air Overload + Crash (0 - 3.7s). Second half: Un-flared Hard Impact (3.7 - 7.4s).
   const isOverloadBeat = t < 3.7;
   const localT = isOverloadBeat ? t / 3.7 : (t - 3.7) / 3.7;
+  const impactStart = 0.7;
+  const isImpact = localT >= impactStart;
+  const impactK = clamp01((localT - impactStart) / (1 - impactStart));
 
-  let px = lerp(rampEndX, landStartX + 20, clamp01(localT * 1.15));
-  const arc = Math.sin(clamp01(localT * 1.15) * Math.PI);
-  let py = lerp(groundY - 56, groundY - 22, clamp01(localT * 1.15)) - arc * 102;
-  let hull = 100;
+  let px: number;
+  let py: number;
+  if (!isImpact) {
+    const k = localT / impactStart;
+    px = lerp(rampEndX, landStartX + 16, k);
+    py = lerp(groundY - 56, groundY - 20, k) - Math.sin(k * Math.PI) * 95;
+  } else {
+    px = lerp(landStartX + 16, w * 0.82, impactK);
+    py = groundY - 12;
+    if (impactK < 0.6) {
+      ctx.beginPath();
+      ctx.arc(landStartX + 16, groundY - 10, 10 + impactK * 45, 0, Math.PI * 2);
+      ctx.strokeStyle = `rgba(248, 113, 113, ${1 - impactK * 1.6})`;
+      ctx.lineWidth = 3;
+      ctx.stroke();
+    }
+  }
+
   const phaseTone: FrameRenderResult['phaseTone'] = 'red';
 
   ctx.font = '700 9.5px "Segoe UI", system-ui, sans-serif';
@@ -2054,36 +2071,24 @@ function renderLandingsAvoid(
   ctx.textAlign = 'center';
   ctx.fillText(`HIGH AIR (>${HIGH_AIR_CLEARANCE_M}m)`, w * 0.45, highAirY - 6);
 
+  let hull = 100;
   if (isOverloadBeat) {
-    hull = Math.round(lerp(100, 68, localT));
-    drawSidePod(ctx, px, py, lerp(-0.3, 0.2, localT), 1.0, false, true, timeSec);
-    // Sparks
-    ctx.fillStyle = C.red;
-    for (let i = 0; i < 5; i++) {
-      const sx = px - 10 + Math.sin(timeSec * 30 + i * 2) * 18;
-      const sy = py + Math.cos(timeSec * 35 + i * 3) * 14;
-      ctx.fillRect(sx, sy, 3, 3);
-    }
-  } else {
-    const impactK = clamp01((localT - 0.7) / 0.3);
-    if (localT < 0.7) {
-      const k = localT / 0.7;
-      px = lerp(rampEndX, landStartX + 16, k);
-      const a = Math.sin(k * Math.PI);
-      py = lerp(groundY - 56, groundY - 20, k) - a * 95;
-    } else {
-      px = lerp(landStartX + 16, w * 0.82, impactK);
-      py = groundY - 12;
-      hull = 64;
-      if (impactK < 0.6) {
-        ctx.beginPath();
-        ctx.arc(landStartX + 16, groundY - 10, 10 + impactK * 45, 0, Math.PI * 2);
-        ctx.strokeStyle = `rgba(248, 113, 113, ${1 - impactK * 1.6})`;
-        ctx.lineWidth = 3;
-        ctx.stroke();
+    const airK = clamp01(localT / impactStart);
+    hull = isImpact ? 32 : Math.round(lerp(100, 68, airK));
+    const pitch = isImpact ? 0.22 : lerp(-0.3, 0.22, airK);
+    drawSidePod(ctx, px, py, pitch, 1.0, false, true, timeSec);
+    if (!isImpact) {
+      // Sparks during airborne engine overload
+      ctx.fillStyle = C.red;
+      for (let i = 0; i < 5; i++) {
+        const sx = px - 10 + Math.sin(timeSec * 30 + i * 2) * 18;
+        const sy = py + Math.cos(timeSec * 35 + i * 3) * 14;
+        ctx.fillRect(sx, sy, 3, 3);
       }
     }
-    drawSidePod(ctx, px, py, 0.22, 0, false, localT >= 0.7, timeSec);
+  } else {
+    hull = isImpact ? 64 : 100;
+    drawSidePod(ctx, px, py, 0.22, 0, false, isImpact, timeSec);
   }
 
   drawGaugeBar(
