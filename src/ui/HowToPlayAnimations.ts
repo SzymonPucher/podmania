@@ -158,24 +158,24 @@ export const HOW_TO_PLAY_TOPICS: HowToPlayTopic[] = [
     ],
     takeaways: {
       configs_stock: [
-        '<strong>Zero Weight Penalty:</strong> Full <strong>100%</strong> base acceleration &amp; top speed (~376 km/h) — faster baseline than Nitro or Cooling pods.',
-        '<strong>Full Vector Boost:</strong> Executing a clean 0.2s mid-air cut + pre-touchdown flare grants the full <strong>Vector Landing Boost</strong>.',
-        `<strong>Trade-off:</strong> No <kbd>Space</kbd> / <kbd>RB</kbd> mod tank, and standard engines take airborne overload damage above <strong>${HIGH_AIR_CLEARANCE_M}m</strong>.`,
+        '<strong class="htp-bonus">Zero Weight Penalty:</strong> <span class="htp-bonus">Full <strong>100%</strong> base acceleration &amp; top speed (~376 km/h) — faster baseline than Nitro or Cooling pods.</span>',
+        '<strong class="htp-bonus">Full Vector Boost:</strong> <span class="htp-bonus">Executing a clean 0.2s mid-air cut + pre-touchdown flare grants the full <strong>Vector Landing Boost</strong>.</span>',
+        `<strong class="htp-tradeoff">Trade-off:</strong> <span class="htp-tradeoff">No <kbd>Space</kbd> / <kbd>RB</kbd> mod tank, and standard engines take airborne overload damage above <strong>${HIGH_AIR_CLEARANCE_M}m</strong>.</span>`,
       ],
       configs_nitro: [
-        `<strong>${POD_CONFIG.nitroTankSec}s Nitro Tank (Multi-Burst):</strong> Hold <kbd>Space</kbd> (or <kbd>RB</kbd> / center mod zone) for <strong>+${Math.round(POD_CONFIG.nitroPowerAdd * 100)}% power</strong> to both boosters.`,
-        `<strong>Drawback — Weight &amp; Heat:</strong> Carries a <strong>-${Math.round((1 - POD_CONFIG.modWeightScale) * 100)}%</strong> base accel &amp; top speed penalty and adds <strong>+${POD_CONFIG.nitroOverheatRate}%/s</strong> heat while active.`,
-        `<strong>Drawback — Hull Burn:</strong> Deals <strong>-${POD_CONFIG.nitroHullDamageRate}%/s</strong> hull damage while firing nitro (up to <strong>-${Math.round(POD_CONFIG.nitroHullDamageRate * POD_CONFIG.nitroTankSec)}%</strong> for a full tank) — use in short bursts.`,
+        `<strong class="htp-bonus">${POD_CONFIG.nitroTankSec}s Nitro Tank (Multi-Burst):</strong> <span class="htp-bonus">Hold <kbd>Space</kbd> (or <kbd>RB</kbd> / center mod zone) for <strong>+${Math.round(POD_CONFIG.nitroPowerAdd * 100)}% power</strong> to both boosters.</span>`,
+        `<strong class="htp-tradeoff">Trade-off — Weight &amp; Heat:</strong> <span class="htp-tradeoff">Carries a <strong>-${Math.round((1 - POD_CONFIG.modWeightScale) * 100)}%</strong> base accel &amp; top speed penalty and adds <strong>+${POD_CONFIG.nitroOverheatRate}%/s</strong> heat while active.</span>`,
+        `<strong class="htp-tradeoff">Trade-off — Hull Burn:</strong> <span class="htp-tradeoff">Deals <strong>-${POD_CONFIG.nitroHullDamageRate}%/s</strong> hull damage while firing nitro (up to <strong>-${Math.round(POD_CONFIG.nitroHullDamageRate * POD_CONFIG.nitroTankSec)}%</strong> for a full tank) — use in short bursts.</span>`,
       ],
       configs_cooled: [
-        `<strong>${POD_CONFIG.coolantTankSec}s Cryo-Coolant Tank (Multi-Burst):</strong> Hold <kbd>Space</kbd> (or <kbd>RB</kbd> / center mod zone) for <strong>-${POD_CONFIG.coolantCoolRate}%/s</strong> heat on both engines.`,
-        '<strong>Sustained Full Throttle:</strong> Stacks directly on top of normal heat/cool rates so you can hold 100% thrust through long straights without overheating.',
-        `<strong>Drawback — Weight Penalty:</strong> Carries a <strong>-${Math.round((1 - POD_CONFIG.modWeightScale) * 100)}%</strong> overall acceleration &amp; top speed penalty compared to Stock.`,
+        `<strong class="htp-bonus">${POD_CONFIG.coolantTankSec}s Cryo-Coolant Tank (Multi-Burst):</strong> <span class="htp-bonus">Hold <kbd>Space</kbd> (or <kbd>RB</kbd> / center mod zone) for <strong>-${POD_CONFIG.coolantCoolRate}%/s</strong> heat on both engines.</span>`,
+        '<strong class="htp-bonus">Sustained Full Throttle:</strong> <span class="htp-bonus">Stacks directly on top of normal heat/cool rates so you can hold 100% thrust through long straights without overheating.</span>',
+        `<strong class="htp-tradeoff">Trade-off — Weight Penalty:</strong> <span class="htp-tradeoff">Carries a <strong>-${Math.round((1 - POD_CONFIG.modWeightScale) * 100)}%</strong> overall acceleration &amp; top speed penalty compared to Stock.</span>`,
       ],
       configs_flying: [
-        '<strong>Zero Mid-Air Damage:</strong> Stabilized aero-turbines let you fire thrusters freely in mid-air to steer and accelerate with <strong>0%</strong> overload damage.',
-        `<strong>No ${COAST_OFF_SEC}s Cooldown Needed:</strong> Keep boosters on through jumps and land safely without cutting engines.`,
-        '<strong>Drawback — No Landing Boost:</strong> Disables the <strong>Vector Landing Boost</strong> speed surge on touchdown that Stock, Nitro, and Cooling get.',
+        '<strong class="htp-bonus">Zero Mid-Air Damage:</strong> <span class="htp-bonus">Stabilized aero-turbines let you fire thrusters freely in mid-air to steer and accelerate with <strong>0%</strong> overload damage.</span>',
+        `<strong class="htp-bonus">No ${COAST_OFF_SEC}s Cooldown Needed:</strong> <span class="htp-bonus">Keep boosters on through jumps and land safely without cutting engines.</span>`,
+        '<strong class="htp-tradeoff">Trade-off — No Landing Boost:</strong> <span class="htp-tradeoff">Disables the <strong>Vector Landing Boost</strong> speed surge on touchdown that Stock, Nitro, and Cooling get.</span>',
       ],
     },
   },
@@ -2240,11 +2240,10 @@ function renderConfigsStock(
   ctx.font = '800 11px "Segoe UI", system-ui, sans-serif';
   ctx.fillStyle = C.green;
   ctx.fillText('✓ 0% WEIGHT PENALTY (376 KM/H)', bx, h * 0.52);
-  ctx.fillStyle = C.cyan;
   ctx.fillText('✓ FULL VECTOR LANDING BOOST', bx, h * 0.62);
 
   ctx.font = '700 9.5px "Segoe UI", system-ui, sans-serif';
-  ctx.fillStyle = C.muted;
+  ctx.fillStyle = C.red;
   ctx.fillText('✗ No mod tank · Standard air dmg', bx, h * 0.73);
 
   return {
@@ -2327,10 +2326,10 @@ function renderConfigsNitro(
 
   ctx.textAlign = 'left';
   ctx.font = '800 9.5px "Segoe UI", system-ui, sans-serif';
+  ctx.fillStyle = C.green;
+  ctx.fillText('✓ +50% POWER BURSTS', bx, h * 0.68);
   ctx.fillStyle = C.red;
-  ctx.fillText('✗ -5% BASE SPEED (WEIGHT) · BURNS HULL', bx, h * 0.72);
-  ctx.fillStyle = C.amber;
-  ctx.fillText('✗ +20%/s HEAT WHILE FIRING', bx, h * 0.79);
+  ctx.fillText('✗ -5% SPEED · +20%/s HEAT · -5%/s HULL', bx, h * 0.76);
 
   return {
     phaseText: isNitro
@@ -2412,10 +2411,10 @@ function renderConfigsCooled(
 
   ctx.textAlign = 'left';
   ctx.font = '800 9.5px "Segoe UI", system-ui, sans-serif';
+  ctx.fillStyle = C.green;
+  ctx.fillText('✓ HOLDS 100% THRUST LONGER', bx, h * 0.66);
   ctx.fillStyle = C.red;
-  ctx.fillText('✗ -5% BASE ACCEL & TOP SPEED (WEIGHT)', bx, h * 0.67);
-  ctx.fillStyle = isCooling ? C.cyan : C.muted;
-  ctx.fillText('✓ HOLDS 100% THRUST LONGER', bx, h * 0.75);
+  ctx.fillText('✗ -5% BASE ACCEL & TOP SPEED (WEIGHT)', bx, h * 0.74);
 
   return {
     phaseText: isCooling
