@@ -2232,18 +2232,27 @@ function renderConfigsNitroSegment(
   w: number,
   h: number,
   t: number,
+  segDur: number,
   timeSec: number
 ): Omit<FrameRenderResult, 'progress'> {
-  const isNitro = t >= 0.8 && t < 3.0;
-  const nitroK = isNitro ? (t - 0.8) / 2.2 : t >= 3.0 ? 1 : 0;
+  const segProgress = t / segDur;
+  const nitroStart = 0.2;
+  const nitroEnd = 0.75;
+  const isNitro = segProgress >= nitroStart && segProgress < nitroEnd;
+  const nitroK = isNitro
+    ? (segProgress - nitroStart) / (nitroEnd - nitroStart)
+    : segProgress >= nitroEnd
+      ? 1
+      : 0;
 
   drawBackdrop(ctx, w, h, t * (isNitro ? 230 : 130));
 
   const podX = w * 0.3;
   const podY = h * 0.5;
-  const heat = isNitro ? lerp(25, 84, nitroK) : t >= 3.0 ? lerp(84, 62, (t - 3.0) / 1.0) : 25;
-  const hull = isNitro ? Math.round(lerp(100, 89, nitroK)) : t >= 3.0 ? 89 : 100;
-  const tankFrac = isNitro ? lerp(1.0, 0.56, nitroK) : t >= 3.0 ? 0.56 : 1.0;
+  const coolAfter = segProgress >= nitroEnd ? (segProgress - nitroEnd) / (1 - nitroEnd) : 0;
+  const heat = isNitro ? lerp(25, 84, nitroK) : segProgress >= nitroEnd ? lerp(84, 62, coolAfter) : 25;
+  const hull = isNitro ? Math.round(lerp(100, 89, nitroK)) : segProgress >= nitroEnd ? 89 : 100;
+  const tankFrac = isNitro ? lerp(1.0, 0.56, nitroK) : segProgress >= nitroEnd ? 0.56 : 1.0;
 
   drawPodTopDown(ctx, {
     cx: podX,
@@ -2306,11 +2315,14 @@ function renderConfigsCooledSegment(
   w: number,
   h: number,
   t: number,
+  segDur: number,
   timeSec: number
 ): Omit<FrameRenderResult, 'progress'> {
-  const isCooling = t >= 1.5;
-  const coolK = isCooling ? (t - 1.5) / 2.5 : 0;
-  const heat = isCooling ? lerp(88, 24, clamp01(coolK * 1.15)) : lerp(68, 88, t / 1.5);
+  const segProgress = t / segDur;
+  const coolStart = 0.38;
+  const isCooling = segProgress >= coolStart;
+  const coolK = isCooling ? (segProgress - coolStart) / (1 - coolStart) : 0;
+  const heat = isCooling ? lerp(88, 24, clamp01(coolK * 1.15)) : lerp(68, 88, segProgress / coolStart);
   const tankFrac = isCooling ? lerp(1.0, 0.5, coolK) : 1.0;
 
   drawBackdrop(ctx, w, h, t * 145);
@@ -2384,9 +2396,10 @@ function renderConfigsFlyingSegment(
   w: number,
   h: number,
   t: number,
+  segDur: number,
   timeSec: number
 ): Omit<FrameRenderResult, 'progress'> {
-  const segProgress = t / 4.0;
+  const segProgress = t / segDur;
   drawBackdrop(ctx, w, h, 0);
 
   const groundY = h * 0.76;
@@ -2465,7 +2478,7 @@ function renderConfigs(
   h: number,
   timeSec: number
 ): FrameRenderResult {
-  const segDur = 4.0;
+  const segDur = 7.0;
   const totalDur = segDur * 4;
   const t = timeSec % totalDur;
   const progress = t / totalDur;
@@ -2476,11 +2489,11 @@ function renderConfigs(
   if (segIndex === 0) {
     res = renderConfigsStockSegment(ctx, w, h, segT, timeSec);
   } else if (segIndex === 1) {
-    res = renderConfigsNitroSegment(ctx, w, h, segT, timeSec);
+    res = renderConfigsNitroSegment(ctx, w, h, segT, segDur, timeSec);
   } else if (segIndex === 2) {
-    res = renderConfigsCooledSegment(ctx, w, h, segT, timeSec);
+    res = renderConfigsCooledSegment(ctx, w, h, segT, segDur, timeSec);
   } else {
-    res = renderConfigsFlyingSegment(ctx, w, h, segT, timeSec);
+    res = renderConfigsFlyingSegment(ctx, w, h, segT, segDur, timeSec);
   }
 
   const labels = ['1. STOCK', '2. NITRO', '3. COOLING', '4. FLYING'];
