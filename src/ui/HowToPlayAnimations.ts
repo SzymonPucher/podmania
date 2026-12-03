@@ -2234,22 +2234,21 @@ function renderConfigsStock(
   ctx.lineWidth = 1.5;
   ctx.stroke();
 
-  const bx = px + 18;
-  const bw = pw - 36;
-  drawGaugeBar(ctx, bx, h * 0.32, bw, 10, 1.0, C.cyan, 'Base Accel & Speed', '100%');
+  const bx = px + 16;
+  const bw = pw - 32;
+  drawGaugeBar(ctx, bx, h * 0.32, bw, 10, 1.0, C.cyan, 'Speed', '100%');
 
   ctx.textAlign = 'left';
-  ctx.font = '800 11px "Segoe UI", system-ui, sans-serif';
+  ctx.font = '800 10.5px "Segoe UI", system-ui, sans-serif';
   ctx.fillStyle = C.lightGreen;
-  ctx.fillText('✓ 0% WEIGHT PENALTY (376 KM/H)', bx, h * 0.52);
-  ctx.fillText('✓ FULL VECTOR LANDING BOOST', bx, h * 0.62);
+  ctx.fillText('✓ 100% SPEED', bx, h * 0.51);
+  ctx.fillText('✓ VECTOR BOOST', bx, h * 0.61);
 
-  ctx.font = '700 9.5px "Segoe UI", system-ui, sans-serif';
   ctx.fillStyle = C.lightRed;
-  ctx.fillText('✗ No mod tank · Standard air dmg', bx, h * 0.73);
+  ctx.fillText('✗ NO MOD TANK', bx, h * 0.72);
 
   return {
-    phaseText: 'STOCK POD: 100% BASE SPEED · 0% WEIGHT PENALTY',
+    phaseText: '',
     phaseTone: 'cyan',
     progress,
   };
@@ -2320,23 +2319,21 @@ function renderConfigsNitro(
   ctx.lineWidth = isNitro ? 1.8 : 1;
   ctx.stroke();
 
-  const bx = px + 18;
-  const bw = pw - 36;
-  drawGaugeBar(ctx, bx, h * 0.27, bw, 8, tankFrac, C.orange, 'Nitro Tank (+50% Power)', `${Math.round(tankFrac * 100)}%`);
-  drawGaugeBar(ctx, bx, h * 0.42, bw, 8, heat / 100, heat > 75 ? C.red : C.amber, 'Engine Heat (+20%/s)', `${Math.round(heat)}%`);
-  drawGaugeBar(ctx, bx, h * 0.57, bw, 8, hull / 100, hull < 95 ? C.red : C.cyan, 'Hull Burn (-5%/s)', `${hull}%`);
+  const bx = px + 16;
+  const bw = pw - 32;
+  drawGaugeBar(ctx, bx, h * 0.27, bw, 8, tankFrac, C.orange, 'Nitro', `${Math.round(tankFrac * 100)}%`);
+  drawGaugeBar(ctx, bx, h * 0.42, bw, 8, heat / 100, heat > 75 ? C.red : C.amber, 'Heat', `${Math.round(heat)}%`);
+  drawGaugeBar(ctx, bx, h * 0.57, bw, 8, hull / 100, hull < 95 ? C.red : C.cyan, 'Hull', `${hull}%`);
 
   ctx.textAlign = 'left';
   ctx.font = '800 9.5px "Segoe UI", system-ui, sans-serif';
   ctx.fillStyle = C.lightGreen;
-  ctx.fillText('✓ +50% POWER BURSTS', bx, h * 0.68);
+  ctx.fillText('✓ +50% POWER', bx, h * 0.69);
   ctx.fillStyle = C.lightRed;
-  ctx.fillText('✗ -5% SPEED · +20%/s HEAT · -5%/s HULL', bx, h * 0.76);
+  ctx.fillText('✗ -5% SPD · HULL BURN', bx, h * 0.77);
 
   return {
-    phaseText: isNitro
-      ? 'NITRO: +50% POWER, BUT +20%/s HEAT & -5%/s HULL'
-      : 'NITRO POD: -5% BASE SPEED (WEIGHT PENALTY)',
+    phaseText: '',
     phaseTone: 'amber',
     progress,
   };
@@ -2396,9 +2393,9 @@ function renderConfigsCooled(
   ctx.lineWidth = isCooling ? 1.8 : 1;
   ctx.stroke();
 
-  const bx = px + 18;
-  const bw = pw - 36;
-  drawGaugeBar(ctx, bx, h * 0.31, bw, 9, tankFrac, C.cyan, 'Coolant Tank (-30%/s)', `${Math.round(tankFrac * 100)}%`);
+  const bx = px + 16;
+  const bw = pw - 32;
+  drawGaugeBar(ctx, bx, h * 0.31, bw, 9, tankFrac, C.cyan, 'Coolant', `${Math.round(tankFrac * 100)}%`);
   drawGaugeBar(
     ctx,
     bx,
@@ -2407,21 +2404,19 @@ function renderConfigsCooled(
     9,
     heat / 100,
     heat > 75 ? C.red : isCooling ? C.cyan : C.amber,
-    'Engine Heat (100% Thrust)',
+    'Heat (100%)',
     `${Math.round(heat)}%`
   );
 
   ctx.textAlign = 'left';
-  ctx.font = '800 9.5px "Segoe UI", system-ui, sans-serif';
+  ctx.font = '800 10px "Segoe UI", system-ui, sans-serif';
   ctx.fillStyle = C.lightGreen;
-  ctx.fillText('✓ HOLDS 100% THRUST LONGER', bx, h * 0.66);
+  ctx.fillText('✓ -30%/s HEAT', bx, h * 0.66);
   ctx.fillStyle = C.lightRed;
-  ctx.fillText('✗ -5% BASE ACCEL & TOP SPEED (WEIGHT)', bx, h * 0.74);
+  ctx.fillText('✗ -5% SPEED', bx, h * 0.75);
 
   return {
-    phaseText: isCooling
-      ? 'COOLING: -30%/s HEAT AT 100% THRUST (-5% WEIGHT)'
-      : 'COOLED POD: -5% BASE SPEED & ACCEL PENALTY',
+    phaseText: '',
     phaseTone: isCooling ? 'cyan' : 'amber',
     progress,
   };
@@ -2496,17 +2491,17 @@ function renderConfigsFlying(
   }
 
   drawSidePod(ctx, px, py, pitch, 1.0, false, false, timeSec);
-  drawGaugeBar(ctx, w - 168, 28, 148, 10, 1.0, C.green, 'Hull Integrity', '100%');
+  drawGaugeBar(ctx, w - 156, 24, 136, 9, 1.0, C.green, 'Hull', '100%');
 
   ctx.textAlign = 'left';
-  ctx.font = '800 9.5px "Segoe UI", system-ui, sans-serif';
+  ctx.font = '800 10px "Segoe UI", system-ui, sans-serif';
+  ctx.fillStyle = C.lightGreen;
+  ctx.fillText('✓ 0% AIR DMG', 14, 22);
   ctx.fillStyle = C.lightRed;
-  ctx.fillText('✗ NO VECTOR LANDING BOOST', 14, h * 0.18);
+  ctx.fillText('✗ NO VECTOR BOOST', 14, 36);
 
   return {
-    phaseText: isAir
-      ? 'FLYING: 0% MID-AIR DMG · NO 0.2s CUT NEEDED'
-      : 'FLYING: SAFE LANDING, BUT NO VECTOR BOOST',
+    phaseText: '',
     phaseTone: isAir ? 'green' : 'amber',
     progress,
   };
