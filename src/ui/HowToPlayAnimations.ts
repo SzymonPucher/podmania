@@ -2312,7 +2312,7 @@ function renderConfigsNitro(
 
   const px = w * 0.5;
   const pw = w * 0.43;
-  drawRoundedRect(ctx, px, h * 0.17, pw, h * 0.66, 12);
+  drawRoundedRect(ctx, px, h * 0.14, pw, h * 0.72, 12);
   ctx.fillStyle = C.panel;
   ctx.fill();
   ctx.strokeStyle = isNitro ? C.orange : C.border;
@@ -2321,16 +2321,17 @@ function renderConfigsNitro(
 
   const bx = px + 16;
   const bw = pw - 32;
-  drawGaugeBar(ctx, bx, h * 0.27, bw, 8, tankFrac, C.orange, 'Nitro', `${Math.round(tankFrac * 100)}%`);
-  drawGaugeBar(ctx, bx, h * 0.42, bw, 8, heat / 100, heat > 75 ? C.red : C.amber, 'Heat', `${Math.round(heat)}%`);
-  drawGaugeBar(ctx, bx, h * 0.57, bw, 8, hull / 100, hull < 95 ? C.red : C.cyan, 'Hull', `${hull}%`);
+  drawGaugeBar(ctx, bx, h * 0.24, bw, 8, tankFrac, C.orange, 'Nitro', `${Math.round(tankFrac * 100)}%`);
+  drawGaugeBar(ctx, bx, h * 0.38, bw, 8, heat / 100, heat > 75 ? C.red : C.amber, 'Heat', `${Math.round(heat)}%`);
+  drawGaugeBar(ctx, bx, h * 0.52, bw, 8, hull / 100, hull < 95 ? C.red : C.cyan, 'Hull', `${hull}%`);
 
   ctx.textAlign = 'left';
   ctx.font = '800 9.5px "Segoe UI", system-ui, sans-serif';
   ctx.fillStyle = C.lightGreen;
-  ctx.fillText('✓ +50% POWER', bx, h * 0.69);
+  ctx.fillText('✓ +50% POWER', bx, h * 0.65);
   ctx.fillStyle = C.lightRed;
-  ctx.fillText('✗ -5% SPD · HULL BURN', bx, h * 0.77);
+  ctx.fillText('✗ -5% SPEED', bx, h * 0.73);
+  ctx.fillText('✗ 20%/s NITRO HULL BURN', bx, h * 0.81);
 
   return {
     phaseText: '',
