@@ -153,6 +153,14 @@ export class HudController {
   private readonly finishTimeEl = document.getElementById('finish-time')!;
   private readonly finishMasteryEl = document.getElementById('finish-mastery')!;
   private readonly finishScoreEl = document.getElementById('finish-score')!;
+  private readonly finishGuestBannerEl = document.getElementById('finish-guest-login-banner')!;
+  private readonly finishGoogleSignInBtn = document.getElementById(
+    'btn-finish-google-signin'
+  ) as HTMLButtonElement;
+  private readonly finishGoogleSignInLabelEl = document.getElementById(
+    'btn-finish-google-signin-label'
+  )!;
+  private readonly finishGuestStatusEl = document.getElementById('finish-guest-status')!;
   private readonly finishSyncNoticeEl = document.getElementById('finish-sync-notice')!;
   private readonly finishLbWrapEl = document.getElementById('finish-leaderboard-wrap')!;
   private readonly finishLbRankEl = document.getElementById('finish-lb-rank')!;
@@ -244,6 +252,7 @@ export class HudController {
     });
     this.initLeaderboardSelectors();
     this.authSignInBtn?.addEventListener('click', () => this.actions.onGoogleSignIn());
+    this.finishGoogleSignInBtn?.addEventListener('click', () => this.actions.onGoogleSignIn());
     document.getElementById('btn-menu-google-signout')?.addEventListener('click', () => this.actions.onGoogleSignOut());
     document.getElementById('btn-cookie-accept')?.addEventListener('click', () => this.actions.onAcceptCookies());
     document.getElementById('btn-cookie-decline')?.addEventListener('click', () => this.actions.onDeclineCookies());
@@ -320,10 +329,13 @@ export class HudController {
     const busy = options?.busy ?? false;
     this.authSignInBtn.disabled = busy;
     this.authSignInLabelEl.textContent = busy ? 'Signing in…' : 'Login with Google';
+    this.finishGoogleSignInBtn.disabled = busy;
+    this.finishGoogleSignInLabelEl.textContent = busy ? 'Signing in…' : 'Login with Google';
 
     if (user) {
       this.authSignedOutEl.classList.add('hidden');
       this.authAccountCardEl.classList.remove('hidden');
+      this.finishGuestBannerEl.classList.add('hidden');
       this.authNameEl.textContent = user.name;
       this.authScoreEl.textContent = `Total Score: ${totalScore.toLocaleString()}`;
       if (user.picture) {
@@ -343,10 +355,22 @@ export class HudController {
       this.authStatusEl.textContent = statusText;
       this.authStatusEl.classList.toggle('error', options?.statusTone === 'error');
       this.authStatusEl.classList.remove('hidden');
+      if (!user) {
+        this.finishGuestStatusEl.textContent = statusText;
+        this.finishGuestStatusEl.classList.toggle('error', options?.statusTone === 'error');
+        this.finishGuestStatusEl.classList.remove('hidden');
+      } else {
+        this.finishGuestStatusEl.textContent = '';
+        this.finishGuestStatusEl.classList.remove('error');
+        this.finishGuestStatusEl.classList.add('hidden');
+      }
     } else {
       this.authStatusEl.textContent = '';
       this.authStatusEl.classList.remove('error');
       this.authStatusEl.classList.add('hidden');
+      this.finishGuestStatusEl.textContent = '';
+      this.finishGuestStatusEl.classList.remove('error');
+      this.finishGuestStatusEl.classList.add('hidden');
     }
   }
 
@@ -824,10 +848,18 @@ export class HudController {
     isSignedIn?: boolean;
     syncNotice?: string | null;
   }): void {
+    const isSignedIn = Boolean(params.isSignedIn);
     this.finishTitleEl.textContent = params.isNewPB ? 'NEW PERSONAL BEST!' : 'Run Complete';
     this.finishTimeEl.textContent = formatTimeMs(params.timeMs);
     this.finishMasteryEl.innerHTML = this.renderMasteryStarsHtml(params.stars);
     this.finishScoreEl.textContent = params.score.toLocaleString();
+
+    this.finishGuestBannerEl.classList.toggle('hidden', isSignedIn);
+    if (!this.finishGoogleSignInBtn.disabled) {
+      this.finishGuestStatusEl.textContent = '';
+      this.finishGuestStatusEl.classList.remove('error');
+      this.finishGuestStatusEl.classList.add('hidden');
+    }
 
     if (params.syncNotice) {
       this.finishSyncNoticeEl.textContent = params.syncNotice;
@@ -1013,11 +1045,11 @@ export class HudController {
     this.finishLbWrapEl.classList.remove('hidden');
 
     if (entries.length === 0) {
-      this.finishLbRankEl.textContent = isSignedIn ? '' : 'Guest Mode';
+      this.finishLbRankEl.textContent = isSignedIn ? '' : 'Guest Run';
       this.finishLbTableEl.innerHTML = `<div class="lb-empty">${
         isSignedIn
           ? 'No cloud times recorded on this track yet.'
-          : 'Sign in with Google on the Main Menu to compete on leaderboards.'
+          : 'No cloud times recorded on this track yet. Log in above to set the first record!'
       }</div>`;
       return;
     }
@@ -1027,7 +1059,7 @@ export class HudController {
       ? `Your Rank: ${this.formatRankWithPodium(myEntry.rank)} / ${entries.length}`
       : isSignedIn
         ? `${entries.length} Pilots`
-        : 'Sign in with Google to post your time';
+        : 'Not ranked (Guest)';
 
     const topRows = entries.slice(0, 5);
     if (myEntry && myEntry.rank > 5) {

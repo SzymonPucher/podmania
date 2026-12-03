@@ -76,6 +76,14 @@ class PodManiaApp {
   private checkpoints: CheckpointSystem | null = null;
 
   private raceState: RaceState = 'MENU';
+  private lastFinishedRun: {
+    mapId: string;
+    finishMs: number;
+    modification: PodModificationId;
+    splits: number[];
+    achievedAt: number;
+    submittedForUid: string | null;
+  } | null = null;
   private countdownSec = 2.4;
   private wreckTimerSec = 0;
   private lastBeepStep = 3;
@@ -394,6 +402,7 @@ class PodManiaApp {
     }
     (document.activeElement as HTMLElement | null)?.blur();
     this.resetPodToStart();
+    this.lastFinishedRun = null;
     this.raceTimeMs = 0;
     this.countdownSec = 2.4;
     this.wreckTimerSec = 0;
@@ -487,6 +496,16 @@ class PodManiaApp {
     this.storage.setActiveUser(user.uid);
     this.hud.renderMapMenu(this.storage, this.selectedMod);
     await this.syncAuthenticatedUser(user);
+
+    if (
+      this.raceState === 'FINISHED' &&
+      this.lastFinishedRun &&
+      this.lastFinishedRun.submittedForUid !== user.uid
+    ) {
+      const run = this.lastFinishedRun;
+      run.submittedForUid = user.uid;
+      await this.submitFinishedRunForSignedInUser(user, run);
+    }
   }
 
   private getSyncErrorNotice(): string {
@@ -540,6 +559,7 @@ class PodManiaApp {
   private showMenu(): void {
     this.input.clearAll();
     this.resetPodToStart();
+    this.lastFinishedRun = null;
     this.wreckTimerSec = 0;
     this.raceState = 'MENU';
     this.hud.renderMapMenu(this.storage, this.selectedMod);
@@ -624,7 +644,18 @@ class PodManiaApp {
 
     const finishMs = Math.round(this.raceTimeMs);
     const splits = [...this.checkpoints.getSplits()];
+    const achievedAt = Date.now();
     const { stars, score } = computeStarsAndScore(this.activeMap.id, finishMs);
+    const user = this.auth.getUser();
+
+    this.lastFinishedRun = {
+      mapId: this.activeMap.id,
+      finishMs,
+      modification: this.selectedMod,
+      splits,
+      achievedAt,
+      submittedForUid: user?.uid ?? null,
+    };
 
     this.hud.setState('FINISHED');
     this.fullscreen.setWakeLockActive(false);
@@ -633,21 +664,21 @@ class PodManiaApp {
       stars,
       score,
       isNewPB: false,
-      isSignedIn: Boolean(this.auth.getUser()),
+      isSignedIn: Boolean(user),
     });
     this.audio.playCheckpoint(true);
     this.audio.updateEngines(0, 0, 0, 0, false, false);
 
-    void this.handleRaceFinishedAsync(this.activeMap.id, finishMs, splits);
+    void this.handleRaceFinishedAsync(this.activeMap.id, finishMs, splits, achievedAt);
   }
 
   private async handleRaceFinishedAsync(
     mapId: string,
     finishMs: number,
-    splits: number[]
+    splits: number[],
+    achievedAt: number
   ): Promise<void> {
     const user = this.auth.getUser();
-    const achievedAt = Date.now();
     const { stars, score } = computeStarsAndScore(mapId, finishMs);
 
     let isNewPB = false;
@@ -689,7 +720,9 @@ class PodManiaApp {
       isNewPB = res.isNewPB;
     }
 
-    if (this.raceState !== 'FINISHED') return;
+    if (this.raceState !== 'FINISHED' || this.lastFinishedRun?.achievedAt !== achievedAt) return;
+    // If guest signed in while this async step was in flight, let the auth handler own the finish UI
+    if (!user && this.auth.getUser()) return;
 
     this.hud.showFinishScreen({
       timeMs: finishMs,
@@ -706,11 +739,82 @@ class PodManiaApp {
         user?.uid ?? null,
         false
       );
-      if (this.raceState === 'FINISHED') {
+      if (
+        this.raceState === 'FINISHED' &&
+        this.lastFinishedRun?.achievedAt === achievedAt &&
+        (!user ? !this.auth.getUser() : true)
+      ) {
         this.hud.renderFinishLeaderboard(entries, Boolean(user));
       }
     } else {
       this.hud.renderFinishLeaderboard([], Boolean(user), true);
+    }
+  }
+
+  private async submitFinishedRunForSignedInUser(
+    user: GoogleUserProfile,
+    run: {
+      mapId: string;
+      finishMs: number;
+      modification: PodModificationId;
+      splits: number[];
+      achievedAt: number;
+    }
+  ): Promise<void> {
+    const { stars, score } = computeStarsAndScore(run.mapId, run.finishMs);
+    const cloudReady =
+      !this.leaderboard.isConfigured() ||
+      (await this.leaderboard.ensureUserSynced(user, this.storage));
+
+    let isNewPB = false;
+    const syncBlocked = !cloudReady;
+
+    if (!syncBlocked) {
+      const res = this.storage.recordRun(
+        run.mapId,
+        run.finishMs,
+        run.modification,
+        run.splits,
+        run.achievedAt
+      );
+      isNewPB = res.isNewPB;
+
+      if (isNewPB && this.leaderboard.isConfigured()) {
+        await this.leaderboard.submitImprovedRecord(
+          user,
+          run.mapId,
+          res.record,
+          this.storage
+        );
+        void this.refreshWorldRecords();
+      }
+      this.syncAuthUi();
+    }
+
+    if (this.raceState !== 'FINISHED' || this.lastFinishedRun?.achievedAt !== run.achievedAt) {
+      return;
+    }
+
+    this.hud.showFinishScreen({
+      timeMs: run.finishMs,
+      stars,
+      score,
+      isNewPB,
+      isSignedIn: true,
+      syncNotice: syncBlocked ? this.getSyncErrorNotice() : null,
+    });
+
+    if (this.leaderboard.isConfigured()) {
+      const entries = await this.leaderboard.getTrackLeaderboard(
+        run.mapId,
+        user.uid,
+        isNewPB
+      );
+      if (this.raceState === 'FINISHED' && this.lastFinishedRun?.achievedAt === run.achievedAt) {
+        this.hud.renderFinishLeaderboard(entries, true);
+      }
+    } else {
+      this.hud.renderFinishLeaderboard([], true, true);
     }
   }
 

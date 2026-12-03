@@ -1683,6 +1683,98 @@
         font-size: 12px;
       }
 
+      .finish-guest-banner {
+        margin-top: 12px;
+        padding: 12px 14px;
+        border-radius: 12px;
+        background: linear-gradient(
+          135deg,
+          rgba(56, 189, 248, 0.12),
+          rgba(245, 158, 11, 0.1)
+        );
+        border: 1px solid rgba(56, 189, 248, 0.34);
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+
+      .finish-guest-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 14px;
+      }
+
+      .finish-guest-copy {
+        display: flex;
+        align-items: flex-start;
+        gap: 10px;
+        min-width: 0;
+        text-align: left;
+      }
+
+      .finish-guest-icon {
+        flex-shrink: 0;
+        width: 28px;
+        height: 28px;
+        border-radius: 8px;
+        background: rgba(56, 189, 248, 0.16);
+        border: 1px solid rgba(56, 189, 248, 0.35);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 14px;
+        margin-top: 1px;
+      }
+
+      .finish-guest-title {
+        font-size: 12.5px;
+        font-weight: 800;
+        letter-spacing: 0.04em;
+        color: var(--text-main);
+        line-height: 1.25;
+      }
+
+      .finish-guest-text {
+        margin-top: 2px;
+        font-size: 11.5px;
+        color: #cbd5e1;
+        line-height: 1.4;
+      }
+
+      .btn-finish-google-signin {
+        width: auto;
+        flex-shrink: 0;
+        padding: 9px 14px;
+        font-size: 12.5px;
+        gap: 8px;
+        border-radius: 9px;
+        white-space: nowrap;
+      }
+
+      .finish-guest-status {
+        font-size: 11.5px;
+        color: var(--accent-cyan);
+        line-height: 1.35;
+        text-align: left;
+      }
+
+      .finish-guest-status.error {
+        color: var(--accent-red);
+      }
+
+      @media (max-width: 520px) {
+        .finish-guest-row {
+          flex-direction: column;
+          align-items: stretch;
+          gap: 10px;
+        }
+
+        .btn-finish-google-signin {
+          width: 100%;
+        }
+      }
+
       .map-wr-row {
         margin-top: 6px;
         font-size: 11px;
@@ -4476,6 +4568,29 @@
               <div class="stat-label">Score</div>
               <div class="stat-val" id="finish-score">0</div>
             </div>
+          </div>
+          <div id="finish-guest-login-banner" class="finish-guest-banner hidden" role="region" aria-label="Sign in to save your score">
+            <div class="finish-guest-row">
+              <div class="finish-guest-copy">
+                <span class="finish-guest-icon" aria-hidden="true">🏆</span>
+                <div>
+                  <div class="finish-guest-title">Save Your Score &amp; Compete</div>
+                  <div class="finish-guest-text">
+                    You're racing as a guest. Log in to save your scores for other players to see and compete on the leaderboard.
+                  </div>
+                </div>
+              </div>
+              <button type="button" class="btn-google-signin btn-finish-google-signin" id="btn-finish-google-signin">
+                <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
+                  <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"/>
+                  <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"/>
+                  <path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"/>
+                  <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"/>
+                </svg>
+                <span id="btn-finish-google-signin-label">Login with Google</span>
+              </button>
+            </div>
+            <div id="finish-guest-status" class="finish-guest-status hidden" role="status"></div>
           </div>
           <div id="finish-sync-notice" class="finish-sync-notice hidden"></div>
           <div id="finish-leaderboard-wrap" class="finish-lb-section hidden">
