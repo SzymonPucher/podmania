@@ -192,7 +192,9 @@ const C = {
   gold: '#fbbf24',
   cyan: '#38bdf8',
   green: '#34d399',
+  lightGreen: '#86efac',
   red: '#f87171',
+  lightRed: '#fca5a5',
   orange: '#f97316',
   plasma: '#e040fb',
 };
@@ -2238,12 +2240,12 @@ function renderConfigsStock(
 
   ctx.textAlign = 'left';
   ctx.font = '800 11px "Segoe UI", system-ui, sans-serif';
-  ctx.fillStyle = C.green;
+  ctx.fillStyle = C.lightGreen;
   ctx.fillText('✓ 0% WEIGHT PENALTY (376 KM/H)', bx, h * 0.52);
   ctx.fillText('✓ FULL VECTOR LANDING BOOST', bx, h * 0.62);
 
   ctx.font = '700 9.5px "Segoe UI", system-ui, sans-serif';
-  ctx.fillStyle = C.red;
+  ctx.fillStyle = C.lightRed;
   ctx.fillText('✗ No mod tank · Standard air dmg', bx, h * 0.73);
 
   return {
@@ -2326,9 +2328,9 @@ function renderConfigsNitro(
 
   ctx.textAlign = 'left';
   ctx.font = '800 9.5px "Segoe UI", system-ui, sans-serif';
-  ctx.fillStyle = C.green;
+  ctx.fillStyle = C.lightGreen;
   ctx.fillText('✓ +50% POWER BURSTS', bx, h * 0.68);
-  ctx.fillStyle = C.red;
+  ctx.fillStyle = C.lightRed;
   ctx.fillText('✗ -5% SPEED · +20%/s HEAT · -5%/s HULL', bx, h * 0.76);
 
   return {
@@ -2411,9 +2413,9 @@ function renderConfigsCooled(
 
   ctx.textAlign = 'left';
   ctx.font = '800 9.5px "Segoe UI", system-ui, sans-serif';
-  ctx.fillStyle = C.green;
+  ctx.fillStyle = C.lightGreen;
   ctx.fillText('✓ HOLDS 100% THRUST LONGER', bx, h * 0.66);
-  ctx.fillStyle = C.red;
+  ctx.fillStyle = C.lightRed;
   ctx.fillText('✗ -5% BASE ACCEL & TOP SPEED (WEIGHT)', bx, h * 0.74);
 
   return {
@@ -2498,7 +2500,7 @@ function renderConfigsFlying(
 
   ctx.textAlign = 'left';
   ctx.font = '800 9.5px "Segoe UI", system-ui, sans-serif';
-  ctx.fillStyle = C.red;
+  ctx.fillStyle = C.lightRed;
   ctx.fillText('✗ NO VECTOR LANDING BOOST', 14, h * 0.18);
 
   return {

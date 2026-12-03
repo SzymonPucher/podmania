@@ -36,6 +36,13 @@ const PREVIEW_TIME_SEC: Record<HowToPlaySceneId, number> = {
   configs_flying: 2.2,
 };
 
+const CONFIG_SCENE_DURATION_SEC: Partial<Record<HowToPlaySceneId, number>> = {
+  configs_stock: 4.6,
+  configs_nitro: 5.2,
+  configs_cooled: 5.4,
+  configs_flying: 4.6,
+};
+
 export class HowToPlayModal {
   private readonly overlayEl = document.getElementById('how-to-play-overlay')!;
   private readonly tabsEl = document.getElementById('htp-tabs')!;
@@ -51,6 +58,7 @@ export class HowToPlayModal {
   private animStartMs = 0;
   private scrollLockUntilMs = 0;
   private resizeObserver: ResizeObserver | null = null;
+  private configsAutoSwitch = true;
 
   constructor() {
     document.getElementById('btn-htp-close')?.addEventListener('click', () => this.close());
@@ -112,6 +120,7 @@ export class HowToPlayModal {
   }
 
   public open(initialTab?: HowToPlayTabId): void {
+    this.configsAutoSwitch = true;
     const controlsCard = this.cards.find((c) => c.topic.id === 'controls');
     if (controlsCard) {
       const preferredScene: HowToPlaySceneId = this.isGamepadConnected()
@@ -236,6 +245,9 @@ export class HowToPlayModal {
           btn.addEventListener('click', () => {
             const card = this.cards[idx];
             if (!card) return;
+            if (card.topic.id === 'configs') {
+              this.configsAutoSwitch = false;
+            }
             this.setCardScene(card, opt.id, true);
             if (this.activeIndex !== idx) {
               this.jumpToTopic(idx, true);
@@ -478,7 +490,23 @@ export class HowToPlayModal {
       }
       const activeCard = this.cards[this.activeIndex];
       if (activeCard) {
-        const elapsedSec = (now - this.animStartMs) / 1000;
+        let elapsedSec = (now - this.animStartMs) / 1000;
+        if (
+          activeCard.topic.id === 'configs' &&
+          this.configsAutoSwitch &&
+          activeCard.topic.subOptions &&
+          activeCard.topic.subOptions.length > 1
+        ) {
+          const segDur = CONFIG_SCENE_DURATION_SEC[activeCard.sceneId] ?? 5.0;
+          if (elapsedSec >= segDur * 2) {
+            const opts = activeCard.topic.subOptions;
+            const curIdx = opts.findIndex((o) => o.id === activeCard.sceneId);
+            const nextOpt = opts[(curIdx + 1) % opts.length];
+            this.setCardScene(activeCard, nextOpt.id, false);
+            this.animStartMs = now;
+            elapsedSec = 0;
+          }
+        }
         this.renderCardAt(activeCard, elapsedSec);
       }
       this.rafId = requestAnimationFrame(tick);
