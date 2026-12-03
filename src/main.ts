@@ -115,6 +115,7 @@ class PodManiaApp {
   private pendingNewPilotTipAfterWreck = false;
   private bootLoaderDismissed = false;
   private isLoadingMap = false;
+  private authChangeChain: Promise<void> = Promise.resolve();
   private fpsFrameCount = 0;
   private fpsSampleStart = performance.now();
 
@@ -280,11 +281,11 @@ class PodManiaApp {
     this.showMenu();
 
     this.auth.onAuthChange((user) => {
-      void this.handleAuthStateChanged(user);
+      this.enqueueAuthStateChange(user);
     });
     const initialUser = this.auth.getUser();
     if (initialUser) {
-      void this.syncAuthenticatedUser(initialUser);
+      this.enqueueAuthStateChange(initialUser);
     }
     void this.refreshWorldRecords();
 
@@ -489,6 +490,7 @@ class PodManiaApp {
     this.podVfx.clearAll();
     const snap = this.checkpoints.getSnapshot();
     this.physics.resetToPose(snap.pos, snap.yaw, snap.pitch, snap.modTankSec);
+    this.checkpoints.syncPrevPos(snap.pos);
     this.podMesh.update(this.physics.state, 0.016, this.elapsedTime);
     this.chaseCam.snapToPod(this.physics.state);
     this.wreckTimerSec = 0;
@@ -513,6 +515,15 @@ class PodManiaApp {
     );
   }
 
+  private enqueueAuthStateChange(user: GoogleUserProfile | null): Promise<void> {
+    this.authChangeChain = this.authChangeChain
+      .then(() => this.handleAuthStateChanged(user))
+      .catch(() => {
+        /* keep auth chain alive on transient errors */
+      });
+    return this.authChangeChain;
+  }
+
   private async handleGoogleSignIn(): Promise<void> {
     this.syncAuthUi({ busy: true, statusText: null });
     const result = await this.auth.signIn();
@@ -524,7 +535,8 @@ class PodManiaApp {
       });
       return;
     }
-    await this.handleAuthStateChanged(result.user);
+    await this.authChangeChain;
+    this.syncAuthUi({ busy: false });
   }
 
   private applyPlayerKeyBindings(userId: string | null): void {
@@ -552,11 +564,7 @@ class PodManiaApp {
 
   private async handleGoogleSignOut(): Promise<void> {
     await this.auth.signOut();
-    this.leaderboard.clearSessionSync();
-    this.storage.setActiveUser(null);
-    this.applyPlayerKeyBindings(null);
-    this.hud.renderMapMenu(this.storage, this.selectedMod);
-    this.syncAuthUi({ busy: false, statusText: null });
+    await this.authChangeChain;
   }
 
   private async handleAuthStateChanged(user: GoogleUserProfile | null): Promise<void> {
@@ -803,11 +811,14 @@ class PodManiaApp {
     );
   }
 
-  private onRaceFinished(): void {
+  private onRaceFinished(exactFinishMs?: number): void {
     if (!this.checkpoints) return;
     this.input.clearTouch();
     this.raceState = 'FINISHED';
 
+    if (exactFinishMs !== undefined) {
+      this.raceTimeMs = exactFinishMs;
+    }
     const finishMs = Math.round(this.raceTimeMs);
     const splits = [...this.checkpoints.getSplits()];
     const achievedAt = Date.now();
@@ -1121,51 +1132,57 @@ class PodManiaApp {
         if (allowDrive && this.recordMapCollisionCrash(st, false)) {
           break;
         }
-      }
 
-      if (this.raceState === 'RACING') {
-        this.raceTimeMs += dt * 1000;
-        const cpRes = this.checkpoints.update(
-          this.physics.state.pos,
-          this.raceTimeMs,
-          this.physics.state.modTankSec
-        );
-        if (cpRes.crossedCp !== null && cpRes.splitTimeMs !== null) {
-          const pbSplits = this.storage.getCheckpointSplits(this.activeMap.id);
-          const idx = (cpRes.splitIndex ?? cpRes.crossedCp) - 1;
-          const refSplit =
-            pbSplits && pbSplits[idx] !== undefined ? pbSplits[idx] : null;
-          const delta = refSplit !== null ? cpRes.splitTimeMs - refSplit : null;
-          this.hud.showCheckpointSplit(
-            cpRes.crossedCp,
-            this.checkpoints.totalCheckpoints,
-            delta
+        if (this.raceState === 'RACING') {
+          const prevRaceTimeMs = this.raceTimeMs;
+          this.raceTimeMs += FIXED_DT * 1000;
+          const cpRes = this.checkpoints.update(
+            st.pos,
+            this.raceTimeMs,
+            st.modTankSec,
+            prevRaceTimeMs
           );
-          this.audio.playCheckpoint(delta === null || delta <= 0);
-        } else if (
-          cpRes.completedLap !== null &&
-          !cpRes.finished &&
-          cpRes.splitTimeMs !== null
-        ) {
-          const pbSplits = this.storage.getCheckpointSplits(this.activeMap.id);
-          const idx = (cpRes.splitIndex ?? 1) - 1;
-          const refSplit =
-            pbSplits && pbSplits[idx] !== undefined ? pbSplits[idx] : null;
-          const delta = refSplit !== null ? cpRes.splitTimeMs - refSplit : null;
-          this.hud.showCheckpointSplit(
-            0,
-            this.checkpoints.totalCheckpoints,
-            delta
-          );
-          const nextLap = this.checkpoints.getCurrentLap();
-          const lapText =
-            nextLap === this.checkpoints.totalLaps
-              ? `FINAL LAP! (${nextLap} / ${this.checkpoints.totalLaps})`
-              : `LAP ${nextLap} / ${this.checkpoints.totalLaps}`;
-          this.hud.showEventBadge(lapText, 'vector_boost');
-          this.audio.playCheckpoint(true);
-        } else if (cpRes.finished) {
-          this.onRaceFinished();
+          if (cpRes.crossedCp !== null && cpRes.splitTimeMs !== null) {
+            const pbSplits = this.storage.getCheckpointSplits(this.activeMap.id);
+            const idx = (cpRes.splitIndex ?? cpRes.crossedCp) - 1;
+            const refSplit =
+              pbSplits && pbSplits[idx] !== undefined ? pbSplits[idx] : null;
+            const delta = refSplit !== null ? cpRes.splitTimeMs - refSplit : null;
+            this.hud.showCheckpointSplit(
+              cpRes.crossedCp,
+              this.checkpoints.totalCheckpoints,
+              delta
+            );
+            this.audio.playCheckpoint(delta === null || delta <= 0);
+          } else if (
+            cpRes.completedLap !== null &&
+            !cpRes.finished &&
+            cpRes.splitTimeMs !== null
+          ) {
+            const pbSplits = this.storage.getCheckpointSplits(this.activeMap.id);
+            const idx = (cpRes.splitIndex ?? 1) - 1;
+            const refSplit =
+              pbSplits && pbSplits[idx] !== undefined ? pbSplits[idx] : null;
+            const delta = refSplit !== null ? cpRes.splitTimeMs - refSplit : null;
+            this.hud.showCheckpointSplit(
+              0,
+              this.checkpoints.totalCheckpoints,
+              delta
+            );
+            const nextLap = this.checkpoints.getCurrentLap();
+            const lapText =
+              nextLap === this.checkpoints.totalLaps
+                ? `FINAL LAP! (${nextLap} / ${this.checkpoints.totalLaps})`
+                : `LAP ${nextLap} / ${this.checkpoints.totalLaps}`;
+            this.hud.showEventBadge(lapText, 'vector_boost');
+            this.audio.playCheckpoint(true);
+          } else if (cpRes.finished) {
+            this.onRaceFinished(cpRes.splitTimeMs ?? this.raceTimeMs);
+            break;
+          }
+        } else {
+          // Keep checkpoint crossing baseline aligned during countdown (e.g. jump starts)
+          this.checkpoints.syncPrevPos(st.pos);
         }
       }
 

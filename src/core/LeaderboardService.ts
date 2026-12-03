@@ -28,7 +28,27 @@ import type {
 const COLLECTION_NAME = 'podmania_map_records';
 const SESSION_CACHE_KEY = 'podmania_leaderboard_cache_v1';
 const CACHE_TTL_MS = 60_000;
+const MIN_VALID_TIME_MS = 3000;
+const MAX_VALID_TIME_MS = 36_000_000;
+const MAX_PHOTO_URL_LEN = 512;
 const VALID_MODS = new Set<PodModificationId>(['none', 'nitro', 'cooled', 'flying']);
+
+function isValidCloudTimeMs(timeMs: number | null): timeMs is number {
+  return (
+    timeMs !== null &&
+    Number.isFinite(timeMs) &&
+    Math.round(timeMs) >= MIN_VALID_TIME_MS &&
+    Math.round(timeMs) <= MAX_VALID_TIME_MS
+  );
+}
+
+function sanitizePhotoUrl(url: string | undefined | null): string | null {
+  if (!url) return null;
+  const trimmed = url.trim();
+  if (!trimmed || trimmed.length > MAX_PHOTO_URL_LEN) return null;
+  if (!trimmed.startsWith('https://')) return null;
+  return trimmed;
+}
 
 interface SessionCachePayload {
   fetchedAt: number;
@@ -155,15 +175,17 @@ export class LeaderboardService {
         const batch = writeBatch(db);
         const uploadedRecords: CloudMapRecord[] = [];
         for (const [mapId, rec] of uploadEntries) {
-          if (rec.bestTimeMs === null) continue;
+          if (!isValidCloudTimeMs(rec.bestTimeMs) || !mapId || mapId.length > 64) continue;
           const payload = this.buildPayload(user, mapId, rec);
           const ref = doc(db, COLLECTION_NAME, `${mapId}_${user.uid}`);
           batch.set(ref, payload);
           uploadedRecords.push(payload);
         }
-        await batch.commit();
-        for (const payload of uploadedRecords) {
-          this.upsertInSessionCache(payload);
+        if (uploadedRecords.length > 0) {
+          await batch.commit();
+          for (const payload of uploadedRecords) {
+            this.upsertInSessionCache(payload);
+          }
         }
       }
 
@@ -191,7 +213,7 @@ export class LeaderboardService {
     record: MapRecord,
     storage: StorageManager
   ): Promise<boolean> {
-    if (record.bestTimeMs === null || !Number.isFinite(record.bestTimeMs)) {
+    if (!isValidCloudTimeMs(record.bestTimeMs) || !mapId || mapId.length > 64) {
       return false;
     }
 
@@ -425,29 +447,30 @@ export class LeaderboardService {
     mapId: string,
     record: MapRecord
   ): CloudMapRecord {
+    const achievedAt = Math.round(record.achievedAt);
     return {
       userId: user.uid,
       mapId,
-      displayName: user.name.slice(0, 60) || 'PodRacer Pilot',
-      photoURL: user.picture ?? null,
+      displayName: user.name.trim().slice(0, 60) || 'PodRacer Pilot',
+      photoURL: sanitizePhotoUrl(user.picture),
       bestTimeMs: Math.round(record.bestTimeMs!),
-      achievedAt: Math.round(record.achievedAt),
+      achievedAt: Number.isFinite(achievedAt) && achievedAt > 0 ? achievedAt : Date.now(),
       modification: VALID_MODS.has(record.modification) ? record.modification : 'none',
     };
   }
 
   private upsertInSessionCache(record: CloudMapRecord): void {
+    // Do not persist a partial 1-record cache before the full collection has been fetched
     if (!this.cachedRecords) {
-      this.cachedRecords = [record];
+      return;
+    }
+    const idx = this.cachedRecords.findIndex(
+      (r) => r.userId === record.userId && r.mapId === record.mapId
+    );
+    if (idx >= 0) {
+      this.cachedRecords[idx] = record;
     } else {
-      const idx = this.cachedRecords.findIndex(
-        (r) => r.userId === record.userId && r.mapId === record.mapId
-      );
-      if (idx >= 0) {
-        this.cachedRecords[idx] = record;
-      } else {
-        this.cachedRecords.push(record);
-      }
+      this.cachedRecords.push(record);
     }
     this.saveSessionCache();
   }

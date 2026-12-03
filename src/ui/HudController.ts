@@ -211,21 +211,31 @@ export class HudController {
 
   private splitHideTimeout: number | null = null;
   private badgeHideTimeout: number | null = null;
+  private goFlashTimeout: number | null = null;
   private fsPromptTimeout: number | null = null;
   private isFullscreen = false;
   private isFullscreenSupported = false;
   private fsPromptDismissed = false;
   private activeDifficultyFilter: MapDifficulty = 'easy';
   private lastStorage: StorageManager | null = null;
-  private minimalHud = localStorage.getItem('podmania.hudMinimal') === '1';
+  private minimalHud = HudController.readMinimalHudPref();
   private lastWreckQuipIdx = -1;
   private currentMod: PodModificationId = 'none';
   private lastGamepadConnected = false;
   private activeLbTab: 'track' | 'global' = 'track';
   private activeMenuScreen: 'home' | 'options' | 'pod' | 'difficulty' | 'map' | 'leaderboard' = 'home';
   private lbReturnScreen: 'home' | 'map' = 'home';
+  private leaderboardRequestId = 0;
   private worldRecords: Record<string, TrackLeaderboardEntry> = {};
   private lastRenderedFps = -1;
+
+  private static readMinimalHudPref(): boolean {
+    try {
+      return window.localStorage.getItem('podmania.hudMinimal') === '1';
+    } catch {
+      return false;
+    }
+  }
 
   constructor(private readonly actions: HudActions) {
     document.getElementById('btn-resume')?.addEventListener('click', () => this.actions.onResume());
@@ -610,8 +620,9 @@ export class HudController {
       this.finishGuestBannerEl.classList.add('hidden');
       this.authNameEl.textContent = user.name;
       this.authScoreEl.textContent = `Total Score: ${totalScore.toLocaleString()}`;
-      if (user.picture) {
-        this.authAvatarEl.src = user.picture;
+      const safeAvatarUrl = this.sanitizePhotoUrl(user.picture);
+      if (safeAvatarUrl) {
+        this.authAvatarEl.src = safeAvatarUrl;
         this.authAvatarEl.alt = user.name;
         this.authAvatarEl.classList.remove('hidden');
       } else {
@@ -769,6 +780,8 @@ export class HudController {
       this.setHowToPlaySuggestionVisible(false);
     }
     if (state !== 'COUNTDOWN' && state !== 'RACING') {
+      this.clearGoFlashTimer();
+      this.countdownEl.classList.add('hidden');
       this.hideMobileFullscreenPrompt();
     }
     if (state === 'WRECKING' || state === 'WRECKED') {
@@ -1081,7 +1094,15 @@ export class HudController {
       rec.bestTimeMs !== null ? formatTimeMs(rec.bestTimeMs) : '--:--.---';
   }
 
+  private clearGoFlashTimer(): void {
+    if (this.goFlashTimeout !== null) {
+      window.clearTimeout(this.goFlashTimeout);
+      this.goFlashTimeout = null;
+    }
+  }
+
   public updateCountdown(remainingSec: number): void {
+    this.clearGoFlashTimer();
     this.countdownEl.classList.remove('hidden');
     if (remainingSec > 1.6) {
       this.countdownEl.textContent = '3';
@@ -1096,10 +1117,12 @@ export class HudController {
   }
 
   public showGoFlash(): void {
+    this.clearGoFlashTimer();
     this.countdownEl.classList.remove('hidden');
     this.countdownEl.textContent = 'GO!';
     this.countdownEl.style.color = '#34d399';
-    window.setTimeout(() => {
+    this.goFlashTimeout = window.setTimeout(() => {
+      this.goFlashTimeout = null;
       this.countdownEl.classList.add('hidden');
     }, 550);
   }
@@ -1227,6 +1250,7 @@ export class HudController {
   }
 
   private async refreshActiveLeaderboard(forceRefresh: boolean): Promise<void> {
+    const requestId = ++this.leaderboardRequestId;
     const isTrack = this.activeLbTab === 'track';
     this.lbTabTrackBtn.classList.toggle('active', isTrack);
     this.lbTabGlobalBtn.classList.toggle('active', !isTrack);
@@ -1236,9 +1260,11 @@ export class HudController {
     if (isTrack) {
       const mapId = this.lbMapSelectEl.value || MAP_REGISTRY[0].id;
       const entries = await this.actions.onFetchTrackLeaderboard(mapId, forceRefresh);
+      if (requestId !== this.leaderboardRequestId) return;
       this.renderTrackLeaderboardTable(entries);
     } else {
       const entries = await this.actions.onFetchGlobalLeaderboard(forceRefresh);
+      if (requestId !== this.leaderboardRequestId) return;
       this.renderGlobalLeaderboardTable(entries);
     }
   }
@@ -1408,11 +1434,21 @@ export class HudController {
     `;
   }
 
+  private sanitizePhotoUrl(url: string | null | undefined): string | null {
+    if (!url) return null;
+    const trimmed = url.trim();
+    if (!trimmed || trimmed.length > 512 || !trimmed.startsWith('https://')) {
+      return null;
+    }
+    return trimmed;
+  }
+
   private renderPilotCell(displayName: string, photoURL: string | null): string {
     const safeName = this.escapeHtml(displayName);
     const initial = this.escapeHtml(displayName.trim().charAt(0).toUpperCase() || 'P');
-    const avatarHtml = photoURL
-      ? `<img class="lb-avatar" src="${this.escapeHtml(photoURL)}" alt="" referrerpolicy="no-referrer" />`
+    const safePhoto = this.sanitizePhotoUrl(photoURL);
+    const avatarHtml = safePhoto
+      ? `<img class="lb-avatar" src="${this.escapeHtml(safePhoto)}" alt="" referrerpolicy="no-referrer" />`
       : `<span class="lb-avatar-fallback">${initial}</span>`;
     return `<div class="lb-pilot">${avatarHtml}<span class="lb-pilot-name" title="${safeName}">${safeName}</span></div>`;
   }

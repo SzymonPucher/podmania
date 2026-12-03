@@ -558,8 +558,14 @@ export class PodPhysics {
       } else if (currentFeature === 'water_ford') {
         terrainDragMult = 1.22;
         terrainGripMult = 0.88;
-        if (!s.overheatedLeft) s.heatLeft = Math.max(0, s.heatLeft - 26.0 * dt);
-        if (!s.overheatedRight) s.heatRight = Math.max(0, s.heatRight - 26.0 * dt);
+        s.heatLeft = Math.max(0, s.heatLeft - 26.0 * dt);
+        s.heatRight = Math.max(0, s.heatRight - 26.0 * dt);
+        if (s.overheatedLeft && s.heatLeft <= POD_CONFIG.overheatRecoverThreshold) {
+          s.overheatedLeft = false;
+        }
+        if (s.overheatedRight && s.heatRight <= POD_CONFIG.overheatRecoverThreshold) {
+          s.overheatedRight = false;
+        }
       } else if (currentFeature === 'silt_trench') {
         const ribbonCenter = Math.sin(nearestSlice.distance * 0.045) * nearestSlice.canyonWidth * 0.21;
         if (Math.abs(sliceLatDist - ribbonCenter) > 5.0) {

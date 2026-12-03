@@ -204,10 +204,15 @@ export class CheckpointSystem {
     this.finishGateMat.emissiveIntensity = 1.55 + 0.45 * Math.sin(elapsedTime * 3.0);
   }
 
+  public syncPrevPos(podPos: THREE.Vector3): void {
+    this.prevPodPos.copy(podPos);
+  }
+
   public update(
     podPos: THREE.Vector3,
     raceTimeMs: number,
-    modTankSec = 0
+    modTankSec = 0,
+    prevRaceTimeMs?: number
   ): {
     crossedCp: number | null;
     completedLap: number | null;
@@ -239,11 +244,23 @@ export class CheckpointSystem {
       (podPos.x - cp.position.x) * (podPos.x - cp.position.x) +
       (podPos.z - cp.position.z) * (podPos.z - cp.position.z);
     const maxRadius = cp.canyonWidth * 0.78;
+    const vertDist = Math.abs(podPos.y - cp.position.y);
 
     this.prevPodPos.copy(podPos);
 
-    if (prevDot <= 0 && currDot > 0 && lateralSq <= maxRadius * maxRadius) {
-      this.splitsMs.push(raceTimeMs);
+    if (
+      prevDot <= 0 &&
+      currDot > 0 &&
+      lateralSq <= maxRadius * maxRadius &&
+      vertDist <= 28
+    ) {
+      const denom = currDot - prevDot;
+      const alpha = denom > 1e-6 ? Math.max(0, Math.min(1, -prevDot / denom)) : 1;
+      const exactTimeMs =
+        prevRaceTimeMs !== undefined
+          ? prevRaceTimeMs + (raceTimeMs - prevRaceTimeMs) * alpha
+          : raceTimeMs;
+      this.splitsMs.push(exactTimeMs);
       const splitIndex = this.splitsMs.length;
 
       if (cp.isFinish) {
@@ -264,7 +281,7 @@ export class CheckpointSystem {
             completedLap,
             splitIndex,
             finished: false,
-            splitTimeMs: raceTimeMs,
+            splitTimeMs: exactTimeMs,
           };
         }
         return {
@@ -272,7 +289,7 @@ export class CheckpointSystem {
           completedLap: this.currentLap,
           splitIndex,
           finished: true,
-          splitTimeMs: raceTimeMs,
+          splitTimeMs: exactTimeMs,
         };
       }
 
@@ -291,7 +308,7 @@ export class CheckpointSystem {
         completedLap: null,
         splitIndex,
         finished: false,
-        splitTimeMs: raceTimeMs,
+        splitTimeMs: exactTimeMs,
       };
     }
 

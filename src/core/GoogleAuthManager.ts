@@ -42,18 +42,22 @@ export class GoogleAuthManager {
     });
 
     onAuthStateChanged(auth, (fbUser) => {
-      const next = mapFirebaseUser(fbUser);
-      const changed =
-        (this.user?.uid ?? null) !== (next?.uid ?? null) ||
-        this.user?.name !== next?.name ||
-        this.user?.picture !== next?.picture;
-      this.user = next;
-      if (changed) {
-        for (const cb of this.listeners) {
-          cb(this.user);
-        }
-      }
+      this.applyUser(mapFirebaseUser(fbUser));
     });
+  }
+
+  private applyUser(next: GoogleUserProfile | null): boolean {
+    const changed =
+      (this.user?.uid ?? null) !== (next?.uid ?? null) ||
+      this.user?.name !== next?.name ||
+      this.user?.picture !== next?.picture;
+    this.user = next;
+    if (changed) {
+      for (const cb of this.listeners) {
+        cb(this.user);
+      }
+    }
+    return changed;
   }
 
   public isConfigured(): boolean {
@@ -95,7 +99,7 @@ export class GoogleAuthManager {
           message: 'Signed in, but failed to load Google profile.',
         };
       }
-      this.user = profile;
+      this.applyUser(profile);
       return { ok: true, user: profile };
     } catch (err: unknown) {
       const code =
@@ -144,7 +148,7 @@ export class GoogleAuthManager {
   }
 
   public async signOut(): Promise<void> {
-    this.user = null;
+    this.applyUser(null);
     const auth = getFirebaseAuth();
     if (!auth) return;
     try {
