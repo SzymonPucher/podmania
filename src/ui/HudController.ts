@@ -72,6 +72,7 @@ export interface HudActions {
   onOpenHowToPlay: () => void;
   shouldSuggestHowToPlay: () => boolean;
   onDismissHowToPlaySuggestion: () => void;
+  onDismissNewPilotTip: () => void;
   onSfxVolumeChange: (volume: number) => void;
   onMusicVolumeChange: (volume: number) => void;
   onKeyBindingChange: (action: KeyBindingAction, code: string) => void;
@@ -192,6 +193,7 @@ export class HudController {
   private readonly authStatusEl = document.getElementById('menu-auth-status')!;
   private readonly cookieBannerEl = document.getElementById('cookie-banner')!;
   private readonly htpSuggestionEl = document.getElementById('htp-suggestion-overlay')!;
+  private readonly newPilotTipEl = document.getElementById('new-pilot-tip-overlay')!;
   private readonly mobileFsPromptEl = document.getElementById('hud-mobile-fs-prompt');
   private readonly keybindsLeftListEl = document.getElementById('keybinds-left-list')!;
   private readonly keybindsRightListEl = document.getElementById('keybinds-right-list')!;
@@ -270,6 +272,14 @@ export class HudController {
       this.actions.onDismissHowToPlaySuggestion();
       this.setHowToPlaySuggestionVisible(false);
       this.setMenuScreen('pod');
+    });
+    document.getElementById('btn-new-pilot-tip-fly')?.addEventListener('click', () => {
+      this.setNewPilotTipVisible(false);
+      this.actions.onDismissNewPilotTip();
+    });
+    document.getElementById('btn-new-pilot-tip-htp')?.addEventListener('click', () => {
+      this.setNewPilotTipVisible(false);
+      this.actions.onOpenHowToPlay();
     });
     document.getElementById('btn-menu-leaderboards')?.addEventListener('click', () => {
       this.lbReturnScreen = 'home';
@@ -533,6 +543,14 @@ export class HudController {
 
   public setHowToPlaySuggestionVisible(visible: boolean): void {
     this.htpSuggestionEl.classList.toggle('hidden', !visible);
+  }
+
+  public setNewPilotTipVisible(visible: boolean): void {
+    this.newPilotTipEl.classList.toggle('hidden', !visible);
+  }
+
+  public isNewPilotTipVisible(): boolean {
+    return !this.newPilotTipEl.classList.contains('hidden');
   }
 
   public setAudioVolumes(sfxVolume: number, musicVolume: number): void {

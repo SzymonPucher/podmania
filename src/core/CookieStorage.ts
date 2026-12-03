@@ -12,6 +12,7 @@ import {
 const CONSENT_COOKIE_NAME = 'podmania_cookie_consent';
 const DECLINE_SESSION_KEY = 'podmania_cookie_declined_session';
 const HTP_SUGGESTION_COOKIE_NAME = 'pm_htp_prompted';
+const NEW_PILOT_TIP_COOKIE_NAME = 'pm_new_pilot_tip_shown';
 const ONE_YEAR_SEC = 31536000;
 
 export type CookieConsentStatus = 'accepted' | 'declined' | 'unset';
@@ -118,6 +119,14 @@ export function hasHowToPlaySuggestionCookie(): boolean {
 
 export function setHowToPlaySuggestionCookie(): void {
   setCookie(HTP_SUGGESTION_COOKIE_NAME, '1', ONE_YEAR_SEC);
+}
+
+export function hasNewPilotTipCookie(): boolean {
+  return getAllCookies()[NEW_PILOT_TIP_COOKIE_NAME] === '1';
+}
+
+export function setNewPilotTipCookie(): void {
+  setCookie(NEW_PILOT_TIP_COOKIE_NAME, '1', ONE_YEAR_SEC);
 }
 
 function serializeMapRecord(record: MapRecord): string | null {

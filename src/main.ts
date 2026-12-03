@@ -7,9 +7,11 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { AudioEngine } from './core/AudioEngine';
 import {
   hasHowToPlaySuggestionCookie,
+  hasNewPilotTipCookie,
   loadKeyBindingsFromCookie,
   saveKeyBindingsToCookie,
   setHowToPlaySuggestionCookie,
+  setNewPilotTipCookie,
 } from './core/CookieStorage';
 import { FullscreenManager } from './core/FullscreenManager';
 import { GoogleAuthManager } from './core/GoogleAuthManager';
@@ -105,6 +107,10 @@ class PodManiaApp {
   private accumulator = 0;
   private lastFrameTime = performance.now();
   private elapsedTime = 0;
+  private mapCollisionCrashCount = 0;
+  private lastMapCollisionCrashTimeSec = -Infinity;
+  private newPilotTipShownThisSession = false;
+  private pendingNewPilotTipAfterWreck = false;
   private bootLoaderDismissed = false;
   private isLoadingMap = false;
   private fpsFrameCount = 0;
@@ -217,6 +223,7 @@ class PodManiaApp {
         return true;
       },
       onDismissHowToPlaySuggestion: () => setHowToPlaySuggestionCookie(),
+      onDismissNewPilotTip: () => this.dismissNewPilotTip(),
       onSfxVolumeChange: (volume) => {
         this.audio.setSfxVolume(volume);
         this.storage.setSfxVolume(volume);
@@ -437,6 +444,8 @@ class PodManiaApp {
     this.accumulator = 0;
     this.lastBeepStep = 3;
     this.falseStartTriggered = false;
+    this.pendingNewPilotTipAfterWreck = false;
+    this.hud.setNewPilotTipVisible(false);
     this.raceState = 'COUNTDOWN';
     this.hud.configureMapHud(
       this.activeMap,
@@ -647,6 +656,10 @@ class PodManiaApp {
       this.howToPlay.close();
       return;
     }
+    if (this.hud.isNewPilotTipVisible()) {
+      this.dismissNewPilotTip();
+      return;
+    }
     if (this.raceState === 'RACING') {
       this.pauseRace();
     } else if (this.raceState === 'PAUSED') {
@@ -658,6 +671,57 @@ class PodManiaApp {
     ) {
       this.showMenu();
     }
+  }
+
+  private isEligibleForNewPilotTip(): boolean {
+    if (this.newPilotTipShownThisSession || hasNewPilotTipCookie()) return false;
+    if (this.storage.hasAnyBestTime() || this.storage.hasAnyStar()) return false;
+    return true;
+  }
+
+  private showNewPilotTip(): void {
+    this.newPilotTipShownThisSession = true;
+    setNewPilotTipCookie();
+    this.hud.setNewPilotTipVisible(true);
+  }
+
+  private dismissNewPilotTip(): void {
+    this.hud.setNewPilotTipVisible(false);
+    if (this.raceState === 'PAUSED') {
+      this.resumeRace();
+    }
+  }
+
+  private recordMapCollisionCrash(st: { lastLandingDamage: number; lastLandingEvent: string }, isFatal: boolean): boolean {
+    const isMapCollision =
+      st.lastLandingDamage > 0 &&
+      (st.lastLandingEvent === 'hard_impact' ||
+        st.lastLandingEvent === 'wall_scrape' ||
+        st.lastLandingEvent === 'object_collision');
+    if (
+      !isMapCollision ||
+      !this.isEligibleForNewPilotTip() ||
+      this.elapsedTime - this.lastMapCollisionCrashTimeSec < 1.2
+    ) {
+      return false;
+    }
+
+    this.lastMapCollisionCrashTimeSec = this.elapsedTime;
+    this.mapCollisionCrashCount += 1;
+    if (this.mapCollisionCrashCount < 3) {
+      return false;
+    }
+
+    if (isFatal) {
+      this.newPilotTipShownThisSession = true;
+      setNewPilotTipCookie();
+      this.pendingNewPilotTipAfterWreck = true;
+      return false;
+    }
+
+    this.pauseRace();
+    this.showNewPilotTip();
+    return true;
   }
 
   private triggerWreckSequence(): void {
@@ -1000,7 +1064,12 @@ class PodManiaApp {
         }
 
         if (allowDrive && st.hullIntegrity <= 0) {
+          this.recordMapCollisionCrash(st, true);
           this.triggerWreckSequence();
+          break;
+        }
+
+        if (allowDrive && this.recordMapCollisionCrash(st, false)) {
           break;
         }
       }
@@ -1151,6 +1220,10 @@ class PodManiaApp {
         this.wreckTimerSec = 0;
         this.raceState = 'WRECKED';
         this.hud.setState('WRECKED');
+        if (this.pendingNewPilotTipAfterWreck) {
+          this.pendingNewPilotTipAfterWreck = false;
+          this.showNewPilotTip();
+        }
       }
     } else if (this.raceState === 'WRECKED') {
       this.podVfx.stepParticlesOnly(dt);

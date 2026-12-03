@@ -191,6 +191,15 @@ export class StorageManager {
     );
   }
 
+  public hasAnyStar(): boolean {
+    return Object.entries(this.data.maps).some(
+      ([mapId, rec]) =>
+        rec.bestTimeMs !== null &&
+        Number.isFinite(rec.bestTimeMs) &&
+        computeMasteryStars(mapId, rec.bestTimeMs) >= 1
+    );
+  }
+
   public getTotalBestScore(): number {
     return computeTotalScore(this.data.maps);
   }
