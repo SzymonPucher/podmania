@@ -1,5 +1,14 @@
 import type { StorageManager } from '../core/StorageManager';
 import {
+  areKeyBindingsDefault,
+  cloneDefaultKeyBindings,
+  DEFAULT_KEY_BINDINGS,
+  formatKeyCode,
+  isKeyBindingAction,
+  isRemappableKeyCode,
+  KEY_BINDING_META,
+} from '../core/KeyBindings';
+import {
   TOUCH_SLIDER_REV_FRAC,
   TOUCH_SLIDER_TOP_FRAC,
   TOUCH_SLIDER_ZERO_FRAC,
@@ -15,6 +24,8 @@ import type {
   GlobalStandingEntry,
   GoogleUserProfile,
   InputSnapshot,
+  KeyBindingAction,
+  KeyBindings,
   MapDefinition,
   MapDifficulty,
   MasteryStars,
@@ -61,6 +72,9 @@ export interface HudActions {
   onOpenHowToPlay: () => void;
   onSfxVolumeChange: (volume: number) => void;
   onMusicVolumeChange: (volume: number) => void;
+  onKeyBindingChange: (action: KeyBindingAction, code: string) => void;
+  onKeyBindingsReset: () => void;
+  onKeyBindCaptureChange: (capturing: boolean) => void;
   onGoogleSignIn: () => void;
   onGoogleSignOut: () => void;
   onAcceptCookies: () => void;
@@ -176,6 +190,19 @@ export class HudController {
   private readonly authStatusEl = document.getElementById('menu-auth-status')!;
   private readonly cookieBannerEl = document.getElementById('cookie-banner')!;
   private readonly mobileFsPromptEl = document.getElementById('hud-mobile-fs-prompt');
+  private readonly keybindsLeftListEl = document.getElementById('keybinds-left-list')!;
+  private readonly keybindsRightListEl = document.getElementById('keybinds-right-list')!;
+  private readonly keybindsUtilityListEl = document.getElementById('keybinds-utility-list')!;
+  private readonly keybindsCustomPillEl = document.getElementById('keybinds-custom-pill')!;
+  private readonly keybindsResetBtn = document.getElementById(
+    'btn-keybinds-reset'
+  ) as HTMLButtonElement;
+  private readonly keybindsStatusEl = document.getElementById('keybinds-status')!;
+  private readonly keybindButtons = new Map<KeyBindingAction, HTMLButtonElement>();
+
+  private keyBindings: KeyBindings = cloneDefaultKeyBindings();
+  private listeningAction: KeyBindingAction | null = null;
+  private keybindsStatusTimeout: number | null = null;
 
   private splitHideTimeout: number | null = null;
   private badgeHideTimeout: number | null = null;
@@ -259,13 +286,198 @@ export class HudController {
 
     this.bindVolumeSliders('sfx', (vol) => this.actions.onSfxVolumeChange(vol));
     this.bindVolumeSliders('music', (vol) => this.actions.onMusicVolumeChange(vol));
-
-    window.addEventListener('keydown', (e) => {
-      if (e.code === 'KeyH' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {
-        this.toggleMinimalHud();
-      }
-    });
+    this.initKeyBindingsUi();
     this.applyMinimalHud();
+  }
+
+  private initKeyBindingsUi(): void {
+    const groupContainers: Record<'left' | 'right' | 'utility', HTMLElement> = {
+      left: this.keybindsLeftListEl,
+      right: this.keybindsRightListEl,
+      utility: this.keybindsUtilityListEl,
+    };
+
+    for (const meta of KEY_BINDING_META) {
+      const row = document.createElement('div');
+      row.className = 'keybind-row';
+
+      const label = document.createElement('span');
+      label.className = 'keybind-label';
+      label.textContent = meta.label;
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'keybind-btn';
+      btn.dataset.action = meta.action;
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (this.listeningAction === meta.action) {
+          this.cancelKeyListening();
+        } else {
+          this.startListeningForKey(meta.action);
+        }
+      });
+
+      row.appendChild(label);
+      row.appendChild(btn);
+      groupContainers[meta.group].appendChild(row);
+      this.keybindButtons.set(meta.action, btn);
+    }
+
+    this.keybindsResetBtn.addEventListener('click', () => {
+      this.cancelKeyListening();
+      this.actions.onKeyBindingsReset();
+      this.showKeybindsStatus('Restored default keyboard controls.', false);
+    });
+
+    window.addEventListener(
+      'keydown',
+      (e) => {
+        if (!this.listeningAction) return;
+        e.preventDefault();
+        e.stopPropagation();
+        if (e.repeat) return;
+
+        if (e.code === 'Escape') {
+          this.cancelKeyListening();
+          return;
+        }
+
+        if (!isRemappableKeyCode(e.code)) {
+          this.showKeybindsStatus(
+            'That key cannot be bound. Press another key or Esc.',
+            true
+          );
+          return;
+        }
+
+        const action = this.listeningAction;
+        const conflicting = KEY_BINDING_META.find(
+          (m) => m.action !== action && this.keyBindings[m.action] === e.code
+        );
+        this.cancelKeyListening();
+        this.actions.onKeyBindingChange(action, e.code);
+        if (conflicting) {
+          this.showKeybindsStatus(
+            `Bound ${formatKeyCode(e.code)} (swapped with ${conflicting.label}).`,
+            false
+          );
+        } else {
+          this.showKeybindsStatus(
+            `Saved ${formatKeyCode(e.code)} to player cookie.`,
+            false
+          );
+        }
+      },
+      true
+    );
+
+    window.addEventListener('pointerdown', (e) => {
+      if (!this.listeningAction) return;
+      const target = e.target as HTMLElement | null;
+      if (target && target.closest('.keybind-btn')) return;
+      this.cancelKeyListening();
+    });
+
+    this.renderKeyBindingsUi();
+  }
+
+  private startListeningForKey(action: KeyBindingAction): void {
+    const wasListening = this.listeningAction !== null;
+    this.listeningAction = action;
+    if (!wasListening) {
+      this.actions.onKeyBindCaptureChange(true);
+    }
+    this.renderKeyBindingsUi();
+    this.showKeybindsStatus('Press any key to bind, or Esc to cancel.', false);
+  }
+
+  public cancelKeyListening(): void {
+    if (this.listeningAction === null) return;
+    this.listeningAction = null;
+    this.actions.onKeyBindCaptureChange(false);
+    this.renderKeyBindingsUi();
+  }
+
+  private showKeybindsStatus(message: string, warn: boolean): void {
+    this.keybindsStatusEl.textContent = message;
+    this.keybindsStatusEl.classList.toggle('warn', warn);
+    this.keybindsStatusEl.classList.remove('hidden');
+    if (this.keybindsStatusTimeout !== null) {
+      window.clearTimeout(this.keybindsStatusTimeout);
+    }
+    this.keybindsStatusTimeout = window.setTimeout(() => {
+      if (!this.listeningAction) {
+        this.keybindsStatusEl.classList.add('hidden');
+      }
+      this.keybindsStatusTimeout = null;
+    }, 3200);
+  }
+
+  public setKeyBindings(bindings: KeyBindings): void {
+    this.keyBindings = { ...bindings };
+    this.renderKeyBindingsUi();
+    this.syncDynamicKeyLabels();
+  }
+
+  private renderKeyBindingsUi(): void {
+    const isDefault = areKeyBindingsDefault(this.keyBindings);
+    this.keybindsCustomPillEl.classList.toggle('hidden', isDefault);
+    this.keybindsResetBtn.disabled = isDefault;
+
+    for (const meta of KEY_BINDING_META) {
+      const btn = this.keybindButtons.get(meta.action);
+      if (!btn) continue;
+      const isListening = this.listeningAction === meta.action;
+      const code = this.keyBindings[meta.action];
+      const isModified = code !== DEFAULT_KEY_BINDINGS[meta.action];
+
+      btn.classList.toggle('is-listening', isListening);
+      btn.classList.toggle('is-modified', !isListening && isModified);
+      btn.textContent = isListening ? 'Press key…' : formatKeyCode(code);
+      btn.title = isListening
+        ? 'Press any key to assign, or Esc to cancel'
+        : `${meta.label}: ${formatKeyCode(code)} (${code})`;
+    }
+  }
+
+  private syncDynamicKeyLabels(): void {
+    // Bottom HUD engine keycaps
+    for (const el of [...this.leftKeycaps, ...this.rightKeycaps]) {
+      const actionAttr = el.dataset.action;
+      if (!actionAttr || !isKeyBindingAction(actionAttr)) continue;
+      const code = this.keyBindings[actionAttr];
+      el.dataset.code = code;
+      const pctSpan = el.querySelector('span');
+      const pctText = pctSpan ? pctSpan.textContent ?? '' : '';
+      el.textContent = formatKeyCode(code, true);
+      const span = document.createElement('span');
+      span.textContent = pctText;
+      el.appendChild(span);
+    }
+
+    // Mini HUD <kbd> labels
+    const labelEls = document.querySelectorAll<HTMLElement>('[data-key-label]');
+    for (const el of labelEls) {
+      const actionAttr = el.dataset.keyLabel;
+      if (!actionAttr || !isKeyBindingAction(actionAttr)) continue;
+      el.textContent = formatKeyCode(this.keyBindings[actionAttr]);
+    }
+
+    // Mod tank label + overlay action buttons
+    this.updateModTankLabel();
+    this.applyMinimalHud();
+
+    const restartLabel = formatKeyCode(this.keyBindings.restart);
+    const respawnLabel = formatKeyCode(this.keyBindings.respawn);
+    const pauseRestartBtn = document.getElementById('btn-pause-restart');
+    if (pauseRestartBtn) pauseRestartBtn.textContent = `Restart (${restartLabel})`;
+    const wreckRespawnBtn = document.getElementById('btn-wreck-respawn');
+    if (wreckRespawnBtn) wreckRespawnBtn.textContent = `Respawn CP (${respawnLabel})`;
+    const wreckRestartBtn = document.getElementById('btn-wreck-restart');
+    if (wreckRestartBtn) wreckRestartBtn.textContent = `Restart Run (${restartLabel})`;
+    const finishRetryBtn = document.getElementById('btn-finish-retry');
+    if (finishRetryBtn) finishRetryBtn.textContent = `Race Again (${restartLabel})`;
   }
 
   private bindVolumeSliders(
@@ -472,9 +684,18 @@ export class HudController {
   private applyMinimalHud(): void {
     this.hudEl.classList.toggle('hud-minimal', this.minimalHud);
     const pauseBtn = document.getElementById('btn-pause-hud');
-    if (pauseBtn) pauseBtn.textContent = this.minimalHud ? 'HUD: Minimal (H)' : 'HUD: Full (H)';  }
+    const hudKey = formatKeyCode(this.keyBindings.toggleHud);
+    if (pauseBtn) {
+      pauseBtn.textContent = this.minimalHud
+        ? `HUD: Minimal (${hudKey})`
+        : `HUD: Full (${hudKey})`;
+    }
+  }
 
   public setState(state: RaceState): void {
+    if (state !== 'MENU') {
+      this.cancelKeyListening();
+    }
     const showTouch = state === 'COUNTDOWN' || state === 'RACING';
     this.touchControlsEl.classList.toggle('hidden', !showTouch);
     this.hudEl.classList.toggle('hidden', state === 'MENU');
@@ -506,8 +727,11 @@ export class HudController {
   private setMenuScreen(
     screen: 'home' | 'options' | 'pod' | 'difficulty' | 'map' | 'leaderboard'
   ): void {
-    const isCompact = screen === 'home' || screen === 'options';
-    this.menuModalCardEl.classList.toggle('menu-modal-compact', isCompact);
+    if (screen !== 'options') {
+      this.cancelKeyListening();
+    }
+    this.menuModalCardEl.classList.toggle('menu-modal-compact', screen === 'home');
+    this.menuModalCardEl.classList.toggle('menu-modal-options', screen === 'options');
     this.menuScreenHomeEl.classList.toggle('hidden', screen !== 'home');
     this.menuScreenOptionsEl.classList.toggle('hidden', screen !== 'options');
     this.menuScreenPodEl.classList.toggle('hidden', screen !== 'pod');
@@ -710,7 +934,9 @@ export class HudController {
   }
 
   private updateModTankLabel(): void {
-    const keyHint = this.lastGamepadConnected ? 'RB' : 'Space';
+    const keyHint = this.lastGamepadConnected
+      ? 'RB'
+      : formatKeyCode(this.keyBindings.ability);
     if (this.currentMod === 'nitro') {
       this.modTankLabelEl.textContent = `Nitro [${keyHint}]`;
     } else if (this.currentMod === 'cooled') {
@@ -1297,14 +1523,16 @@ export class HudController {
     for (const el of this.leftKeycaps) {
       const code = el.dataset.code;
       const active = code === input.leftActiveCode;
-      el.classList.toggle('active-pos', active && code !== 'KeyA');
-      el.classList.toggle('active-rev', active && code === 'KeyA');
+      const isRev = el.dataset.action === 'leftRev';
+      el.classList.toggle('active-pos', active && !isRev);
+      el.classList.toggle('active-rev', active && isRev);
     }
     for (const el of this.rightKeycaps) {
       const code = el.dataset.code;
       const active = code === input.rightActiveCode;
-      el.classList.toggle('active-pos', active && code !== 'Quote');
-      el.classList.toggle('active-rev', active && code === 'Quote');
+      const isRev = el.dataset.action === 'rightRev';
+      el.classList.toggle('active-pos', active && !isRev);
+      el.classList.toggle('active-rev', active && isRev);
     }
   }
 

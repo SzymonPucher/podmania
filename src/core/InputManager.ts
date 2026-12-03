@@ -1,33 +1,11 @@
 import type {
   GamepadControlsState,
   InputSnapshot,
+  KeyBindings,
   TouchControlsState,
   TouchFingerState,
 } from '../types';
-
-const LEFT_POWER_MAP: Record<string, number> = {
-  KeyA: -0.3,
-  KeyS: 0.3,
-  KeyD: 0.7,
-  KeyF: 1.0,
-};
-
-const RIGHT_POWER_MAP: Record<string, number> = {
-  Quote: -0.3,
-  Semicolon: 0.3,
-  KeyL: 0.7,
-  KeyK: 1.0,
-};
-
-const BOUND_CODES = new Set<string>([
-  ...Object.keys(LEFT_POWER_MAP),
-  ...Object.keys(RIGHT_POWER_MAP),
-  'Space',
-  'Backspace',
-  'KeyR',
-  'Escape',
-  'KeyM',
-]);
+import { cloneDefaultKeyBindings } from './KeyBindings';
 
 /** Vertical slider calibration in normalized viewport Y (0 = top, 1 = bottom) */
 export const TOUCH_SLIDER_TOP_FRAC = 0.18;
@@ -77,6 +55,7 @@ export interface InputCallbacks {
   onRestart?: () => void;
   onEscape?: () => void;
   onToggleMute?: () => void;
+  onToggleHud?: () => void;
   onAnyInteraction?: () => void;
 }
 
@@ -93,6 +72,12 @@ function createEmptyFinger(): TouchFingerState {
 }
 
 export class InputManager {
+  private bindings: KeyBindings = cloneDefaultKeyBindings();
+  private leftPowerMap: Record<string, number> = {};
+  private rightPowerMap: Record<string, number> = {};
+  private boundCodes = new Set<string>();
+  private keyboardSuppressed = false;
+
   private leftStack: string[] = [];
   private rightStack: string[] = [];
   private spaceHeld = false;
@@ -129,8 +114,9 @@ export class InputManager {
   private readonly handleGamepadConnectedBound: (e: GamepadEvent) => void;
   private readonly handleGamepadDisconnectedBound: (e: GamepadEvent) => void;
 
-  constructor(callbacks: InputCallbacks = {}) {
+  constructor(callbacks: InputCallbacks = {}, initialBindings?: KeyBindings) {
     this.callbacks = callbacks;
+    this.rebuildBindingMaps(initialBindings ?? cloneDefaultKeyBindings());
     this.handleKeyDownBound = this.handleKeyDown.bind(this);
     this.handleKeyUpBound = this.handleKeyUp.bind(this);
     this.handleBlurBound = this.clearAll.bind(this);
@@ -176,6 +162,52 @@ export class InputManager {
     this.callbacks = callbacks;
   }
 
+  public setKeyBindings(bindings: KeyBindings): void {
+    this.rebuildBindingMaps(bindings);
+    this.leftStack.length = 0;
+    this.rightStack.length = 0;
+    this.spaceHeld = false;
+  }
+
+  public getKeyBindings(): KeyBindings {
+    return { ...this.bindings };
+  }
+
+  public setKeyboardSuppressed(suppressed: boolean): void {
+    this.keyboardSuppressed = suppressed;
+    if (suppressed) {
+      this.leftStack.length = 0;
+      this.rightStack.length = 0;
+      this.spaceHeld = false;
+    }
+  }
+
+  private rebuildBindingMaps(bindings: KeyBindings): void {
+    this.bindings = { ...bindings };
+    this.leftPowerMap = {
+      [this.bindings.leftRev]: -0.3,
+      [this.bindings.left30]: 0.3,
+      [this.bindings.left70]: 0.7,
+      [this.bindings.left100]: 1.0,
+    };
+    this.rightPowerMap = {
+      [this.bindings.rightRev]: -0.3,
+      [this.bindings.right30]: 0.3,
+      [this.bindings.right70]: 0.7,
+      [this.bindings.right100]: 1.0,
+    };
+    this.boundCodes = new Set<string>([
+      ...Object.keys(this.leftPowerMap),
+      ...Object.keys(this.rightPowerMap),
+      this.bindings.ability,
+      this.bindings.respawn,
+      this.bindings.restart,
+      this.bindings.mute,
+      this.bindings.toggleHud,
+      'Escape',
+    ]);
+  }
+
   public clearTouch(): void {
     this.leftTouchId = null;
     this.rightTouchId = null;
@@ -212,14 +244,14 @@ export class InputManager {
     const targetLeft = this.touchState.left.active
       ? this.touchState.left.throttle
       : leftActiveCode !== null
-        ? LEFT_POWER_MAP[leftActiveCode]
+        ? (this.leftPowerMap[leftActiveCode] ?? 0)
         : this.gamepadState.connected
           ? this.gamepadState.leftThrottle
           : 0;
     const targetRight = this.touchState.right.active
       ? this.touchState.right.throttle
       : rightActiveCode !== null
-        ? RIGHT_POWER_MAP[rightActiveCode]
+        ? (this.rightPowerMap[rightActiveCode] ?? 0)
         : this.gamepadState.connected
           ? this.gamepadState.rightThrottle
           : 0;
@@ -498,12 +530,16 @@ export class InputManager {
   }
 
   private handleKeyDown(e: KeyboardEvent): void {
+    if (this.keyboardSuppressed) {
+      return;
+    }
+
     const target = e.target as HTMLElement | null;
     if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) {
       return;
     }
 
-    if (BOUND_CODES.has(e.code)) {
+    if (this.boundCodes.has(e.code)) {
       e.preventDefault();
     }
 
@@ -513,46 +549,51 @@ export class InputManager {
       return;
     }
 
-    if (e.code in LEFT_POWER_MAP) {
+    if (e.code in this.leftPowerMap) {
       this.pushToStack(this.leftStack, e.code);
       return;
     }
-    if (e.code in RIGHT_POWER_MAP) {
+    if (e.code in this.rightPowerMap) {
       this.pushToStack(this.rightStack, e.code);
       return;
     }
 
-    if (e.code === 'Space') {
+    if (e.code === this.bindings.ability) {
       this.spaceHeld = true;
       return;
     }
 
-    switch (e.code) {
-      case 'Backspace':
-        this.callbacks.onRespawn?.();
-        break;
-      case 'KeyR':
-        this.callbacks.onRestart?.();
-        break;
-      case 'Escape':
-        this.callbacks.onEscape?.();
-        break;
-      case 'KeyM':
-        this.callbacks.onToggleMute?.();
-        break;
+    if (e.code === 'Escape') {
+      this.callbacks.onEscape?.();
+      return;
+    }
+
+    if (e.code === this.bindings.respawn) {
+      this.callbacks.onRespawn?.();
+    } else if (e.code === this.bindings.restart) {
+      this.callbacks.onRestart?.();
+    } else if (e.code === this.bindings.mute) {
+      this.callbacks.onToggleMute?.();
+    } else if (
+      e.code === this.bindings.toggleHud &&
+      !e.ctrlKey &&
+      !e.metaKey &&
+      !e.altKey
+    ) {
+      this.callbacks.onToggleHud?.();
     }
   }
 
   private handleKeyUp(e: KeyboardEvent): void {
-    if (e.code in LEFT_POWER_MAP) {
+    if (e.code in this.leftPowerMap) {
       this.removeFromStack(this.leftStack, e.code);
       return;
     }
-    if (e.code in RIGHT_POWER_MAP) {
+    if (e.code in this.rightPowerMap) {
       this.removeFromStack(this.rightStack, e.code);
       return;
     }
-    if (e.code === 'Space') {
+    if (e.code === this.bindings.ability) {
       this.spaceHeld = false;
     }
   }

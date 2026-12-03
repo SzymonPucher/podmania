@@ -5,9 +5,17 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 
 import { AudioEngine } from './core/AudioEngine';
+import {
+  loadKeyBindingsFromCookie,
+  saveKeyBindingsToCookie,
+} from './core/CookieStorage';
 import { FullscreenManager } from './core/FullscreenManager';
 import { GoogleAuthManager } from './core/GoogleAuthManager';
 import { InputManager } from './core/InputManager';
+import {
+  cloneDefaultKeyBindings,
+  reassignKeyBinding,
+} from './core/KeyBindings';
 import { LeaderboardService } from './core/LeaderboardService';
 import { computeStarsAndScore } from './core/Scoring';
 import { StorageManager } from './core/StorageManager';
@@ -19,6 +27,8 @@ import { PodPhysics } from './pod/PodPhysics';
 import { PodVFX } from './pod/PodVFX';
 import type {
   GoogleUserProfile,
+  KeyBindingAction,
+  KeyBindings,
   MapDefinition,
   PodModificationId,
   RaceState,
@@ -72,6 +82,7 @@ class PodManiaApp {
 
   private activeMap: MapDefinition = getMapById('map1_dustveil');
   private selectedMod: PodModificationId = 'none';
+  private keyBindings: KeyBindings = cloneDefaultKeyBindings();
   private track: TrackBuilder | null = null;
   private checkpoints: CheckpointSystem | null = null;
 
@@ -150,15 +161,20 @@ class PodManiaApp {
     this.setBloomQuarterRes(initW, initH, initDpr);
     this.composer.addPass(new OutputPass());
 
-    this.input = new InputManager({
-      onAnyInteraction: () => this.audio.unlock(),
-      onRespawn: () => this.respawnAtCheckpoint(),
-      onRestart: () => {
-        if (this.raceState !== 'MENU') this.startCountdown();
+    this.keyBindings = loadKeyBindingsFromCookie(this.auth.getUser()?.uid ?? null);
+    this.input = new InputManager(
+      {
+        onAnyInteraction: () => this.audio.unlock(),
+        onRespawn: () => this.respawnAtCheckpoint(),
+        onRestart: () => {
+          if (this.raceState !== 'MENU') this.startCountdown();
+        },
+        onEscape: () => this.handleEscape(),
+        onToggleMute: () => this.audio.toggleMute(),
+        onToggleHud: () => this.hud.toggleMinimalHud(),
       },
-      onEscape: () => this.handleEscape(),
-      onToggleMute: () => this.audio.toggleMute(),
-    });
+      this.keyBindings
+    );
     const touchEl = document.getElementById('touch-controls');
     if (touchEl) {
       this.input.attachTouchElement(touchEl);
@@ -201,6 +217,9 @@ class PodManiaApp {
         this.audio.setMusicVolume(volume);
         this.storage.setMusicVolume(volume);
       },
+      onKeyBindingChange: (action, code) => this.handleKeyBindingChange(action, code),
+      onKeyBindingsReset: () => this.handleKeyBindingsReset(),
+      onKeyBindCaptureChange: (capturing) => this.input.setKeyboardSuppressed(capturing),
       onGoogleSignIn: () => void this.handleGoogleSignIn(),
       onGoogleSignOut: () => void this.handleGoogleSignOut(),
       onAcceptCookies: () => this.handleAcceptCookies(),
@@ -216,6 +235,7 @@ class PodManiaApp {
     this.audio.setSfxVolume(savedSfxVolume);
     this.audio.setMusicVolume(savedMusicVolume);
     this.hud.setAudioVolumes(savedSfxVolume, savedMusicVolume);
+    this.hud.setKeyBindings(this.keyBindings);
     this.hud.setFullscreenState(
       this.fullscreen.isFullscreen(),
       this.fullscreen.isSupported()
@@ -476,10 +496,34 @@ class PodManiaApp {
     await this.handleAuthStateChanged(result.user);
   }
 
+  private applyPlayerKeyBindings(userId: string | null): void {
+    this.keyBindings = loadKeyBindingsFromCookie(userId);
+    this.input.setKeyBindings(this.keyBindings);
+    this.hud.setKeyBindings(this.keyBindings);
+  }
+
+  private handleKeyBindingChange(action: KeyBindingAction, code: string): void {
+    const next = reassignKeyBinding(this.keyBindings, action, code);
+    if (next[action] === this.keyBindings[action]) return;
+    this.keyBindings = next;
+    this.input.setKeyBindings(next);
+    this.hud.setKeyBindings(next);
+    saveKeyBindingsToCookie(this.auth.getUser()?.uid ?? null, next);
+  }
+
+  private handleKeyBindingsReset(): void {
+    const defaults = cloneDefaultKeyBindings();
+    this.keyBindings = defaults;
+    this.input.setKeyBindings(defaults);
+    this.hud.setKeyBindings(defaults);
+    saveKeyBindingsToCookie(this.auth.getUser()?.uid ?? null, defaults);
+  }
+
   private async handleGoogleSignOut(): Promise<void> {
     await this.auth.signOut();
     this.leaderboard.clearSessionSync();
     this.storage.setActiveUser(null);
+    this.applyPlayerKeyBindings(null);
     this.hud.renderMapMenu(this.storage, this.selectedMod);
     this.syncAuthUi({ busy: false, statusText: null });
   }
@@ -488,12 +532,14 @@ class PodManiaApp {
     if (!user) {
       this.leaderboard.clearSessionSync();
       this.storage.setActiveUser(null);
+      this.applyPlayerKeyBindings(null);
       this.hud.renderMapMenu(this.storage, this.selectedMod);
       this.syncAuthUi({ busy: false, statusText: null });
       return;
     }
 
     this.storage.setActiveUser(user.uid);
+    this.applyPlayerKeyBindings(user.uid);
     this.hud.renderMapMenu(this.storage, this.selectedMod);
     await this.syncAuthenticatedUser(user);
 

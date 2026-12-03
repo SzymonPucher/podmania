@@ -726,6 +726,11 @@
         text-align: center;
       }
 
+      .menu-modal-options {
+        max-width: 600px;
+        text-align: center;
+      }
+
       .menu-home-actions {
         display: flex;
         flex-direction: column;
@@ -1123,6 +1128,168 @@
         font-size: 11px;
         font-weight: 600;
         color: #fbbf24;
+      }
+
+      /* Keyboard Controls Remapping (Options) */
+      .keybinds-header-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+
+      .keybinds-title-wrap {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .keybinds-custom-pill {
+        font-size: 9px;
+        font-weight: 800;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        padding: 2px 7px;
+        border-radius: 999px;
+        background: rgba(56, 189, 248, 0.16);
+        border: 1px solid rgba(56, 189, 248, 0.45);
+        color: var(--accent-cyan);
+      }
+
+      .btn-keybinds-reset {
+        padding: 5px 10px;
+        font-size: 11px;
+        border-radius: 8px;
+      }
+
+      .btn-keybinds-reset:disabled {
+        opacity: 0.4;
+        cursor: not-allowed;
+      }
+
+      .keybinds-hint {
+        margin: 6px 0 10px;
+        font-size: 11px;
+        color: var(--text-muted);
+        line-height: 1.4;
+      }
+
+      .keybinds-hint kbd {
+        display: inline-block;
+        padding: 1px 5px;
+        border-radius: 4px;
+        background: rgba(255, 255, 255, 0.1);
+        border: 1px solid rgba(255, 255, 255, 0.18);
+        color: var(--text-main);
+        font-family: monospace;
+        font-size: 10px;
+      }
+
+      .keybinds-status {
+        margin: 0 0 10px;
+        font-size: 11px;
+        font-weight: 600;
+        color: var(--accent-cyan);
+        min-height: 16px;
+      }
+
+      .keybinds-status.warn {
+        color: var(--accent-amber);
+      }
+
+      .keybinds-engines-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px;
+      }
+
+      .keybinds-group {
+        background: rgba(255, 255, 255, 0.025);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        border-radius: 10px;
+        padding: 10px 12px;
+      }
+
+      .keybinds-group-utility {
+        margin-top: 12px;
+      }
+
+      .keybinds-group-title {
+        font-size: 10px;
+        font-weight: 800;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: var(--text-muted);
+        margin-bottom: 8px;
+      }
+
+      .keybinds-list {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+
+      .keybinds-list-utility {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 6px 14px;
+      }
+
+      .keybind-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        font-size: 12px;
+        color: var(--text-main);
+      }
+
+      .keybind-label {
+        font-weight: 600;
+        color: var(--text-main);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .keybind-btn {
+        min-width: 68px;
+        padding: 5px 10px;
+        border-radius: 7px;
+        border: 1px solid rgba(255, 255, 255, 0.2);
+        background: rgba(255, 255, 255, 0.07);
+        color: var(--text-main);
+        font-family: 'Segoe UI', system-ui, monospace;
+        font-size: 12px;
+        font-weight: 800;
+        text-align: center;
+        cursor: pointer;
+        transition: border-color 0.12s ease, background-color 0.12s ease, transform 0.08s ease;
+      }
+
+      .keybind-btn:hover {
+        border-color: rgba(56, 189, 248, 0.6);
+        background: rgba(56, 189, 248, 0.14);
+      }
+
+      .keybind-btn.is-modified {
+        border-color: rgba(56, 189, 248, 0.55);
+        color: #bae6fd;
+      }
+
+      .keybind-btn.is-listening {
+        border-color: var(--accent-amber);
+        background: rgba(245, 158, 11, 0.22);
+        color: #fef3c7;
+        animation: pulseWarn 0.45s infinite alternate;
+      }
+
+      @media (max-width: 560px) {
+        .keybinds-engines-grid,
+        .keybinds-list-utility {
+          grid-template-columns: 1fr;
+        }
       }
 
       .mod-grid {
@@ -4142,9 +4309,9 @@
               </div>
           <div class="panel hud-left-info">
             <div class="controls-mini hidden">
-              <div><kbd>Backspace</kbd> Last CP &nbsp; <kbd>R</kbd> Restart</div>
-              <div><kbd>Esc</kbd> Menu &nbsp; <kbd>M</kbd> Mute</div>
-              <div id="hud-space-hint" class="hidden"><kbd>Space</kbd> / <kbd>RB</kbd> <span id="hud-space-action">Nitro</span></div>
+              <div><kbd data-key-label="respawn">Backspace</kbd> Last CP &nbsp; <kbd data-key-label="restart">R</kbd> Restart</div>
+              <div><kbd>Esc</kbd> Menu &nbsp; <kbd data-key-label="mute">M</kbd> Mute</div>
+              <div id="hud-space-hint" class="hidden"><kbd data-key-label="ability">Space</kbd> / <kbd>RB</kbd> <span id="hud-space-action">Nitro</span></div>
             </div>
             <div class="mobile-actions" data-touch-ignore>
               <button type="button" class="mobile-action-btn" id="btn-hud-respawn" title="Last Checkpoint">CP</button>
@@ -4206,10 +4373,10 @@
                 <span id="hud-left-pct">0%</span>
               </div>
               <div class="key-row" id="hud-left-keys">
-                <div class="keycap" data-code="KeyA">A<span>-30%</span></div>
-                <div class="keycap" data-code="KeyS">S<span>30%</span></div>
-                <div class="keycap" data-code="KeyD">D<span>70%</span></div>
-                <div class="keycap" data-code="KeyF">F<span>100%</span></div>
+                <div class="keycap" data-action="leftRev" data-code="KeyA">A<span>-30%</span></div>
+                <div class="keycap" data-action="left30" data-code="KeyS">S<span>30%</span></div>
+                <div class="keycap" data-action="left70" data-code="KeyD">D<span>70%</span></div>
+                <div class="keycap" data-action="left100" data-code="KeyF">F<span>100%</span></div>
               </div>
               <div class="thrust-bar-track">
                 <div class="thrust-bar-fill" id="hud-left-bar"></div>
@@ -4229,10 +4396,10 @@
                 <span>Right Engine</span>
               </div>
               <div class="key-row" id="hud-right-keys">
-                <div class="keycap" data-code="KeyK">K<span>100%</span></div>
-                <div class="keycap" data-code="KeyL">L<span>70%</span></div>
-                <div class="keycap" data-code="Semicolon">;<span>30%</span></div>
-                <div class="keycap" data-code="Quote">'<span>-30%</span></div>
+                <div class="keycap" data-action="right100" data-code="KeyK">K<span>100%</span></div>
+                <div class="keycap" data-action="right70" data-code="KeyL">L<span>70%</span></div>
+                <div class="keycap" data-action="right30" data-code="Semicolon">;<span>30%</span></div>
+                <div class="keycap" data-action="rightRev" data-code="Quote">'<span>-30%</span></div>
               </div>
               <div class="thrust-bar-track">
                 <div class="thrust-bar-fill" id="hud-right-bar"></div>
@@ -4416,6 +4583,31 @@
                   <input class="audio-range" id="slider-menu-music" type="range" min="0" max="100" step="1" value="50" />
                   <span class="audio-lock-hint hidden" id="music-lock-menu">🔒 Log in with Google to unlock race music</span>
                 </label>
+              </div>
+            </div>
+            <div class="audio-settings-panel">
+              <div class="keybinds-header-row">
+                <div class="keybinds-title-wrap">
+                  <span class="menu-section-title">Keyboard Controls</span>
+                  <span class="keybinds-custom-pill hidden" id="keybinds-custom-pill">Custom</span>
+                </div>
+                <button type="button" class="btn btn-secondary btn-keybinds-reset" id="btn-keybinds-reset" disabled>Reset Defaults</button>
+              </div>
+              <p class="keybinds-hint">Click any binding to remap. Press <kbd>Esc</kbd> to cancel. Custom controls are saved in your player cookie only.</p>
+              <div class="keybinds-status hidden" id="keybinds-status" role="status"></div>
+              <div class="keybinds-engines-grid">
+                <div class="keybinds-group">
+                  <div class="keybinds-group-title">Left Engine</div>
+                  <div class="keybinds-list" id="keybinds-left-list"></div>
+                </div>
+                <div class="keybinds-group">
+                  <div class="keybinds-group-title">Right Engine</div>
+                  <div class="keybinds-list" id="keybinds-right-list"></div>
+                </div>
+              </div>
+              <div class="keybinds-group keybinds-group-utility">
+                <div class="keybinds-group-title">Mod &amp; Utility</div>
+                <div class="keybinds-list-utility" id="keybinds-utility-list"></div>
               </div>
             </div>
             <div class="modal-actions" style="justify-content: center; margin-top: 16px;">

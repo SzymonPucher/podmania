@@ -122,6 +122,23 @@ export interface SaveData {
   musicVolume?: number;
 }
 
+export type KeyBindingAction =
+  | 'leftRev'
+  | 'left30'
+  | 'left70'
+  | 'left100'
+  | 'right100'
+  | 'right70'
+  | 'right30'
+  | 'rightRev'
+  | 'ability'
+  | 'respawn'
+  | 'restart'
+  | 'mute'
+  | 'toggleHud';
+
+export type KeyBindings = Record<KeyBindingAction, string>;
+
 export interface InputSnapshot {
   targetLeft: number;
   targetRight: number;

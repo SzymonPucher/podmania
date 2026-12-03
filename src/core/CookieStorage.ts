@@ -1,4 +1,13 @@
-import type { MapRecord, PodModificationId } from '../types';
+import type { KeyBindings, MapRecord, PodModificationId } from '../types';
+import {
+  ALL_KEY_BINDING_ACTIONS,
+  areKeyBindingsDefault,
+  cloneDefaultKeyBindings,
+  DEFAULT_KEY_BINDINGS,
+  isKeyBindingAction,
+  isRemappableKeyCode,
+  normalizeKeyBindings,
+} from './KeyBindings';
 
 const CONSENT_COOKIE_NAME = 'podmania_cookie_consent';
 const DECLINE_SESSION_KEY = 'podmania_cookie_declined_session';
@@ -40,6 +49,15 @@ export function setCookie(name: string, value: string, maxAgeSec = ONE_YEAR_SEC)
     document.cookie = `${encodeURIComponent(name)}=${encodeURIComponent(value)}; Max-Age=${maxAgeSec}; Path=/; SameSite=Lax${secure}`;
   } catch {
     // Ignore cookie write errors in restricted environments
+  }
+}
+
+export function deleteCookie(name: string): void {
+  try {
+    const secure = window.location.protocol === 'https:' ? '; Secure' : '';
+    document.cookie = `${encodeURIComponent(name)}=; Max-Age=0; Path=/; SameSite=Lax${secure}`;
+  } catch {
+    // Ignore cookie delete errors in restricted environments
   }
 }
 
@@ -186,4 +204,50 @@ export function loadAudioPrefsFromCookie(): AudioPrefs | null {
     sfxVolume: clampUnit(sfxPct / 100),
     musicVolume: clampUnit(musicPct / 100),
   };
+}
+
+function getKeyBindingsCookieName(userId: string | null): string {
+  const scope = userId ? `u${shortUserHash(userId)}` : 'g';
+  return `pm_keys_${scope}`;
+}
+
+/**
+ * Persists custom keyboard controls to a per-player cookie only.
+ * If all bindings match defaults, removes the cookie instead of storing it.
+ */
+export function saveKeyBindingsToCookie(
+  userId: string | null,
+  bindings: KeyBindings
+): void {
+  const cookieName = getKeyBindingsCookieName(userId);
+  if (areKeyBindingsDefault(bindings)) {
+    deleteCookie(cookieName);
+    return;
+  }
+
+  const pairs: string[] = [];
+  for (const action of ALL_KEY_BINDING_ACTIONS) {
+    if (bindings[action] !== DEFAULT_KEY_BINDINGS[action]) {
+      pairs.push(`${action}=${bindings[action]}`);
+    }
+  }
+  setCookie(cookieName, pairs.join('|'), ONE_YEAR_SEC);
+}
+
+/** Loads per-player keyboard controls from cookies, falling back to defaults. */
+export function loadKeyBindingsFromCookie(userId: string | null): KeyBindings {
+  const raw = getAllCookies()[getKeyBindingsCookieName(userId)];
+  if (!raw) return cloneDefaultKeyBindings();
+
+  const overrides: Partial<Record<string, string>> = {};
+  for (const part of raw.split('|')) {
+    const eq = part.indexOf('=');
+    if (eq <= 0) continue;
+    const action = part.slice(0, eq);
+    const code = part.slice(eq + 1);
+    if (isKeyBindingAction(action) && isRemappableKeyCode(code)) {
+      overrides[action] = code;
+    }
+  }
+  return normalizeKeyBindings(overrides);
 }
