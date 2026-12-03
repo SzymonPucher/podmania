@@ -2862,30 +2862,41 @@
       .htp-sub-toggle {
         display: inline-flex;
         flex-wrap: wrap;
+        align-items: center;
         max-width: 100%;
-        padding: 3px;
-        border-radius: 999px;
-        background: rgba(255, 255, 255, 0.06);
-        border: 1px solid rgba(255, 255, 255, 0.12);
-        gap: 3px;
+        padding: 4px;
+        border-radius: 12px;
+        background: rgba(15, 23, 42, 0.9);
+        border: 1px solid rgba(56, 189, 248, 0.3);
+        box-shadow: 0 2px 10px rgba(0, 0, 0, 0.25);
+        gap: 5px;
       }
 
       .htp-sub-btn {
         cursor: pointer;
-        border: none;
-        background: transparent;
-        color: var(--text-muted);
-        border-radius: 999px;
-        padding: 4px 11px;
+        border: 1px solid rgba(255, 255, 255, 0.18);
+        background: rgba(255, 255, 255, 0.07);
+        color: #e2e8f0;
+        border-radius: 8px;
+        padding: 5px 12px;
         font-size: 11px;
         font-weight: 800;
         letter-spacing: 0.05em;
         text-transform: uppercase;
+        transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+      }
+
+      .htp-sub-btn:hover {
+        background: rgba(56, 189, 248, 0.18);
+        border-color: rgba(56, 189, 248, 0.55);
+        color: #ffffff;
       }
 
       .htp-sub-btn.active {
         background: var(--accent-cyan);
+        border-color: var(--accent-cyan);
         color: #0b1018;
+        box-shadow: 0 0 12px rgba(56, 189, 248, 0.35);
       }
 
       .htp-canvas-wrap {

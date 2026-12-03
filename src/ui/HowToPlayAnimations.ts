@@ -18,7 +18,10 @@ export type HowToPlaySceneId =
   | 'hull'
   | 'landings_boost'
   | 'landings_avoid'
-  | 'configs';
+  | 'configs_stock'
+  | 'configs_nitro'
+  | 'configs_cooled'
+  | 'configs_flying';
 
 export interface HowToPlaySubOption {
   id: HowToPlaySceneId;
@@ -146,13 +149,33 @@ export const HOW_TO_PLAY_TOPICS: HowToPlayTopic[] = [
     id: 'configs',
     tabLabel: 'Pod Configs',
     title: 'Pod Configurations & Mods',
-    defaultScene: 'configs',
+    defaultScene: 'configs_stock',
+    subOptions: [
+      { id: 'configs_stock', label: 'Stock' },
+      { id: 'configs_nitro', label: 'Nitro' },
+      { id: 'configs_cooled', label: 'Cooling' },
+      { id: 'configs_flying', label: 'Flying' },
+    ],
     takeaways: {
-      configs: [
-        '<strong>Stock Pod:</strong> Full <strong>100%</strong> base accel &amp; top speed (~376 km/h) with <strong>0% weight penalty</strong> and full <strong>Vector Landing Boost</strong> — no mod tank or mid-air protection.',
-        `<strong>Nitro (<kbd>Space</kbd> / <kbd>RB</kbd>, ${POD_CONFIG.nitroTankSec}s):</strong> <strong>+${Math.round(POD_CONFIG.nitroPowerAdd * 100)}% power</strong> bursts, but costs <strong>-${Math.round((1 - POD_CONFIG.modWeightScale) * 100)}% base speed/accel</strong> (weight), <strong>+${POD_CONFIG.nitroOverheatRate}%/s</strong> heat, and <strong>-${POD_CONFIG.nitroHullDamageRate}%/s</strong> hull burn.`,
-        `<strong>Cooling (<kbd>Space</kbd> / <kbd>RB</kbd>, ${POD_CONFIG.coolantTankSec}s):</strong> <strong>-${POD_CONFIG.coolantCoolRate}%/s</strong> cryo-cooling to sustain 100% thrust, but costs <strong>-${Math.round((1 - POD_CONFIG.modWeightScale) * 100)}% base speed/accel</strong> (weight).`,
-        `<strong>Flying (Passive):</strong> <strong>0%</strong> mid-air overload damage and no ${COAST_OFF_SEC}s landing cut needed, but <strong>disables Vector Landing Boost</strong>.`,
+      configs_stock: [
+        '<strong>Zero Weight Penalty:</strong> Full <strong>100%</strong> base acceleration &amp; top speed (~376 km/h) — faster baseline than Nitro or Cooling pods.',
+        '<strong>Full Vector Boost:</strong> Executing a clean 0.2s mid-air cut + pre-touchdown flare grants the full <strong>Vector Landing Boost</strong>.',
+        `<strong>Trade-off:</strong> No <kbd>Space</kbd> / <kbd>RB</kbd> mod tank, and standard engines take airborne overload damage above <strong>${HIGH_AIR_CLEARANCE_M}m</strong>.`,
+      ],
+      configs_nitro: [
+        `<strong>${POD_CONFIG.nitroTankSec}s Nitro Tank (Multi-Burst):</strong> Hold <kbd>Space</kbd> (or <kbd>RB</kbd> / center mod zone) for <strong>+${Math.round(POD_CONFIG.nitroPowerAdd * 100)}% power</strong> to both boosters.`,
+        `<strong>Drawback — Weight &amp; Heat:</strong> Carries a <strong>-${Math.round((1 - POD_CONFIG.modWeightScale) * 100)}%</strong> base accel &amp; top speed penalty and adds <strong>+${POD_CONFIG.nitroOverheatRate}%/s</strong> heat while active.`,
+        `<strong>Drawback — Hull Burn:</strong> Deals <strong>-${POD_CONFIG.nitroHullDamageRate}%/s</strong> hull damage while firing nitro (up to <strong>-${Math.round(POD_CONFIG.nitroHullDamageRate * POD_CONFIG.nitroTankSec)}%</strong> for a full tank) — use in short bursts.`,
+      ],
+      configs_cooled: [
+        `<strong>${POD_CONFIG.coolantTankSec}s Cryo-Coolant Tank (Multi-Burst):</strong> Hold <kbd>Space</kbd> (or <kbd>RB</kbd> / center mod zone) for <strong>-${POD_CONFIG.coolantCoolRate}%/s</strong> heat on both engines.`,
+        '<strong>Sustained Full Throttle:</strong> Stacks directly on top of normal heat/cool rates so you can hold 100% thrust through long straights without overheating.',
+        `<strong>Drawback — Weight Penalty:</strong> Carries a <strong>-${Math.round((1 - POD_CONFIG.modWeightScale) * 100)}%</strong> overall acceleration &amp; top speed penalty compared to Stock.`,
+      ],
+      configs_flying: [
+        '<strong>Zero Mid-Air Damage:</strong> Stabilized aero-turbines let you fire thrusters freely in mid-air to steer and accelerate with <strong>0%</strong> overload damage.',
+        `<strong>No ${COAST_OFF_SEC}s Cooldown Needed:</strong> Keep boosters on through jumps and land safely without cutting engines.`,
+        '<strong>Drawback — No Landing Boost:</strong> Disables the <strong>Vector Landing Boost</strong> speed surge on touchdown that Stock, Nitro, and Cooling get.',
       ],
     },
   },
@@ -2172,15 +2195,18 @@ function renderLandingsAvoid(
 }
 
 /* -------------------------------------------------------------------------- */
-/*  Scene 7: Pod Configs — Stock / Nitro / Cooling / Flying (Sequential)      */
+/*  Scene 7A: Pod Configs — Stock                                             */
 /* -------------------------------------------------------------------------- */
-function renderConfigsStockSegment(
+function renderConfigsStock(
   ctx: CanvasRenderingContext2D,
   w: number,
   h: number,
-  t: number,
   timeSec: number
-): Omit<FrameRenderResult, 'progress'> {
+): FrameRenderResult {
+  const dur = 4.6;
+  const t = timeSec % dur;
+  const progress = t / dur;
+
   drawBackdrop(ctx, w, h, t * 145);
 
   const podX = w * 0.3;
@@ -2222,26 +2248,30 @@ function renderConfigsStockSegment(
   ctx.fillText('✗ No mod tank · Standard air dmg', bx, h * 0.73);
 
   return {
-    phaseText: '1/4 · STOCK POD: 100% BASE SPEED · 0% WEIGHT PENALTY',
+    phaseText: 'STOCK POD: 100% BASE SPEED · 0% WEIGHT PENALTY',
     phaseTone: 'cyan',
+    progress,
   };
 }
 
-function renderConfigsNitroSegment(
+/* -------------------------------------------------------------------------- */
+/*  Scene 7B: Pod Configs — Nitro                                             */
+/* -------------------------------------------------------------------------- */
+function renderConfigsNitro(
   ctx: CanvasRenderingContext2D,
   w: number,
   h: number,
-  t: number,
-  segDur: number,
   timeSec: number
-): Omit<FrameRenderResult, 'progress'> {
-  const segProgress = t / segDur;
+): FrameRenderResult {
+  const dur = 5.2;
+  const t = timeSec % dur;
+  const progress = t / dur;
   const nitroStart = 0.2;
   const nitroEnd = 0.75;
-  const isNitro = segProgress >= nitroStart && segProgress < nitroEnd;
+  const isNitro = progress >= nitroStart && progress < nitroEnd;
   const nitroK = isNitro
-    ? (segProgress - nitroStart) / (nitroEnd - nitroStart)
-    : segProgress >= nitroEnd
+    ? (progress - nitroStart) / (nitroEnd - nitroStart)
+    : progress >= nitroEnd
       ? 1
       : 0;
 
@@ -2249,10 +2279,10 @@ function renderConfigsNitroSegment(
 
   const podX = w * 0.3;
   const podY = h * 0.5;
-  const coolAfter = segProgress >= nitroEnd ? (segProgress - nitroEnd) / (1 - nitroEnd) : 0;
-  const heat = isNitro ? lerp(25, 84, nitroK) : segProgress >= nitroEnd ? lerp(84, 62, coolAfter) : 25;
-  const hull = isNitro ? Math.round(lerp(100, 89, nitroK)) : segProgress >= nitroEnd ? 89 : 100;
-  const tankFrac = isNitro ? lerp(1.0, 0.56, nitroK) : segProgress >= nitroEnd ? 0.56 : 1.0;
+  const coolAfter = progress >= nitroEnd ? (progress - nitroEnd) / (1 - nitroEnd) : 0;
+  const heat = isNitro ? lerp(25, 84, nitroK) : progress >= nitroEnd ? lerp(84, 62, coolAfter) : 25;
+  const hull = isNitro ? Math.round(lerp(100, 89, nitroK)) : progress >= nitroEnd ? 89 : 100;
+  const tankFrac = isNitro ? lerp(1.0, 0.56, nitroK) : progress >= nitroEnd ? 0.56 : 1.0;
 
   drawPodTopDown(ctx, {
     cx: podX,
@@ -2304,25 +2334,29 @@ function renderConfigsNitroSegment(
 
   return {
     phaseText: isNitro
-      ? '2/4 · NITRO: +50% POWER, BUT +20%/s HEAT & -5%/s HULL'
-      : '2/4 · NITRO POD: -5% BASE SPEED (WEIGHT PENALTY)',
+      ? 'NITRO: +50% POWER, BUT +20%/s HEAT & -5%/s HULL'
+      : 'NITRO POD: -5% BASE SPEED (WEIGHT PENALTY)',
     phaseTone: 'amber',
+    progress,
   };
 }
 
-function renderConfigsCooledSegment(
+/* -------------------------------------------------------------------------- */
+/*  Scene 7C: Pod Configs — Cooled Engines                                    */
+/* -------------------------------------------------------------------------- */
+function renderConfigsCooled(
   ctx: CanvasRenderingContext2D,
   w: number,
   h: number,
-  t: number,
-  segDur: number,
   timeSec: number
-): Omit<FrameRenderResult, 'progress'> {
-  const segProgress = t / segDur;
+): FrameRenderResult {
+  const dur = 5.4;
+  const t = timeSec % dur;
+  const progress = t / dur;
   const coolStart = 0.38;
-  const isCooling = segProgress >= coolStart;
-  const coolK = isCooling ? (segProgress - coolStart) / (1 - coolStart) : 0;
-  const heat = isCooling ? lerp(88, 24, clamp01(coolK * 1.15)) : lerp(68, 88, segProgress / coolStart);
+  const isCooling = progress >= coolStart;
+  const coolK = isCooling ? (progress - coolStart) / (1 - coolStart) : 0;
+  const heat = isCooling ? lerp(88, 24, clamp01(coolK * 1.15)) : lerp(68, 88, progress / coolStart);
   const tankFrac = isCooling ? lerp(1.0, 0.5, coolK) : 1.0;
 
   drawBackdrop(ctx, w, h, t * 145);
@@ -2385,21 +2419,25 @@ function renderConfigsCooledSegment(
 
   return {
     phaseText: isCooling
-      ? '3/4 · COOLING: -30%/s HEAT AT 100% THRUST (-5% WEIGHT)'
-      : '3/4 · COOLED POD: -5% BASE SPEED & ACCEL PENALTY',
+      ? 'COOLING: -30%/s HEAT AT 100% THRUST (-5% WEIGHT)'
+      : 'COOLED POD: -5% BASE SPEED & ACCEL PENALTY',
     phaseTone: isCooling ? 'cyan' : 'amber',
+    progress,
   };
 }
 
-function renderConfigsFlyingSegment(
+/* -------------------------------------------------------------------------- */
+/*  Scene 7D: Pod Configs — Flying Engines                                    */
+/* -------------------------------------------------------------------------- */
+function renderConfigsFlying(
   ctx: CanvasRenderingContext2D,
   w: number,
   h: number,
-  t: number,
-  segDur: number,
   timeSec: number
-): Omit<FrameRenderResult, 'progress'> {
-  const segProgress = t / segDur;
+): FrameRenderResult {
+  const dur = 4.6;
+  const t = timeSec % dur;
+  const progress = t / dur;
   drawBackdrop(ctx, w, h, 0);
 
   const groundY = h * 0.76;
@@ -2431,18 +2469,18 @@ function renderConfigsFlyingSegment(
   ctx.fillText(`HIGH AIR (>${HIGH_AIR_CLEARANCE_M}m) · 0% DMG`, w * 0.45, highAirY - 6);
 
   const airEnd = 0.7;
-  const isAir = segProgress < airEnd;
+  const isAir = progress < airEnd;
   let px: number;
   let py: number;
   let pitch: number;
 
   if (isAir) {
-    const k = segProgress / airEnd;
+    const k = progress / airEnd;
     px = lerp(rampEndX, landStartX + 20, k);
     py = lerp(groundY - 56, groundY - 18, k) - Math.sin(k * Math.PI) * 98;
     pitch = lerp(-0.32, 0.14, k);
   } else {
-    const k = (segProgress - airEnd) / (1 - airEnd);
+    const k = (progress - airEnd) / (1 - airEnd);
     px = lerp(landStartX + 20, w * 0.94, k);
     py = lerp(groundY - 18, groundY - 2, k);
     pitch = 0.08;
@@ -2466,46 +2504,11 @@ function renderConfigsFlyingSegment(
 
   return {
     phaseText: isAir
-      ? '4/4 · FLYING: 0% MID-AIR DMG · NO 0.2s CUT NEEDED'
-      : '4/4 · FLYING: SAFE LANDING, BUT NO VECTOR BOOST',
+      ? 'FLYING: 0% MID-AIR DMG · NO 0.2s CUT NEEDED'
+      : 'FLYING: SAFE LANDING, BUT NO VECTOR BOOST',
     phaseTone: isAir ? 'green' : 'amber',
+    progress,
   };
-}
-
-function renderConfigs(
-  ctx: CanvasRenderingContext2D,
-  w: number,
-  h: number,
-  timeSec: number
-): FrameRenderResult {
-  const segDur = 7.0;
-  const totalDur = segDur * 4;
-  const t = timeSec % totalDur;
-  const progress = t / totalDur;
-  const segIndex = Math.min(3, Math.floor(t / segDur));
-  const segT = t - segIndex * segDur;
-
-  let res: Omit<FrameRenderResult, 'progress'>;
-  if (segIndex === 0) {
-    res = renderConfigsStockSegment(ctx, w, h, segT, timeSec);
-  } else if (segIndex === 1) {
-    res = renderConfigsNitroSegment(ctx, w, h, segT, segDur, timeSec);
-  } else if (segIndex === 2) {
-    res = renderConfigsCooledSegment(ctx, w, h, segT, segDur, timeSec);
-  } else {
-    res = renderConfigsFlyingSegment(ctx, w, h, segT, segDur, timeSec);
-  }
-
-  const labels = ['1. STOCK', '2. NITRO', '3. COOLING', '4. FLYING'];
-  const stepStr = labels
-    .map((label, idx) => (idx === segIndex ? `[${label}]` : label))
-    .join('  →  ');
-  ctx.textAlign = 'center';
-  ctx.font = w < 380 ? '700 8.5px "Segoe UI", system-ui, sans-serif' : '700 9.5px "Segoe UI", system-ui, sans-serif';
-  ctx.fillStyle = segIndex === 0 ? C.cyan : segIndex === 3 ? C.green : C.amber;
-  ctx.fillText(stepStr, w * 0.5, h - 12);
-
-  return { ...res, progress };
 }
 
 export function renderHowToPlayFrame(
@@ -2532,7 +2535,13 @@ export function renderHowToPlayFrame(
       return renderLandingsBoost(ctx, w, h, timeSec);
     case 'landings_avoid':
       return renderLandingsAvoid(ctx, w, h, timeSec);
-    case 'configs':
-      return renderConfigs(ctx, w, h, timeSec);
+    case 'configs_stock':
+      return renderConfigsStock(ctx, w, h, timeSec);
+    case 'configs_nitro':
+      return renderConfigsNitro(ctx, w, h, timeSec);
+    case 'configs_cooled':
+      return renderConfigsCooled(ctx, w, h, timeSec);
+    case 'configs_flying':
+      return renderConfigsFlying(ctx, w, h, timeSec);
   }
 }
