@@ -218,7 +218,11 @@ class PodManiaApp {
       onRestart: () => this.startCountdown(),
       onRespawn: () => this.respawnAtCheckpoint(),
       onBackToMenu: () =>
-        this.showMenu(this.raceState === 'FINISHED' ? 'map' : 'home'),
+        this.showMenu(
+          this.raceState === 'FINISHED' || this.raceState === 'PAUSED'
+            ? 'map'
+            : 'home'
+        ),
       onToggleFullscreen: () => this.fullscreen.toggle(),
       onOpenHowToPlay: () => this.howToPlay.open(),
       shouldSuggestHowToPlay: () => {
