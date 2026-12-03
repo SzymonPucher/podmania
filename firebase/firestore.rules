@@ -63,5 +63,35 @@ service cloud.firestore {
 
       allow delete: if false;
     }
+
+    // Single-document leaderboard ('all') for 1-read refreshes
+    match /podmania_leaderboard/{docId} {
+      allow read: if docId == 'all';
+
+      function isValidPlayerEntry(entry) {
+        return entry is map
+          && entry.keys().hasOnly(['displayName', 'photoURL', 'maps'])
+          && entry.keys().hasAll(['displayName', 'photoURL', 'maps'])
+          && entry.displayName is string
+          && entry.displayName.size() >= 1
+          && entry.displayName.size() <= 60
+          && (entry.photoURL == null || (entry.photoURL is string && entry.photoURL.size() <= 512))
+          && entry.maps is map
+          && entry.maps.size() <= 50;
+      }
+
+      // One-time creation: auto-migrates legacy podmania_map_records on first signed-in load
+      allow create: if docId == 'all'
+        && request.auth != null
+        && request.resource.data.keys().size() <= 100;
+
+      // After creation, each signed-in pilot can ONLY create or update their own uid entry
+      allow update: if docId == 'all'
+        && request.auth != null
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([request.auth.uid])
+        && isValidPlayerEntry(request.resource.data[request.auth.uid]);
+
+      allow delete: if false;
+    }
   }
 }
