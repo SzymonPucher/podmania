@@ -23,10 +23,10 @@ export interface KeyBindingActionMeta {
 }
 
 export const KEY_BINDING_META: readonly KeyBindingActionMeta[] = [
-  { action: 'leftRev', label: 'Reverse (-30%)', group: 'left' },
-  { action: 'left30', label: '30% Thrust', group: 'left' },
-  { action: 'left70', label: '70% Thrust', group: 'left' },
   { action: 'left100', label: '100% Thrust', group: 'left' },
+  { action: 'left70', label: '70% Thrust', group: 'left' },
+  { action: 'left30', label: '30% Thrust', group: 'left' },
+  { action: 'leftRev', label: 'Reverse (-30%)', group: 'left' },
   { action: 'right100', label: '100% Thrust', group: 'right' },
   { action: 'right70', label: '70% Thrust', group: 'right' },
   { action: 'right30', label: '30% Thrust', group: 'right' },
