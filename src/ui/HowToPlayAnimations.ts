@@ -2174,10 +2174,10 @@ function renderLandingsAvoid(
 
   ctx.font = '800 10px "Segoe UI", system-ui, sans-serif';
   ctx.textAlign = 'left';
-  ctx.fillStyle = isOverloadBeat ? C.cyan : C.red;
+  ctx.fillStyle = isOverloadBeat ? C.red : C.red;
   ctx.fillText(isOverloadBeat ? 'AIR THRUST:' : 'NO THRUST:', 14, 22);
   ctx.fillText(
-    isOverloadBeat ? '+SPEED & DISTANCE (DMG!)' : 'SHORTER + HARD IMPACT',
+    isOverloadBeat ? 'IMPACT & THRUST DMG' : 'IMPACT DMG',
     14,
     35
   );
