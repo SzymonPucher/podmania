@@ -30,6 +30,10 @@ const PREVIEW_TIME_SEC: Record<HowToPlaySceneId, number> = {
   hull: 2.8,
   landings_boost: 3.4,
   landings_avoid: 2.6,
+  configs_stock: 1.5,
+  configs_nitro: 2.4,
+  configs_cooled: 3.2,
+  configs_flying: 2.2,
 };
 
 export class HowToPlayModal {
