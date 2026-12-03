@@ -6,8 +6,10 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 
 import { AudioEngine } from './core/AudioEngine';
 import {
+  hasHowToPlaySuggestionCookie,
   loadKeyBindingsFromCookie,
   saveKeyBindingsToCookie,
+  setHowToPlaySuggestionCookie,
 } from './core/CookieStorage';
 import { FullscreenManager } from './core/FullscreenManager';
 import { GoogleAuthManager } from './core/GoogleAuthManager';
@@ -209,6 +211,12 @@ class PodManiaApp {
       onBackToMenu: () => this.showMenu(),
       onToggleFullscreen: () => this.fullscreen.toggle(),
       onOpenHowToPlay: () => this.howToPlay.open(),
+      shouldSuggestHowToPlay: () => {
+        if (hasHowToPlaySuggestionCookie()) return false;
+        if (this.auth.getUser() !== null && this.storage.hasAnyBestTime()) return false;
+        return true;
+      },
+      onDismissHowToPlaySuggestion: () => setHowToPlaySuggestionCookie(),
       onSfxVolumeChange: (volume) => {
         this.audio.setSfxVolume(volume);
         this.storage.setSfxVolume(volume);

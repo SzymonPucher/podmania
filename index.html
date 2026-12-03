@@ -928,6 +928,35 @@
         font-size: 12.5px;
       }
 
+      .htp-suggestion-card {
+        max-width: 440px;
+        text-align: center;
+      }
+
+      .htp-suggestion-card h2 {
+        margin: 0 0 10px;
+        font-size: 22px;
+      }
+
+      .htp-suggestion-card p {
+        margin: 0 0 20px;
+        font-size: 14px;
+        line-height: 1.5;
+        color: var(--text-muted);
+      }
+
+      .htp-suggestion-actions {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+
+      .htp-suggestion-actions .btn {
+        width: 100%;
+        padding: 12px 18px;
+        font-size: 14px;
+      }
+
       .wizard-header {
         display: flex;
         justify-content: space-between;
@@ -4773,6 +4802,18 @@
           <div class="modal-actions">
             <button class="btn btn-secondary" id="btn-finish-menu">Main Menu</button>
             <button class="btn btn-primary" id="btn-finish-retry">Race Again (R)</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- First-Time How to Play Suggestion Modal -->
+      <div id="htp-suggestion-overlay" class="overlay-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="htp-suggestion-heading">
+        <div class="modal-card htp-suggestion-card">
+          <h2 id="htp-suggestion-heading">First Time Racing?</h2>
+          <p>Check out the <strong>How to Play</strong> guide to learn twin-turbine controls, heat management, and landing tips before your first run.</p>
+          <div class="htp-suggestion-actions">
+            <button type="button" class="btn btn-primary" id="btn-htp-suggest-read">Read How to Play</button>
+            <button type="button" class="btn btn-secondary" id="btn-htp-suggest-skip">Skip</button>
           </div>
         </div>
       </div>

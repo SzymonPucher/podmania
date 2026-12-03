@@ -70,6 +70,8 @@ export interface HudActions {
   onBackToMenu: () => void;
   onToggleFullscreen: () => void;
   onOpenHowToPlay: () => void;
+  shouldSuggestHowToPlay: () => boolean;
+  onDismissHowToPlaySuggestion: () => void;
   onSfxVolumeChange: (volume: number) => void;
   onMusicVolumeChange: (volume: number) => void;
   onKeyBindingChange: (action: KeyBindingAction, code: string) => void;
@@ -189,6 +191,7 @@ export class HudController {
   private readonly authScoreEl = document.getElementById('menu-account-score')!;
   private readonly authStatusEl = document.getElementById('menu-auth-status')!;
   private readonly cookieBannerEl = document.getElementById('cookie-banner')!;
+  private readonly htpSuggestionEl = document.getElementById('htp-suggestion-overlay')!;
   private readonly mobileFsPromptEl = document.getElementById('hud-mobile-fs-prompt');
   private readonly keybindsLeftListEl = document.getElementById('keybinds-left-list')!;
   private readonly keybindsRightListEl = document.getElementById('keybinds-right-list')!;
@@ -250,7 +253,24 @@ export class HudController {
     document.getElementById('btn-pause-htp')?.addEventListener('click', () => this.actions.onOpenHowToPlay());
 
     // Menu Wizard Navigation
-    document.getElementById('btn-menu-start')?.addEventListener('click', () => this.setMenuScreen('pod'));
+    document.getElementById('btn-menu-start')?.addEventListener('click', () => {
+      if (this.actions.shouldSuggestHowToPlay()) {
+        this.setHowToPlaySuggestionVisible(true);
+        return;
+      }
+      this.setMenuScreen('pod');
+    });
+    document.getElementById('btn-htp-suggest-read')?.addEventListener('click', () => {
+      this.actions.onDismissHowToPlaySuggestion();
+      this.setHowToPlaySuggestionVisible(false);
+      this.setMenuScreen('pod');
+      this.actions.onOpenHowToPlay();
+    });
+    document.getElementById('btn-htp-suggest-skip')?.addEventListener('click', () => {
+      this.actions.onDismissHowToPlaySuggestion();
+      this.setHowToPlaySuggestionVisible(false);
+      this.setMenuScreen('pod');
+    });
     document.getElementById('btn-menu-leaderboards')?.addEventListener('click', () => {
       this.lbReturnScreen = 'home';
       this.actions.onOpenLeaderboards();
@@ -511,6 +531,10 @@ export class HudController {
     this.cookieBannerEl.classList.toggle('hidden', !visible);
   }
 
+  public setHowToPlaySuggestionVisible(visible: boolean): void {
+    this.htpSuggestionEl.classList.toggle('hidden', !visible);
+  }
+
   public setAudioVolumes(sfxVolume: number, musicVolume: number): void {
     this.syncVolumeUi('sfx', Math.round(Math.max(0, Math.min(1, sfxVolume)) * 100));
     this.syncVolumeUi('music', Math.round(Math.max(0, Math.min(1, musicVolume)) * 100));
@@ -705,6 +729,8 @@ export class HudController {
     this.finishEl.classList.toggle('hidden', state !== 'FINISHED');
     if (state === 'MENU') {
       this.setMenuScreen('home');
+    } else {
+      this.setHowToPlaySuggestionVisible(false);
     }
     if (state !== 'COUNTDOWN' && state !== 'RACING') {
       this.hideMobileFullscreenPrompt();

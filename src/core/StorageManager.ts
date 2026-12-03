@@ -185,6 +185,12 @@ export class StorageManager {
     return { ...this.data.maps };
   }
 
+  public hasAnyBestTime(): boolean {
+    return Object.values(this.data.maps).some(
+      (rec) => rec.bestTimeMs !== null && Number.isFinite(rec.bestTimeMs)
+    );
+  }
+
   public getTotalBestScore(): number {
     return computeTotalScore(this.data.maps);
   }
