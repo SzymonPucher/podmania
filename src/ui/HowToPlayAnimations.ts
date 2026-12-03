@@ -1974,14 +1974,14 @@ function renderLandingsBoost(
     `${hull}%`
   );
 
-  // Live L/R booster status readout (below phase badge)
+  // Live L/R booster status readout (top-left, aligned with Hull label)
   ctx.font = '800 10px "Segoe UI", system-ui, sans-serif';
   ctx.textAlign = 'left';
   ctx.fillStyle = thrust === 0 ? (isSecondRun && rt >= touchTime ? C.red : C.cyan) : C.green;
   ctx.fillText(
     thrust === 0 ? 'BOOSTERS: 0% / 0% (OFF)' : 'BOOSTERS: ON (ANY >0% SAFE)',
     14,
-    52
+    19
   );
 
   // Compact 3-step timeline indicator centered along bottom
