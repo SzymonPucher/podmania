@@ -1707,7 +1707,7 @@ function renderHullIntegrity(
   ctx.fillStyle = C.muted;
   ctx.fillText('EFFECTIVE TOP SPEED', bx, h * 0.56);
 
-  ctx.font = '900 30px "Segoe UI", system-ui, sans-serif';
+  ctx.font = '900 24px "Segoe UI", system-ui, sans-serif';
   ctx.fillStyle = color;
   ctx.fillText(`${maxSpeed} KM/H`, bx, h * 0.69);
 
