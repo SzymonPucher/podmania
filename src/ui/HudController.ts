@@ -60,6 +60,8 @@ export function formatTimeMs(ms: number): string {
   return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}.${String(millis).padStart(3, '0')}`;
 }
 
+export type MenuScreen = 'home' | 'options' | 'pod' | 'difficulty' | 'map' | 'leaderboard';
+
 export interface HudActions {
   onSelectMap: (mapId: string) => void;
   onSelectModification: (modId: PodModificationId) => void;
@@ -223,7 +225,7 @@ export class HudController {
   private currentMod: PodModificationId = 'none';
   private lastGamepadConnected = false;
   private activeLbTab: 'track' | 'global' = 'track';
-  private activeMenuScreen: 'home' | 'options' | 'pod' | 'difficulty' | 'map' | 'leaderboard' = 'home';
+  private activeMenuScreen: MenuScreen = 'home';
   private lbReturnScreen: 'home' | 'map' = 'home';
   private leaderboardRequestId = 0;
   private worldRecords: Record<string, TrackLeaderboardEntry> = {};
@@ -763,7 +765,7 @@ export class HudController {
     }
   }
 
-  public setState(state: RaceState): void {
+  public setState(state: RaceState, menuScreen: MenuScreen = 'home'): void {
     if (state !== 'MENU') {
       this.cancelKeyListening();
     }
@@ -775,7 +777,7 @@ export class HudController {
     this.wreckedEl.classList.toggle('hidden', state !== 'WRECKED');
     this.finishEl.classList.toggle('hidden', state !== 'FINISHED');
     if (state === 'MENU') {
-      this.setMenuScreen('home');
+      this.setMenuScreen(menuScreen);
     } else {
       this.setHowToPlaySuggestionVisible(false);
     }
@@ -799,9 +801,7 @@ export class HudController {
     }
   }
 
-  private setMenuScreen(
-    screen: 'home' | 'options' | 'pod' | 'difficulty' | 'map' | 'leaderboard'
-  ): void {
+  private setMenuScreen(screen: MenuScreen): void {
     this.activeMenuScreen = screen;
     if (screen !== 'options') {
       this.cancelKeyListening();

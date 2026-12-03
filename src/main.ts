@@ -39,7 +39,7 @@ import type {
 } from './types';
 import { GamepadMenuNavigator } from './ui/GamepadMenuNavigator';
 import { HowToPlayModal } from './ui/HowToPlayModal';
-import { HudController } from './ui/HudController';
+import { HudController, MenuScreen } from './ui/HudController';
 import { ChaseCamera } from './world/ChaseCamera';
 import { CheckpointSystem } from './world/CheckpointSystem';
 import { EnvironmentSetup } from './world/EnvironmentSetup';
@@ -217,7 +217,8 @@ class PodManiaApp {
       onResume: () => this.resumeRace(),
       onRestart: () => this.startCountdown(),
       onRespawn: () => this.respawnAtCheckpoint(),
-      onBackToMenu: () => this.showMenu(),
+      onBackToMenu: () =>
+        this.showMenu(this.raceState === 'FINISHED' ? 'map' : 'home'),
       onToggleFullscreen: () => this.fullscreen.toggle(),
       onOpenHowToPlay: () => this.howToPlay.open(),
       shouldSuggestHowToPlay: () => {
@@ -641,7 +642,7 @@ class PodManiaApp {
     this.hud.setCookieBannerVisible(false);
   }
 
-  private showMenu(): void {
+  private showMenu(menuScreen: MenuScreen = 'home'): void {
     this.input.clearAll();
     this.resetPodToStart();
     this.lastFinishedRun = null;
@@ -649,7 +650,7 @@ class PodManiaApp {
     this.raceState = 'MENU';
     this.hud.renderMapMenu(this.storage, this.selectedMod);
     this.syncAuthUi();
-    this.hud.setState('MENU');
+    this.hud.setState('MENU', menuScreen);
     this.fullscreen.setWakeLockActive(false);
     this.audio.updateEngines(0, 0, 0, 0, false, false);
     this.audio.stopRaceMusic(0.4);
@@ -694,8 +695,9 @@ class PodManiaApp {
       this.pauseRace();
     } else if (this.raceState === 'PAUSED') {
       this.resumeRace();
+    } else if (this.raceState === 'FINISHED') {
+      this.showMenu('map');
     } else if (
-      this.raceState === 'FINISHED' ||
       this.raceState === 'WRECKING' ||
       this.raceState === 'WRECKED'
     ) {
@@ -725,7 +727,7 @@ class PodManiaApp {
     } else if (this.raceState === 'PAUSED') {
       this.resumeRace();
     } else if (this.raceState === 'FINISHED') {
-      this.showMenu();
+      this.showMenu('map');
     }
   }
 
