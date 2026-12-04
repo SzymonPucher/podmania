@@ -79,4 +79,22 @@ export const RECENT_UPDATES: readonly RecentUpdateEntry[] = [
       },
     ],
   },
+  {
+    id: 'messenger-external-browser-prompt',
+    title: 'External Browser Prompt for Messenger',
+    date: 'Dec 4, 2026 · 13:11',
+    accent: 'amber',
+    reason:
+      'Reason: Opening the game inside Messenger’s in-app browser breaks Google login, so mobile users now see a clear prompt to switch to a dedicated browser.',
+    categories: [
+      {
+        title: 'In-App Browser Detection & Banner',
+        items: [
+          'Automatically detects Messenger / Facebook in-app browsers via User-Agent (FBAN / FBAV).',
+          'Displays a top banner instructing players to tap the three dots (•••) in the top-right corner and choose Open in external browser (or Open in Safari / Chrome).',
+          'Includes a quick Copy Link button and a dismissible Got it button for players who want to continue as a guest.',
+        ],
+      },
+    ],
+  },
 ];
