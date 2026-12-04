@@ -14,27 +14,19 @@ export interface RecentUpdateEntry {
 
 export const RECENT_UPDATES: readonly RecentUpdateEntry[] = [
   {
-    id: 'wall-collision-physics-tuning',
-    title: 'Wall Collision Physics Tuning',
-    date: 'Dec 4, 2026 · 10:54',
+    id: 'messenger-external-browser-prompt',
+    title: 'External Browser Prompt for Messenger',
+    date: 'Dec 4, 2026 · 13:11',
     accent: 'amber',
     reason:
-      'Reason: Players reported annoying and overly punishing wall collisions that abruptly killed momentum on light scrapes.',
+      'Reason: Opening the game inside Messenger’s in-app browser breaks Google login, so mobile users now see a clear prompt to switch to a dedicated browser.',
     categories: [
       {
-        title: 'Wall Sliding & Alignment',
+        title: 'In-App Browser Detection & Banner',
         items: [
-          'Shallow wall contact (< 14° impact angle) now glides smoothly along canyon walls instead of bouncing.',
-          'Added gradual parallel yaw alignment so the pod naturally straightens out along the wall.',
-          'Added continuous wall-slide friction (0.36/s speed scrub) and speed-scaled hull wear (up to 5%/s) while grinding walls.',
-        ],
-      },
-      {
-        title: 'Bounce & Track Stability',
-        items: [
-          'Glancing hits (14°–40°) deflect cleanly with brief lateral grip grace, while steep hits (≥ 40°) apply damped reflection.',
-          'Added a 0.18s wall-bounce cooldown to prevent multi-tick 120 Hz damage and speed-loss stacking.',
-          'Refined track boundary collision geometry for more consistent wall contact across canyon segments.',
+          'Automatically detects Messenger / Facebook in-app browsers via User-Agent (FBAN / FBAV).',
+          'Displays a top banner instructing players to tap the three dots (•••) in the top-right corner and choose Open in external browser (or Open in Safari / Chrome).',
+          'Includes a quick Copy Link button and a dismissible Got it button for players who want to continue as a guest.',
         ],
       },
     ],
@@ -80,19 +72,51 @@ export const RECENT_UPDATES: readonly RecentUpdateEntry[] = [
     ],
   },
   {
-    id: 'messenger-external-browser-prompt',
-    title: 'External Browser Prompt for Messenger',
-    date: 'Dec 4, 2026 · 13:11',
+    id: 'wall-collision-physics-tuning',
+    title: 'Wall Collision Physics Tuning',
+    date: 'Dec 4, 2026 · 10:54',
     accent: 'amber',
     reason:
-      'Reason: Opening the game inside Messenger’s in-app browser breaks Google login, so mobile users now see a clear prompt to switch to a dedicated browser.',
+      'Reason: Players reported annoying and overly punishing wall collisions that abruptly killed momentum on light scrapes.',
     categories: [
       {
-        title: 'In-App Browser Detection & Banner',
+        title: 'Wall Sliding & Alignment',
         items: [
-          'Automatically detects Messenger / Facebook in-app browsers via User-Agent (FBAN / FBAV).',
-          'Displays a top banner instructing players to tap the three dots (•••) in the top-right corner and choose Open in external browser (or Open in Safari / Chrome).',
-          'Includes a quick Copy Link button and a dismissible Got it button for players who want to continue as a guest.',
+          'Shallow wall contact (< 14° impact angle) now glides smoothly along canyon walls instead of bouncing.',
+          'Added gradual parallel yaw alignment so the pod naturally straightens out along the wall.',
+          'Added continuous wall-slide friction (0.36/s speed scrub) and speed-scaled hull wear (up to 5%/s) while grinding walls.',
+        ],
+      },
+      {
+        title: 'Bounce & Track Stability',
+        items: [
+          'Glancing hits (14°–40°) deflect cleanly with brief lateral grip grace, while steep hits (≥ 40°) apply damped reflection.',
+          'Added a 0.18s wall-bounce cooldown to prevent multi-tick 120 Hz damage and speed-loss stacking.',
+          'Refined track boundary collision geometry for more consistent wall contact across canyon segments.',
+        ],
+      },
+    ],
+  },
+  {
+    id: 'checkpoints-and-track-list-navigation',
+    title: 'Checkpoints & Track List Navigation',
+    date: 'Dec 3, 2026 · 19:36',
+    accent: 'cyan',
+    reason:
+      'Reason: High-flying jumps could miss checkpoint trigger caps, and exiting a race sent players back to the main menu instead of the track list.',
+    categories: [
+      {
+        title: 'Checkpoints',
+        items: [
+          'Removed the vertical trigger cap on checkpoints so high jumps through gates always register.',
+          'Replaced overhead checkpoint arches with twin beacon pillars.',
+        ],
+      },
+      {
+        title: 'Menu Navigation',
+        items: [
+          'Returning to the menu from the pause screen now goes directly back to the track list.',
+          'Returning to the menu after finishing a race now goes directly back to the track list.',
         ],
       },
     ],
