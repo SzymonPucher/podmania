@@ -269,12 +269,15 @@ export class PodPhysics {
     // 0. Active Modification Tanks (Spacebar)
     let nitroFrac = 0;
     let coolantFrac = 0;
+    const hasForwardNitroTarget =
+      (input.targetLeft > 0 && !s.overheatedLeft) ||
+      (input.targetRight > 0 && !s.overheatedRight);
     if (
       isNitroMod &&
       driveEnabled &&
       input.spaceHeld &&
       s.modTankSec > 0 &&
-      (!s.overheatedLeft || !s.overheatedRight)
+      hasForwardNitroTarget
     ) {
       const usedDt = Math.min(dt, s.modTankSec);
       s.modTankSec = Math.max(0, s.modTankSec - usedDt);
@@ -357,13 +360,19 @@ export class PodPhysics {
       }
     }
 
-    const nitroPowerAdd = s.nitroActive ? POD_CONFIG.nitroPowerAdd * nitroFrac : 0;
+    const nitroPowerMult = s.nitroActive
+      ? 1 + (POD_CONFIG.nitroPowerMult - 1) * nitroFrac
+      : 1.0;
     const effectiveTargetLeft = s.overheatedLeft
       ? 0
-      : input.targetLeft + nitroPowerAdd;
+      : input.targetLeft > 0
+        ? input.targetLeft * nitroPowerMult
+        : input.targetLeft;
     const effectiveTargetRight = s.overheatedRight
       ? 0
-      : input.targetRight + nitroPowerAdd;
+      : input.targetRight > 0
+        ? input.targetRight * nitroPowerMult
+        : input.targetRight;
 
     // Still rev visually during countdown when not overheated
     s.pLeft = this.spoolEngine(s.pLeft, effectiveTargetLeft, dt);
@@ -610,14 +619,11 @@ export class PodPhysics {
         }
       }
 
-      const nitroDragScale = 1 - nitroFrac;
       const quadDragEff =
-        (POD_CONFIG.quadDrag / perfMult) *
-        (1 - 0.48 * s.landingBoost) *
-        nitroDragScale;
+        (POD_CONFIG.quadDrag / perfMult) * (1 - 0.48 * s.landingBoost);
 
       const dragAccel =
-        POD_CONFIG.linearDrag * terrainDragMult * vFwd * nitroDragScale +
+        POD_CONFIG.linearDrag * terrainDragMult * vFwd +
         quadDragEff * vFwd * Math.abs(vFwd) +
         POD_CONFIG.slideSpeedScrub * Math.abs(vLat) * Math.sign(vFwd);
 
@@ -635,13 +641,11 @@ export class PodPhysics {
       // asymmetric thrust both pushes forward and carves a curved arc through the air.
       vFwd += driveAccel * dt;
 
-      const nitroDragScale = 1 - nitroFrac;
       const airSpeed = Math.hypot(vFwd, vLat);
       const quadDragBase = POD_CONFIG.quadDrag / perfMult;
       const airFwdDragRate =
-        (POD_CONFIG.linearDrag * POD_CONFIG.airborneLinearDragMult +
-          quadDragBase * POD_CONFIG.airborneQuadDragMult * airSpeed) *
-        nitroDragScale;
+        POD_CONFIG.linearDrag * POD_CONFIG.airborneLinearDragMult +
+        quadDragBase * POD_CONFIG.airborneQuadDragMult * airSpeed;
       const airLatDragRate =
         POD_CONFIG.airborneLateralLinearDrag +
         quadDragBase * POD_CONFIG.airborneLateralQuadDragMult * airSpeed;

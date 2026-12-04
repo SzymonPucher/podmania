@@ -74,7 +74,7 @@ export const POD_CONFIG = {
   cooledWeightScale: 0.97, // -3% acceleration and max speed from base
   flyingSpeedScale: 0.95, // -5% from new base (preserves exact legacy Flying Engines performance)
   nitroTankSec: 10.0,
-  nitroPowerAdd: 0.5, // +50% power to both boosters
+  nitroPowerMult: 2.0, // 2x applied forward engine power (e.g. 200% at 100%, 140% at 70%)
   nitroOverheatRate: 14.0, // +14% heat/s regardless of applied power
   nitroHullDamageRate: 2.5, // 2.5% hull/s (up to 25% for full 10s tank)
   coolantTankSec: 10.0,
@@ -107,9 +107,9 @@ export const POD_MODIFICATIONS: PodModificationDef[] = [
     shortName: 'Nitro Boosters',
     tag: 'Mod 01 · Hold Space',
     accentColor: '#f97316',
-    summary: '10s pressurized nitro tank for uncapped twin-booster surge (refills each lap).',
+    summary: '10s pressurized nitro tank multiplying active engine thrust by 2x (refills each lap).',
     bonuses: [
-      'Hold Space (10s tank, multi-burst): +50% power & no upper speed cap while active',
+      'Hold Space (10s tank, multi-burst): 2x applied engine power (200% at 100%, 140% at 70%)',
       'Full tank refill when advancing to the next lap on multi-lap tracks',
     ],
     drawbacks: [
