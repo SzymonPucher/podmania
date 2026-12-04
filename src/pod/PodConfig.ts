@@ -1,10 +1,10 @@
 import type { PodModificationDef, PodModificationId } from '../types';
 
 export const POD_CONFIG = {
-  // Propulsion & Drag (hits ~376 km/h = 104.4 m/s at 100% + 100%)
-  maxForwardAccel: 44.2,
+  // Propulsion & Drag (base 100% hits ~396 km/h = 109.9 m/s; Flying's 0.95 scale preserves exact 376 km/h)
+  maxForwardAccel: 44.2 / 0.95,
   linearDrag: 0.12,
-  quadDrag: 0.0029,
+  quadDrag: 0.0029 * 0.95,
   spoolUpRate: 11.0,
   spoolDownRate: 8.5,
   reverseSnapRate: 14.0,
@@ -50,12 +50,15 @@ export const POD_CONFIG = {
   vectoredGroundLiftAccel: 42.0,
 
   // Landing Impact & Boost Rewards
-  minAirTimeForLandingCheck: 0.30,
+  minAirTimeForLandingCheck: 0.20,
+  flyingMinAirTimeForLandingCheck: 0.30,
   safeImpactSpeed: 10.5,
   vectorBoostBaseAddMs: 19.0,
-  vectorBoostBigJumpAddMs: 13.0,
-  vectorBoostDurationSec: 1.85,
-  vectorBoostExtraAccel: 28.0,
+  vectorBoostBigJumpAddMs: 24.0,
+  vectorBoostDurationSec: 2.5,
+  vectorBoostExtraAccel: 38.0,
+  cooledVectorBoostScale: 0.5, // Cooled Engines receive 50% of Stock's Vector Landing Boost
+  nitroVectorBoostScale: 0.3, // Nitro Boosters receive 30% of Stock's Vector Landing Boost
   damagePerExcessSpeedSq: 0.24,
   // Engine Overheat & Cooldown (% per second on 0..100 scale)
   overheatRate100: 10.0,
@@ -68,13 +71,17 @@ export const POD_CONFIG = {
   glacierCoolRateMult: 1.5, // 50% faster engine cooldown on ice/snow maps
 
   // Pod Modifications
-  modWeightScale: 0.95, // -5% acceleration and max speed for tank mods
-  nitroTankSec: 5.0,
-  nitroPowerAdd: 0.5, // +50% power to both boosters
-  nitroOverheatRate: 20.0, // +20% heat/s regardless of applied power
-  nitroHullDamageRate: 5.0, // 5% hull/s (up to 25% for full 5s tank)
-  coolantTankSec: 5.0,
+  nitroWeightScale: 0.95, // -5% acceleration and max speed from base
+  cooledWeightScale: 0.97, // -3% acceleration and max speed from base
+  flyingSpeedScale: 0.95, // -5% from new base (preserves exact legacy Flying Engines performance)
+  nitroTankSec: 10.0,
+  nitroPowerMult: 2.0, // 2x applied forward engine power (e.g. 200% at 100%, 140% at 70%)
+  nitroOverheatRate: 14.0, // +14% heat/s regardless of applied power
+  nitroHullDamageRate: 2.5, // 2.5% hull/s (up to 25% for full 10s tank)
+  coolantTankSec: 10.0,
   coolantCoolRate: 30.0, // -30% heat/s stacked on top of engine power modifiers
+  cooledPassiveHeatRateMult: 0.90, // -10% passive heat buildup
+  cooledPassiveCoolRateMult: 1.10, // +10% passive cooling rate
 
   // Wall Collision
   wallCollisionRadius: 2.1,
@@ -114,14 +121,15 @@ export const POD_MODIFICATIONS: PodModificationDef[] = [
     shortName: 'Nitro Boosters',
     tag: 'Mod 01 · Hold Space',
     accentColor: '#f97316',
-    summary: '5s pressurized nitro tank usable in bursts for raw twin-booster surge.',
+    summary: '10s pressurized nitro tank multiplying active engine thrust by 2x (refills each lap).',
     bonuses: [
-      'Hold Space (5s tank, multi-burst): +50% power to both boosters',
+      'Hold Space (10s tank, multi-burst): 2x applied engine power (200% at 100%, 140% at 70%)',
+      'Full tank refill when advancing to the next lap on multi-lap tracks',
+      '30% Vector Landing Boost on proper landing',
     ],
     drawbacks: [
       '-5% overall acceleration & max speed (weight)',
-      '+20%/s booster heat while active (regardless of throttle)',
-      '-5%/s hull damage while active (up to 25% full tank)',
+      '+14%/s booster heat & -2.5%/s hull damage while active (25% full tank)',
     ],
     usesSpace: true,
     tankSeconds: POD_CONFIG.nitroTankSec,
@@ -132,13 +140,14 @@ export const POD_MODIFICATIONS: PodModificationDef[] = [
     shortName: 'Cooled Engines',
     tag: 'Mod 02 · Hold Space',
     accentColor: '#38bdf8',
-    summary: '5s liquid cryo-coolant injection to sustain peak throttle without overheating.',
+    summary: 'Passive thermal shielding plus 10s liquid cryo-coolant (refills each lap).',
     bonuses: [
-      'Hold Space (5s tank, multi-burst): -30%/s heat on both engines',
-      'Stacks directly on top of active engine power heat/cool rates',
+      'Passive: 10% slower heat buildup & 10% faster engine cooling',
+      'Hold Space (10s tank, multi-burst): -30%/s heat on both engines (refills on new lap)',
+      '50% Vector Landing Boost on proper landing',
     ],
     drawbacks: [
-      '-5% overall acceleration & max speed (weight)',
+      '-3% overall acceleration & max speed (weight)',
     ],
     usesSpace: true,
     tankSeconds: POD_CONFIG.coolantTankSec,
@@ -152,9 +161,11 @@ export const POD_MODIFICATIONS: PodModificationDef[] = [
     summary: 'Stabilized aero-turbines built to fire safely and cleanly through big air.',
     bonuses: [
       'Zero airborne engine damage — fire thrusters freely to steer & accelerate mid-air',
+      'Utilize low-drag airborne speed gains to push well past grounded top speed in mid-air',
       'No 0.2s engine cut needed before landing (keep engines on to land safely)',
     ],
     drawbacks: [
+      '-5% base acceleration & max speed',
       'No speed boost on proper landing',
     ],
     usesSpace: false,

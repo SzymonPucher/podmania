@@ -18,6 +18,7 @@ export interface PhysicsStateSnapshot {
 
 export class PodPhysics {
   public readonly state: PodTelemetry;
+  public readonly renderState: PodTelemetry;
   public readonly lastWreckInfo: WreckImpactInfo;
 
   private modification: PodModificationId = 'none';
@@ -70,6 +71,34 @@ export class PodPhysics {
   private readonly preStepVel = new THREE.Vector3();
   private readonly preWallVel = new THREE.Vector3();
   private readonly wreckNormal = new THREE.Vector3(0, 1, 0);
+
+  // Previous-step visual pose for fixed-timestep render interpolation (zero-allocation)
+  private readonly prevRenderPos = new THREE.Vector3();
+  private prevRenderYaw = 0;
+  private prevRenderPitch = 0;
+  private prevRenderRoll = 0;
+  private prevRenderCockpitYaw = 0;
+  private prevRenderCockpitRoll = 0;
+  private prevRenderCockpitVert = 0;
+  private prevRenderCockpitLat = 0;
+  private prevRenderCockpitPitch = 0;
+  private prevRenderCockpitLong = 0;
+  private readonly prevRenderEngineLeft: EngineMotionOffset = {
+    x: 0,
+    y: 0,
+    z: 0,
+    pitch: 0,
+    yaw: 0,
+    roll: 0,
+  };
+  private readonly prevRenderEngineRight: EngineMotionOffset = {
+    x: 0,
+    y: 0,
+    z: 0,
+    pitch: 0,
+    yaw: 0,
+    roll: 0,
+  };
 
   constructor() {
     this.lastWreckInfo = {
@@ -130,6 +159,13 @@ export class PodPhysics {
       modTankMaxSec: 0,
       nitroActive: false,
       coolantActive: false,
+    };
+    this.renderState = {
+      ...this.state,
+      pos: this.state.pos.clone(),
+      vel: this.state.vel.clone(),
+      engineLeftOffset: { ...this.state.engineLeftOffset },
+      engineRightOffset: { ...this.state.engineRightOffset },
     };
   }
 
@@ -228,6 +264,118 @@ export class PodPhysics {
     this.wallBounceCooldown = 0;
     this.wallGripGraceTimer = 0;
     this.wallSlideFxCooldown = 0;
+
+    this.capturePrevRenderPose();
+    this.updateRenderState(1);
+  }
+
+  private capturePrevRenderPose(): void {
+    const s = this.state;
+    this.prevRenderPos.copy(s.pos);
+    this.prevRenderYaw = s.yaw;
+    this.prevRenderPitch = s.pitch;
+    this.prevRenderRoll = s.roll;
+    this.prevRenderCockpitYaw = s.cockpitYawOffset;
+    this.prevRenderCockpitRoll = s.cockpitRollOffset;
+    this.prevRenderCockpitVert = s.cockpitVertOffset;
+    this.prevRenderCockpitLat = s.cockpitLatOffset;
+    this.prevRenderCockpitPitch = s.cockpitPitchOffset;
+    this.prevRenderCockpitLong = s.cockpitLongOffset;
+    this.copyEngineMotion(this.prevRenderEngineLeft, s.engineLeftOffset);
+    this.copyEngineMotion(this.prevRenderEngineRight, s.engineRightOffset);
+  }
+
+  private copyEngineMotion(dst: EngineMotionOffset, src: EngineMotionOffset): void {
+    dst.x = src.x;
+    dst.y = src.y;
+    dst.z = src.z;
+    dst.pitch = src.pitch;
+    dst.yaw = src.yaw;
+    dst.roll = src.roll;
+  }
+
+  private lerpEngineMotion(
+    dst: EngineMotionOffset,
+    a: EngineMotionOffset,
+    b: EngineMotionOffset,
+    t: number
+  ): void {
+    dst.x = a.x + (b.x - a.x) * t;
+    dst.y = a.y + (b.y - a.y) * t;
+    dst.z = a.z + (b.z - a.z) * t;
+    dst.pitch = a.pitch + (b.pitch - a.pitch) * t;
+    dst.yaw = a.yaw + (b.yaw - a.yaw) * t;
+    dst.roll = a.roll + (b.roll - a.roll) * t;
+  }
+
+  public updateRenderState(alpha: number): PodTelemetry {
+    const t = THREE.MathUtils.clamp(alpha, 0, 1);
+    const s = this.state;
+    const r = this.renderState;
+
+    r.pos.lerpVectors(this.prevRenderPos, s.pos, t);
+    r.vel.copy(s.vel);
+
+    // Shortest-angle yaw interpolation
+    let yawDelta = (s.yaw - this.prevRenderYaw) % (Math.PI * 2);
+    if (yawDelta > Math.PI) yawDelta -= Math.PI * 2;
+    else if (yawDelta < -Math.PI) yawDelta += Math.PI * 2;
+    r.yaw = this.prevRenderYaw + yawDelta * t;
+
+    r.pitch = this.prevRenderPitch + (s.pitch - this.prevRenderPitch) * t;
+    r.roll = this.prevRenderRoll + (s.roll - this.prevRenderRoll) * t;
+    r.omegaYaw = s.omegaYaw;
+
+    r.pLeft = s.pLeft;
+    r.pRight = s.pRight;
+    r.heatLeft = s.heatLeft;
+    r.heatRight = s.heatRight;
+    r.overheatedLeft = s.overheatedLeft;
+    r.overheatedRight = s.overheatedRight;
+    r.speedMs = s.speedMs;
+    r.speedKmh = s.speedKmh;
+    r.groundHeight = s.groundHeight;
+    r.clearance = s.clearance;
+    r.isGrounded = s.isGrounded;
+    r.airTime = s.airTime;
+    r.enginesOffTime = s.enginesOffTime;
+    r.coastReady = s.coastReady;
+    r.landingBoost = s.landingBoost;
+    r.airborneOverload = s.airborneOverload;
+    r.timeToImpact = s.timeToImpact;
+    r.hullIntegrity = s.hullIntegrity;
+
+    r.cockpitYawOffset =
+      this.prevRenderCockpitYaw + (s.cockpitYawOffset - this.prevRenderCockpitYaw) * t;
+    r.cockpitRollOffset =
+      this.prevRenderCockpitRoll + (s.cockpitRollOffset - this.prevRenderCockpitRoll) * t;
+    r.cockpitVertOffset =
+      this.prevRenderCockpitVert + (s.cockpitVertOffset - this.prevRenderCockpitVert) * t;
+    r.cockpitLatOffset =
+      this.prevRenderCockpitLat + (s.cockpitLatOffset - this.prevRenderCockpitLat) * t;
+    r.cockpitPitchOffset =
+      this.prevRenderCockpitPitch +
+      (s.cockpitPitchOffset - this.prevRenderCockpitPitch) * t;
+    r.cockpitLongOffset =
+      this.prevRenderCockpitLong + (s.cockpitLongOffset - this.prevRenderCockpitLong) * t;
+    r.cockpitLatVel = s.cockpitLatVel;
+    r.cockpitVertVel = s.cockpitVertVel;
+
+    this.lerpEngineMotion(r.engineLeftOffset, this.prevRenderEngineLeft, s.engineLeftOffset, t);
+    this.lerpEngineMotion(r.engineRightOffset, this.prevRenderEngineRight, s.engineRightOffset, t);
+
+    r.lastLandingEvent = s.lastLandingEvent;
+    r.lastLandingDamage = s.lastLandingDamage;
+    r.lastLandingBoostKmh = s.lastLandingBoostKmh;
+    r.lastOverheatDamage = s.lastOverheatDamage;
+    r.lastImpactPan = s.lastImpactPan;
+    r.modification = s.modification;
+    r.modTankSec = s.modTankSec;
+    r.modTankMaxSec = s.modTankMaxSec;
+    r.nitroActive = s.nitroActive;
+    r.coolantActive = s.coolantActive;
+
+    return r;
   }
 
   public step(
@@ -239,6 +387,7 @@ export class PodPhysics {
   ): void {
     const s = this.state;
     const wasAlive = s.hullIntegrity > 0;
+    this.capturePrevRenderPose();
     this.preStepPos.copy(s.pos);
     this.preStepVel.copy(s.vel);
     const pLeftBefore = s.pLeft;
@@ -267,18 +416,30 @@ export class PodPhysics {
     const isNitroMod = this.modification === 'nitro';
     const isCooledMod = this.modification === 'cooled';
     const isFlyingMod = this.modification === 'flying';
-    const weightMult = isNitroMod || isCooledMod ? POD_CONFIG.modWeightScale : 1.0;
-    const perfMult = weightMult * hullPerfScale;
+    const modSpeedScale = isNitroMod
+      ? POD_CONFIG.nitroWeightScale
+      : isCooledMod
+        ? POD_CONFIG.cooledWeightScale
+        : isFlyingMod
+          ? POD_CONFIG.flyingSpeedScale
+          : 1.0;
+    const perfMult = modSpeedScale * hullPerfScale;
+    const minAirTime = isFlyingMod
+      ? POD_CONFIG.flyingMinAirTimeForLandingCheck
+      : POD_CONFIG.minAirTimeForLandingCheck;
 
     // 0. Active Modification Tanks (Spacebar)
     let nitroFrac = 0;
     let coolantFrac = 0;
+    const hasForwardNitroTarget =
+      (input.targetLeft > 0 && !s.overheatedLeft) ||
+      (input.targetRight > 0 && !s.overheatedRight);
     if (
       isNitroMod &&
       driveEnabled &&
       input.spaceHeld &&
       s.modTankSec > 0 &&
-      (!s.overheatedLeft || !s.overheatedRight)
+      hasForwardNitroTarget
     ) {
       const usedDt = Math.min(dt, s.modTankSec);
       s.modTankSec = Math.max(0, s.modTankSec - usedDt);
@@ -314,8 +475,12 @@ export class PodPhysics {
       : 0;
 
     const isColdBiome = track.biome === 'glacier';
-    const heatRateMult = isColdBiome ? POD_CONFIG.glacierHeatRateMult : 1.0;
-    const coolRateMult = isColdBiome ? POD_CONFIG.glacierCoolRateMult : 1.0;
+    const heatRateMult =
+      (isColdBiome ? POD_CONFIG.glacierHeatRateMult : 1.0) *
+      (isCooledMod ? POD_CONFIG.cooledPassiveHeatRateMult : 1.0);
+    const coolRateMult =
+      (isColdBiome ? POD_CONFIG.glacierCoolRateMult : 1.0) *
+      (isCooledMod ? POD_CONFIG.cooledPassiveCoolRateMult : 1.0);
 
     // 1. Per-Engine Overheat & Spooling (overheated engine forced idle until cooled to 70%)
     const leftHeatState = this.updateEngineHeat(
@@ -357,13 +522,19 @@ export class PodPhysics {
       }
     }
 
-    const nitroPowerAdd = s.nitroActive ? POD_CONFIG.nitroPowerAdd * nitroFrac : 0;
+    const nitroPowerMult = s.nitroActive
+      ? 1 + (POD_CONFIG.nitroPowerMult - 1) * nitroFrac
+      : 1.0;
     const effectiveTargetLeft = s.overheatedLeft
       ? 0
-      : input.targetLeft + nitroPowerAdd;
+      : input.targetLeft > 0
+        ? input.targetLeft * nitroPowerMult
+        : input.targetLeft;
     const effectiveTargetRight = s.overheatedRight
       ? 0
-      : input.targetRight + nitroPowerAdd;
+      : input.targetRight > 0
+        ? input.targetRight * nitroPowerMult
+        : input.targetRight;
 
     // Still rev visually during countdown when not overheated
     s.pLeft = this.spoolEngine(s.pLeft, effectiveTargetLeft, dt);
@@ -474,7 +645,7 @@ export class PodPhysics {
     const touchdownHeight = POD_CONFIG.hoverHeight * 1.22;
     const withinRepulsor = h <= POD_CONFIG.maxRepulsorReach;
     const stillPlungingFromJump =
-      s.airTime >= POD_CONFIG.minAirTimeForLandingCheck &&
+      s.airTime >= minAirTime &&
       h > touchdownHeight &&
       hDot < -1.5;
 
@@ -735,10 +906,10 @@ export class PodPhysics {
       }
     } else if (
       !wasGrounded ||
-      (s.airTime >= POD_CONFIG.minAirTimeForLandingCheck && h <= touchdownHeight)
+      (s.airTime >= minAirTime && h <= touchdownHeight)
     ) {
       // Touchdown Resolution
-      if (s.airTime >= POD_CONFIG.minAirTimeForLandingCheck) {
+      if (s.airTime >= minAirTime) {
         const currentImpactSpeed = -(
           s.vel.x * this.tmpNormal.x +
           s.vel.y * this.tmpNormal.y +
@@ -788,9 +959,14 @@ export class PodPhysics {
           }
         } else if (s.coastReady && effectiveIgnitionThrust > 0) {
           // Coasted with both engines off >= 0.2s and activated both right before ground:
-          // Zero damage + huge speed boost!
+          // Stock = 100% Vector Boost, Cooled = 50% Vector Boost, Nitro = 30% Vector Boost.
+          const boostModScale = isNitroMod
+            ? POD_CONFIG.nitroVectorBoostScale
+            : isCooledMod
+              ? POD_CONFIG.cooledVectorBoostScale
+              : 1.0;
           const jumpScale = THREE.MathUtils.clamp(
-            (s.airTime - POD_CONFIG.minAirTimeForLandingCheck) / 1.25,
+            (s.airTime - minAirTime) / 1.8,
             0.25,
             1.0
           );
@@ -802,7 +978,8 @@ export class PodPhysics {
           const addSpeedMs =
             (POD_CONFIG.vectorBoostBaseAddMs +
               jumpScale * POD_CONFIG.vectorBoostBigJumpAddMs) *
-            thrustScale;
+            thrustScale *
+            boostModScale;
 
           vFwd = Math.max(vFwd, 36) + addSpeedMs;
           s.vel.x = this.tmpForward.x * vFwd + this.tmpRight.x * (vLat * 0.35);
@@ -816,7 +993,7 @@ export class PodPhysics {
 
           s.pLeft = Math.max(s.pLeft, effectiveIgnitionThrust);
           s.pRight = Math.max(s.pRight, effectiveIgnitionThrust);
-          s.landingBoost = Math.max(s.landingBoost, thrustScale);
+          s.landingBoost = Math.max(s.landingBoost, thrustScale * boostModScale);
 
           s.lastLandingEvent = 'vector_boost';
           s.lastLandingBoostKmh = Math.round(addSpeedMs * 3.6);

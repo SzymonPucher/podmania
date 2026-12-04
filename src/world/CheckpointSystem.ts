@@ -138,6 +138,10 @@ export class CheckpointSystem {
     };
   }
 
+  public setLastSnapshotTank(modTankSec: number): void {
+    this.lastSnapshot.modTankSec = modTankSec;
+  }
+
   public getCurrentCpNumber(): number {
     return Math.min(this.nextCpIndex, this.totalCheckpoints);
   }
