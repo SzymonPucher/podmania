@@ -18,6 +18,7 @@ export interface PhysicsStateSnapshot {
 
 export class PodPhysics {
   public readonly state: PodTelemetry;
+  public readonly renderState: PodTelemetry;
   public readonly lastWreckInfo: WreckImpactInfo;
 
   private modification: PodModificationId = 'none';
@@ -70,6 +71,34 @@ export class PodPhysics {
   private readonly preStepVel = new THREE.Vector3();
   private readonly preWallVel = new THREE.Vector3();
   private readonly wreckNormal = new THREE.Vector3(0, 1, 0);
+
+  // Previous-step visual pose for fixed-timestep render interpolation (zero-allocation)
+  private readonly prevRenderPos = new THREE.Vector3();
+  private prevRenderYaw = 0;
+  private prevRenderPitch = 0;
+  private prevRenderRoll = 0;
+  private prevRenderCockpitYaw = 0;
+  private prevRenderCockpitRoll = 0;
+  private prevRenderCockpitVert = 0;
+  private prevRenderCockpitLat = 0;
+  private prevRenderCockpitPitch = 0;
+  private prevRenderCockpitLong = 0;
+  private readonly prevRenderEngineLeft: EngineMotionOffset = {
+    x: 0,
+    y: 0,
+    z: 0,
+    pitch: 0,
+    yaw: 0,
+    roll: 0,
+  };
+  private readonly prevRenderEngineRight: EngineMotionOffset = {
+    x: 0,
+    y: 0,
+    z: 0,
+    pitch: 0,
+    yaw: 0,
+    roll: 0,
+  };
 
   constructor() {
     this.lastWreckInfo = {
@@ -130,6 +159,13 @@ export class PodPhysics {
       modTankMaxSec: 0,
       nitroActive: false,
       coolantActive: false,
+    };
+    this.renderState = {
+      ...this.state,
+      pos: this.state.pos.clone(),
+      vel: this.state.vel.clone(),
+      engineLeftOffset: { ...this.state.engineLeftOffset },
+      engineRightOffset: { ...this.state.engineRightOffset },
     };
   }
 
@@ -228,6 +264,118 @@ export class PodPhysics {
     this.wallBounceCooldown = 0;
     this.wallGripGraceTimer = 0;
     this.wallSlideFxCooldown = 0;
+
+    this.capturePrevRenderPose();
+    this.updateRenderState(1);
+  }
+
+  private capturePrevRenderPose(): void {
+    const s = this.state;
+    this.prevRenderPos.copy(s.pos);
+    this.prevRenderYaw = s.yaw;
+    this.prevRenderPitch = s.pitch;
+    this.prevRenderRoll = s.roll;
+    this.prevRenderCockpitYaw = s.cockpitYawOffset;
+    this.prevRenderCockpitRoll = s.cockpitRollOffset;
+    this.prevRenderCockpitVert = s.cockpitVertOffset;
+    this.prevRenderCockpitLat = s.cockpitLatOffset;
+    this.prevRenderCockpitPitch = s.cockpitPitchOffset;
+    this.prevRenderCockpitLong = s.cockpitLongOffset;
+    this.copyEngineMotion(this.prevRenderEngineLeft, s.engineLeftOffset);
+    this.copyEngineMotion(this.prevRenderEngineRight, s.engineRightOffset);
+  }
+
+  private copyEngineMotion(dst: EngineMotionOffset, src: EngineMotionOffset): void {
+    dst.x = src.x;
+    dst.y = src.y;
+    dst.z = src.z;
+    dst.pitch = src.pitch;
+    dst.yaw = src.yaw;
+    dst.roll = src.roll;
+  }
+
+  private lerpEngineMotion(
+    dst: EngineMotionOffset,
+    a: EngineMotionOffset,
+    b: EngineMotionOffset,
+    t: number
+  ): void {
+    dst.x = a.x + (b.x - a.x) * t;
+    dst.y = a.y + (b.y - a.y) * t;
+    dst.z = a.z + (b.z - a.z) * t;
+    dst.pitch = a.pitch + (b.pitch - a.pitch) * t;
+    dst.yaw = a.yaw + (b.yaw - a.yaw) * t;
+    dst.roll = a.roll + (b.roll - a.roll) * t;
+  }
+
+  public updateRenderState(alpha: number): PodTelemetry {
+    const t = THREE.MathUtils.clamp(alpha, 0, 1);
+    const s = this.state;
+    const r = this.renderState;
+
+    r.pos.lerpVectors(this.prevRenderPos, s.pos, t);
+    r.vel.copy(s.vel);
+
+    // Shortest-angle yaw interpolation
+    let yawDelta = (s.yaw - this.prevRenderYaw) % (Math.PI * 2);
+    if (yawDelta > Math.PI) yawDelta -= Math.PI * 2;
+    else if (yawDelta < -Math.PI) yawDelta += Math.PI * 2;
+    r.yaw = this.prevRenderYaw + yawDelta * t;
+
+    r.pitch = this.prevRenderPitch + (s.pitch - this.prevRenderPitch) * t;
+    r.roll = this.prevRenderRoll + (s.roll - this.prevRenderRoll) * t;
+    r.omegaYaw = s.omegaYaw;
+
+    r.pLeft = s.pLeft;
+    r.pRight = s.pRight;
+    r.heatLeft = s.heatLeft;
+    r.heatRight = s.heatRight;
+    r.overheatedLeft = s.overheatedLeft;
+    r.overheatedRight = s.overheatedRight;
+    r.speedMs = s.speedMs;
+    r.speedKmh = s.speedKmh;
+    r.groundHeight = s.groundHeight;
+    r.clearance = s.clearance;
+    r.isGrounded = s.isGrounded;
+    r.airTime = s.airTime;
+    r.enginesOffTime = s.enginesOffTime;
+    r.coastReady = s.coastReady;
+    r.landingBoost = s.landingBoost;
+    r.airborneOverload = s.airborneOverload;
+    r.timeToImpact = s.timeToImpact;
+    r.hullIntegrity = s.hullIntegrity;
+
+    r.cockpitYawOffset =
+      this.prevRenderCockpitYaw + (s.cockpitYawOffset - this.prevRenderCockpitYaw) * t;
+    r.cockpitRollOffset =
+      this.prevRenderCockpitRoll + (s.cockpitRollOffset - this.prevRenderCockpitRoll) * t;
+    r.cockpitVertOffset =
+      this.prevRenderCockpitVert + (s.cockpitVertOffset - this.prevRenderCockpitVert) * t;
+    r.cockpitLatOffset =
+      this.prevRenderCockpitLat + (s.cockpitLatOffset - this.prevRenderCockpitLat) * t;
+    r.cockpitPitchOffset =
+      this.prevRenderCockpitPitch +
+      (s.cockpitPitchOffset - this.prevRenderCockpitPitch) * t;
+    r.cockpitLongOffset =
+      this.prevRenderCockpitLong + (s.cockpitLongOffset - this.prevRenderCockpitLong) * t;
+    r.cockpitLatVel = s.cockpitLatVel;
+    r.cockpitVertVel = s.cockpitVertVel;
+
+    this.lerpEngineMotion(r.engineLeftOffset, this.prevRenderEngineLeft, s.engineLeftOffset, t);
+    this.lerpEngineMotion(r.engineRightOffset, this.prevRenderEngineRight, s.engineRightOffset, t);
+
+    r.lastLandingEvent = s.lastLandingEvent;
+    r.lastLandingDamage = s.lastLandingDamage;
+    r.lastLandingBoostKmh = s.lastLandingBoostKmh;
+    r.lastOverheatDamage = s.lastOverheatDamage;
+    r.lastImpactPan = s.lastImpactPan;
+    r.modification = s.modification;
+    r.modTankSec = s.modTankSec;
+    r.modTankMaxSec = s.modTankMaxSec;
+    r.nitroActive = s.nitroActive;
+    r.coolantActive = s.coolantActive;
+
+    return r;
   }
 
   public step(
@@ -239,6 +387,7 @@ export class PodPhysics {
   ): void {
     const s = this.state;
     const wasAlive = s.hullIntegrity > 0;
+    this.capturePrevRenderPose();
     this.preStepPos.copy(s.pos);
     this.preStepVel.copy(s.vel);
     const pLeftBefore = s.pLeft;

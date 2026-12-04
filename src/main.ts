@@ -1202,21 +1202,26 @@ class PodManiaApp {
 
       if (this.raceState === 'COUNTDOWN' || this.raceState === 'RACING') {
         const st = this.physics.state;
-        const nearSlice = this.track.findNearestSlice(st.pos.x, st.pos.z, st.pos.y);
+        const renderSt = this.physics.updateRenderState(this.accumulator / FIXED_DT);
+        const nearSlice = this.track.findNearestSlice(
+          renderSt.pos.x,
+          renderSt.pos.z,
+          renderSt.pos.y
+        );
         const lateralOffset =
-          (st.pos.x - nearSlice.center.x) * nearSlice.right.x +
-          (st.pos.z - nearSlice.center.z) * nearSlice.right.z;
-        this.podMesh.update(st, dt, this.elapsedTime);
-        this.podVfx.update(st, dt, {
+          (renderSt.pos.x - nearSlice.center.x) * nearSlice.right.x +
+          (renderSt.pos.z - nearSlice.center.z) * nearSlice.right.z;
+        this.podMesh.update(renderSt, dt, this.elapsedTime);
+        this.podVfx.update(renderSt, dt, {
           feature: nearSlice.feature,
           lateralOffset,
           canyonWidth: nearSlice.canyonWidth,
           distance: nearSlice.distance,
         });
-        this.chaseCam.update(this.camera, st, dt);
+        this.chaseCam.update(this.camera, renderSt, dt);
         const inCave = nearSlice.feature === 'cave' || nearSlice.feature === 'stalactite_corridor';
-        this.track.update(st.pos, this.elapsedTime, dt);
-        this.env.update(st.pos, inCave, this.elapsedTime, dt);
+        this.track.update(renderSt.pos, this.elapsedTime, dt);
+        this.env.update(renderSt.pos, inCave, this.elapsedTime, dt);
         this.audio.updateEngines(
           st.pLeft,
           st.pRight,
