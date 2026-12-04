@@ -1581,10 +1581,7 @@ export class HudController {
           !bothEnginesActive
         ) {
           this.eventBadgeEl.dataset.livePrompt = '1';
-          this.eventBadgeEl.textContent =
-            t.modification === 'nitro'
-              ? 'ENGINES ON NOW — LAND!'
-              : 'ENGINES ON NOW — BOOST!';
+          this.eventBadgeEl.textContent = 'ENGINES ON NOW — BOOST!';
           this.eventBadgeEl.className = 'event-badge badge-vector-prompt';
         } else if (!t.coastReady && (input.targetLeft > 0 || input.targetRight > 0)) {
           this.eventBadgeEl.dataset.livePrompt = '1';

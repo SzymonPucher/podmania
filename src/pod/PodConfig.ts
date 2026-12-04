@@ -58,6 +58,7 @@ export const POD_CONFIG = {
   vectorBoostDurationSec: 2.5,
   vectorBoostExtraAccel: 38.0,
   cooledVectorBoostScale: 0.5, // Cooled Engines receive 50% of Stock's Vector Landing Boost
+  nitroVectorBoostScale: 0.3, // Nitro Boosters receive 30% of Stock's Vector Landing Boost
   damagePerExcessSpeedSq: 0.24,
   // Engine Overheat & Cooldown (% per second on 0..100 scale)
   overheatRate100: 10.0,
@@ -111,10 +112,10 @@ export const POD_MODIFICATIONS: PodModificationDef[] = [
     bonuses: [
       'Hold Space (10s tank, multi-burst): 2x applied engine power (200% at 100%, 140% at 70%)',
       'Full tank refill when advancing to the next lap on multi-lap tracks',
+      '30% Vector Landing Boost on proper landing',
     ],
     drawbacks: [
       '-5% overall acceleration & max speed (weight)',
-      'No speed boost on proper landing',
       '+14%/s booster heat & -2.5%/s hull damage while active (25% full tank)',
     ],
     usesSpace: true,

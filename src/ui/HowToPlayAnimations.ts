@@ -165,7 +165,7 @@ export const HOW_TO_PLAY_TOPICS: HowToPlayTopic[] = [
       ],
       configs_nitro: [
         `<strong class="htp-bonus">${POD_CONFIG.nitroTankSec}s Nitro Tank (Lap Refill):</strong> <span class="htp-bonus">Hold <kbd>Space</kbd> (or <kbd>RB</kbd> / center mod zone) for <strong>${POD_CONFIG.nitroPowerMult}x applied engine power</strong> (e.g. 200% at 100%, 140% at 70%). Refills on each new lap.</span>`,
-        `<strong class="htp-tradeoff">Trade-off — Weight, Heat &amp; Landings:</strong> <span class="htp-tradeoff"><strong>-${Math.round((1 - POD_CONFIG.nitroWeightScale) * 100)}%</strong> base accel &amp; top speed, <strong>+${POD_CONFIG.nitroOverheatRate}%/s</strong> heat while active, and <strong>no Vector Landing Boost</strong>.</span>`,
+        `<strong class="htp-tradeoff">Trade-off — Weight, Heat &amp; Landings:</strong> <span class="htp-tradeoff"><strong>-${Math.round((1 - POD_CONFIG.nitroWeightScale) * 100)}%</strong> base accel &amp; top speed, <strong>+${POD_CONFIG.nitroOverheatRate}%/s</strong> heat while active, and <strong>${Math.round(POD_CONFIG.nitroVectorBoostScale * 100)}%</strong> Vector Landing Boost.</span>`,
         `<strong class="htp-tradeoff">Trade-off — Hull Burn:</strong> <span class="htp-tradeoff">Deals <strong>-${POD_CONFIG.nitroHullDamageRate}%/s</strong> hull damage while firing nitro (up to <strong>-${Math.round(POD_CONFIG.nitroHullDamageRate * POD_CONFIG.nitroTankSec)}%</strong> for a full tank) — use in controlled bursts.</span>`,
       ],
       configs_cooled: [
