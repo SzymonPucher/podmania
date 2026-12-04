@@ -159,24 +159,24 @@ export const HOW_TO_PLAY_TOPICS: HowToPlayTopic[] = [
     ],
     takeaways: {
       configs_stock: [
-        '<strong class="htp-bonus">Zero Weight Penalty:</strong> <span class="htp-bonus">Full <strong>100%</strong> base acceleration &amp; top speed (~376 km/h) — faster baseline than Nitro or Cooling pods.</span>',
-        '<strong class="htp-bonus">Full Vector Boost:</strong> <span class="htp-bonus">Executing a clean 0.2s mid-air cut + pre-touchdown flare grants the full <strong>Vector Landing Boost</strong>.</span>',
+        '<strong class="htp-bonus">Zero Weight Penalty:</strong> <span class="htp-bonus">Full <strong>100%</strong> base acceleration &amp; top speed (~396 km/h) — fastest baseline of all pods.</span>',
+        '<strong class="htp-bonus">Full Vector Boost:</strong> <span class="htp-bonus">Executing a clean 0.2s mid-air cut + pre-touchdown flare grants <strong>100% Vector Landing Boost</strong>.</span>',
         `<strong class="htp-tradeoff">Trade-off:</strong> <span class="htp-tradeoff">No <kbd>Space</kbd> / <kbd>RB</kbd> mod tank, and standard engines take airborne overload damage above <strong>${HIGH_AIR_CLEARANCE_M}m</strong>.</span>`,
       ],
       configs_nitro: [
-        `<strong class="htp-bonus">${POD_CONFIG.nitroTankSec}s Nitro Tank (Multi-Burst):</strong> <span class="htp-bonus">Hold <kbd>Space</kbd> (or <kbd>RB</kbd> / center mod zone) for <strong>+${Math.round(POD_CONFIG.nitroPowerAdd * 100)}% power</strong> to both boosters.</span>`,
-        `<strong class="htp-tradeoff">Trade-off — Weight &amp; Heat:</strong> <span class="htp-tradeoff">Carries a <strong>-${Math.round((1 - POD_CONFIG.modWeightScale) * 100)}%</strong> base accel &amp; top speed penalty and adds <strong>+${POD_CONFIG.nitroOverheatRate}%/s</strong> heat while active.</span>`,
-        `<strong class="htp-tradeoff">Trade-off — Hull Burn:</strong> <span class="htp-tradeoff">Deals <strong>-${POD_CONFIG.nitroHullDamageRate}%/s</strong> hull damage while firing nitro (up to <strong>-${Math.round(POD_CONFIG.nitroHullDamageRate * POD_CONFIG.nitroTankSec)}%</strong> for a full tank) — use in short bursts.</span>`,
+        `<strong class="htp-bonus">${POD_CONFIG.nitroTankSec}s Nitro Tank (Lap Refill):</strong> <span class="htp-bonus">Hold <kbd>Space</kbd> (or <kbd>RB</kbd> / center mod zone) for <strong>+${Math.round(POD_CONFIG.nitroPowerAdd * 100)}% power</strong> with <strong>no upper speed cap</strong> while active. Refills on each new lap.</span>`,
+        `<strong class="htp-tradeoff">Trade-off — Weight, Heat &amp; Landings:</strong> <span class="htp-tradeoff"><strong>-${Math.round((1 - POD_CONFIG.nitroWeightScale) * 100)}%</strong> base accel &amp; top speed, <strong>+${POD_CONFIG.nitroOverheatRate}%/s</strong> heat while active, and <strong>no Vector Landing Boost</strong>.</span>`,
+        `<strong class="htp-tradeoff">Trade-off — Hull Burn:</strong> <span class="htp-tradeoff">Deals <strong>-${POD_CONFIG.nitroHullDamageRate}%/s</strong> hull damage while firing nitro (up to <strong>-${Math.round(POD_CONFIG.nitroHullDamageRate * POD_CONFIG.nitroTankSec)}%</strong> for a full tank) — use in controlled bursts.</span>`,
       ],
       configs_cooled: [
-        `<strong class="htp-bonus">${POD_CONFIG.coolantTankSec}s Cryo-Coolant Tank (Multi-Burst):</strong> <span class="htp-bonus">Hold <kbd>Space</kbd> (or <kbd>RB</kbd> / center mod zone) for <strong>-${POD_CONFIG.coolantCoolRate}%/s</strong> heat on both engines.</span>`,
-        '<strong class="htp-bonus">Sustained Full Throttle:</strong> <span class="htp-bonus">Stacks directly on top of normal heat/cool rates so you can hold 100% thrust through long straights without overheating.</span>',
-        `<strong class="htp-tradeoff">Trade-off — Weight Penalty:</strong> <span class="htp-tradeoff">Carries a <strong>-${Math.round((1 - POD_CONFIG.modWeightScale) * 100)}%</strong> overall acceleration &amp; top speed penalty compared to Stock.</span>`,
+        `<strong class="htp-bonus">Passive Thermal Shielding:</strong> <span class="htp-bonus"><strong>-${Math.round((1 - POD_CONFIG.cooledPassiveHeatRateMult) * 100)}%</strong> slower heat buildup and <strong>+${Math.round((POD_CONFIG.cooledPassiveCoolRateMult - 1) * 100)}%</strong> faster passive cooling at all times.</span>`,
+        `<strong class="htp-bonus">${POD_CONFIG.coolantTankSec}s Cryo-Coolant Tank (Lap Refill):</strong> <span class="htp-bonus">Hold <kbd>Space</kbd> (or <kbd>RB</kbd> / center mod zone) for <strong>-${POD_CONFIG.coolantCoolRate}%/s</strong> heat on both engines. Refills on each new lap.</span>`,
+        `<strong class="htp-tradeoff">Trade-off — Weight &amp; Landings:</strong> <span class="htp-tradeoff"><strong>-${Math.round((1 - POD_CONFIG.cooledWeightScale) * 100)}%</strong> base acceleration &amp; top speed and <strong>${Math.round(POD_CONFIG.cooledVectorBoostScale * 100)}%</strong> Vector Landing Boost.</span>`,
       ],
       configs_flying: [
         '<strong class="htp-bonus">Zero Mid-Air Damage:</strong> <span class="htp-bonus">Stabilized aero-turbines let you fire thrusters freely in mid-air to steer and accelerate with <strong>0%</strong> overload damage.</span>',
         `<strong class="htp-bonus">No ${COAST_OFF_SEC}s Cooldown Needed:</strong> <span class="htp-bonus">Keep boosters on through jumps and land safely without cutting engines.</span>`,
-        '<strong class="htp-tradeoff">Trade-off — No Landing Boost:</strong> <span class="htp-tradeoff">Disables the <strong>Vector Landing Boost</strong> speed surge on touchdown that Stock, Nitro, and Cooling get.</span>',
+        `<strong class="htp-tradeoff">Trade-off — Speed &amp; Landings:</strong> <span class="htp-tradeoff"><strong>-${Math.round((1 - POD_CONFIG.flyingSpeedScale) * 100)}%</strong> base accel &amp; top speed (~376 km/h) and disables <strong>Vector Landing Boost</strong> on touchdown.</span>`,
       ],
     },
   },

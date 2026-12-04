@@ -1165,6 +1165,10 @@ class PodManiaApp {
             !cpRes.finished &&
             cpRes.splitTimeMs !== null
           ) {
+            if (st.modTankMaxSec > 0) {
+              st.modTankSec = st.modTankMaxSec;
+              this.checkpoints.setLastSnapshotTank(st.modTankSec);
+            }
             const pbSplits = this.storage.getCheckpointSplits(this.activeMap.id);
             const idx = (cpRes.splitIndex ?? 1) - 1;
             const refSplit =

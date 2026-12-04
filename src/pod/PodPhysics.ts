@@ -254,8 +254,17 @@ export class PodPhysics {
     const isNitroMod = this.modification === 'nitro';
     const isCooledMod = this.modification === 'cooled';
     const isFlyingMod = this.modification === 'flying';
-    const weightMult = isNitroMod || isCooledMod ? POD_CONFIG.modWeightScale : 1.0;
-    const perfMult = weightMult * hullPerfScale;
+    const modSpeedScale = isNitroMod
+      ? POD_CONFIG.nitroWeightScale
+      : isCooledMod
+        ? POD_CONFIG.cooledWeightScale
+        : isFlyingMod
+          ? POD_CONFIG.flyingSpeedScale
+          : 1.0;
+    const perfMult = modSpeedScale * hullPerfScale;
+    const minAirTime = isFlyingMod
+      ? POD_CONFIG.flyingMinAirTimeForLandingCheck
+      : POD_CONFIG.minAirTimeForLandingCheck;
 
     // 0. Active Modification Tanks (Spacebar)
     let nitroFrac = 0;
@@ -301,8 +310,12 @@ export class PodPhysics {
       : 0;
 
     const isColdBiome = track.biome === 'glacier';
-    const heatRateMult = isColdBiome ? POD_CONFIG.glacierHeatRateMult : 1.0;
-    const coolRateMult = isColdBiome ? POD_CONFIG.glacierCoolRateMult : 1.0;
+    const heatRateMult =
+      (isColdBiome ? POD_CONFIG.glacierHeatRateMult : 1.0) *
+      (isCooledMod ? POD_CONFIG.cooledPassiveHeatRateMult : 1.0);
+    const coolRateMult =
+      (isColdBiome ? POD_CONFIG.glacierCoolRateMult : 1.0) *
+      (isCooledMod ? POD_CONFIG.cooledPassiveCoolRateMult : 1.0);
 
     // 1. Per-Engine Overheat & Spooling (overheated engine forced idle until cooled to 70%)
     const leftHeatState = this.updateEngineHeat(
@@ -461,7 +474,7 @@ export class PodPhysics {
     const touchdownHeight = POD_CONFIG.hoverHeight * 1.22;
     const withinRepulsor = h <= POD_CONFIG.maxRepulsorReach;
     const stillPlungingFromJump =
-      s.airTime >= POD_CONFIG.minAirTimeForLandingCheck &&
+      s.airTime >= minAirTime &&
       h > touchdownHeight &&
       hDot < -1.5;
 
@@ -597,11 +610,14 @@ export class PodPhysics {
         }
       }
 
+      const nitroDragScale = 1 - nitroFrac;
       const quadDragEff =
-        (POD_CONFIG.quadDrag / perfMult) * (1 - 0.48 * s.landingBoost);
+        (POD_CONFIG.quadDrag / perfMult) *
+        (1 - 0.48 * s.landingBoost) *
+        nitroDragScale;
 
       const dragAccel =
-        POD_CONFIG.linearDrag * terrainDragMult * vFwd +
+        POD_CONFIG.linearDrag * terrainDragMult * vFwd * nitroDragScale +
         quadDragEff * vFwd * Math.abs(vFwd) +
         POD_CONFIG.slideSpeedScrub * Math.abs(vLat) * Math.sign(vFwd);
 
@@ -619,11 +635,13 @@ export class PodPhysics {
       // asymmetric thrust both pushes forward and carves a curved arc through the air.
       vFwd += driveAccel * dt;
 
+      const nitroDragScale = 1 - nitroFrac;
       const airSpeed = Math.hypot(vFwd, vLat);
       const quadDragBase = POD_CONFIG.quadDrag / perfMult;
       const airFwdDragRate =
-        POD_CONFIG.linearDrag * POD_CONFIG.airborneLinearDragMult +
-        quadDragBase * POD_CONFIG.airborneQuadDragMult * airSpeed;
+        (POD_CONFIG.linearDrag * POD_CONFIG.airborneLinearDragMult +
+          quadDragBase * POD_CONFIG.airborneQuadDragMult * airSpeed) *
+        nitroDragScale;
       const airLatDragRate =
         POD_CONFIG.airborneLateralLinearDrag +
         quadDragBase * POD_CONFIG.airborneLateralQuadDragMult * airSpeed;
@@ -712,10 +730,10 @@ export class PodPhysics {
       }
     } else if (
       !wasGrounded ||
-      (s.airTime >= POD_CONFIG.minAirTimeForLandingCheck && h <= touchdownHeight)
+      (s.airTime >= minAirTime && h <= touchdownHeight)
     ) {
       // Touchdown Resolution
-      if (s.airTime >= POD_CONFIG.minAirTimeForLandingCheck) {
+      if (s.airTime >= minAirTime) {
         const currentImpactSpeed = -(
           s.vel.x * this.tmpNormal.x +
           s.vel.y * this.tmpNormal.y +
@@ -765,38 +783,55 @@ export class PodPhysics {
           }
         } else if (s.coastReady && effectiveIgnitionThrust > 0) {
           // Coasted with both engines off >= 0.2s and activated both right before ground:
-          // Zero damage + huge speed boost!
-          const jumpScale = THREE.MathUtils.clamp(
-            (s.airTime - POD_CONFIG.minAirTimeForLandingCheck) / 1.25,
-            0.25,
-            1.0
-          );
-          const thrustScale = THREE.MathUtils.clamp(
-            0.45 + 0.55 * effectiveIgnitionThrust,
-            0.45,
-            1.0
-          );
-          const addSpeedMs =
-            (POD_CONFIG.vectorBoostBaseAddMs +
-              jumpScale * POD_CONFIG.vectorBoostBigJumpAddMs) *
-            thrustScale;
+          // Stock = 100% Vector Boost, Cooled = 50% Vector Boost, Nitro = safe damped landing (no boost).
+          if (isNitroMod) {
+            const targetSlopeVelY = vFwd * slopeTanY;
+            s.vel.y = Math.min(
+              targetSlopeVelY,
+              Math.max(s.vel.y * 0.2, targetSlopeVelY - 1.5)
+            );
+            s.vel.x = this.tmpForward.x * vFwd + this.tmpRight.x * (vLat * 0.5);
+            s.vel.z = this.tmpForward.z * vFwd + this.tmpRight.z * (vLat * 0.5);
+            s.pLeft = Math.max(s.pLeft, effectiveIgnitionThrust);
+            s.pRight = Math.max(s.pRight, effectiveIgnitionThrust);
+            if (rawImpactSpeed > POD_CONFIG.safeImpactSpeed * 0.7 || s.airTime >= 0.6) {
+              s.lastLandingEvent = 'damped_landing';
+            }
+          } else {
+            const boostModScale = isCooledMod ? POD_CONFIG.cooledVectorBoostScale : 1.0;
+            const jumpScale = THREE.MathUtils.clamp(
+              (s.airTime - minAirTime) / 1.8,
+              0.25,
+              1.0
+            );
+            const thrustScale = THREE.MathUtils.clamp(
+              0.45 + 0.55 * effectiveIgnitionThrust,
+              0.45,
+              1.0
+            );
+            const addSpeedMs =
+              (POD_CONFIG.vectorBoostBaseAddMs +
+                jumpScale * POD_CONFIG.vectorBoostBigJumpAddMs) *
+              thrustScale *
+              boostModScale;
 
-          vFwd = Math.max(vFwd, 36) + addSpeedMs;
-          s.vel.x = this.tmpForward.x * vFwd + this.tmpRight.x * (vLat * 0.35);
-          s.vel.z = this.tmpForward.z * vFwd + this.tmpRight.z * (vLat * 0.35);
+            vFwd = Math.max(vFwd, 36) + addSpeedMs;
+            s.vel.x = this.tmpForward.x * vFwd + this.tmpRight.x * (vLat * 0.35);
+            s.vel.z = this.tmpForward.z * vFwd + this.tmpRight.z * (vLat * 0.35);
 
-          const targetSlopeVelY = vFwd * slopeTanY;
-          s.vel.y = Math.min(
-            targetSlopeVelY,
-            Math.max(s.vel.y * 0.2, targetSlopeVelY - 1.5)
-          );
+            const targetSlopeVelY = vFwd * slopeTanY;
+            s.vel.y = Math.min(
+              targetSlopeVelY,
+              Math.max(s.vel.y * 0.2, targetSlopeVelY - 1.5)
+            );
 
-          s.pLeft = Math.max(s.pLeft, effectiveIgnitionThrust);
-          s.pRight = Math.max(s.pRight, effectiveIgnitionThrust);
-          s.landingBoost = Math.max(s.landingBoost, thrustScale);
+            s.pLeft = Math.max(s.pLeft, effectiveIgnitionThrust);
+            s.pRight = Math.max(s.pRight, effectiveIgnitionThrust);
+            s.landingBoost = Math.max(s.landingBoost, thrustScale * boostModScale);
 
-          s.lastLandingEvent = 'vector_boost';
-          s.lastLandingBoostKmh = Math.round(addSpeedMs * 3.6);
+            s.lastLandingEvent = 'vector_boost';
+            s.lastLandingBoostKmh = Math.round(addSpeedMs * 3.6);
+          }
         } else if (rawImpactSpeed > POD_CONFIG.safeImpactSpeed) {
           const excess = rawImpactSpeed - POD_CONFIG.safeImpactSpeed;
           const dmg = THREE.MathUtils.clamp(
