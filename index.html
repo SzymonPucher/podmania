@@ -1027,6 +1027,78 @@
         font-size: 12.5px;
       }
 
+      .messenger-banner {
+        position: fixed;
+        left: 50%;
+        top: calc(12px + env(safe-area-inset-top, 0px));
+        transform: translateX(-50%);
+        width: min(640px, calc(100% - 24px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)));
+        z-index: 75;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+        padding: 12px 14px;
+        border-radius: 12px;
+        background: rgba(13, 19, 30, 0.97);
+        border: 1px solid rgba(245, 158, 11, 0.5);
+        box-shadow: 0 16px 40px rgba(0, 0, 0, 0.7);
+        backdrop-filter: blur(10px);
+      }
+
+      .messenger-banner-body {
+        flex: 1 1 240px;
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+
+      .messenger-banner-title {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 13px;
+        font-weight: 800;
+        color: var(--accent-amber);
+        letter-spacing: 0.02em;
+      }
+
+      .messenger-banner-dots {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        padding: 1px 7px;
+        border-radius: 999px;
+        background: rgba(245, 158, 11, 0.16);
+        border: 1px solid rgba(245, 158, 11, 0.45);
+        color: #fde68a;
+        font-size: 11px;
+        letter-spacing: 0.08em;
+      }
+
+      .messenger-banner-text {
+        font-size: 12.5px;
+        line-height: 1.45;
+        color: var(--text-main);
+      }
+
+      .messenger-banner-text strong {
+        color: var(--accent-cyan);
+      }
+
+      .messenger-banner-actions {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-shrink: 0;
+      }
+
+      .messenger-banner-actions .btn {
+        padding: 8px 12px;
+        font-size: 12.5px;
+      }
+
       .htp-suggestion-card {
         max-width: 440px;
         text-align: center;
@@ -5128,6 +5200,23 @@
         <div class="cookie-banner-actions">
           <button type="button" class="btn btn-secondary" id="btn-cookie-decline">Decline</button>
           <button type="button" class="btn btn-primary" id="btn-cookie-accept">Accept Cookies</button>
+        </div>
+      </div>
+
+      <!-- Messenger In-App Browser Banner -->
+      <div id="messenger-browser-banner" class="messenger-banner hidden" role="alert" aria-live="polite">
+        <div class="messenger-banner-body">
+          <div class="messenger-banner-title">
+            <span>Open in External Browser</span>
+            <span class="messenger-banner-dots" aria-hidden="true">••• ↗</span>
+          </div>
+          <div class="messenger-banner-text">
+            Google login doesn't work inside Messenger's browser. Tap the three dots (<strong>•••</strong>) in the top-right corner and select <strong>Open in external browser</strong> (or <strong>Open in Safari / Chrome</strong>).
+          </div>
+        </div>
+        <div class="messenger-banner-actions">
+          <button type="button" class="btn btn-secondary" id="btn-messenger-copy-link">Copy Link</button>
+          <button type="button" class="btn btn-primary" id="btn-messenger-dismiss" aria-label="Dismiss browser notice">Got it</button>
         </div>
       </div>
 

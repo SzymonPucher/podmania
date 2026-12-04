@@ -5,6 +5,7 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 
 import { AudioEngine } from './core/AudioEngine';
+import { isMessengerInAppBrowser } from './core/BrowserEnv';
 import {
   hasHowToPlaySuggestionCookie,
   hasNewPilotTipCookie,
@@ -266,6 +267,7 @@ class PodManiaApp {
     this.hud.setCookieBannerVisible(
       this.storage.getCookieConsentStatus() === 'unset'
     );
+    this.hud.setMessengerBannerVisible(isMessengerInAppBrowser());
 
     this.gamepadMenu = new GamepadMenuNavigator({
       isGameplayActive: () =>

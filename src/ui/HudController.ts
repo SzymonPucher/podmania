@@ -197,6 +197,10 @@ export class HudController {
   private readonly authScoreEl = document.getElementById('menu-account-score')!;
   private readonly authStatusEl = document.getElementById('menu-auth-status')!;
   private readonly cookieBannerEl = document.getElementById('cookie-banner')!;
+  private readonly messengerBannerEl = document.getElementById('messenger-browser-banner');
+  private readonly messengerCopyLinkBtn = document.getElementById(
+    'btn-messenger-copy-link'
+  ) as HTMLButtonElement | null;
   private readonly htpSuggestionEl = document.getElementById('htp-suggestion-overlay')!;
   private readonly newPilotTipEl = document.getElementById('new-pilot-tip-overlay')!;
   private readonly mobileFsPromptEl = document.getElementById('hud-mobile-fs-prompt');
@@ -334,6 +338,12 @@ export class HudController {
     document.getElementById('btn-menu-google-signout')?.addEventListener('click', () => this.actions.onGoogleSignOut());
     document.getElementById('btn-cookie-accept')?.addEventListener('click', () => this.actions.onAcceptCookies());
     document.getElementById('btn-cookie-decline')?.addEventListener('click', () => this.actions.onDeclineCookies());
+    document.getElementById('btn-messenger-dismiss')?.addEventListener('click', () => {
+      this.setMessengerBannerVisible(false);
+    });
+    this.messengerCopyLinkBtn?.addEventListener('click', () => {
+      void this.copyGameUrlToClipboard();
+    });
 
     this.bindVolumeSliders('sfx', (vol) => this.actions.onSfxVolumeChange(vol));
     this.bindVolumeSliders('music', (vol) => this.actions.onMusicVolumeChange(vol));
@@ -619,6 +629,48 @@ export class HudController {
 
   public setCookieBannerVisible(visible: boolean): void {
     this.cookieBannerEl.classList.toggle('hidden', !visible);
+  }
+
+  public setMessengerBannerVisible(visible: boolean): void {
+    this.messengerBannerEl?.classList.toggle('hidden', !visible);
+  }
+
+  private async copyGameUrlToClipboard(): Promise<void> {
+    const btn = this.messengerCopyLinkBtn;
+    if (!btn) return;
+
+    const url = window.location.href;
+    let copied = false;
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(url);
+        copied = true;
+      }
+    } catch {
+      copied = false;
+    }
+
+    if (!copied) {
+      const input = document.createElement('input');
+      input.value = url;
+      input.setAttribute('readonly', '');
+      input.style.position = 'fixed';
+      input.style.opacity = '0';
+      document.body.appendChild(input);
+      input.select();
+      try {
+        copied = document.execCommand('copy');
+      } catch {
+        copied = false;
+      }
+      document.body.removeChild(input);
+    }
+
+    const originalLabel = btn.textContent ?? 'Copy Link';
+    btn.textContent = copied ? 'Copied!' : 'Copy Failed';
+    window.setTimeout(() => {
+      btn.textContent = originalLabel;
+    }, 2000);
   }
 
   public setHowToPlaySuggestionVisible(visible: boolean): void {
