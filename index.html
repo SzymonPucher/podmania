@@ -770,39 +770,6 @@
         flex-wrap: wrap;
       }
 
-      .update-card-title-wrap {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        flex-wrap: wrap;
-      }
-
-      .update-pr-badge {
-        display: inline-flex;
-        align-items: center;
-        padding: 2px 8px;
-        border-radius: 999px;
-        font-size: 11px;
-        font-weight: 800;
-        letter-spacing: 0.08em;
-        text-transform: uppercase;
-        background: rgba(255, 255, 255, 0.08);
-        border: 1px solid rgba(255, 255, 255, 0.18);
-        color: var(--text-main);
-      }
-
-      .update-card.accent-amber .update-pr-badge {
-        background: rgba(245, 158, 11, 0.2);
-        border-color: rgba(245, 158, 11, 0.5);
-        color: #fde68a;
-      }
-
-      .update-card.accent-cyan .update-pr-badge {
-        background: rgba(56, 189, 248, 0.2);
-        border-color: rgba(56, 189, 248, 0.5);
-        color: #bae6fd;
-      }
-
       .update-card-title {
         margin: 0;
         font-size: 17px;
@@ -824,45 +791,43 @@
         color: #cbd5e1;
       }
 
-      .update-changes-list {
-        margin: 0;
-        padding: 0;
-        list-style: none;
+      .update-category-group {
         display: flex;
         flex-direction: column;
-        gap: 7px;
+        gap: 5px;
+        margin-top: 2px;
       }
 
-      .update-change-item {
-        display: flex;
-        align-items: baseline;
-        gap: 8px;
-        font-size: 13px;
-        line-height: 1.45;
-        color: var(--text-main);
-      }
-
-      .update-change-cat {
-        flex-shrink: 0;
-        padding: 1px 7px;
-        border-radius: 6px;
-        font-size: 10px;
+      .update-category-title {
+        margin: 0;
+        font-size: 11.5px;
         font-weight: 800;
-        letter-spacing: 0.07em;
+        letter-spacing: 0.08em;
         text-transform: uppercase;
-        background: rgba(255, 255, 255, 0.08);
-        border: 1px solid rgba(255, 255, 255, 0.14);
         color: var(--text-muted);
       }
 
-      .update-card.accent-amber .update-change-cat {
+      .update-card.accent-amber .update-category-title {
         color: #fcd34d;
-        border-color: rgba(245, 158, 11, 0.28);
       }
 
-      .update-card.accent-cyan .update-change-cat {
+      .update-card.accent-cyan .update-category-title {
         color: #7dd3fc;
-        border-color: rgba(56, 189, 248, 0.28);
+      }
+
+      .update-changes-list {
+        margin: 0;
+        padding-left: 18px;
+        list-style: disc;
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+      }
+
+      .update-change-item {
+        font-size: 13px;
+        line-height: 1.45;
+        color: var(--text-main);
       }
 
       .menu-home-actions {

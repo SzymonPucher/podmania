@@ -351,53 +351,47 @@ export class HudController {
       const header = document.createElement('div');
       header.className = 'update-card-header';
 
-      const titleWrap = document.createElement('div');
-      titleWrap.className = 'update-card-title-wrap';
-
-      const prBadge = document.createElement('span');
-      prBadge.className = 'update-pr-badge';
-      prBadge.textContent = `MR #${update.prNumber}`;
-
       const title = document.createElement('h3');
       title.className = 'update-card-title';
       title.textContent = update.title;
-
-      titleWrap.appendChild(prBadge);
-      titleWrap.appendChild(title);
 
       const dateEl = document.createElement('span');
       dateEl.className = 'update-card-date';
       dateEl.textContent = update.date;
 
-      header.appendChild(titleWrap);
+      header.appendChild(title);
       header.appendChild(dateEl);
 
-      const summary = document.createElement('p');
-      summary.className = 'update-card-summary';
-      summary.textContent = update.summary;
-
-      const list = document.createElement('ul');
-      list.className = 'update-changes-list';
-
-      for (const change of update.changes) {
-        const li = document.createElement('li');
-        li.className = 'update-change-item';
-
-        const cat = document.createElement('span');
-        cat.className = 'update-change-cat';
-        cat.textContent = change.category;
-
-        const text = document.createElement('span');
-        text.textContent = change.text;
-
-        li.appendChild(cat);
-        li.appendChild(text);
-        list.appendChild(li);
-      }
+      const reason = document.createElement('p');
+      reason.className = 'update-card-summary';
+      reason.textContent = update.reason;
 
       card.appendChild(header);
-      card.appendChild(summary);
-      card.appendChild(list);
+      card.appendChild(reason);
+
+      for (const category of update.categories) {
+        const catGroup = document.createElement('div');
+        catGroup.className = 'update-category-group';
+
+        const catTitle = document.createElement('h4');
+        catTitle.className = 'update-category-title';
+        catTitle.textContent = category.title;
+
+        const list = document.createElement('ul');
+        list.className = 'update-changes-list';
+
+        for (const itemText of category.items) {
+          const li = document.createElement('li');
+          li.className = 'update-change-item';
+          li.textContent = itemText;
+          list.appendChild(li);
+        }
+
+        catGroup.appendChild(catTitle);
+        catGroup.appendChild(list);
+        card.appendChild(catGroup);
+      }
+
       this.updatesListEl.appendChild(card);
     }
   }
