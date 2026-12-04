@@ -10,9 +10,9 @@ export const MAP4_ZENITH_SKYWAY: MapDefinition = {
   difficulty: 'medium',
   biome: 'skyway',
   medalsMs: {
-    gold: 35000,
-    silver: 40000,
-    bronze: 74000,
+    gold: 32000,
+    silver: 37000,
+    bronze: 70000,
   },
   stations: [
     // Sector 1: Skyway Downhill Launch (0 - 380m) — steep downhill deck into launch lip

@@ -10,9 +10,9 @@ export const MAP14_ZEPHYR_RIDGE: MapDefinition = {
   difficulty: 'medium',
   biome: 'skyway',
   medalsMs: {
-    gold: 37000,
-    silver: 43000,
-    bronze: 81000,
+    gold: 34000,
+    silver: 40000,
+    bronze: 76000,
   },
   stations: [
     // Sector 1: Exposed Crosswind Causeway #1

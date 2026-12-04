@@ -10,9 +10,9 @@ export const MAP13_OVERPASS_CANYON: MapDefinition = {
   difficulty: 'medium',
   biome: 'desert_geode',
   medalsMs: {
-    gold: 32000,
-    silver: 37000,
-    bronze: 84000,
+    gold: 29000,
+    silver: 34000,
+    bronze: 79000,
   },
   stations: [
     // Sector 1: Stone Arch Entry & Twin-Channel Ridge Split

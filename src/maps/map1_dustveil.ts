@@ -10,9 +10,9 @@ export const MAP1_DUSTVEIL: MapDefinition = {
   difficulty: 'easy',
   biome: 'desert',
   medalsMs: {
-    gold: 39000,
-    silver: 45000,
-    bronze: 75000,
+    gold: 35000,
+    silver: 41000,
+    bronze: 71000,
   },
   stations: [
     // Sector 1: Basin Launch (0 - 380m) — heading -Z then sweeping right (+X)

@@ -10,9 +10,9 @@ export const MAP6_SUNSTONE_ARCHES: MapDefinition = {
   difficulty: 'easy',
   biome: 'desert',
   medalsMs: {
-    gold: 31000,
-    silver: 36000,
-    bronze: 70000,
+    gold: 28000,
+    silver: 33000,
+    bronze: 66000,
   },
   stations: [
     // Sector 1: Archway Promenade

@@ -10,9 +10,9 @@ export const MAP20_SKYFALL_RUINS: MapDefinition = {
   difficulty: 'expert',
   biome: 'skyway',
   medalsMs: {
-    gold: 33000,
-    silver: 38000,
-    bronze: 105000,
+    gold: 30000,
+    silver: 35000,
+    bronze: 99000,
   },
   stations: [
     // Sector 1: Steep Launch & First Void Gap

@@ -10,9 +10,9 @@ export const MAP25_TRANS_PLANETARY_MARATHON: MapDefinition = {
   difficulty: 'expert',
   biome: 'volcanic',
   medalsMs: {
-    gold: 156000,
-    silver: 175000,
-    bronze: 320000,
+    gold: 142000,
+    silver: 161000,
+    bronze: 301000,
   },
   stations: [
     // Sector 1: Basalt Gauntlet Launch (0 - 1.2km)

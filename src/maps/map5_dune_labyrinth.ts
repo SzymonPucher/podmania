@@ -10,9 +10,9 @@ export const MAP5_DUNE_LABYRINTH: MapDefinition = {
   difficulty: 'hard',
   biome: 'desert_geode',
   medalsMs: {
-    gold: 40000,
-    silver: 46000,
-    bronze: 82000,
+    gold: 36000,
+    silver: 42000,
+    bronze: 77000,
   },
   stations: [
     // Sector 1: Rolling Dune Sea (0 - 400m)

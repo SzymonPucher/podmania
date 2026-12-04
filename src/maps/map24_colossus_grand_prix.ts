@@ -12,9 +12,9 @@ export const MAP24_COLOSSUS_GRAND_PRIX: MapDefinition = {
   isLoop: true,
   laps: 3,
   medalsMs: {
-    gold: 193000,
-    silver: 216000,
-    bronze: 288000,
+    gold: 172000,
+    silver: 194000,
+    bronze: 268000,
   },
   stations: [
     // Sector 1: Grand Prix Main Straight & Steep Dive (heading -Z from [0,0,0])

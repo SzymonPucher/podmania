@@ -10,9 +10,9 @@ export const MAP19_GREAT_RIFT_ODYSSEY: MapDefinition = {
   difficulty: 'hard',
   biome: 'desert',
   medalsMs: {
-    gold: 156000,
-    silver: 175000,
-    bronze: 292000,
+    gold: 142000,
+    silver: 161000,
+    bronze: 274000,
   },
   stations: [
     // Sector 1: Sandstone Archway Launch (0 - 1.2km)

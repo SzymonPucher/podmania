@@ -2,9 +2,9 @@ import { getMapById } from '../maps/mapRegistry';
 import type { MapRecord, MasteryStars, PodiumMedal } from '../types';
 
 const DEFAULT_TARGET_TIMES_MS = {
-  gold: 39000,
-  silver: 45000,
-  bronze: 75000,
+  gold: 35000,
+  silver: 41000,
+  bronze: 71000,
 } as const;
 
 export function getPodiumMedalForRank(rank: number): PodiumMedal {

@@ -10,9 +10,9 @@ export const MAP9_CLOUDSPAN_CAUSEWAY: MapDefinition = {
   difficulty: 'easy',
   biome: 'skyway',
   medalsMs: {
-    gold: 30000,
-    silver: 35000,
-    bronze: 72000,
+    gold: 27000,
+    silver: 32000,
+    bronze: 68000,
   },
   stations: [
     // Sector 1: Skybridge Promenade

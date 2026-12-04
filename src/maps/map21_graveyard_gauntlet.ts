@@ -10,9 +10,9 @@ export const MAP21_GRAVEYARD_GAUNTLET: MapDefinition = {
   difficulty: 'expert',
   biome: 'badlands',
   medalsMs: {
-    gold: 41000,
-    silver: 47000,
-    bronze: 108000,
+    gold: 37000,
+    silver: 43000,
+    bronze: 102000,
   },
   stations: [
     // Sector 1: Turbine Wreckage Alley

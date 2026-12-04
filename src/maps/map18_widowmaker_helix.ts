@@ -10,9 +10,9 @@ export const MAP18_WIDOWMAKER_HELIX: MapDefinition = {
   difficulty: 'hard',
   biome: 'volcanic',
   medalsMs: {
-    gold: 42000,
-    silver: 48000,
-    bronze: 102000,
+    gold: 38000,
+    silver: 44000,
+    bronze: 96000,
   },
   stations: [
     // Sector 1: Steep Volcanic Chute & Void Gap #1
