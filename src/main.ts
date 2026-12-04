@@ -1102,13 +1102,17 @@ class PodManiaApp {
             0
           );
         } else if (st.lastLandingEvent === 'wall_scrape') {
-          this.podVfx.triggerSparks(st.pos, 16);
-          this.chaseCam.addTrauma(0.35);
+          const scrapeSeverity = Math.min(1, Math.max(0.22, st.lastLandingDamage / 18));
+          this.podVfx.triggerSparks(st.pos, Math.round(12 + scrapeSeverity * 12));
+          this.chaseCam.addTrauma(0.18 + scrapeSeverity * 0.34);
           this.audio.playImpact(
-            Math.min(1.2, Math.max(0.25, st.lastLandingDamage / 15)),
+            Math.min(1.2, Math.max(0.22, st.lastLandingDamage / 15)),
             'wall',
             st.lastImpactPan
           );
+        } else if (st.lastLandingEvent === 'wall_slide') {
+          this.podVfx.triggerSparks(st.pos, 6, st.vel, 0.45);
+          this.chaseCam.addTrauma(0.06);
         } else if (st.lastLandingEvent === 'object_collision') {
           this.podVfx.triggerSparks(st.pos, 24);
           this.chaseCam.addTrauma(Math.min(0.75, 0.28 + st.lastLandingDamage / 26));

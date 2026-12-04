@@ -184,6 +184,7 @@ export type LandingEventKind =
   | 'damped_landing'
   | 'hard_impact'
   | 'wall_scrape'
+  | 'wall_slide'
   | 'object_collision';
 
 export interface EngineMotionOffset {

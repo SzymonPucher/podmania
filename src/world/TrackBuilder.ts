@@ -36,6 +36,39 @@ export interface CheckpointMarkerData {
   isFinish: boolean;
 }
 
+export type WallCollisionMode =
+  | 'none'
+  | 'slide'
+  | 'glance_bounce'
+  | 'heavy_bounce'
+  | 'ceiling';
+
+export interface WallCollisionOptions {
+  dt?: number;
+  usePodPhysics?: boolean;
+  bounceCooldownActive?: boolean;
+  glanceMaxAngleDeg?: number;
+  slideMaxAngleDeg?: number;
+  slideMinNormalSpeedMs?: number;
+  slideFrictionPerSec?: number;
+  heavyDamping?: number;
+  heavyRestitution?: number;
+}
+
+export interface WallCollisionResult {
+  hitWall: boolean;
+  hitKind: 'none' | 'wall' | 'object';
+  hitMode: WallCollisionMode;
+  hitPan: number;
+  impactSpeed: number;
+  impactAngleRad: number;
+  tangentialSpeed: number;
+  wallNormalX: number;
+  wallNormalZ: number;
+  wallSign: number;
+  headOnWreck: boolean;
+}
+
 interface Tri2D {
   ax: number;
   ay: number;
@@ -271,25 +304,29 @@ export class TrackBuilder {
     vel: THREE.Vector3,
     radius: number,
     headOnSpeedMs = 200 / 3.6,
-    headOnCosThreshold = 0.78
-  ): {
-    hitWall: boolean;
-    hitKind: 'none' | 'wall' | 'object';
-    hitPan: number;
-    impactSpeed: number;
-    headOnWreck: boolean;
-  } {
-    const slice = this.findNearestSlice(pos.x, pos.z, pos.y);
-    const relX = pos.x - slice.center.x;
-    const relZ = pos.z - slice.center.z;
-    const lateralDist = relX * slice.right.x + relZ * slice.right.z;
-    const maxOffset = slice.canyonWidth * 0.5 - radius;
+    headOnCosThreshold = 0.78,
+    options?: WallCollisionOptions
+  ): WallCollisionResult {
+    const corridor = this.sampleContinuousCorridor(pos.x, pos.z, pos.y);
+    const slice = corridor.slice;
+    const relX = pos.x - corridor.centerX;
+    const relZ = pos.z - corridor.centerZ;
+    const lateralDist = relX * corridor.rightX + relZ * corridor.rightZ;
+    const maxOffset = corridor.canyonWidth * 0.5 - radius;
 
     let hitWall = false;
     let hitKind: 'none' | 'wall' | 'object' = 'none';
+    let hitMode: WallCollisionMode = 'none';
     let hitPan = 0;
     let impactSpeed = 0;
+    let impactAngleRad = 0;
+    let tangentialSpeed = 0;
+    let wallNormalX = 0;
+    let wallNormalZ = 0;
+    let wallSign = 0;
     let headOnWreck = false;
+
+    const usePodPhysics = options?.usePodPhysics ?? false;
 
     // Allow falling off the open edges of elevated / open-edge sections (and don't snap back once already fallen off)
     const openDropEdge =
@@ -298,33 +335,105 @@ export class TrackBuilder {
       slice.feature === 'crumbling_bridge' ||
       slice.feature === 'crosswind_zone' ||
       slice.feature === 'void_gap' ||
-      (Math.abs(lateralDist) > slice.canyonWidth * 0.5 && pos.y < slice.center.y - 6.0);
+      (Math.abs(lateralDist) > corridor.canyonWidth * 0.5 && pos.y < corridor.centerY - 6.0);
 
     if (!openDropEdge && Math.abs(lateralDist) > maxOffset) {
-      const sign = Math.sign(lateralDist);
+      const sign = Math.sign(lateralDist) || 1;
       const excess = Math.abs(lateralDist) - maxOffset;
       // Push pod smoothly back into canyon corridor
-      pos.x -= slice.right.x * sign * excess;
-      pos.z -= slice.right.z * sign * excess;
+      pos.x -= corridor.rightX * sign * excess;
+      pos.z -= corridor.rightZ * sign * excess;
+
+      // Compute outward wall normal (pointing into wall), including smooth taper on width transitions
+      const fwdX = corridor.rightZ;
+      const fwdZ = -corridor.rightX;
+      let outX = corridor.rightX * sign - fwdX * corridor.halfWidthSlope;
+      let outZ = corridor.rightZ * sign - fwdZ * corridor.halfWidthSlope;
+      const outLen = Math.hypot(outX, outZ);
+      if (outLen > 1e-5) {
+        outX /= outLen;
+        outZ /= outLen;
+      } else {
+        outX = corridor.rightX * sign;
+        outZ = corridor.rightZ * sign;
+      }
 
       const preHorizSpeed = Math.hypot(vel.x, vel.z);
-      const vIntoWall = (vel.x * slice.right.x + vel.z * slice.right.z) * sign;
+      const vIntoWall = vel.x * outX + vel.z * outZ;
+
       if (vIntoWall > 0) {
         impactSpeed = vIntoWall;
-        if (
-          preHorizSpeed > headOnSpeedMs &&
-          vIntoWall / preHorizSpeed >= headOnCosThreshold
-        ) {
+        const sinAngle =
+          preHorizSpeed > 1e-4
+            ? THREE.MathUtils.clamp(vIntoWall / preHorizSpeed, 0, 1)
+            : 1;
+        impactAngleRad = Math.asin(sinAngle);
+        const impactAngleDeg = THREE.MathUtils.radToDeg(impactAngleRad);
+
+        const vTanX = vel.x - outX * vIntoWall;
+        const vTanZ = vel.z - outZ * vIntoWall;
+        tangentialSpeed = Math.hypot(vTanX, vTanZ);
+
+        if (preHorizSpeed > headOnSpeedMs && sinAngle >= headOnCosThreshold) {
           headOnWreck = true;
         }
-        // Deflect velocity parallel to canyon wall + scrub speed
-        vel.x -= slice.right.x * sign * vIntoWall * 1.25;
-        vel.z -= slice.right.z * sign * vIntoWall * 1.25;
-        vel.x *= 0.88;
-        vel.z *= 0.88;
+
+        wallNormalX = -outX;
+        wallNormalZ = -outZ;
+        wallSign = sign;
         hitWall = true;
         hitKind = 'wall';
         hitPan = sign * 0.72;
+
+        if (!usePodPhysics || headOnWreck) {
+          // Legacy debris / wreck deflection
+          vel.x -= outX * vIntoWall * 1.25;
+          vel.z -= outZ * vIntoWall * 1.25;
+          vel.x *= 0.88;
+          vel.z *= 0.88;
+          hitMode = 'heavy_bounce';
+        } else {
+          const dt = options?.dt ?? 1 / 120;
+          const bounceCooldownActive = options?.bounceCooldownActive ?? false;
+          const glanceMaxAngleDeg = options?.glanceMaxAngleDeg ?? 40.0;
+          const slideMaxAngleDeg = options?.slideMaxAngleDeg ?? 8.0;
+          const slideMinNormalSpeedMs = options?.slideMinNormalSpeedMs ?? 3.0;
+          const slideFrictionPerSec = options?.slideFrictionPerSec ?? 0.14;
+          const heavyDamping = options?.heavyDamping ?? 0.67;
+          const heavyRestitution = options?.heavyRestitution ?? 0.35;
+
+          if (
+            bounceCooldownActive ||
+            impactAngleDeg < slideMaxAngleDeg ||
+            vIntoWall < slideMinNormalSpeedMs
+          ) {
+            // Smooth wall-slide along tangent with continuous dt-scaled friction
+            const slideDrag = Math.exp(-slideFrictionPerSec * dt);
+            vel.x = vTanX * slideDrag;
+            vel.z = vTanZ * slideDrag;
+            hitMode = 'slide';
+          } else if (impactAngleDeg < glanceMaxAngleDeg) {
+            // Equal-angle mirror bounce with speed loss % equal to impact angle in degrees (8%..40%)
+            const speedLossFrac = THREE.MathUtils.clamp(
+              impactAngleDeg / 100,
+              0,
+              glanceMaxAngleDeg / 100
+            );
+            const speedRetain = 1 - speedLossFrac;
+            const reflX = vel.x - 2 * vIntoWall * outX;
+            const reflZ = vel.z - 2 * vIntoWall * outZ;
+            vel.x = reflX * speedRetain;
+            vel.z = reflZ * speedRetain;
+            hitMode = 'glance_bounce';
+          } else {
+            // Steep non-fatal impact (>= 40°): damped rebound & stronger speed loss
+            const reflX = vTanX - outX * vIntoWall * heavyRestitution;
+            const reflZ = vTanZ - outZ * vIntoWall * heavyRestitution;
+            vel.x = reflX * heavyDamping;
+            vel.z = reflZ * heavyDamping;
+            hitMode = 'heavy_bounce';
+          }
+        }
       }
     }
 
@@ -337,11 +446,12 @@ export class TrackBuilder {
         hitWall = true;
         if (hitKind === 'none') {
           hitKind = 'wall';
+          hitMode = 'ceiling';
         }
       }
     }
 
-    // Interior pillar / obstacle collisions via O(1) spatial cell lookup
+    // Interior pillar / obstacle collisions via O(1) spatial cell lookup (unchanged)
     const ox = Math.floor(pos.x / OBSTACLE_CELL_SIZE);
     const oz = Math.floor(pos.z / OBSTACLE_CELL_SIZE);
     const obsIndices = this.obstacleGrid.get(packCellKey(ox, oz));
@@ -378,42 +488,59 @@ export class TrackBuilder {
             vel.z *= 0.82;
             hitWall = true;
             hitKind = 'object';
-            const latProj = -(nx * slice.right.x + nz * slice.right.z);
+            const latProj = -(nx * corridor.rightX + nz * corridor.rightZ);
             hitPan = Math.max(-0.75, Math.min(0.75, latProj * 0.75));
           }
         }
       }
     }
 
-    return { hitWall, hitKind, hitPan, impactSpeed, headOnWreck };
+    return {
+      hitWall,
+      hitKind,
+      hitMode,
+      hitPan,
+      impactSpeed,
+      impactAngleRad,
+      tangentialSpeed,
+      wallNormalX,
+      wallNormalZ,
+      wallSign,
+      headOnWreck,
+    };
   }
 
   public findNearestSlice(x: number, z: number, y?: number): SampledSlice {
+    return this.slices[this.findNearestSliceIndex(x, z, y)];
+  }
+
+  private findNearestSliceIndex(x: number, z: number, y?: number): number {
     const cx = Math.floor(x / SLICE_CELL_SIZE);
     const cz = Math.floor(z / SLICE_CELL_SIZE);
     const candidates = this.sliceGrid.get(packCellKey(cx, cz));
 
     if (candidates && candidates.length > 0) {
-      let best = this.slices[candidates[0]];
+      let bestIdx = candidates[0];
       let bestD2 = Infinity;
       for (let i = 0; i < candidates.length; i++) {
-        const s = this.slices[candidates[i]];
+        const idx = candidates[i];
+        const s = this.slices[idx];
         const dx = x - s.center.x;
         const dz = z - s.center.z;
         const dy = y !== undefined ? y - s.center.y : 0;
         const d2 = dx * dx + dz * dz + dy * dy * 3.5;
         if (d2 < bestD2) {
           bestD2 = d2;
-          best = s;
+          bestIdx = idx;
         }
       }
       // Only accept the local grid hit when guaranteed closer than any slice omitted outside SLICE_GRID_PAD
       if (bestD2 <= SLICE_GRID_PAD * SLICE_GRID_PAD) {
-        return best;
+        return bestIdx;
       }
     }
 
-    let best = this.slices[0];
+    let bestIdx = 0;
     let bestD2 = Infinity;
     const limit = this.isLoop ? this.slices.length - 1 : this.slices.length;
     for (let i = 0; i < limit; i++) {
@@ -424,10 +551,113 @@ export class TrackBuilder {
       const d2 = dx * dx + dz * dz + dy * dy * 3.5;
       if (d2 < bestD2) {
         bestD2 = d2;
-        best = s;
+        bestIdx = i;
       }
     }
-    return best;
+    return bestIdx;
+  }
+
+  private sampleContinuousCorridor(
+    x: number,
+    z: number,
+    y?: number
+  ): {
+    slice: SampledSlice;
+    centerX: number;
+    centerY: number;
+    centerZ: number;
+    rightX: number;
+    rightZ: number;
+    canyonWidth: number;
+    halfWidthSlope: number;
+  } {
+    const limit = this.isLoop ? this.slices.length - 1 : this.slices.length;
+    const idx = this.findNearestSliceIndex(x, z, y);
+    const s = this.slices[idx];
+
+    if (limit < 2) {
+      return {
+        slice: s,
+        centerX: s.center.x,
+        centerY: s.center.y,
+        centerZ: s.center.z,
+        rightX: s.right.x,
+        rightZ: s.right.z,
+        canyonWidth: s.canyonWidth,
+        halfWidthSlope: 0,
+      };
+    }
+
+    const prevIdx = idx > 0 ? idx - 1 : this.isLoop ? limit - 1 : -1;
+    const nextIdx = idx < limit - 1 ? idx + 1 : this.isLoop ? 0 : -1;
+
+    const dx = x - s.center.x;
+    const dz = z - s.center.z;
+    const fwdDot = dx * s.tangent.x + dz * s.tangent.z;
+
+    let i0 = idx;
+    let i1 = idx;
+    if (fwdDot >= 0 && nextIdx >= 0) {
+      i0 = idx;
+      i1 = nextIdx;
+    } else if (prevIdx >= 0) {
+      i0 = prevIdx;
+      i1 = idx;
+    } else if (nextIdx >= 0) {
+      i0 = idx;
+      i1 = nextIdx;
+    }
+
+    const s0 = this.slices[i0];
+    const s1 = this.slices[i1];
+    const segX = s1.center.x - s0.center.x;
+    const segZ = s1.center.z - s0.center.z;
+    const segLenSq = segX * segX + segZ * segZ;
+    const t =
+      segLenSq > 1e-6
+        ? THREE.MathUtils.clamp(
+            ((x - s0.center.x) * segX + (z - s0.center.z) * segZ) / segLenSq,
+            0,
+            1
+          )
+        : 0;
+
+    const centerX = lerp(s0.center.x, s1.center.x, t);
+    const centerY = lerp(s0.center.y, s1.center.y, t);
+    const centerZ = lerp(s0.center.z, s1.center.z, t);
+
+    let rightX = lerp(s0.right.x, s1.right.x, t);
+    let rightZ = lerp(s0.right.z, s1.right.z, t);
+    const rightLen = Math.hypot(rightX, rightZ);
+    if (rightLen > 1e-5) {
+      rightX /= rightLen;
+      rightZ /= rightLen;
+    } else {
+      rightX = s.right.x;
+      rightZ = s.right.z;
+    }
+
+    const canyonWidth = lerp(s0.canyonWidth, s1.canyonWidth, t);
+    const segLen = Math.sqrt(segLenSq);
+    const halfWidthSlope =
+      segLen > 1e-3
+        ? THREE.MathUtils.clamp(
+            ((s1.canyonWidth - s0.canyonWidth) * 0.5) / segLen,
+            -0.5,
+            0.5
+          )
+        : 0;
+
+    return {
+      slice: t < 0.5 ? s0 : s1,
+      centerX,
+      centerY,
+      centerZ,
+      rightX,
+      rightZ,
+      canyonWidth,
+      halfWidthSlope,
+    };
   }
 
   public update(podPos: THREE.Vector3, elapsedTime: number, _dt: number): void {
