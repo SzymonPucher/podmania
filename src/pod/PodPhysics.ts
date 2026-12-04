@@ -58,6 +58,11 @@ export class PodPhysics {
   private peakAirImpactSpeed = 0;
   private ignitionStartedInFlareWindow = false;
 
+  // Wall collision cooldown & post-bounce grace timers
+  private wallBounceCooldown = 0;
+  private wallGripGraceTimer = 0;
+  private wallSlideFxCooldown = 0;
+
   private readonly tmpForward = new THREE.Vector3();
   private readonly tmpRight = new THREE.Vector3();
   private readonly tmpNormal = new THREE.Vector3(0, 1, 0);
@@ -219,6 +224,10 @@ export class PodPhysics {
     this.flareWindowPeakMinThrust = 0;
     this.peakAirImpactSpeed = 0;
     this.ignitionStartedInFlareWindow = false;
+
+    this.wallBounceCooldown = 0;
+    this.wallGripGraceTimer = 0;
+    this.wallSlideFxCooldown = 0;
   }
 
   public step(
@@ -246,6 +255,10 @@ export class PodPhysics {
     s.airborneOverload = false;
     s.nitroActive = false;
     s.coolantActive = false;
+
+    this.wallBounceCooldown = Math.max(0, this.wallBounceCooldown - dt);
+    this.wallGripGraceTimer = Math.max(0, this.wallGripGraceTimer - dt);
+    this.wallSlideFxCooldown = Math.max(0, this.wallSlideFxCooldown - dt);
 
     const isWrecked = s.hullIntegrity <= 0;
     const driveEnabled = allowDrive && !isWrecked;
@@ -597,18 +610,28 @@ export class PodPhysics {
         }
       }
 
+      const wallGripMult =
+        this.wallGripGraceTimer > 0
+          ? THREE.MathUtils.lerp(
+              1.0,
+              POD_CONFIG.wallPostBounceGripScale,
+              this.wallGripGraceTimer / POD_CONFIG.wallPostBounceGripGraceSec
+            )
+          : 1.0;
+
       const quadDragEff =
         (POD_CONFIG.quadDrag / perfMult) * (1 - 0.48 * s.landingBoost);
 
       const dragAccel =
         POD_CONFIG.linearDrag * terrainDragMult * vFwd +
         quadDragEff * vFwd * Math.abs(vFwd) +
-        POD_CONFIG.slideSpeedScrub * Math.abs(vLat) * Math.sign(vFwd);
+        POD_CONFIG.slideSpeedScrub * wallGripMult * Math.abs(vLat) * Math.sign(vFwd);
 
       const gripRate =
         (POD_CONFIG.dirtLateralGrip +
           Math.abs(Math.sin(s.roll)) * POD_CONFIG.bankCarveBonus) *
-        terrainGripMult;
+        terrainGripMult *
+        wallGripMult;
 
       vFwd += (driveAccel - dragAccel) * dt;
       vLat -= vLat * Math.min(1, gripRate * dt);
@@ -894,7 +917,18 @@ export class PodPhysics {
       s.vel,
       POD_CONFIG.wallCollisionRadius,
       POD_CONFIG.headOnWreckSpeedMs,
-      POD_CONFIG.headOnWreckCosThreshold
+      POD_CONFIG.headOnWreckCosThreshold,
+      {
+        dt,
+        usePodPhysics: true,
+        bounceCooldownActive: this.wallBounceCooldown > 0,
+        glanceMaxAngleDeg: POD_CONFIG.wallGlanceMaxAngleDeg,
+        slideMaxAngleDeg: POD_CONFIG.wallSlideMaxAngleDeg,
+        slideMinNormalSpeedMs: POD_CONFIG.wallSlideMinNormalSpeedMs,
+        slideFrictionPerSec: POD_CONFIG.wallSlideFrictionPerSec,
+        heavyDamping: POD_CONFIG.wallHeavyDamping,
+        heavyRestitution: POD_CONFIG.wallHeavyRestitution,
+      }
     );
     if (driveEnabled && wallHit.headOnWreck) {
       s.hullIntegrity = 0;
@@ -910,9 +944,188 @@ export class PodPhysics {
           this.wreckNormal.set(0, 1, 0);
         }
       }
+    } else if (wallHit.hitWall && wallHit.hitKind === 'wall') {
+      if (wallHit.hitMode === 'slide') {
+        // Smoothly rotate pod toward flying parallel to the wall at a realistic rate
+        if (
+          wallHit.tangentialSpeed > 2.0 &&
+          (wallHit.wallNormalX !== 0 || wallHit.wallNormalZ !== 0)
+        ) {
+          const parallelYaw = Math.atan2(-s.vel.x, -s.vel.z);
+          const yawDelta = Math.atan2(
+            Math.sin(parallelYaw - s.yaw),
+            Math.cos(parallelYaw - s.yaw)
+          );
+          const noseIntoWall = -(
+            this.tmpForward.x * wallHit.wallNormalX +
+            this.tmpForward.z * wallHit.wallNormalZ
+          );
+          const alignSpeedScale = THREE.MathUtils.clamp(
+            wallHit.tangentialSpeed / POD_CONFIG.wallSlideDamageFullSpeedMs,
+            0.15,
+            1.0
+          );
+          const alignGain =
+            (noseIntoWall > 0 ? POD_CONFIG.wallSlideAlignRate : POD_CONFIG.wallSlideAlignRate * 0.38) *
+            alignSpeedScale;
+          const maxStep = POD_CONFIG.wallSlideAlignMaxRateRadPerSec * dt;
+          const yawStep = THREE.MathUtils.clamp(yawDelta * alignGain * dt, -maxStep, maxStep);
+          s.yaw += yawStep;
+          s.omegaYaw = THREE.MathUtils.lerp(
+            s.omegaYaw,
+            yawStep / dt,
+            1 - Math.exp(-8.0 * dt)
+          );
+        }
+
+        // Continuous wall-slide hull damage (5%/s scaled by tangential speed)
+        if (driveEnabled && wallHit.tangentialSpeed > 2.0) {
+          const speedScale = THREE.MathUtils.clamp(
+            wallHit.tangentialSpeed / POD_CONFIG.wallSlideDamageFullSpeedMs,
+            0,
+            1
+          );
+          const slideDmg = POD_CONFIG.wallSlideHullDamageRate * speedScale * dt;
+          s.hullIntegrity = Math.max(0, s.hullIntegrity - slideDmg);
+          if (s.hullIntegrity <= 0 && wreckCause === null) {
+            wreckCause = 'wall_impact';
+            wreckImpactSpeed = Math.max(wallHit.tangentialSpeed, wallHit.impactSpeed);
+            if (wallHit.wallNormalX !== 0 || wallHit.wallNormalZ !== 0) {
+              this.wreckNormal
+                .set(wallHit.wallNormalX, 0.15, wallHit.wallNormalZ)
+                .normalize();
+            } else {
+              this.wreckNormal.set(0, 1, 0);
+            }
+          }
+        }
+
+        if (
+          wallHit.tangentialSpeed > 18 &&
+          this.wallSlideFxCooldown <= 0 &&
+          s.lastLandingEvent === 'none'
+        ) {
+          this.wallSlideFxCooldown = 0.12;
+          s.lastLandingEvent = 'wall_slide';
+          s.lastImpactPan = wallHit.hitPan;
+        }
+      } else if (
+        wallHit.hitMode === 'glance_bounce' ||
+        wallHit.hitMode === 'heavy_bounce'
+      ) {
+        const isHeavy = wallHit.hitMode === 'heavy_bounce';
+        this.wallBounceCooldown = POD_CONFIG.wallBounceCooldownSec;
+        this.wallGripGraceTimer = POD_CONFIG.wallPostBounceGripGraceSec;
+
+        // Realistically deflect pod heading away from wall without snapping back during tail-out drifts
+        const reflSpeed = Math.hypot(s.vel.x, s.vel.z);
+        if (
+          reflSpeed > 1.0 &&
+          (wallHit.wallNormalX !== 0 || wallHit.wallNormalZ !== 0)
+        ) {
+          const noseIntoWall = -(
+            this.tmpForward.x * wallHit.wallNormalX +
+            this.tmpForward.z * wallHit.wallNormalZ
+          );
+          const awayYawSign = Math.sign(
+            -this.tmpRight.x * wallHit.wallNormalX -
+              this.tmpRight.z * wallHit.wallNormalZ
+          );
+          const reflYaw = Math.atan2(-s.vel.x, -s.vel.z);
+          const yawDelta = Math.atan2(
+            Math.sin(reflYaw - s.yaw),
+            Math.cos(reflYaw - s.yaw)
+          );
+
+          if (awayYawSign !== 0 && yawDelta * awayYawSign > 0) {
+            if (noseIntoWall > 0) {
+              // Nose was pointing into wall: immediately rotate partway toward bounce + kick omegaYaw
+              const snapFrac = isHeavy ? 0.45 : 0.55;
+              s.yaw += yawDelta * snapFrac;
+              s.omegaYaw = THREE.MathUtils.clamp(
+                s.omegaYaw * 0.25 + yawDelta * (isHeavy ? 3.8 : 4.6),
+                -4.8,
+                4.8
+              );
+              this.tmpForward.set(-Math.sin(s.yaw), 0, -Math.cos(s.yaw));
+              this.tmpRight.set(Math.cos(s.yaw), 0, -Math.sin(s.yaw));
+            } else {
+              // Tail-first drift into outer wall: keep nose pointing into turn, add gentle assist
+              s.omegaYaw = THREE.MathUtils.clamp(
+                s.omegaYaw + yawDelta * 1.6,
+                -4.8,
+                4.8
+              );
+            }
+          }
+
+          // Tethered cockpit pendulum & engine roll kick away from wall
+          const awayRightProj =
+            wallHit.wallNormalX * this.tmpRight.x +
+            wallHit.wallNormalZ * this.tmpRight.z;
+          const kickScale = THREE.MathUtils.clamp(
+            wallHit.impactSpeed / 35,
+            0.25,
+            isHeavy ? 1.5 : 1.25
+          );
+          this.cockpitLatVel += awayRightProj * kickScale * 5.2;
+          this.rollVel -= awayRightProj * kickScale * 2.4;
+        }
+
+        const wallDmg = isHeavy
+          ? wallHit.impactSpeed > 6
+            ? THREE.MathUtils.clamp((wallHit.impactSpeed - 6) * 0.55, 5, 24)
+            : 0
+          : wallHit.impactSpeed > 8
+            ? THREE.MathUtils.clamp((wallHit.impactSpeed - 8) * 0.35, 2, 14)
+            : 0;
+
+        if (driveEnabled && wallDmg > 0) {
+          s.hullIntegrity = Math.max(0, s.hullIntegrity - wallDmg);
+        }
+        if (s.lastLandingEvent === 'none') {
+          s.lastLandingEvent = 'wall_scrape';
+          s.lastLandingDamage = wallDmg;
+          s.lastImpactPan = wallHit.hitPan;
+        }
+        if (s.hullIntegrity <= 0 && wreckCause === null) {
+          wreckCause = 'wall_impact';
+          wreckImpactSpeed = wallHit.impactSpeed;
+          this.wreckNormal.copy(s.vel).sub(this.preWallVel);
+          if (this.wreckNormal.lengthSq() > 1e-4) {
+            this.wreckNormal.normalize();
+          } else {
+            this.wreckNormal.set(0, 1, 0);
+          }
+        }
+      } else if (wallHit.impactSpeed > 8) {
+        // Cave ceiling scrape
+        const wallDmg = THREE.MathUtils.clamp((wallHit.impactSpeed - 8) * 0.45, 2, 18);
+        if (driveEnabled) {
+          s.hullIntegrity = Math.max(0, s.hullIntegrity - wallDmg);
+        }
+        if (s.lastLandingEvent === 'none') {
+          s.lastLandingEvent = 'wall_scrape';
+          s.lastLandingDamage = wallDmg;
+          s.lastImpactPan = wallHit.hitPan;
+        }
+        if (s.hullIntegrity <= 0 && wreckCause === null) {
+          wreckCause = 'wall_impact';
+          wreckImpactSpeed = wallHit.impactSpeed;
+          this.wreckNormal.copy(s.vel).sub(this.preWallVel);
+          if (this.wreckNormal.lengthSq() > 1e-4) {
+            this.wreckNormal.normalize();
+          } else {
+            this.wreckNormal.set(0, 1, 0);
+          }
+        }
+      }
     } else if (wallHit.hitWall && wallHit.impactSpeed > 8) {
+      // Interior pillar / rock obstacle collisions (unchanged)
       const wallDmg = THREE.MathUtils.clamp((wallHit.impactSpeed - 8) * 0.45, 2, 18);
-      s.hullIntegrity = Math.max(0, s.hullIntegrity - wallDmg);
+      if (driveEnabled) {
+        s.hullIntegrity = Math.max(0, s.hullIntegrity - wallDmg);
+      }
       if (s.lastLandingEvent === 'none') {
         s.lastLandingEvent =
           wallHit.hitKind === 'object' ? 'object_collision' : 'wall_scrape';
