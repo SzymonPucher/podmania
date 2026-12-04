@@ -79,7 +79,18 @@ export const POD_CONFIG = {
   // Wall Collision
   wallCollisionRadius: 2.1,
   headOnWreckSpeedMs: 200 / 3.6, // > 200 km/h straight head-on hit wrecks pod
-  headOnWreckCosThreshold: 0.78, // within ~38.7° of straight head-on normal
+  headOnWreckCosThreshold: 0.78, // within ~38.7° of straight head-on normal (wall angle >= 51.3°)
+  wallGlanceMaxAngleDeg: 40.0, // glancing bounce zone: impact angle relative to wall < 40°
+  wallSlideMaxAngleDeg: 8.0, // ultra-shallow contact (< 8°) slides smoothly along wall
+  wallSlideMinNormalSpeedMs: 3.0, // minimum inward normal speed for discrete bounce vs slide
+  wallSlideFrictionPerSec: 0.14, // continuous tangential speed scrub per second while wall-sliding
+  wallSlideHullDamageRate: 5.0, // 5% hull/s while sliding along canyon wall at speed
+  wallSlideDamageFullSpeedMs: 35.0, // tangential speed (m/s) for full wall-slide hull damage rate
+  wallHeavyDamping: 0.67, // speed multiplier after damped reflection for >= 40° hits (~-47% at 40°, ~-53% at 50°, ~-77% at 90°)
+  wallHeavyRestitution: 0.35, // damped normal bounce for steep (>= 40°) wall impacts
+  wallBounceCooldownSec: 0.18, // prevents multi-tick 120Hz speed/damage stacking
+  wallPostBounceGripGraceSec: 0.16, // temporary lateral grip softening so bounce carries cleanly
+  wallPostBounceGripScale: 0.35, // lateral grip multiplier during post-bounce grace
 } as const;
 
 export const POD_MODIFICATIONS: PodModificationDef[] = [
