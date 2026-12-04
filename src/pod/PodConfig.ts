@@ -81,7 +81,7 @@ export const POD_CONFIG = {
   headOnWreckSpeedMs: 200 / 3.6, // > 200 km/h straight head-on hit wrecks pod
   headOnWreckCosThreshold: 0.78, // within ~38.7° of straight head-on normal (wall angle >= 51.3°)
   wallGlanceMaxAngleDeg: 40.0, // glancing bounce zone: impact angle relative to wall < 40°
-  wallSlideMaxAngleDeg: 8.0, // ultra-shallow contact (< 8°) slides smoothly along wall
+  wallSlideMaxAngleDeg: 14.0, // shallow contact (< 14°) slides smoothly along wall
   wallSlideMinNormalSpeedMs: 3.0, // minimum inward normal speed for discrete bounce vs slide
   wallSlideFrictionPerSec: 0.14, // continuous tangential speed scrub per second while wall-sliding
   wallSlideHullDamageRate: 5.0, // 5% hull/s while sliding along canyon wall at speed
