@@ -16,7 +16,7 @@ export const RECENT_UPDATES: readonly RecentUpdateEntry[] = [
   {
     id: 'wall-collision-physics-tuning',
     title: 'Wall Collision Physics Tuning',
-    date: 'Dec 4, 2026',
+    date: 'Dec 4, 2026 · 10:54',
     accent: 'amber',
     reason:
       'Reason: Players reported annoying and overly punishing wall collisions that abruptly killed momentum on light scrapes.',
@@ -42,7 +42,7 @@ export const RECENT_UPDATES: readonly RecentUpdateEntry[] = [
   {
     id: 'airborne-engine-speed-buff',
     title: 'Airborne Engine Speed Buff & Pod Rebalance',
-    date: 'Dec 4, 2026',
+    date: 'Dec 4, 2026 · 12:21',
     accent: 'cyan',
     reason:
       'Reason: Flying Engines were too powerful compared to Stock, Nitro, and Cooled pods, so the other builds were buffed while keeping Flying Engines focused on mid-air speed.',
