@@ -1100,6 +1100,7 @@ export class PodPhysics {
         usePodPhysics: true,
         bounceCooldownActive: this.wallBounceCooldown > 0,
         glanceMaxAngleDeg: POD_CONFIG.wallGlanceMaxAngleDeg,
+        glanceBounceAngleRatio: POD_CONFIG.wallGlanceBounceAngleRatio,
         slideMaxAngleDeg: POD_CONFIG.wallSlideMaxAngleDeg,
         slideMinNormalSpeedMs: POD_CONFIG.wallSlideMinNormalSpeedMs,
         slideFrictionPerSec: POD_CONFIG.wallSlideFrictionPerSec,

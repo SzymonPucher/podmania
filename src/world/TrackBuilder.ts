@@ -48,6 +48,7 @@ export interface WallCollisionOptions {
   usePodPhysics?: boolean;
   bounceCooldownActive?: boolean;
   glanceMaxAngleDeg?: number;
+  glanceBounceAngleRatio?: number;
   slideMaxAngleDeg?: number;
   slideMinNormalSpeedMs?: number;
   slideFrictionPerSec?: number;
@@ -396,6 +397,11 @@ export class TrackBuilder {
           const dt = options?.dt ?? 1 / 120;
           const bounceCooldownActive = options?.bounceCooldownActive ?? false;
           const glanceMaxAngleDeg = options?.glanceMaxAngleDeg ?? 40.0;
+          const glanceBounceAngleRatio = THREE.MathUtils.clamp(
+            options?.glanceBounceAngleRatio ?? 0.5,
+            0,
+            1
+          );
           const slideMaxAngleDeg = options?.slideMaxAngleDeg ?? 8.0;
           const slideMinNormalSpeedMs = options?.slideMinNormalSpeedMs ?? 3.0;
           const slideFrictionPerSec = options?.slideFrictionPerSec ?? 0.14;
@@ -413,17 +419,21 @@ export class TrackBuilder {
             vel.z = vTanZ * slideDrag;
             hitMode = 'slide';
           } else if (impactAngleDeg < glanceMaxAngleDeg) {
-            // Equal-angle mirror bounce with speed loss % equal to impact angle in degrees (8%..40%)
+            // Reduced-angle bounce: outgoing angle is a fraction of collision angle with speed loss equal to impact angle %
             const speedLossFrac = THREE.MathUtils.clamp(
               impactAngleDeg / 100,
               0,
               glanceMaxAngleDeg / 100
             );
-            const speedRetain = 1 - speedLossFrac;
-            const reflX = vel.x - 2 * vIntoWall * outX;
-            const reflZ = vel.z - 2 * vIntoWall * outZ;
-            vel.x = reflX * speedRetain;
-            vel.z = reflZ * speedRetain;
+            const outSpeed = preHorizSpeed * (1 - speedLossFrac);
+            const bounceAngleRad = impactAngleRad * glanceBounceAngleRatio;
+            const tanLen = Math.hypot(vTanX, vTanZ);
+            const tanDirX = tanLen > 1e-5 ? vTanX / tanLen : 0;
+            const tanDirZ = tanLen > 1e-5 ? vTanZ / tanLen : 0;
+            const cosOut = Math.cos(bounceAngleRad);
+            const sinOut = Math.sin(bounceAngleRad);
+            vel.x = (tanDirX * cosOut - outX * sinOut) * outSpeed;
+            vel.z = (tanDirZ * cosOut - outZ * sinOut) * outSpeed;
             hitMode = 'glance_bounce';
           } else {
             // Steep non-fatal impact (>= 40°): damped rebound & stronger speed loss
