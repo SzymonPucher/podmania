@@ -20,6 +20,7 @@ import {
   POD_CONFIG,
   POD_MODIFICATIONS,
 } from '../pod/PodConfig';
+import { RECENT_UPDATES } from './RecentUpdatesData';
 import type {
   GlobalStandingEntry,
   GoogleUserProfile,
@@ -60,7 +61,7 @@ export function formatTimeMs(ms: number): string {
   return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}.${String(millis).padStart(3, '0')}`;
 }
 
-export type MenuScreen = 'home' | 'options' | 'pod' | 'difficulty' | 'map' | 'leaderboard';
+export type MenuScreen = 'home' | 'options' | 'pod' | 'difficulty' | 'map' | 'leaderboard' | 'updates';
 
 export interface HudActions {
   onSelectMap: (mapId: string) => void;
@@ -106,6 +107,8 @@ export class HudController {
   private readonly menuScreenDifficultyEl = document.getElementById('menu-screen-difficulty')!;
   private readonly menuScreenMapEl = document.getElementById('menu-screen-map')!;
   private readonly menuScreenLeaderboardEl = document.getElementById('menu-screen-leaderboard')!;
+  private readonly menuScreenUpdatesEl = document.getElementById('menu-screen-updates')!;
+  private readonly updatesListEl = document.getElementById('updates-list')!;
   private readonly lbTabTrackBtn = document.getElementById('btn-lb-tab-track')!;
   private readonly lbTabGlobalBtn = document.getElementById('btn-lb-tab-global')!;
   private readonly lbTrackToolbarEl = document.getElementById('lb-track-toolbar')!;
@@ -302,7 +305,9 @@ export class HudController {
       this.actions.onOpenLeaderboards();
     });
     document.getElementById('btn-menu-options')?.addEventListener('click', () => this.setMenuScreen('options'));
+    document.getElementById('btn-menu-updates')?.addEventListener('click', () => this.setMenuScreen('updates'));
     document.getElementById('btn-options-back')?.addEventListener('click', () => this.setMenuScreen('home'));
+    document.getElementById('btn-updates-back')?.addEventListener('click', () => this.setMenuScreen('home'));
     document.getElementById('btn-pod-back')?.addEventListener('click', () => this.setMenuScreen('home'));
     document.getElementById('btn-diff-back')?.addEventListener('click', () => this.setMenuScreen('pod'));
     document.getElementById('btn-map-back')?.addEventListener('click', () => this.setMenuScreen('difficulty'));
@@ -333,7 +338,68 @@ export class HudController {
     this.bindVolumeSliders('sfx', (vol) => this.actions.onSfxVolumeChange(vol));
     this.bindVolumeSliders('music', (vol) => this.actions.onMusicVolumeChange(vol));
     this.initKeyBindingsUi();
+    this.renderRecentUpdatesUi();
     this.applyMinimalHud();
+  }
+
+  private renderRecentUpdatesUi(): void {
+    this.updatesListEl.textContent = '';
+    for (const update of RECENT_UPDATES) {
+      const card = document.createElement('article');
+      card.className = `update-card accent-${update.accent}`;
+
+      const header = document.createElement('div');
+      header.className = 'update-card-header';
+
+      const titleWrap = document.createElement('div');
+      titleWrap.className = 'update-card-title-wrap';
+
+      const prBadge = document.createElement('span');
+      prBadge.className = 'update-pr-badge';
+      prBadge.textContent = `MR #${update.prNumber}`;
+
+      const title = document.createElement('h3');
+      title.className = 'update-card-title';
+      title.textContent = update.title;
+
+      titleWrap.appendChild(prBadge);
+      titleWrap.appendChild(title);
+
+      const dateEl = document.createElement('span');
+      dateEl.className = 'update-card-date';
+      dateEl.textContent = update.date;
+
+      header.appendChild(titleWrap);
+      header.appendChild(dateEl);
+
+      const summary = document.createElement('p');
+      summary.className = 'update-card-summary';
+      summary.textContent = update.summary;
+
+      const list = document.createElement('ul');
+      list.className = 'update-changes-list';
+
+      for (const change of update.changes) {
+        const li = document.createElement('li');
+        li.className = 'update-change-item';
+
+        const cat = document.createElement('span');
+        cat.className = 'update-change-cat';
+        cat.textContent = change.category;
+
+        const text = document.createElement('span');
+        text.textContent = change.text;
+
+        li.appendChild(cat);
+        li.appendChild(text);
+        list.appendChild(li);
+      }
+
+      card.appendChild(header);
+      card.appendChild(summary);
+      card.appendChild(list);
+      this.updatesListEl.appendChild(card);
+    }
   }
 
   private initKeyBindingsUi(): void {
@@ -808,17 +874,23 @@ export class HudController {
     }
     this.menuModalCardEl.classList.toggle('menu-modal-compact', screen === 'home');
     this.menuModalCardEl.classList.toggle('menu-modal-options', screen === 'options');
+    this.menuModalCardEl.classList.toggle('menu-modal-updates', screen === 'updates');
     this.menuScreenHomeEl.classList.toggle('hidden', screen !== 'home');
     this.menuScreenOptionsEl.classList.toggle('hidden', screen !== 'options');
     this.menuScreenPodEl.classList.toggle('hidden', screen !== 'pod');
     this.menuScreenDifficultyEl.classList.toggle('hidden', screen !== 'difficulty');
     this.menuScreenMapEl.classList.toggle('hidden', screen !== 'map');
     this.menuScreenLeaderboardEl.classList.toggle('hidden', screen !== 'leaderboard');
+    this.menuScreenUpdatesEl.classList.toggle('hidden', screen !== 'updates');
     this.menuModalCardEl.scrollTop = 0;
   }
 
   public handleMenuBack(): boolean {
-    if (this.activeMenuScreen === 'options' || this.activeMenuScreen === 'pod') {
+    if (
+      this.activeMenuScreen === 'options' ||
+      this.activeMenuScreen === 'pod' ||
+      this.activeMenuScreen === 'updates'
+    ) {
       this.setMenuScreen('home');
       return true;
     }

@@ -731,6 +731,140 @@
         text-align: center;
       }
 
+      .menu-modal-updates {
+        max-width: 720px;
+        text-align: left;
+      }
+
+      .updates-list {
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+      }
+
+      .update-card {
+        background: rgba(255, 255, 255, 0.035);
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        border-radius: 12px;
+        padding: 16px 18px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+
+      .update-card.accent-amber {
+        border-color: rgba(245, 158, 11, 0.34);
+        background: linear-gradient(160deg, rgba(245, 158, 11, 0.08), rgba(255, 255, 255, 0.025) 55%);
+      }
+
+      .update-card.accent-cyan {
+        border-color: rgba(56, 189, 248, 0.34);
+        background: linear-gradient(160deg, rgba(56, 189, 248, 0.08), rgba(255, 255, 255, 0.025) 55%);
+      }
+
+      .update-card-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+
+      .update-card-title-wrap {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+
+      .update-pr-badge {
+        display: inline-flex;
+        align-items: center;
+        padding: 2px 8px;
+        border-radius: 999px;
+        font-size: 11px;
+        font-weight: 800;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        background: rgba(255, 255, 255, 0.08);
+        border: 1px solid rgba(255, 255, 255, 0.18);
+        color: var(--text-main);
+      }
+
+      .update-card.accent-amber .update-pr-badge {
+        background: rgba(245, 158, 11, 0.2);
+        border-color: rgba(245, 158, 11, 0.5);
+        color: #fde68a;
+      }
+
+      .update-card.accent-cyan .update-pr-badge {
+        background: rgba(56, 189, 248, 0.2);
+        border-color: rgba(56, 189, 248, 0.5);
+        color: #bae6fd;
+      }
+
+      .update-card-title {
+        margin: 0;
+        font-size: 17px;
+        font-weight: 800;
+        color: var(--text-main);
+      }
+
+      .update-card-date {
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--text-muted);
+        white-space: nowrap;
+      }
+
+      .update-card-summary {
+        margin: 0;
+        font-size: 13.5px;
+        line-height: 1.5;
+        color: #cbd5e1;
+      }
+
+      .update-changes-list {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+        display: flex;
+        flex-direction: column;
+        gap: 7px;
+      }
+
+      .update-change-item {
+        display: flex;
+        align-items: baseline;
+        gap: 8px;
+        font-size: 13px;
+        line-height: 1.45;
+        color: var(--text-main);
+      }
+
+      .update-change-cat {
+        flex-shrink: 0;
+        padding: 1px 7px;
+        border-radius: 6px;
+        font-size: 10px;
+        font-weight: 800;
+        letter-spacing: 0.07em;
+        text-transform: uppercase;
+        background: rgba(255, 255, 255, 0.08);
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        color: var(--text-muted);
+      }
+
+      .update-card.accent-amber .update-change-cat {
+        color: #fcd34d;
+        border-color: rgba(245, 158, 11, 0.28);
+      }
+
+      .update-card.accent-cyan .update-change-cat {
+        color: #7dd3fc;
+        border-color: rgba(56, 189, 248, 0.28);
+      }
+
       .menu-home-actions {
         display: flex;
         flex-direction: column;
@@ -4697,6 +4831,7 @@
               <button type="button" class="btn btn-secondary btn-menu-home btn-home-fullscreen" id="btn-home-fullscreen" aria-pressed="false">⛶ Enable Fullscreen</button>
               <button type="button" class="btn btn-secondary btn-menu-home" id="btn-menu-leaderboards">Leaderboards</button>
               <button type="button" class="btn btn-secondary btn-menu-home" id="btn-menu-htp">How to Play</button>
+              <button type="button" class="btn btn-secondary btn-menu-home" id="btn-menu-updates">Recent Updates</button>
               <button type="button" class="btn btn-secondary btn-menu-home" id="btn-menu-options">Options</button>
             </div>
             <div class="menu-auth-section">
@@ -4859,6 +4994,16 @@
               <select class="lb-select" id="lb-map-select" aria-label="Track selector"></select>
             </div>
             <div class="lb-table-wrap" id="lb-content"></div>
+          </div>
+
+          <!-- Recent Updates Screen -->
+          <div id="menu-screen-updates" class="hidden">
+            <div class="wizard-header">
+              <button type="button" class="btn btn-secondary btn-fullscreen-menu" id="btn-updates-back">← Back</button>
+              <span class="menu-section-title">Recent Updates</span>
+              <span style="width: 68px;"></span>
+            </div>
+            <div class="updates-list" id="updates-list"></div>
           </div>
         </div>
       </div>

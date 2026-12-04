@@ -398,6 +398,11 @@ export class GamepadMenuNavigator {
           scrollId: 'lb-content',
           hasTabs: true,
         },
+        {
+          id: 'menu-updates',
+          elId: 'menu-screen-updates',
+          defaultSelector: '#btn-updates-back',
+        },
       ];
 
       for (const s of screens) {
