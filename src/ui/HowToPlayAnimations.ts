@@ -175,6 +175,7 @@ export const HOW_TO_PLAY_TOPICS: HowToPlayTopic[] = [
       ],
       configs_flying: [
         '<strong class="htp-bonus">Zero Mid-Air Damage:</strong> <span class="htp-bonus">Stabilized aero-turbines let you fire thrusters freely in mid-air to steer and accelerate with <strong>0%</strong> overload damage.</span>',
+        '<strong class="htp-bonus">Airborne Speed Gains:</strong> <span class="htp-bonus">Allows you to utilize low-drag airborne acceleration to push well past grounded top speed through big air.</span>',
         `<strong class="htp-bonus">No ${COAST_OFF_SEC}s Cooldown Needed:</strong> <span class="htp-bonus">Keep boosters on through jumps and land safely without cutting engines.</span>`,
         `<strong class="htp-tradeoff">Trade-off — Speed &amp; Landings:</strong> <span class="htp-tradeoff"><strong>-${Math.round((1 - POD_CONFIG.flyingSpeedScale) * 100)}%</strong> base accel &amp; top speed (~376 km/h) and disables <strong>Vector Landing Boost</strong> on touchdown.</span>`,
       ],

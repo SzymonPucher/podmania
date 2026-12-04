@@ -148,6 +148,7 @@ export const POD_MODIFICATIONS: PodModificationDef[] = [
     summary: 'Stabilized aero-turbines built to fire safely and cleanly through big air.',
     bonuses: [
       'Zero airborne engine damage — fire thrusters freely to steer & accelerate mid-air',
+      'Utilize low-drag airborne speed gains to push well past grounded top speed in mid-air',
       'No 0.2s engine cut needed before landing (keep engines on to land safely)',
     ],
     drawbacks: [
