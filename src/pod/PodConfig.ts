@@ -79,8 +79,8 @@ export const POD_CONFIG = {
   nitroHullDamageRate: 2.5, // 2.5% hull/s (up to 25% for full 10s tank)
   coolantTankSec: 10.0,
   coolantCoolRate: 30.0, // -30% heat/s stacked on top of engine power modifiers
-  cooledPassiveHeatRateMult: 0.65, // -35% passive heat buildup
-  cooledPassiveCoolRateMult: 1.35, // +35% passive cooling rate
+  cooledPassiveHeatRateMult: 0.90, // -10% passive heat buildup
+  cooledPassiveCoolRateMult: 1.10, // +10% passive cooling rate
 
   // Wall Collision
   wallCollisionRadius: 2.1,
@@ -128,7 +128,7 @@ export const POD_MODIFICATIONS: PodModificationDef[] = [
     accentColor: '#38bdf8',
     summary: 'Passive thermal shielding plus 10s liquid cryo-coolant (refills each lap).',
     bonuses: [
-      'Passive: 35% slower heat buildup & 35% faster engine cooling',
+      'Passive: 10% slower heat buildup & 10% faster engine cooling',
       'Hold Space (10s tank, multi-burst): -30%/s heat on both engines (refills on new lap)',
       '50% Vector Landing Boost on proper landing',
     ],
