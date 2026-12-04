@@ -67,6 +67,16 @@ export const RECENT_UPDATES: readonly RecentUpdateEntry[] = [
           'Added fixed-timestep render interpolation for smoother pod and chase camera motion between 120 Hz physics ticks.',
         ],
       },
+      {
+        title: 'Balance Verdict & Pod Niches',
+        items: [
+          'All 4 pods are now genuinely competitive: 2x Nitro thrust with normal drag caps peak speed near ~558 km/h (fixing 1,000+ km/h runaway speeds), and 30% Vector Boost keeps it from stalling on jumps.',
+          'Stock Pod: Best on Glacier tracks and technical jump-rich courses (100% Vector Boost + free mid-air cooling).',
+          'Cooled Engines: Best on long, hot, low-jump endurance tracks and multi-lap loops (~384 km/h sustained for ~45s per lap with zero hull burn).',
+          'Nitro Boosters: Best on fast, open sprint tracks and long straights (~558 km/h at 100%, ~457 km/h at 70%, plus 30% Vector Boost on landings).',
+          'Flying Engines: Best on huge-air, skyway, and void-gap tracks (+150–185 km/h mid-air gains on 1.5–2s jumps + air-steering shortcuts) and the most forgiving overall.',
+        ],
+      },
     ],
   },
 ];
