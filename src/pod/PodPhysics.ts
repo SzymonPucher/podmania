@@ -946,19 +946,36 @@ export class PodPhysics {
       }
     } else if (wallHit.hitWall && wallHit.hitKind === 'wall') {
       if (wallHit.hitMode === 'slide') {
-        // Gentle nose alignment torque away from wall if pointing into it
-        if (wallHit.wallNormalX !== 0 || wallHit.wallNormalZ !== 0) {
+        // Smoothly rotate pod toward flying parallel to the wall at a realistic rate
+        if (
+          wallHit.tangentialSpeed > 2.0 &&
+          (wallHit.wallNormalX !== 0 || wallHit.wallNormalZ !== 0)
+        ) {
+          const parallelYaw = Math.atan2(-s.vel.x, -s.vel.z);
+          const yawDelta = Math.atan2(
+            Math.sin(parallelYaw - s.yaw),
+            Math.cos(parallelYaw - s.yaw)
+          );
           const noseIntoWall = -(
             this.tmpForward.x * wallHit.wallNormalX +
             this.tmpForward.z * wallHit.wallNormalZ
           );
-          if (noseIntoWall > 0) {
-            const awayYawSign = Math.sign(
-              -this.tmpRight.x * wallHit.wallNormalX -
-                this.tmpRight.z * wallHit.wallNormalZ
-            );
-            s.omegaYaw += awayYawSign * noseIntoWall * 4.5 * dt;
-          }
+          const alignSpeedScale = THREE.MathUtils.clamp(
+            wallHit.tangentialSpeed / POD_CONFIG.wallSlideDamageFullSpeedMs,
+            0.15,
+            1.0
+          );
+          const alignGain =
+            (noseIntoWall > 0 ? POD_CONFIG.wallSlideAlignRate : POD_CONFIG.wallSlideAlignRate * 0.38) *
+            alignSpeedScale;
+          const maxStep = POD_CONFIG.wallSlideAlignMaxRateRadPerSec * dt;
+          const yawStep = THREE.MathUtils.clamp(yawDelta * alignGain * dt, -maxStep, maxStep);
+          s.yaw += yawStep;
+          s.omegaYaw = THREE.MathUtils.lerp(
+            s.omegaYaw,
+            yawStep / dt,
+            1 - Math.exp(-8.0 * dt)
+          );
         }
 
         // Continuous wall-slide hull damage (5%/s scaled by tangential speed)

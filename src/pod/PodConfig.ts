@@ -83,7 +83,9 @@ export const POD_CONFIG = {
   wallGlanceMaxAngleDeg: 40.0, // glancing bounce zone: impact angle relative to wall < 40°
   wallSlideMaxAngleDeg: 14.0, // shallow contact (< 14°) slides smoothly along wall
   wallSlideMinNormalSpeedMs: 3.0, // minimum inward normal speed for discrete bounce vs slide
-  wallSlideFrictionPerSec: 0.14, // continuous tangential speed scrub per second while wall-sliding
+  wallSlideFrictionPerSec: 0.24, // continuous tangential speed scrub per second while wall-sliding
+  wallSlideAlignRate: 2.4, // exponential alignment rate toward parallel-to-wall flight
+  wallSlideAlignMaxRateRadPerSec: 1.6, // realistic max yaw rotation speed (~92 deg/s) during wall-slide
   wallSlideHullDamageRate: 5.0, // 5% hull/s while sliding along canyon wall at speed
   wallSlideDamageFullSpeedMs: 35.0, // tangential speed (m/s) for full wall-slide hull damage rate
   wallHeavyDamping: 0.67, // speed multiplier after damped reflection for >= 40° hits (~-47% at 40°, ~-53% at 50°, ~-77% at 90°)
