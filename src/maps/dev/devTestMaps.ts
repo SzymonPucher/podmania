@@ -121,11 +121,11 @@ export const DEV_TERRAIN_GAUNTLET: MapDefinition = {
     { pos: [235, -12, -3180], canyonWidth: 72, wallHeight: 22, bankingDeg: 0, feature: 'crater_crossing' },
     { pos: [235, -12, -3270], canyonWidth: 30, wallHeight: 26, bankingDeg: 0, feature: 'normal' },
 
-    // Step-Up Ledges (stations set the total rise; it is split into 4 ledges)
-    { pos: [235, -9, -3360], canyonWidth: 30, wallHeight: 28, bankingDeg: 0, feature: 'step_up' },
-    { pos: [235, -5, -3450], canyonWidth: 30, wallHeight: 28, bankingDeg: 0, feature: 'step_up' },
-    { pos: [235, -1, -3540], canyonWidth: 30, wallHeight: 28, bankingDeg: 0, feature: 'step_up' },
-    { pos: [235, 2, -3630], canyonWidth: 30, wallHeight: 26, bankingDeg: 0, feature: 'normal', checkpoint: true },
+    // Step-Up Ledges (stations set the total rise; one ledge per ~95m of span, each with a jump ramp + gap)
+    { pos: [235, -10, -3360], canyonWidth: 30, wallHeight: 28, bankingDeg: 0, feature: 'step_up' },
+    { pos: [235, -7, -3450], canyonWidth: 30, wallHeight: 28, bankingDeg: 0, feature: 'step_up' },
+    { pos: [235, -3, -3540], canyonWidth: 30, wallHeight: 28, bankingDeg: 0, feature: 'step_up' },
+    { pos: [235, -1, -3630], canyonWidth: 30, wallHeight: 26, bankingDeg: 0, feature: 'normal', checkpoint: true },
 
     // Rolling Terrace Hill
     { pos: [235, 4, -3720], canyonWidth: 30, wallHeight: 26, bankingDeg: 0, feature: 'terrace_hill' },

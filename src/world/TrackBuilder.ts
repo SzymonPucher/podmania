@@ -49,9 +49,14 @@ function oneSideOpenSign(s: SampledSlice): number {
   return 0;
 }
 
-/** Step-Up Ledges: number of ledges, ledge rise fraction reached by each kicker lip. */
-const STEP_UP_COUNT = 4;
-const STEP_UP_LIP_FRAC = 0.7;
+/**
+ * Step-Up Ledges: each ledge "unit" is a long flat run, then a jump ramp, then a short gap at
+ * the lower level, then the vertical face of the next (higher) ledge.
+ */
+const STEP_UP_UNIT_M = 95;
+const STEP_UP_RAMP_LEN_M = 18;
+const STEP_UP_GAP_LEN_M = 9;
+const STEP_UP_RAMP_FRAC = 0.7;
 /** Crevasse Field: crack spacing along the track and lateral skew. */
 const CREVASSE_SPACING_M = 20;
 const CREVASSE_SKEW = 0;
@@ -300,19 +305,28 @@ export class TrackBuilder {
       const lo = this.slices[r - 1];
       const hi = this.slices[r];
       if (lo.feature !== 'step_up' || hi.feature !== 'step_up') continue;
-      if ((hi.stepUpIdx ?? 0) <= (lo.stepUpIdx ?? 0)) continue;
-      const halfW = lo.canyonWidth * 0.5 + 2.0;
+      const yLoC = lo.center.y + (lo.stepOffset ?? 0);
+      const yHiC = hi.center.y + (hi.stepOffset ?? 0);
+      const isRise = (hi.stepUpIdx ?? 0) > (lo.stepUpIdx ?? 0);
+      // Also give each jump ramp a vertical back wall where it drops into the gap
+      const isRampBack = !isRise && yLoC - yHiC > 0.8;
+      if (!isRise && !isRampBack) continue;
+      // For a ramp back wall, the face stands at the lower (gap) row and spans gap floor -> ramp lip
+      const faceAt = isRise ? lo : hi;
+      const bottom = isRise ? lo : hi;
+      const top = isRise ? hi : lo;
+      const halfW = faceAt.canyonWidth * 0.5 + 2.0;
       const base = positions.length / 3;
       for (let c = 0; c <= lat; c++) {
         const d = (c / lat) * 2 - 1;
         const dm = d * halfW;
         const uFloor = Math.min(1, Math.abs(d));
-        const x = lo.center.x + lo.right.x * dm;
-        const z = lo.center.z + lo.right.z * dm;
+        const x = faceAt.center.x + faceAt.right.x * dm;
+        const z = faceAt.center.z + faceAt.right.z * dm;
         const yLo =
-          lo.center.y + (lo.stepOffset ?? 0) + uFloor * uFloor * 0.45 + dm * Math.tan(lo.bankingRad) - 0.4;
+          bottom.center.y + (bottom.stepOffset ?? 0) + uFloor * uFloor * 0.45 + dm * Math.tan(bottom.bankingRad) - 0.4;
         const yHi =
-          hi.center.y + (hi.stepOffset ?? 0) + uFloor * uFloor * 0.45 + dm * Math.tan(hi.bankingRad);
+          top.center.y + (top.stepOffset ?? 0) + uFloor * uFloor * 0.45 + dm * Math.tan(top.bankingRad);
         positions.push(x, yLo, z, x, yHi, z);
         colors.push(colFace.r, colFace.g, colFace.b, colTop.r, colTop.g, colTop.b);
         if (c < lat) {
@@ -1100,23 +1114,31 @@ export class TrackBuilder {
         const start = i;
         while (i < this.slices.length && this.slices[i].feature === feat) i++;
         const end = i - 1;
-        const span = Math.max(1, end - start);
         const y0 = this.slices[Math.max(0, start - 1)].center.y;
         const y1 = this.slices[Math.min(this.slices.length - 1, end + 1)].center.y;
         if (feat === 'step_up') {
+          const d0 = this.slices[start].distance;
+          const len = Math.max(1, this.slices[end].distance - d0);
+          const units = Math.max(1, Math.round(len / STEP_UP_UNIT_M));
+          const unitLen = len / units;
+          const rise = (y1 - y0) / units;
           for (let k = start; k <= end; k++) {
-            const p = (k - start) / span;
-            const stepF = p * STEP_UP_COUNT;
-            const stepIdx = Math.min(STEP_UP_COUNT - 1, Math.floor(stepF));
-            const frac = stepF - stepIdx;
-            // Flat ledge, then a concave kicker lip up to STEP_UP_LIP_FRAC of the next rise,
-            // then a vertical face (the remaining rise) at the next ledge boundary.
-            const lipT = frac < 0.62 ? 0 : (frac - 0.62) / 0.38;
-            const level = stepIdx + STEP_UP_LIP_FRAC * lipT * lipT;
+            const x = this.slices[k].distance - d0;
             const isLast = k === end;
-            const targetY = lerp(y0, y1, isLast ? 1 : level / STEP_UP_COUNT);
+            const unit = Math.min(units - 1, Math.floor(x / unitLen));
+            const local = x - unit * unitLen;
+            const rampStart = unitLen - STEP_UP_GAP_LEN_M - STEP_UP_RAMP_LEN_M;
+            const rampEnd = unitLen - STEP_UP_GAP_LEN_M;
+            let extra = 0;
+            if (local >= rampStart && local < rampEnd) {
+              // Concave jump ramp: gentle entry, steepest at the lip
+              const t = (local - rampStart) / STEP_UP_RAMP_LEN_M;
+              extra = t * t * STEP_UP_RAMP_FRAC * rise;
+            }
+            const baseY = y0 + unit * rise;
+            const targetY = isLast ? y1 : baseY + extra;
             this.slices[k].stepOffset = targetY - this.slices[k].center.y;
-            this.slices[k].stepUpIdx = isLast ? STEP_UP_COUNT : stepIdx;
+            this.slices[k].stepUpIdx = isLast ? units : unit;
           }
         } else {
           // Rolling terrace climb: small 0.8m steps over 85% of the span, then a blind crest
@@ -1689,8 +1711,14 @@ export class TrackBuilder {
           ) {
             wy += (s.stepOffset ?? 0) + uFloor * uFloor * 0.45 + bank;
             if (s.feature === 'step_up') {
+              // Jump ramps are painted warning orange; ledge tops stay plain rock
+              const onRamp = (s.stepOffset ?? 0) + s.center.y > (this.slices[Math.max(0, r - 1)].stepOffset ?? 0) + this.slices[Math.max(0, r - 1)].center.y + 0.05;
               tmpCol.copy(colSandstone).lerp(colGroove, 0.3);
-              if (uFloor > 0.84) tmpCol.copy(colCliffRim);
+              if (onRamp) {
+                tmpCol.copy(colCliffRim);
+              } else if (uFloor > 0.88) {
+                tmpCol.lerp(colCliffRim, 0.35);
+              }
             } else if (s.feature === 'terrace_hill') {
               const band = (s.terraceIdx ?? 0) % 2 === 0;
               tmpCol.copy(band ? colDuneTrough : colDuneCrest).lerp(colGroove, 0.35).lerp(colDirtEdge, uFloor * 0.4);
