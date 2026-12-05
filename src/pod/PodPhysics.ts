@@ -13,6 +13,7 @@ import {
   isGlideValleyFloor,
   isHelixDeck,
   isOverCrevasseCrack,
+  gravelTrapFactor,
   isWideOpenFeature,
 } from '../world/TrackBuilder';
 import { getHullPerformanceScale, getModificationById, POD_CONFIG } from './PodConfig';
@@ -770,6 +771,8 @@ export class PodPhysics {
     if (
       (currentFeature === 'tilted_slab' ||
         currentFeature === 'camber_twist' ||
+        currentFeature === 'reverse_camber_crest' ||
+        nearestSlice.variant === 'rim_road' ||
         currentFeature === 'banked_corkscrew') &&
       s.isGrounded &&
       driveEnabled
@@ -792,6 +795,10 @@ export class PodPhysics {
       } else if (currentFeature === 'rough_scree') {
         terrainDragMult = 1.28;
         terrainGripMult = 0.9;
+      } else if (currentFeature === 'bridge_deck' && nearestSlice.variant === 'ice_bridge') {
+        // Ice Bridge: glassy span, low drag, little lateral grip: smooth inputs only
+        terrainDragMult = 0.85;
+        terrainGripMult = 0.5;
       } else if (currentFeature === 'bridge_deck' || isHelixDeck(currentFeature)) {
         terrainDragMult = 0.9;
         terrainGripMult = 1.3;
@@ -820,8 +827,8 @@ export class PodPhysics {
         }
       } else if (currentFeature === 'ice_sheet') {
         // Black ice: glassy, low drag, very little lateral grip — the pod keeps sliding wide
-        terrainDragMult = 0.85;
-        terrainGripMult = 0.42;
+        terrainDragMult = nearestSlice.variant === 'frozen_waterfall' ? 0.8 : 0.85;
+        terrainGripMult = nearestSlice.variant === 'frozen_waterfall' ? 0.5 : 0.42;
       } else if (currentFeature === 'mogul_field') {
         terrainDragMult = 1.08;
         terrainGripMult = 0.92;
@@ -859,6 +866,18 @@ export class PodPhysics {
       } else if (currentFeature === 'silt_flats') {
         terrainDragMult = 6.0;
         terrainGripMult = 0.62;
+      } else if (currentFeature === 'gravel_runoff') {
+        // Firm racing lane in the middle, heavy gravel traps on both shoulders
+        const trap = gravelTrapFactor(absSliceLatFrac);
+        terrainDragMult = THREE.MathUtils.lerp(0.97, 2.4, trap);
+        terrainGripMult = THREE.MathUtils.lerp(1.05, 0.7, trap);
+      } else if (currentFeature === 'sand_berm_chicane') {
+        // Packed sand: a little draggy, but the berms hold a line well
+        terrainDragMult = 1.05;
+        terrainGripMult = 1.12;
+      } else if (currentFeature === 'riverbed_meander') {
+        terrainDragMult = 1.03;
+        terrainGripMult = 1.0;
       } else if (currentFeature === 'asymmetric_fork') {
         if (sliceLatDist < -4.0) {
           terrainDragMult = 0.86;

@@ -489,7 +489,90 @@ export const DEV_CORKSCREW: MapDefinition = {
   ],
 };
 
+export const DEV_NEW_ELEMENTS: MapDefinition = {
+  id: 'dev_new_elements',
+  name: 'Technique Elements',
+  subtitle: 'Dev - 9 technique elements',
+  description:
+    'Developer test track with nine elements that each ask for a different riding technique: Gravel Trap Runoff, Riverbed Meander, Gully Drop-In, Reverse-Camber Crest, Sand Berm Chicane, Rim Road, Frozen Waterfall, Ice Bridge and Rock Bridge Pair. Checkpoints sit between the elements.',
+  playable: false,
+  difficulty: 'hard',
+  biome: 'glacier',
+  stations: [
+    { pos: [0, 0, 20], canyonWidth: 28, wallHeight: 26, bankingDeg: 0, feature: 'normal' },
+    { pos: [0, 0, -80], canyonWidth: 28, wallHeight: 26, bankingDeg: 0, feature: 'normal' },
+
+    // Gravel Trap Runoff: fast right-hander, shoulders are heavy gravel
+    { pos: [0, 0, -170], canyonWidth: 40, wallHeight: 24, bankingDeg: 0, feature: 'gravel_runoff' },
+    { pos: [15, 0, -260], canyonWidth: 40, wallHeight: 24, bankingDeg: 4, feature: 'gravel_runoff' },
+    { pos: [50, 0, -345], canyonWidth: 40, wallHeight: 24, bankingDeg: 6, feature: 'gravel_runoff' },
+    { pos: [100, 0, -415], canyonWidth: 40, wallHeight: 24, bankingDeg: 4, feature: 'gravel_runoff' },
+    { pos: [160, 0, -470], canyonWidth: 30, wallHeight: 26, bankingDeg: 0, feature: 'normal', checkpoint: true },
+
+    // Riverbed Meander: wide sunken channel, ride the banks
+    { pos: [230, 0, -520], canyonWidth: 52, wallHeight: 26, bankingDeg: 0, feature: 'riverbed_meander' },
+    { pos: [310, 0, -545], canyonWidth: 52, wallHeight: 26, bankingDeg: 0, feature: 'riverbed_meander' },
+    { pos: [390, 0, -560], canyonWidth: 52, wallHeight: 26, bankingDeg: 0, feature: 'riverbed_meander' },
+    { pos: [470, 0, -570], canyonWidth: 52, wallHeight: 26, bankingDeg: 0, feature: 'riverbed_meander' },
+    { pos: [550, 0, -575], canyonWidth: 30, wallHeight: 26, bankingDeg: 0, feature: 'normal', checkpoint: true },
+
+    // Gully Drop-In: 8m drop into a narrow trench, long climb out
+    { pos: [640, 0, -580], canyonWidth: 28, wallHeight: 26, bankingDeg: 0, feature: 'gully_dropin' },
+    { pos: [730, 0, -585], canyonWidth: 28, wallHeight: 26, bankingDeg: 0, feature: 'gully_dropin' },
+    { pos: [820, 0, -590], canyonWidth: 28, wallHeight: 26, bankingDeg: 0, feature: 'gully_dropin' },
+    { pos: [910, 0, -595], canyonWidth: 28, wallHeight: 26, bankingDeg: 0, feature: 'normal', checkpoint: true },
+
+    // Reverse-Camber Crest: blind crest, floor tilts away at the top (12 degrees)
+    { pos: [1000, 0, -600], canyonWidth: 28, wallHeight: 26, bankingDeg: 12, feature: 'reverse_camber_crest' },
+    { pos: [1085, 0, -600], canyonWidth: 28, wallHeight: 26, bankingDeg: 12, feature: 'reverse_camber_crest' },
+    { pos: [1170, 0, -600], canyonWidth: 28, wallHeight: 26, bankingDeg: 12, feature: 'reverse_camber_crest' },
+    { pos: [1260, 0, -600], canyonWidth: 28, wallHeight: 26, bankingDeg: 0, feature: 'normal', checkpoint: true },
+
+    // Sand Berm Chicane: weave through, banking off the berms
+    { pos: [1350, 0, -600], canyonWidth: 30, wallHeight: 24, bankingDeg: 0, feature: 'sand_berm_chicane' },
+    { pos: [1470, 0, -600], canyonWidth: 30, wallHeight: 24, bankingDeg: 0, feature: 'sand_berm_chicane' },
+    { pos: [1590, 0, -600], canyonWidth: 30, wallHeight: 24, bankingDeg: 0, feature: 'sand_berm_chicane' },
+    { pos: [1710, 0, -600], canyonWidth: 30, wallHeight: 24, bankingDeg: 0, feature: 'sand_berm_chicane' },
+    { pos: [1800, 0, -600], canyonWidth: 28, wallHeight: 30, bankingDeg: 0, feature: 'normal', checkpoint: true },
+
+    // Rim Road: left-hand arc around a crater, open drop on the inside (left)
+    { pos: [1875, 0, -620], canyonWidth: 24, wallHeight: 40, bankingDeg: 0, feature: 'rim_road' },
+    { pos: [1930, 0, -675], canyonWidth: 24, wallHeight: 40, bankingDeg: 0, feature: 'rim_road' },
+    { pos: [1950, 0, -750], canyonWidth: 24, wallHeight: 40, bankingDeg: 0, feature: 'rim_road' },
+    { pos: [1930, 0, -825], canyonWidth: 24, wallHeight: 40, bankingDeg: 0, feature: 'rim_road' },
+    { pos: [1875, 0, -880], canyonWidth: 28, wallHeight: 30, bankingDeg: 0, feature: 'normal', checkpoint: true },
+
+    // Frozen Waterfall: steep slick ice descent
+    { pos: [1797, -10, -925], canyonWidth: 34, wallHeight: 26, bankingDeg: 0, feature: 'frozen_waterfall' },
+    { pos: [1719, -26, -970], canyonWidth: 34, wallHeight: 26, bankingDeg: 0, feature: 'frozen_waterfall' },
+    { pos: [1641, -44, -1015], canyonWidth: 34, wallHeight: 26, bankingDeg: 0, feature: 'frozen_waterfall' },
+    { pos: [1563, -60, -1060], canyonWidth: 34, wallHeight: 26, bankingDeg: 0, feature: 'frozen_waterfall' },
+    { pos: [1485, -62, -1105], canyonWidth: 28, wallHeight: 26, bankingDeg: 0, feature: 'normal', checkpoint: true },
+
+    // Ice Bridge: narrow glassy span with a drop on both sides
+    { pos: [1407, -64, -1150], canyonWidth: 12, wallHeight: 14, bankingDeg: 0, feature: 'ice_bridge' },
+    { pos: [1329, -64, -1195], canyonWidth: 12, wallHeight: 14, bankingDeg: 0, feature: 'ice_bridge' },
+    { pos: [1251, -64, -1240], canyonWidth: 12, wallHeight: 14, bankingDeg: 0, feature: 'ice_bridge' },
+    { pos: [1173, -64, -1285], canyonWidth: 12, wallHeight: 14, bankingDeg: 0, feature: 'ice_bridge' },
+    { pos: [1095, -64, -1330], canyonWidth: 28, wallHeight: 26, bankingDeg: 0, feature: 'normal', checkpoint: true },
+
+    // Rock Bridge Pair: 550m of twin spans (merged deck, then split, some spans broken)
+    { pos: [999, -64, -1385], canyonWidth: 28, wallHeight: 18, bankingDeg: 0, feature: 'rock_bridge_pair' },
+    { pos: [903, -64, -1440], canyonWidth: 28, wallHeight: 18, bankingDeg: 0, feature: 'rock_bridge_pair' },
+    { pos: [807, -64, -1495], canyonWidth: 28, wallHeight: 18, bankingDeg: 0, feature: 'rock_bridge_pair' },
+    { pos: [711, -64, -1550], canyonWidth: 28, wallHeight: 18, bankingDeg: 0, feature: 'rock_bridge_pair' },
+    { pos: [615, -64, -1605], canyonWidth: 28, wallHeight: 18, bankingDeg: 0, feature: 'rock_bridge_pair' },
+    { pos: [519, -64, -1660], canyonWidth: 28, wallHeight: 18, bankingDeg: 0, feature: 'rock_bridge_pair' },
+    { pos: [423, -64, -1715], canyonWidth: 28, wallHeight: 26, bankingDeg: 0, feature: 'normal', checkpoint: true },
+
+    // Finish
+    { pos: [327, -64, -1770], canyonWidth: 30, wallHeight: 28, bankingDeg: 0, feature: 'finish_basin' },
+    { pos: [231, -64, -1825], canyonWidth: 32, wallHeight: 28, bankingDeg: 0, feature: 'finish_basin' },
+  ],
+};
+
 export const DEV_TEST_MAPS: MapDefinition[] = [
+  DEV_NEW_ELEMENTS,
   DEV_ELEMENT_PROVING_GROUNDS,
   DEV_TERRAIN_GAUNTLET,
   DEV_WIDE_OPEN,

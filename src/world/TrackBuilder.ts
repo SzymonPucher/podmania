@@ -62,6 +62,8 @@ export interface SampledSlice {
   forkReach?: number;
   /** The other route of the fork this slice runs alongside. */
   forkPartner?: TrackBuilder;
+  /** Set when `feature` is the base feature a newer element reuses (see FEATURE_ALIASES): the element's own id. */
+  variant?: TrackFeature;
 }
 
 /** Split-route forks: how far (m) a canyon wall normally reaches out past the floor edge. */
@@ -202,6 +204,76 @@ export function isOverCrevasseCrack(slice: SampledSlice, lateral: number, along:
   const phase = dist - spanStart + lateral * CREVASSE_SKEW;
   const local = ((phase % CREVASSE_SPACING_M) + CREVASSE_SPACING_M) % CREVASSE_SPACING_M;
   return Math.abs(local - CREVASSE_SPACING_M * 0.5) < 1.75;
+}
+
+/**
+ * Newer elements that ride on an existing element's geometry and rules. The slice keeps the base
+ * `feature` (so wall, fall-off and prop logic stays the same) and records the element's own id in
+ * `variant` for the places where it differs (surface, banking, colours).
+ */
+const FEATURE_ALIASES: Partial<Record<TrackFeature, TrackFeature>> = {
+  rim_road: 'cliff_shelf',
+  frozen_waterfall: 'ice_sheet',
+  ice_bridge: 'bridge_deck',
+  rock_bridge_pair: 'crumbling_bridge',
+};
+
+/** Rim Road: tilt (away from the open drop) used when a station gives less than 3 degrees. */
+const RIM_ROAD_DEFAULT_BANK_DEG = 7;
+
+/** Gravel Trap Runoff: how much of a shoulder (0..1) the pod is on, from its lateral fraction of the half-width. */
+export function gravelTrapFactor(latFrac: number): number {
+  return smooth01((latFrac - 0.56) / 0.1);
+}
+
+/** Riverbed Meander: lateral position of the dry channel's centre line at track distance `dist`. */
+export function riverbedCenter(dist: number, halfW: number): number {
+  return Math.sin(dist * 0.026) * halfW * 0.3;
+}
+
+/** Sand Berm Chicane: length of one left-right weave, and how far the line weaves each side. */
+const SAND_BERM_PERIOD_M = 110;
+const SAND_BERM_AMP_M = 6;
+
+/** Sand Berm Chicane weave phase (-1..1, fading in and out at the span ends). */
+function sandBermPhase(slice: SampledSlice): number {
+  const d0 = slice.featSpanStart ?? slice.distance;
+  const d1 = slice.featSpanEnd ?? slice.distance;
+  const x = slice.distance - d0;
+  const fade = smooth01(Math.min(x, d1 - slice.distance) / (SAND_BERM_PERIOD_M * 0.5));
+  return fade * Math.sin((2 * Math.PI * x) / SAND_BERM_PERIOD_M);
+}
+
+/**
+ * Rock Bridge Pair: every 150m segment starts with a merged deck (lane swaps are free), then the
+ * void opens between two spans. Some segments then break one span for 22m (not jumpable), so
+ * the pod has to be on the other span; that span carries orange stripes from the merged deck on.
+ */
+const ROCK_PAIR_SEG_M = 150;
+const ROCK_PAIR_MERGED_M = 40;
+const ROCK_PAIR_HOLE_START_M = 112;
+const ROCK_PAIR_HOLE_END_M = 134;
+const ROCK_PAIR_WARN_START_M = 24;
+
+function rockPairState(slice: SampledSlice, d: number, halfW: number): { missing: boolean; warn: boolean } {
+  const d0 = slice.featSpanStart ?? slice.distance;
+  const d1 = slice.featSpanEnd ?? slice.distance;
+  const x = slice.distance - d0;
+  const edge = x < 30 || d1 - slice.distance < 30;
+  const seg = Math.floor(x / ROCK_PAIR_SEG_M);
+  const local = x - seg * ROCK_PAIR_SEG_M;
+  const gapHalf = halfW * 0.24;
+  if (Math.abs(d) < gapHalf) {
+    return { missing: !(edge || local < ROCK_PAIR_MERGED_M), warn: false };
+  }
+  if (edge) return { missing: false, warn: false };
+  const r = hash2D(seg, 7);
+  const holeSide = r < 0.4 ? -1 : r > 0.6 ? 1 : 0;
+  if (holeSide === 0 || Math.sign(d) !== holeSide) return { missing: false, warn: false };
+  return {
+    missing: local >= ROCK_PAIR_HOLE_START_M && local < ROCK_PAIR_HOLE_END_M,
+    warn: local >= ROCK_PAIR_WARN_START_M && local < ROCK_PAIR_HOLE_START_M,
+  };
 }
 
 function smooth01(t: number): number {
@@ -672,7 +744,8 @@ export class TrackBuilder {
         canyonWidth: stationProps.canyonWidth,
         wallHeight: stationProps.wallHeight,
         bankingRad: THREE.MathUtils.degToRad(stationProps.bankingDeg),
-        feature: stationProps.feature,
+        feature: FEATURE_ALIASES[stationProps.feature] ?? stationProps.feature,
+        ...(FEATURE_ALIASES[stationProps.feature] ? { variant: stationProps.feature } : {}),
         voidGapLengthM: stationProps.voidGapLengthM,
         ...(stationProps.feature === 'cliff_shelf'
           ? { shelfOpenSign: stationProps.shelfOpenSide === 'left' ? -1 : 1 }
@@ -1718,7 +1791,43 @@ export class TrackBuilder {
     let windSpanIdx = 0;
     while (i < this.slices.length) {
       const feat = this.slices[i].feature;
-      if (feat === 'cliff_drop') {
+      if (this.slices[i].variant === 'rim_road' || this.slices[i].variant === 'rock_bridge_pair') {
+        const variant = this.slices[i].variant;
+        const start = i;
+        while (
+          i < this.slices.length &&
+          this.slices[i].feature === feat &&
+          this.slices[i].variant === variant
+        )
+          i++;
+        const end = i - 1;
+        const d0 = this.slices[start].distance;
+        const d1 = this.slices[end].distance;
+        if (variant === 'rim_road') {
+          // Rim Road: the open drop is on the inside of the bend; the floor tilts toward the rock wall
+          let turn = 0;
+          for (let k = start; k < end; k++) {
+            const a = this.slices[k];
+            const b = this.slices[k + 1];
+            turn += b.tangent.x * a.right.x + b.tangent.z * a.right.z;
+          }
+          const inside = turn >= 0 ? 1 : -1;
+          const minBank = THREE.MathUtils.degToRad(3);
+          const maxBank = THREE.MathUtils.degToRad(12);
+          for (let k = start; k <= end; k++) {
+            const sl = this.slices[k];
+            const given = Math.abs(sl.bankingRad);
+            const mag = given >= minBank ? Math.min(given, maxBank) : THREE.MathUtils.degToRad(RIM_ROAD_DEFAULT_BANK_DEG);
+            sl.shelfOpenSign = inside;
+            sl.bankingRad = inside * mag;
+          }
+        } else {
+          for (let k = start; k <= end; k++) {
+            this.slices[k].featSpanStart = d0;
+            this.slices[k].featSpanEnd = d1;
+          }
+        }
+      } else if (feat === 'cliff_drop') {
         const start = i;
         while (i < this.slices.length && this.slices[i].feature === 'cliff_drop') i++;
         const end = i - 1;
@@ -1833,7 +1942,10 @@ export class TrackBuilder {
         feat === 'mogul_field' ||
         feat === 'pressure_ridges' ||
         feat === 'camber_twist' ||
-        feat === 'pinch_chicane'
+        feat === 'pinch_chicane' ||
+        feat === 'reverse_camber_crest' ||
+        feat === 'gully_dropin' ||
+        feat === 'sand_berm_chicane'
       ) {
         const start = i;
         while (i < this.slices.length && this.slices[i].feature === feat) i++;
@@ -1841,6 +1953,9 @@ export class TrackBuilder {
         const d0 = this.slices[start].distance;
         const d1 = this.slices[end].distance;
         const len = Math.max(1, d1 - d0);
+        const crestBank0 = this.slices[start].bankingRad;
+        const crestAmp =
+          Math.abs(crestBank0) > THREE.MathUtils.degToRad(5) ? crestBank0 : THREE.MathUtils.degToRad(12);
         const twistAmp =
           Math.abs(this.slices[start].bankingRad) > THREE.MathUtils.degToRad(5)
             ? this.slices[start].bankingRad
@@ -1873,6 +1988,30 @@ export class TrackBuilder {
             // so the opposite wall stays where it was.
             sl.canyonWidth -= bulge;
             sl.center.addScaledVector(sl.right, -side * bulge * 0.5);
+          } else if (feat === 'reverse_camber_crest') {
+            // Blind 3.5m crest; the floor tilts away from the line, most at the top
+            sl.stepOffset = 1.75 * (1 - Math.cos(2 * Math.PI * p));
+            sl.bankingRad = crestAmp * Math.sin(Math.PI * p);
+          } else if (feat === 'gully_dropin') {
+            // Steep drop-in, flat trench floor, then a long smooth climb out; the walls close in
+            const depth = 8;
+            const dropEnd = 0.26;
+            const floorEnd = 0.55;
+            let off: number;
+            if (p < dropEnd) off = -depth * smooth01(p / dropEnd);
+            else if (p < floorEnd) off = -depth;
+            else off = -depth * (1 - smooth01((p - floorEnd) / (1 - floorEnd)));
+            sl.stepOffset = off;
+            const trench = -off / depth;
+            sl.canyonWidth = lerp(sl.canyonWidth, Math.min(sl.canyonWidth, 22), smooth01(trench));
+          } else if (feat === 'sand_berm_chicane') {
+            // The line weaves left-right; sand berms bank the outside of each bend
+            const fade = smooth01(Math.min(x, len - x) / (SAND_BERM_PERIOD_M * 0.5));
+            const amp = Math.min(SAND_BERM_AMP_M, sl.canyonWidth * 0.2);
+            sl.center.addScaledVector(
+              sl.right,
+              amp * fade * Math.sin((2 * Math.PI * x) / SAND_BERM_PERIOD_M)
+            );
           }
         }
       } else if (isWideOpenFeature(feat)) {
@@ -2186,6 +2325,8 @@ export class TrackBuilder {
     const colPlaya = new THREE.Color(TRACK_FEATURE_COLORS.playa);
     const colPlayaCrack = new THREE.Color(TRACK_FEATURE_COLORS.playaCrack);
     const colLakeMud = new THREE.Color(TRACK_FEATURE_COLORS.lakeMud);
+    const colWaterfallIce = new THREE.Color(0xcfeaf7);
+    const colGravel = new THREE.Color(0x8a8378);
     const tmpCol = new THREE.Color();
 
     const viaductBlend = new Float32Array(rows);
@@ -2343,7 +2484,14 @@ export class TrackBuilder {
             }
           } else if (s.feature === 'bridge_deck') {
             wy += bank;
-            tmpCol.copy(uFloor > 0.84 ? colBridgeEdge : colBridgeDeck);
+            if (s.variant === 'ice_bridge') {
+              // Ice Bridge: glassy blue-black span with pale edges
+              const crackI = Math.abs(Math.sin(wx * 0.23 + wz * 0.14 + macroFbm * 3.0));
+              tmpCol.copy(colBlackIce).lerp(colBlackIceSheen, crackI < 0.08 ? 0.8 : 0.2 + noise * 0.05);
+              if (uFloor > 0.84) tmpCol.copy(colBlackIceSheen).lerp(colWaterfallIce, 0.35);
+            } else {
+              tmpCol.copy(uFloor > 0.84 ? colBridgeEdge : colBridgeDeck);
+            }
           } else if (s.feature === 'rough_scree') {
             const trough = uFloor * uFloor * 1.5;
             const boulders = Math.sin(wx * 0.35) * Math.cos(wz * 0.35) * 0.55;
@@ -2384,6 +2532,18 @@ export class TrackBuilder {
           } else if (s.feature === 'void_gap') {
             wy -= 4.0;
             tmpCol.copy(colVoidAbyss);
+          } else if (s.feature === 'crumbling_bridge' && s.variant === 'rock_bridge_pair') {
+            // Rock Bridge Pair: two narrow spans with a void between, merged at the start of each segment
+            const pair = rockPairState(s, d, halfW);
+            if (pair.missing) {
+              wy -= 48;
+              tmpCol.copy(colVoidAbyss);
+            } else {
+              wy += bank + noise * 0.06;
+              tmpCol.copy(colBridgeDeck).lerp(colSandstone, 0.3);
+              if (Math.abs(d) < halfW * 0.24 + 1.0 || uFloor > 0.9) tmpCol.copy(colBridgeEdge);
+              if (pair.warn && uFloor > 0.5 && Math.floor(s.distance / 6) % 2 === 0) tmpCol.copy(colCliffRim);
+            }
           } else if (s.feature === 'crumbling_bridge') {
             const chunkIdx = Math.floor(s.distance / 14);
             const sideSeed = d >= 0 ? 11 : 29;
@@ -2451,6 +2611,29 @@ export class TrackBuilder {
           } else if (isHelixDeck(s.feature)) {
             wy += bank + uFloor * uFloor * 0.5;
             tmpCol.copy(uFloor > 0.82 ? colHalfPipeRim : colBridgeDeck);
+          } else if (s.feature === 'gravel_runoff') {
+            // Racing lane in the middle; both shoulders are a slightly sunken, rough gravel trap
+            const trap = gravelTrapFactor(uFloor);
+            wy += uFloor * uFloor * 0.5 + bank - trap * 0.45 + noise * (0.05 + trap * 0.22);
+            tmpCol.copy(colGroove).lerp(colSandstone, 0.3);
+            tmpCol.lerp(colGravel, trap * 0.85).lerp(colScreeDark, trap * 0.25 * (noise * 0.5 + 0.5));
+            if (uFloor > 0.5 && uFloor < 0.58 && Math.floor(s.distance / 5) % 2 === 0) tmpCol.copy(colCliffRim);
+          } else if (s.feature === 'riverbed_meander') {
+            // Sunken, winding dry channel between high banks
+            const bedC = riverbedCenter(s.distance, halfW);
+            const off = Math.abs(d - bedC);
+            const bankT = smooth01((off - halfW * 0.3) / (halfW * 0.6));
+            wy += -1.2 + bankT * 3.6 + bank * 0.5 + noise * (0.08 + bankT * 0.12);
+            tmpCol.copy(colDuneTrough).lerp(colPlayaCrack, 0.25 * (1 - bankT));
+            tmpCol.lerp(colDirtEdge, bankT * 0.7).lerp(colTerra, bankT * 0.25);
+          } else if (s.feature === 'sand_berm_chicane') {
+            // Sand berms rise on the outside of each bend of the weave
+            const phase = sandBermPhase(s);
+            const bermW = Math.max(0, phase * Math.sign(d));
+            const berm = smooth01((uFloor - 0.42) / 0.55) * bermW * 2.8;
+            wy += uFloor * uFloor * 0.3 + bank + berm + noise * 0.08;
+            tmpCol.copy(colGroove).lerp(colDuneTrough, 0.4).lerp(colDuneCrest, Math.min(1, berm / 2.8) * 0.7);
+            if (uFloor > 0.9) tmpCol.lerp(colDirtEdge, 0.3);
           } else if (s.feature === 'cliff_shelf') {
             wy += uFloor * uFloor * 0.6 + bank + noise * 0.12;
             tmpCol.copy(colGroove).lerp(colSandstone, Math.pow(uFloor, 1.2) * 0.6);
@@ -2458,6 +2641,12 @@ export class TrackBuilder {
             if (onOpenSide && uFloor > 0.86 && Math.floor(s.distance / 6) % 2 === 0) {
               tmpCol.copy(colCliffRim);
             }
+          } else if (s.feature === 'ice_sheet' && s.variant === 'frozen_waterfall') {
+            // Frozen Waterfall: fluted ice channels running down the slope, pale streaks of flow
+            wy += uFloor * uFloor * 0.5 + bank + Math.sin(d * 0.62 + macroFbm * 1.5) * 0.16;
+            const streak = Math.abs(Math.sin(d * 0.85 + macroFbm * 2.0));
+            tmpCol.copy(colBlackIce).lerp(colWaterfallIce, 0.28 + (streak < 0.2 ? 0.4 : 0));
+            if (uFloor > 0.86) tmpCol.lerp(colDirtEdge, (uFloor - 0.86) / 0.14);
           } else if (s.feature === 'ice_sheet') {
             wy += uFloor * uFloor * 0.5 + bank;
             const crack = Math.abs(Math.sin(wx * 0.19 + wz * 0.11 + macroFbm * 4.0));
@@ -2551,7 +2740,9 @@ export class TrackBuilder {
             s.feature === 'compression_dip' ||
             s.feature === 'humpback_crest' ||
             s.feature === 'step_up' ||
-            s.feature === 'terrace_hill'
+            s.feature === 'terrace_hill' ||
+            s.feature === 'reverse_camber_crest' ||
+            s.feature === 'gully_dropin'
           ) {
             wy += (s.stepOffset ?? 0) + uFloor * uFloor * 0.45 + bank;
             if (s.stepGap) {
@@ -2566,6 +2757,12 @@ export class TrackBuilder {
               } else if (uFloor > 0.88) {
                 tmpCol.lerp(colCliffRim, 0.35);
               }
+            } else if (s.feature === 'reverse_camber_crest') {
+              const kerbC = uFloor > 0.84 && Math.floor(s.distance / 6) % 2 === 0;
+              tmpCol.copy(kerbC ? colHalfPipeRim : colSandstone).lerp(colGroove, 0.35).lerp(colDirtEdge, uFloor * 0.3);
+            } else if (s.feature === 'gully_dropin') {
+              const depthT = Math.min(1, -(s.stepOffset ?? 0) / 8);
+              tmpCol.copy(colDirtEdge).lerp(colScreeDark, depthT * 0.55).lerp(colGroove, 0.3 * (1 - depthT));
             } else if (s.feature === 'terrace_hill') {
               const band = (s.terraceIdx ?? 0) % 2 === 0;
               tmpCol.copy(band ? colDuneTrough : colDuneCrest).lerp(colGroove, 0.35).lerp(colDirtEdge, uFloor * 0.4);

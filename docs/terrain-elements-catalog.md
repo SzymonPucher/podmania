@@ -1,6 +1,6 @@
 # Terrain & Track Element Catalog
 
-A catalog of the 35 terrain features and layout elements used across the 25 playable maps in Podmania, plus 29 newer elements (17 terrain/track, 7 wide-track, 5 split-route forks) and 6 fork-only floor types that only the developer test tracks use so far, based on [mapRegistry.ts](../src/maps/mapRegistry.ts), [TrackBuilder.ts](../src/world/TrackBuilder.ts), and [PodPhysics.ts](../src/pod/PodPhysics.ts).
+A catalog of the 35 terrain features and layout elements used across the 25 playable maps in Podmania, plus 38 newer elements (17 terrain/track, 7 wide-track, 5 split-route forks, 9 technique elements) and 6 fork-only floor types that only the developer test tracks use so far, based on [mapRegistry.ts](../src/maps/mapRegistry.ts), [TrackBuilder.ts](../src/world/TrackBuilder.ts), and [PodPhysics.ts](../src/pod/PodPhysics.ts).
 
 ## Maps Reference (Categorized by Difficulty)
 
@@ -90,6 +90,7 @@ These elements are available for **new** maps only. None of the 25 maps above us
 - `?devmap=dev_wide_open`: the 7 wide-track elements (Delta Fan, Bowl Arena, Boulder Garden Plain, Dune Sea, Dry Lakebed Sweep, Island Split, Funnel Narrows)
 - `?devmap=dev_split_routes`: the 5 split-route forks below
 - `?devmap=dev_corkscrew`: Banked Corkscrew, plus a drop from the entry viaduct onto the corkscrew exit below
+- `?devmap=dev_new_elements`: the 9 technique elements below
 
 Runs on these tracks never save records or submit times to the leaderboards.
 
@@ -149,3 +150,21 @@ A fork splits the track into two separate routes, each with its own floor and wa
 
 `fork_mouth` is a plain flat floor used for the stations where routes split and merge.
 
+
+### Technique elements
+
+Nine elements picked because each one asks for a different riding technique than anything above, even where the shape looks familiar. Try them on `?devmap=dev_new_elements`. None of the 25 maps use them.
+
+| Element | Description | How to use in a map |
+| :--- | :--- | :--- |
+| **Gravel Trap Runoff** (`gravel_runoff`) | Wide fast corner with a firm racing lane in the middle (drag 0.97×, grip 1.05×) and a slightly sunken, rough gravel trap on both shoulders (outer 44% of each side; drag up to 2.4×, grip down to 0.7×). Orange-white rumble stripes mark the boundary. The drag sits *beside* the line, so the choice is a risky wide line or a safe tight one. | Use `38–44m` width on a sweeping bend, 3–4 stations. Banking `4–6°` suits it. |
+| **Riverbed Meander** (`riverbed_meander`) | A dry channel that winds from side to side (about ±30% of the half-width, one swing every `~240m`), `1.2m` below the plain, between banks that rise `3.6m` on both sides. Ride the banks to carry speed through each swing. | Use `48–56m` width and spans of `300m+`. Walls `24m+`. |
+| **Gully Drop-In** (`gully_dropin`) | A steep entry (`8m` over the first 26% of the span) into a trench with a flat floor, then a long smooth climb out. The corridor closes in to `22m` wide while you are down in the trench. Unlike Compression Dip (a smooth V with level rims), you commit to the drop and have to be settled before the narrow part. | Use 2–3 stations (`~150–200m` span) at `26–30m` width. Keep station heights level; the gully is added on top. No checkpoint inside. |
+| **Reverse-Camber Crest** (`reverse_camber_crest`) | A `3.5m` blind crest where the floor tilts sideways, most at the top, so the pod goes light and is pulled toward the low side just as it unloads. The tilt comes from the first station's `bankingDeg` (`12°` if under `5°`); its sign sets the direction. Blue kerbs mark the edges. | Use 2–3 stations on a straight, `26–30m` width. |
+| **Sand Berm Chicane** (`sand_berm_chicane`) | The line weaves left and right (`±6m`, one weave every `110m`) and soft sand berms (`2.8m`) rise on the outside of each bend. Bank into the berm to carry speed instead of steering around it. Packed sand: drag 1.05×, grip 1.12×. | Use `28–32m` width over 4+ stations (`400m+`) on a straight. No checkpoint inside. |
+| **Rim Road** (`rim_road`) | A ledge road around a crater: rock wall on the outside of the bend, open drop on the **inside** (the side is set automatically from the turn direction). The floor tilts about `7°` toward the wall, so a pod is pulled away from the drop and can scrape the wall, but it still has to turn into the drop. Driving off the open edge wrecks the pod. | Use `22–26m` width, tall walls (`40m+`) and 4–5 stations on a bend of `120–150m` radius. A station `bankingDeg` of `3–12°` overrides the default tilt; the sign is ignored. |
+| **Frozen Waterfall** (`frozen_waterfall`) | A steep ice descent with fluted channels and pale flow streaks. Low drag (0.8×) and low grip (0.5×), so you gain speed fast and can barely steer or brake on the slope. Black Ice Sheet is flat; this one is about holding a line while speed keeps building. | The stations set the slope (about `-16m` per `90m`). Use `30–36m` width and 3–4 stations. |
+| **Ice Bridge** (`ice_bridge`) | A narrow elevated span with a bottomless drop on both sides, in glassy blue-black ice with pale edges. Low drag (0.85×) and grip (0.5×): the existing bridge decks are grippy, this one needs gentle throttle and steering. Falling off the side wrecks the pod. | Use `11–14m` width, wall height `14m`, 3–4 stations. |
+| **Rock Bridge Pair** (`rock_bridge_pair`) | Two parallel narrow rock spans. Each `150m` segment starts with a merged `40m` deck where you can change spans freely; then a void opens between the spans. In some segments one span is then broken for `22m` (too long to jump). That span has orange stripes from the merged deck on, so you pick the other one in time. Being over the void when it opens, or on the broken span, wrecks the pod. | Use `26–30m` width and spans of `450m+` (3+ segments). The first and last `30m` stay merged. No checkpoint inside. |
+
+Implementation note: Rim Road, Frozen Waterfall, Ice Bridge and Rock Bridge Pair reuse the geometry, wall and fall-off rules of Cliffside Shelf, Black Ice Sheet, the bridge deck and the crumbling bridge. Their slices keep that base `feature`, and the new id is kept in `SampledSlice.variant` for the places where they differ (tilt, surface, colours).

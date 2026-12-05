@@ -97,7 +97,25 @@ export type TrackFeature =
   | 'vent_floor'
   | 'glide_valley'
   | 'silt_flats'
-  | 'gap_ramp';
+  | 'gap_ramp'
+  /** Fast corner with a drag-heavy gravel trap on both shoulders. */
+  | 'gravel_runoff'
+  /** Sunken winding dry channel between high banks (rides like a bank-to-bank slalom). */
+  | 'riverbed_meander'
+  /** Ledge road around a crater rim: rock wall outside, open drop on the inside of the bend. */
+  | 'rim_road'
+  /** Steep, slick ice descent with fluted channels. */
+  | 'frozen_waterfall'
+  /** Blind crest whose floor tilts away from the line at the top. */
+  | 'reverse_camber_crest'
+  /** Steep drop-in to a narrow trench, then a long climb out. */
+  | 'gully_dropin'
+  /** Narrow low-grip ice span with a bottomless drop on both sides. */
+  | 'ice_bridge'
+  /** Two parallel narrow rock spans with a void between them, linked by crossover slabs. */
+  | 'rock_bridge_pair'
+  /** Sand walls that bank each bend of a weaving chicane. */
+  | 'sand_berm_chicane';
 
 export type MapBiome =
   | 'desert'
