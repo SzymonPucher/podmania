@@ -1681,12 +1681,12 @@ export class TrackBuilder {
             const rr = Math.hypot(a, d) / radius;
             let craterY = 0;
             if (rr < 1) {
-              craterY = -10 * (1 - rr * rr) * (1 - rr * rr * 0.35);
+              craterY = -8 * (1 - rr * rr) * (1 - rr * rr * 0.35);
             }
             // Raised rim ring, much taller on the exit (far) side so it works as a kicker
-            const rimBand = Math.exp(-Math.pow((rr - 1) * radius / 3.2, 2));
+            const rimBand = Math.exp(-Math.pow((rr - 1) * radius / 7.0, 2));
             const exitBias = smooth01((a / radius + 0.2) / 0.9);
-            craterY += rimBand * (0.9 + exitBias * 2.4);
+            craterY += rimBand * (0.6 + exitBias * 1.4);
             wy += craterY + bank + noise * 0.15;
             tmpCol.copy(colGroove).lerp(colScreeDark, rr < 1 ? (1 - rr) * 0.6 : 0).lerp(colCliffRim, rimBand * 0.35);
           } else if (s.feature === 'pinch_chicane') {
