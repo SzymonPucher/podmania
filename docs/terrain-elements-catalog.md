@@ -1,6 +1,6 @@
 # Terrain & Track Element Catalog
 
-A catalog of all 34 terrain features and layout elements across all 25 playable maps in Podmania, based on [mapRegistry.ts](../src/maps/mapRegistry.ts), [TrackBuilder.ts](../src/world/TrackBuilder.ts), and [PodPhysics.ts](../src/pod/PodPhysics.ts).
+A catalog of the 35 terrain features and layout elements used across the 25 playable maps in Podmania, plus 29 newer elements (17 terrain/track, 7 wide-track, 5 split-route forks) and 6 fork-only floor types that only the developer test tracks use so far, based on [mapRegistry.ts](../src/maps/mapRegistry.ts), [TrackBuilder.ts](../src/world/TrackBuilder.ts), and [PodPhysics.ts](../src/pod/PodPhysics.ts).
 
 ## Maps Reference (Categorized by Difficulty)
 
