@@ -396,10 +396,41 @@ function buildSplitRoutesTrack(): { stations: TrackStationDef[]; forks: TrackFor
       st(25, -30, -5770, 28, 'fork_mouth'),
     ]
   );
+  add(st(0, -30, -5930, 28, 'fork_mouth', { checkpoint: true }));
+
+  // 6. Cavern / Cliffside Shelf Fork: left = dark stalactite cavern shortcut (cooled),
+  // right = longer open-air cliffside shelf with kicker rollers (stock)
+  fork(
+    'fork_cavern_shelf',
+    'cooled',
+    'none',
+    st(0, -30, -6030, 28, 'fork_mouth'),
+    [
+      st(-25, -30, -6110, 28, 'fork_mouth'),
+      st(-50, -30, -6210, 26, 'cave'),
+      st(-60, -30, -6330, 24, 'stalactite_corridor', { bankingDeg: 6 }),
+      st(-45, -30, -6460, 24, 'stalactite_corridor', { bankingDeg: -8 }),
+      st(-62, -30, -6590, 24, 'stalactite_corridor', { bankingDeg: 8 }),
+      st(-55, -30, -6720, 26, 'cave'),
+      st(-45, -30, -6850, 26, 'cave'),
+      st(-25, -30, -6980, 28, 'fork_mouth'),
+    ],
+    st(0, -30, -7080, 28, 'fork_mouth'),
+    [
+      st(25, -30, -6110, 28, 'fork_mouth'),
+      st(110, -30, -6190, 25, 'cliff_shelf', { wallHeight: 44, bankingDeg: 5, shelfOpenSide: 'right' }),
+      st(210, -30, -6310, 24, 'cliff_shelf', { wallHeight: 44, bankingDeg: 6, shelfOpenSide: 'right' }),
+      st(260, -30, -6450, 30, 'kicker_rollers'),
+      st(265, -30, -6610, 30, 'kicker_rollers'),
+      st(230, -30, -6770, 30, 'kicker_rollers'),
+      st(140, -30, -6910, 24, 'cliff_shelf', { wallHeight: 44, bankingDeg: 6, shelfOpenSide: 'right' }),
+      st(30, -30, -7000, 28, 'fork_mouth'),
+    ]
+  );
   add(
-    st(0, -30, -5930, 28, 'fork_mouth', { checkpoint: true }),
-    st(0, -30, -6030, 30, 'finish_basin'),
-    st(0, -30, -6130, 32, 'finish_basin')
+    st(0, -30, -7180, 28, 'fork_mouth', { checkpoint: true }),
+    st(0, -30, -7280, 30, 'finish_basin'),
+    st(0, -30, -7380, 32, 'finish_basin')
   );
 
   return { stations, forks };
@@ -410,9 +441,9 @@ const SPLIT_ROUTES_TRACK = buildSplitRoutesTrack();
 export const DEV_SPLIT_ROUTES: MapDefinition = {
   id: 'dev_split_routes',
   name: 'Split Routes',
-  subtitle: 'Dev • 5 split-route forks',
+  subtitle: 'Dev • 6 split-route forks',
   description:
-    'Developer test track with the five split-route forks: Switchback Ridge, Furnace, Glide, Silt Basin and Twin Gap. At each fork the pylons are tinted in the colour of the pod that route suits.',
+    'Developer test track with the six split-route forks: Switchback Ridge, Furnace, Glide, Silt Basin, Twin Gap and Cavern / Cliffside Shelf. At each fork the pylons are tinted in the colour of the pod that route suits.',
   playable: false,
   difficulty: 'hard',
   biome: 'badlands',

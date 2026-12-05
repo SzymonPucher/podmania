@@ -1,6 +1,6 @@
 # Terrain & Track Element Catalog
 
-A catalog of the 35 terrain features and layout elements used across the 25 playable maps in Podmania, plus 33 newer elements (14 terrain/track, 5 wide-track, 5 split-route forks, 9 technique elements) and 6 fork-only floor types that only the developer test tracks use so far, based on [mapRegistry.ts](../src/maps/mapRegistry.ts), [TrackBuilder.ts](../src/world/TrackBuilder.ts), and [PodPhysics.ts](../src/pod/PodPhysics.ts).
+A catalog of the 35 terrain features and layout elements used across the 25 playable maps in Podmania, plus 34 newer elements (14 terrain/track, 5 wide-track, 6 split-route forks, 9 technique elements) and 6 fork-only floor types that only the developer test tracks use so far, based on [mapRegistry.ts](../src/maps/mapRegistry.ts), [TrackBuilder.ts](../src/world/TrackBuilder.ts), and [PodPhysics.ts](../src/pod/PodPhysics.ts).
 
 ## Maps Reference (Categorized by Difficulty)
 
@@ -88,7 +88,7 @@ These elements are available for **new** maps only. None of the 25 maps above us
 - `?devmap=dev_element_proving_grounds`: Cliffside Shelf, Black Ice Sheet, Ski-Jump Kicker
 - `?devmap=dev_terrain_gauntlet`: 10 shape and physics elements (Humpback Crest, Compression Dip, Over-Under Catwalk, Alternating Wind-Shear Slots, Canyon Pinch Chicane, Low-Overhang Gate, Crater Crossing, Motocross Rhythm Doubles, Barrier Hurdle, Cave-Mouth Jump)
 - `?devmap=dev_wide_open`: the 5 wide-track elements (Delta Fan, Bowl Arena, Dune Sea, Island Split, Funnel Narrows)
-- `?devmap=dev_split_routes`: the 5 split-route forks below
+- `?devmap=dev_split_routes`: the 6 split-route forks below
 - `?devmap=dev_corkscrew`: Banked Corkscrew, plus a drop from the entry viaduct onto the corkscrew exit below
 - `?devmap=dev_new_elements`: the 9 technique elements below
 
@@ -142,6 +142,7 @@ A fork splits the track into two separate routes, each with its own floor and wa
 | **Glide / Ladder** (`fork_glide_ladder`) | **Glide Valley** (`glide_valley`): a lip, then a `22m`-deep valley with a rough, draggy floor (drag 3.0×, grip 0.85×). Flying pods thrust across it in the air. | Landing Ladder: a stepped cascade where stock collects landing boosts. | Flying −2.4s on main; stock +2.8s (takes the branch). |
 | **Silt / Ribbon** (`fork_silt_ribbon`) | **Silt Flats** (`silt_flats`, drag 6.0×, grip 0.62×), `50–70m` wide and straight; only nitro has the thrust to push through. | Firm Ribbon: a longer, firm arc. | Nitro −0.7s on main; stock +0.9s and flying +1.3s (take the branch). |
 | **Twin Gaps** (`fork_twin_gaps`) | Chicane, then a **Gap Ramp** (`gap_ramp`, `40m` orange ramp, 0.14 takeoff) over a `100m` bottomless gap. Only nitro (or flying) clears it. | Runway: a long straight run-up to a gap ramp over a `150m` gap that any pod at full speed clears. | Nitro −2.6s and flying −3.1s on main; stock and cooled fall short and must take the runway. |
+| **Cavern / Cliffside Shelf** (`fork_cavern_shelf`) | Pitch-dark enclosed **Cavern** & low-ceiling **Stalactite Corridor** (`cave` + `stalactite_corridor`, `24–26m` wide) boring straight through the rock massif — shortest flat line with no jumps and no open drop-offs. | Longer open-air outer rim combining exposed **Cliffside Shelf** ledges (`cliff_shelf`, open drop on outer right side) with sunlit **Kicker Rollers** (`kicker_rollers`) for chaining landing boosts. | Cooled holds full throttle cleanly through the shorter dark tunnel; Stock chains landing boosts along the sunlit cliffside rim. |
 
 `fork_mouth` is a plain flat floor used for the stations where routes split and merge.
 

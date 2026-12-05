@@ -162,13 +162,14 @@ export interface MapDefinition {
   forks?: TrackForkDef[];
 }
 
-/** The five split-route elements (see docs/terrain-elements-catalog.md). */
+/** The six split-route elements (see docs/terrain-elements-catalog.md). */
 export type ForkElementId =
   | 'fork_switchback_kickers'
   | 'fork_furnace_meltwater'
   | 'fork_glide_ladder'
   | 'fork_silt_ribbon'
-  | 'fork_twin_gaps';
+  | 'fork_twin_gaps'
+  | 'fork_cavern_shelf';
 
 /**
  * A split-route element: the track forks at main station `fromStation`, the main stations
