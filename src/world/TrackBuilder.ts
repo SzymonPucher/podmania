@@ -16,7 +16,6 @@ import {
   getFloatingRockTextures,
   getRampDeckTextures,
   getSiltRibbonCenter,
-  getSinkholeFactor,
   getThermalStreamCenter,
   HAZARD_CORE_U,
   SILT_RIBBON_HALF_WIDTH,
@@ -37,17 +36,14 @@ export interface SampledSlice {
   terraceHeight?: number;
   stepOffset?: number;
   windDir?: number;
-  /** `cliff_shelf`: +1 = open drop on the right (+right) side, -1 = on the left. */
+  /** `cliff_shelf` / `rim_road`: +1 = open drop on the right (+right) side, -1 = on the left. */
   shelfOpenSign?: number;
-  /** `sinkhole_field`: start/end track distance of the contiguous span. */
-  sinkSpanStart?: number;
-  sinkSpanEnd?: number;
   /** `kicker_ramp`: meters from the start of the contiguous kicker span. */
   kickerX?: number;
   /** Generic contiguous-span extent (track distance) for newer span-based features. */
   featSpanStart?: number;
   featSpanEnd?: number;
-  /** `+1/-1` side indicator (inside of bend for `lakebed_sweep`, `split_grip_curve`, `magma_wall_bend`). */
+  /** `+1/-1` side indicator (inside of bend for `split_grip_curve`, `magma_wall_bend`). */
   featSign?: number;
   /**
    * Split-route forks: side (+1 = +right, -1 = -right) facing the other route, and the gap in
@@ -165,10 +161,9 @@ export function isHelixDeck(f: TrackFeature): boolean {
   return f === 'spiral_helix' || f === 'banked_corkscrew';
 }
 
-/** One-side-open features (`cliff_shelf`, open `tilted_slab`): returns +1/-1 for the open side, 0 if none. */
+/** One-side-open features (`cliff_shelf` / `rim_road`): returns +1/-1 for the open side, 0 if none. */
 function oneSideOpenSign(s: SampledSlice): number {
   if (s.feature === 'cliff_shelf') return s.shelfOpenSign ?? 1;
-  if (s.feature === 'tilted_slab' && s.shelfOpenSign !== undefined) return s.shelfOpenSign;
   return 0;
 }
 
@@ -279,7 +274,6 @@ export function getChicaneApronFactor(slice: SampledSlice, lateral: number, alon
  */
 const FEATURE_ALIASES: Partial<Record<TrackFeature, TrackFeature>> = {
   rim_road: 'cliff_shelf',
-  frozen_waterfall: 'ice_sheet',
   ice_bridge: 'bridge_deck',
   rock_bridge_pair: 'crumbling_bridge',
 };
@@ -293,15 +287,16 @@ export function gravelTrapFactor(latFrac: number): number {
 }
 
 /**
- * Rock Bridge Pair: every 150m segment starts with a merged deck (lane swaps are free), then the
- * void opens between two spans. Some segments then break one span for 22m (not jumpable), so
- * the pod has to be on the other span; that span carries orange stripes from the merged deck on.
+ * Rock Bridge Pair: every 220m segment starts with a 58m merged deck (lane swaps are free), then
+ * the void opens between two narrow spans. Most segments then break one span for 72m (too long to
+ * skim even at 396 km/h, so switching to the intact span is mandatory); orange stripes telegraph
+ * the broken span starting near the beginning of the merged deck (~122m of advance warning).
  */
-const ROCK_PAIR_SEG_M = 150;
-const ROCK_PAIR_MERGED_M = 40;
-const ROCK_PAIR_HOLE_START_M = 112;
-const ROCK_PAIR_HOLE_END_M = 134;
-const ROCK_PAIR_WARN_START_M = 24;
+const ROCK_PAIR_SEG_M = 220;
+const ROCK_PAIR_MERGED_M = 58;
+const ROCK_PAIR_HOLE_START_M = 130;
+const ROCK_PAIR_HOLE_END_M = 202;
+const ROCK_PAIR_WARN_START_M = 8;
 
 function rockPairState(slice: SampledSlice, d: number, halfW: number): { missing: boolean; warn: boolean } {
   const d0 = slice.featSpanStart ?? slice.distance;
@@ -330,16 +325,15 @@ function smooth01(t: number): number {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Wide-open elements (delta_fan, bowl_arena, dune_sea, lakebed_sweep,
-// island_split, funnel_narrows). All of their shape and surface rules live here so the terrain
-// mesh, the props and the pod physics read exactly the same values.
+// Wide-open elements (delta_fan, bowl_arena, dune_sea, island_split, funnel_narrows).
+// All of their shape and surface rules live here so the terrain mesh, the props and the pod
+// physics read exactly the same values.
 // ---------------------------------------------------------------------------------------------
 
 export type WideOpenFeature =
   | 'delta_fan'
   | 'bowl_arena'
   | 'dune_sea'
-  | 'lakebed_sweep'
   | 'island_split'
   | 'funnel_narrows';
 
@@ -348,7 +342,6 @@ export function isWideOpenFeature(f: TrackFeature): f is WideOpenFeature {
     f === 'delta_fan' ||
     f === 'bowl_arena' ||
     f === 'dune_sea' ||
-    f === 'lakebed_sweep' ||
     f === 'island_split' ||
     f === 'funnel_narrows'
   );
@@ -365,7 +358,7 @@ export function bowlArenaRadius(spanLen: number): number {
 const DELTA_BANKS = 5;
 const DELTA_BANK_H = 1.7;
 const DELTA_GAP_PERIOD_M = 95;
-const DELTA_SURFACE_SEG_M = 130;
+const DELTA_SURFACE_SEG_M = 190;
 
 /** Island Split: central mesa height; it fills this fraction of the local half-width. */
 export const ISLAND_HEIGHT_M = 9;
@@ -385,12 +378,9 @@ const WideTone = {
   Dune: 4,
   Bowl: 5,
   Rim: 6,
-  Playa: 7,
-  Mud: 8,
-  IslandTop: 9,
-  IslandCliff: 10,
-  Chevron: 11,
-  Rubble: 12,
+  IslandTop: 7,
+  IslandCliff: 8,
+  Chevron: 9,
 } as const;
 type WideTone = (typeof WideTone)[keyof typeof WideTone];
 
@@ -484,8 +474,8 @@ export function sampleWideFloor(slice: SampledSlice, dist: number, d: number, ha
       } else {
         out.tone = firm ? WideTone.FirmChannel : WideTone.WetChannel;
         out.shade = smooth01(nearest / 7);
-        out.drag = firm ? 0.93 : 1.38;
-        out.grip = firm ? 1.05 : 0.8;
+        out.drag = firm ? 0.93 : 1.75;
+        out.grip = firm ? 1.05 : 0.78;
       }
       break;
     }
@@ -500,8 +490,8 @@ export function sampleWideFloor(slice: SampledSlice, dist: number, d: number, ha
       out.tone = WideTone.Dune;
       out.shade = crestT;
       const firm = smooth01((crestT - 0.55) / 0.3);
-      out.drag = lerp(1.32, 0.92, firm * fade + (1 - fade));
-      out.grip = lerp(0.8, 1.0, firm * fade + (1 - fade));
+      out.drag = lerp(1.68, 0.92, firm * fade + (1 - fade));
+      out.grip = lerp(0.75, 1.0, firm * fade + (1 - fade));
       break;
     }
     case 'bowl_arena': {
@@ -525,28 +515,6 @@ export function sampleWideFloor(slice: SampledSlice, dist: number, d: number, ha
         out.shade = lip;
         out.drag = 0.94;
         out.grip = 1.12;
-      }
-      break;
-    }
-    case 'lakebed_sweep': {
-      // Glassy cracked playa; a soft mud fringe on the inside of the bend punishes over-cutting
-      out.h = Math.pow(u, 6) * 3.2;
-      const inside = Math.sign(d) === (slice.featSign ?? 0) && u > 0.72;
-      if (inside) {
-        out.tone = WideTone.Mud;
-        out.shade = smooth01((u - 0.72) / 0.1);
-        out.drag = lerp(0.9, 1.3, out.shade * fade + (1 - fade) * 0.25);
-        out.grip = 0.86;
-      } else {
-        out.tone = WideTone.Playa;
-        // Polygon crack network (jittered grid lines)
-        const cx = x / 9 + 0.35 * Math.sin(d * 0.21);
-        const cz = d / 9 + 0.35 * Math.sin(x * 0.19);
-        const fx = Math.abs(cx - Math.round(cx));
-        const fz = Math.abs(cz - Math.round(cz));
-        out.shade = Math.min(fx, fz) < 0.07 ? 1 : 0;
-        out.drag = 0.9;
-        out.grip = 0.84;
       }
       break;
     }
@@ -787,9 +755,6 @@ export class TrackBuilder {
         voidGapLengthM: stationProps.voidGapLengthM,
         ...(stationProps.feature === 'cliff_shelf'
           ? { shelfOpenSign: stationProps.shelfOpenSide === 'left' ? -1 : 1 }
-          : {}),
-        ...(stationProps.feature === 'tilted_slab' && stationProps.slabOpenEdge
-          ? { shelfOpenSign: stationProps.bankingDeg >= 0 ? -1 : 1 }
           : {}),
       });
     }
@@ -1180,8 +1145,7 @@ export class TrackBuilder {
         latDist > nearest.canyonWidth * 0.5 + 3.5) ||
       (oneSideOpenSign(nearest) !== 0 &&
         latDist > nearest.canyonWidth * 0.5 + 3.5 &&
-        Math.sign(relX * nearest.right.x + relZ * nearest.right.z) === oneSideOpenSign(nearest)) ||
-      (nearest.feature === 'knife_ridge' && latDist > nearest.canyonWidth * 0.5 + 3.5);
+        Math.sign(relX * nearest.right.x + relZ * nearest.right.z) === oneSideOpenSign(nearest));
     if (openEdgeDrop) {
       return {
         groundY: nearest.center.y - 90,
@@ -1306,7 +1270,6 @@ export class TrackBuilder {
       slice.feature === 'crumbling_bridge' ||
       slice.feature === 'crosswind_zone' ||
       slice.feature === 'void_gap' ||
-      slice.feature === 'knife_ridge' ||
       (oneSideOpenSign(slice) !== 0 && Math.sign(lateralDist) === oneSideOpenSign(slice)) ||
       (Math.abs(lateralDist) > corridor.canyonWidth * 0.5 && pos.y < corridor.centerY - 6.0);
 
@@ -1962,21 +1925,10 @@ export class TrackBuilder {
         for (let k = start; k <= end; k++) {
           this.slices[k].windDir = dir;
         }
-      } else if (feat === 'sinkhole_field') {
-        const start = i;
-        while (i < this.slices.length && this.slices[i].feature === 'sinkhole_field') i++;
-        const end = i - 1;
-        const d0 = this.slices[start].distance;
-        const d1 = this.slices[end].distance;
-        for (let k = start; k <= end; k++) {
-          this.slices[k].sinkSpanStart = d0;
-          this.slices[k].sinkSpanEnd = d1;
-        }
       } else if (
         feat === 'compression_dip' ||
         feat === 'humpback_crest' ||
         feat === 'crater_crossing' ||
-        feat === 'camber_twist' ||
         feat === 'pinch_chicane' ||
         feat === 'gully_dropin' ||
         feat === 'rhythm_doubles' ||
@@ -1995,10 +1947,6 @@ export class TrackBuilder {
         const d0 = this.slices[start].distance;
         const d1 = this.slices[end].distance;
         const len = Math.max(1, d1 - d0);
-        const twistAmp =
-          Math.abs(this.slices[start].bankingRad) > THREE.MathUtils.degToRad(5)
-            ? this.slices[start].bankingRad
-            : THREE.MathUtils.degToRad(25);
         let turnSign = 1;
         if (feat === 'split_grip_curve' || feat === 'magma_wall_bend') {
           let turn = 0;
@@ -2022,16 +1970,13 @@ export class TrackBuilder {
           } else if (feat === 'humpback_crest') {
             // Rounded blind crest, 5m high
             sl.stepOffset = 2.5 * (1 - Math.cos(2 * Math.PI * p));
-          } else if (feat === 'camber_twist') {
-            // Floor rolls from one camber to the opposite one and back to level
-            sl.bankingRad = twistAmp * Math.sin(2 * Math.PI * p);
           } else if (feat === 'pinch_chicane') {
-            // Walls bulge in from alternate sides every 80m (narrowest ~16m)
+            // Walls bulge in from alternate sides every 80m down to a 14m gap (forcing a real flick)
             const period = 80;
             const local = x % period;
             const bump = Math.pow(Math.max(0, Math.sin((Math.PI * local) / period)), 2);
             const edgeFade = smooth01(Math.min(x, len - x) / 12);
-            const maxBulge = Math.max(0, sl.canyonWidth - 16);
+            const maxBulge = Math.max(0, sl.canyonWidth - 14);
             const bulge = maxBulge * bump * edgeFade;
             const side = Math.floor(x / period) % 2 === 0 ? 1 : -1;
             // Narrow the corridor and shift its center away from the bulging wall,
@@ -2039,17 +1984,17 @@ export class TrackBuilder {
             sl.canyonWidth -= bulge;
             sl.center.addScaledVector(sl.right, -side * bulge * 0.5);
           } else if (feat === 'gully_dropin') {
-            // Steep drop-in, flat trench floor, then a long smooth climb out; the walls close in
-            const depth = 8;
-            const dropEnd = 0.26;
-            const floorEnd = 0.55;
+            // Sharp 10m drop-in, flat narrow 18m trench floor, then a long smooth climb out
+            const depth = 10;
+            const dropEnd = 0.22;
+            const floorEnd = 0.56;
             let off: number;
             if (p < dropEnd) off = -depth * smooth01(p / dropEnd);
             else if (p < floorEnd) off = -depth;
             else off = -depth * (1 - smooth01((p - floorEnd) / (1 - floorEnd)));
             sl.stepOffset = off;
             const trench = -off / depth;
-            sl.canyonWidth = lerp(sl.canyonWidth, Math.min(sl.canyonWidth, 22), smooth01(trench));
+            sl.canyonWidth = lerp(sl.canyonWidth, Math.min(sl.canyonWidth, 18), smooth01(trench));
           } else if (feat === 'rhythm_doubles') {
             sl.stepOffset = rhythmDoubleProfile(x, len).h;
           } else if (feat === 'overhang_gate') {
@@ -2069,21 +2014,13 @@ export class TrackBuilder {
         const d0 = this.slices[start].distance;
         const d1 = this.slices[end].distance;
         const len = Math.max(1, d1 - d0);
-        // Lakebed Sweep: the tangent turns toward the inside of the bend
-        const ts = this.slices[start].tangent;
-        const te = this.slices[end].tangent;
-        const rm = this.slices[Math.floor((start + end) / 2)].right;
-        const turn = (te.x - ts.x) * rm.x + (te.z - ts.z) * rm.z;
-        const insideSign = turn > 0 ? 1 : -1;
         const bowlR = bowlArenaRadius(len);
         for (let k = start; k <= end; k++) {
           const sl = this.slices[k];
           const x = sl.distance - d0;
           sl.featSpanStart = d0;
           sl.featSpanEnd = d1;
-          if (feat === 'lakebed_sweep') {
-            sl.featSign = insideSign;
-          } else if (feat === 'bowl_arena') {
+          if (feat === 'bowl_arena') {
             // Round arena: the walls bulge out around the bowl, leaving a clear rim lane
             const a = x - len * 0.5;
             const outer = bowlR + BOWL_RIM_LANE_M;
@@ -2159,7 +2096,6 @@ export class TrackBuilder {
     feature: TrackFeature;
     voidGapLengthM?: number;
     shelfOpenSide?: 'left' | 'right';
-    slabOpenEdge?: boolean;
   } {
     if (this.isLoop) {
       const n = stations.length;
@@ -2178,7 +2114,6 @@ export class TrackBuilder {
         feature: active.feature ?? 'normal',
         voidGapLengthM: active.voidGapLengthM,
         shelfOpenSide: active.shelfOpenSide,
-        slabOpenEdge: active.slabOpenEdge,
       };
     }
 
@@ -2197,7 +2132,6 @@ export class TrackBuilder {
       feature: active.feature ?? 'normal',
       voidGapLengthM: active.voidGapLengthM,
       shelfOpenSide: active.shelfOpenSide,
-      slabOpenEdge: active.slabOpenEdge,
     };
   }
 
@@ -2306,9 +2240,6 @@ export class TrackBuilder {
     const colBlackIce = new THREE.Color(TRACK_FEATURE_COLORS.blackIce);
     const colBlackIceSheen = new THREE.Color(TRACK_FEATURE_COLORS.blackIceSheen);
     const colKickerStripe = new THREE.Color(TRACK_FEATURE_COLORS.kickerStripe);
-    const colPlaya = new THREE.Color(TRACK_FEATURE_COLORS.playa);
-    const colPlayaCrack = new THREE.Color(TRACK_FEATURE_COLORS.playaCrack);
-    const colLakeMud = new THREE.Color(TRACK_FEATURE_COLORS.lakeMud);
     const colWaterfallIce = new THREE.Color(0xcfeaf7);
     const colGravel = new THREE.Color(0x8a8378);
     const tmpCol = new THREE.Color();
@@ -2331,8 +2262,8 @@ export class TrackBuilder {
       }
     }
 
-    // Open-flank blend (cliff_shelf / open tilted_slab / knife_ridge): neighbouring rows fade their
-    // canyon walls into the open drop so the wall doesn't start/stop as a thin blade.
+    // Open-flank blend (cliff_shelf / rim_road): neighbouring rows fade their canyon walls
+    // into the open drop so the wall doesn't start/stop as a thin blade.
     // Index 0 = left (-right) side, 1 = right side. Stays all-zero for maps without these features.
     const openBlendL = new Float32Array(rows);
     const openBlendR = new Float32Array(rows);
@@ -2340,24 +2271,18 @@ export class TrackBuilder {
     const openSlopeR = new Float32Array(rows);
     const openBlendRadius = 14;
     for (let r = 0; r < rows; r++) {
-      const sr = this.slices[r];
-      const isKnife = sr.feature === 'knife_ridge';
-      const sign = oneSideOpenSign(sr);
-      if (!isKnife && sign === 0) continue;
-      const slope = isKnife ? 0.84 : 2.4;
+      const sign = oneSideOpenSign(this.slices[r]);
+      if (sign === 0) continue;
+      const slope = 2.4;
       for (let k = Math.max(0, r - openBlendRadius); k <= Math.min(rows - 1, r + openBlendRadius); k++) {
         const w = smooth01(1 - Math.abs(k - r) / (openBlendRadius + 1));
-        if (isKnife || sign < 0) {
-          if (w > openBlendL[k]) {
-            openBlendL[k] = w;
-            openSlopeL[k] = slope;
-          }
+        if (sign < 0 && w > openBlendL[k]) {
+          openBlendL[k] = w;
+          openSlopeL[k] = slope;
         }
-        if (isKnife || sign > 0) {
-          if (w > openBlendR[k]) {
-            openBlendR[k] = w;
-            openSlopeR[k] = slope;
-          }
+        if (sign > 0 && w > openBlendR[k]) {
+          openBlendR[k] = w;
+          openSlopeR[k] = slope;
         }
       }
     }
@@ -2397,12 +2322,11 @@ export class TrackBuilder {
         const absN = Math.abs(latNorm);
         const sideOpenSign = oneSideOpenSign(s);
         const shelfOpenCol = sideOpenSign !== 0 && Math.sign(latNorm) === sideOpenSign;
-        const ridgeFlankCol = s.feature === 'knife_ridge';
         const forkInnerCol =
           s.forkInnerSign !== undefined && absN > 0.55 && Math.sign(latNorm) === s.forkInnerSign;
         // Fade toward an open flank on rows next to an open-flank span (0 for all other rows)
         const flankBlend =
-          shelfOpenCol || ridgeFlankCol || absN <= 0.55
+          shelfOpenCol || absN <= 0.55
             ? 0
             : latNorm < 0
               ? openBlendL[r]
@@ -2425,7 +2349,7 @@ export class TrackBuilder {
           if (isViaductDeck) {
             d = viaductD;
           } else {
-            let baseOuter = shelfOpenCol || ridgeFlankCol ? 46 : isCompactOpenEdge ? 18 : 68;
+            let baseOuter = shelfOpenCol ? 46 : isCompactOpenEdge ? 18 : 68;
             if (forkInnerCol) {
               // Split-route fork: stop at the middle of the island between the two routes
               baseOuter = s.forkReach ?? 0;
@@ -2609,38 +2533,11 @@ export class TrackBuilder {
             if (onOpenSide && uFloor > 0.86 && Math.floor(s.distance / 6) % 2 === 0) {
               tmpCol.copy(colCliffRim);
             }
-          } else if (s.feature === 'ice_sheet' && s.variant === 'frozen_waterfall') {
-            // Frozen Waterfall: fluted ice channels running down the slope, pale streaks of flow
-            wy += uFloor * uFloor * 0.5 + bank + Math.sin(d * 0.62 + macroFbm * 1.5) * 0.16;
-            const streak = Math.abs(Math.sin(d * 0.85 + macroFbm * 2.0));
-            tmpCol.copy(colBlackIce).lerp(colWaterfallIce, 0.28 + (streak < 0.2 ? 0.4 : 0));
-            if (uFloor > 0.86) tmpCol.lerp(colDirtEdge, (uFloor - 0.86) / 0.14);
           } else if (s.feature === 'ice_sheet') {
             wy += uFloor * uFloor * 0.5 + bank;
             const crack = Math.abs(Math.sin(wx * 0.19 + wz * 0.11 + macroFbm * 4.0));
             tmpCol.copy(colBlackIce).lerp(colBlackIceSheen, crack < 0.07 ? 0.75 : 0.12 + noise * 0.06);
             if (uFloor > 0.86) tmpCol.lerp(colDirtEdge, (uFloor - 0.86) / 0.14);
-          } else if (s.feature === 'sinkhole_field') {
-            const hole = getSinkholeFactor(
-              s.distance,
-              d,
-              halfW,
-              s.sinkSpanStart ?? s.distance,
-              s.sinkSpanEnd ?? s.distance
-            );
-            if (hole.inHole) {
-              wy -= 46;
-              tmpCol.copy(colVoidAbyss);
-            } else {
-              wy += uFloor * uFloor * 1.1 + bank + noise * 0.25 - hole.rim * 0.6;
-              tmpCol.copy(colGroove).lerp(colDirtEdge, Math.pow(uFloor, 1.3));
-              if (hole.rim > 0) tmpCol.lerp(colScreeDark, hole.rim * 0.75);
-            }
-          } else if (s.feature === 'knife_ridge') {
-            // Crowned ridge top: highest on the spine, rolling off toward both edges
-            wy += (1 - uFloor * uFloor) * 1.1 + bank + noise * 0.1;
-            tmpCol.copy(colSandstone).lerp(colDirtEdge, uFloor * 0.5);
-            if (uFloor > 0.88) tmpCol.lerp(colCliffRim, 0.55);
           } else if (s.feature === 'split_grip_curve') {
             // Inside half of bend: glassy black ice; outside half: high-grip dark basalt
             const iceSide = s.featSign ?? 1;
@@ -2728,15 +2625,6 @@ export class TrackBuilder {
             wy += uFloor * uFloor * 0.3 + bank + noise * 0.1;
             tmpCol.copy(colGroove).lerp(colDirtEdge, Math.pow(uFloor, 1.3));
             if (uFloor > 0.88) tmpCol.lerp(colCliffRim, 0.4);
-          } else if (s.feature === 'tilted_slab') {
-            wy += uFloor * uFloor * 0.35 + bank + noise * 0.08;
-            tmpCol.copy(colSandstone).lerp(colGroove, 0.45);
-            const lowSide = Math.sign(d) === (s.bankingRad >= 0 ? -1 : 1);
-            if (uFloor > 0.86 && lowSide && Math.floor(s.distance / 6) % 2 === 0) tmpCol.copy(colCliffRim);
-          } else if (s.feature === 'camber_twist') {
-            wy += uFloor * uFloor * 0.6 + bank;
-            const kerb = uFloor > 0.84 && Math.floor(s.distance / 6) % 2 === 0;
-            tmpCol.copy(kerb ? colHalfPipeRim : colGroove).lerp(colDirtEdge, uFloor * 0.4);
           } else if (
             s.feature === 'compression_dip' ||
             s.feature === 'humpback_crest' ||
@@ -2746,7 +2634,7 @@ export class TrackBuilder {
           ) {
             wy += (s.stepOffset ?? 0) + uFloor * uFloor * 0.45 + bank;
             if (s.feature === 'gully_dropin') {
-              const depthT = Math.min(1, -(s.stepOffset ?? 0) / 8);
+              const depthT = Math.min(1, -(s.stepOffset ?? 0) / 10);
               tmpCol.copy(colDirtEdge).lerp(colScreeDark, depthT * 0.55).lerp(colGroove, 0.3 * (1 - depthT));
             } else if (s.feature === 'rhythm_doubles') {
               const d0 = s.featSpanStart ?? s.distance;
@@ -2798,12 +2686,6 @@ export class TrackBuilder {
                 tmpCol.copy(colSandstone).lerp(colGroove, 0.2);
                 if (wf.shade > 0.5 && Math.floor((s.distance + d) / 7) % 2 === 0) tmpCol.lerp(colCliffRim, 0.6);
                 break;
-              case WideTone.Playa:
-                tmpCol.copy(wf.shade > 0.5 ? colPlayaCrack : colPlaya).lerp(colDirtEdge, Math.pow(uFloor, 6) * 0.6);
-                break;
-              case WideTone.Mud:
-                tmpCol.copy(colPlaya).lerp(colLakeMud, wf.shade);
-                break;
               case WideTone.IslandTop:
                 tmpCol.copy(colSandstone).lerp(colTerra, 0.25);
                 break;
@@ -2812,9 +2694,6 @@ export class TrackBuilder {
                 break;
               case WideTone.Chevron:
                 tmpCol.copy(colCliffRim).lerp(colGroove, 0.25);
-                break;
-              case WideTone.Rubble:
-                tmpCol.copy(colScreeDark).lerp(colGroove, 0.4);
                 break;
               default:
                 tmpCol.copy(colGroove).lerp(colDirtEdge, Math.pow(uFloor, 1.3));
@@ -2900,18 +2779,7 @@ export class TrackBuilder {
               ? wallFrac * wallFrac * FORK_WALL_REACH_M
               : absD - halfW;
           const bank = Math.sign(d) * halfW * Math.tan(s.bankingRad);
-          if (ridgeFlankCol) {
-            // Knife-Edge Ridge flanks: short lip, then ~40° slopes down into deep valleys
-            if (wallD <= 1.2) {
-              wy += bank + (wallD / 1.2) * 0.25;
-              tmpCol.copy(colCliffRim);
-            } else {
-              const fall = Math.min((wallD - 1.2) * 0.84, 40);
-              wy += bank + 0.25 - fall + noise * 0.9 + macroFbm * 2.4;
-              const band = 0.5 + 0.5 * Math.sin(wy * 0.42 + macroFbm * 2.6);
-              tmpCol.copy(colSandstone).lerp(colWallStrata, band * 0.45).lerp(colTerra, Math.min(1, fall / 40));
-            }
-          } else if (shelfOpenCol) {
+          if (shelfOpenCol) {
             // Cliffside Shelf open side: thin lip, then a sheer plunge down the cliff face
             if (wallD <= 1.6) {
               wy += bank + (wallD / 1.6) * 0.6;
@@ -4125,20 +3993,6 @@ export class TrackBuilder {
             );
           }
         }
-      } else if (s.feature === 'knife_ridge' && i % 5 === 0) {
-        const halfW = s.canyonWidth * 0.5 + 0.6;
-        const tanBank = Math.tan(s.bankingRad);
-        for (const side of [-1, 1]) {
-          this.pushPylonInstance(
-            s.center.x + s.right.x * side * halfW,
-            s.center.y + side * halfW * tanBank,
-            s.center.z + s.right.z * side * halfW,
-            2.2,
-            yaw,
-            pylonBaseMatrices,
-            pylonCapMatrices
-          );
-        }
       } else if (s.feature === 'asymmetric_fork' && i % 3 === 0) {
         const d = -3.5;
         const wx = s.center.x + s.right.x * d;
@@ -5260,7 +5114,6 @@ export class TrackBuilder {
 
       const side = (Math.floor(i / 14) % 2 === 0 ? 1 : -1);
       if (oneSideOpenSign(s) !== 0 && side === oneSideOpenSign(s)) continue;
-      if (s.feature === 'knife_ridge') continue;
       const offset = s.canyonWidth * 0.5 + 24 + hash2D(i, 3) * 24;
       // Split-route fork: keep landmarks off the island unless it is wide enough
       if (s.forkInnerSign === side && (s.forkGap ?? 0) < (offset - s.canyonWidth * 0.5) * 2 + 30) {

@@ -71,19 +71,14 @@ export type TrackFeature =
   | 'rock_arch_sequence'
   | 'cliff_shelf'
   | 'ice_sheet'
-  | 'sinkhole_field'
   | 'kicker_ramp'
-  | 'knife_ridge'
   | 'compression_dip'
-  | 'tilted_slab'
   | 'humpback_crest'
   | 'crater_crossing'
-  | 'camber_twist'
   | 'pinch_chicane'
   | 'delta_fan'
   | 'bowl_arena'
   | 'dune_sea'
-  | 'lakebed_sweep'
   | 'island_split'
   | 'funnel_narrows'
   | 'fork_mouth'
@@ -96,8 +91,6 @@ export type TrackFeature =
   | 'gravel_runoff'
   /** Ledge road around a crater rim: rock wall outside, open drop on the inside of the bend. */
   | 'rim_road'
-  /** Steep, slick ice descent with fluted channels. */
-  | 'frozen_waterfall'
   /** Steep drop-in to a narrow trench, then a long climb out. */
   | 'gully_dropin'
   /** Narrow low-grip ice span with a bottomless drop on both sides. */
@@ -143,8 +136,6 @@ export interface TrackStationDef {
   voidGapLengthM?: number;
   /** `cliff_shelf` only: which side of the shelf is the open drop (the other side is a rock wall). Default `'right'`. */
   shelfOpenSide?: 'left' | 'right';
-  /** `tilted_slab` only: when true the low side of the slab is an open drop instead of a wall. */
-  slabOpenEdge?: boolean;
 }
 
 export interface MedalTimesMs {

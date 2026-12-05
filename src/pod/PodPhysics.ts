@@ -709,10 +709,7 @@ export class PodPhysics {
         currentFeature === 'bridge_deck' ||
         isHelixDeck(currentFeature) ||
         currentFeature === 'crosswind_zone' ||
-        currentFeature === 'cliff_shelf' ||
-        currentFeature === 'sinkhole_field' ||
-        currentFeature === 'knife_ridge' ||
-        (currentFeature === 'tilted_slab' && nearestSlice.shelfOpenSign !== undefined)) &&
+        currentFeature === 'cliff_shelf') &&
         s.pos.y < nearestSlice.center.y - 20.0);
     if (
       s.pos.y < track.killPlaneY ||
@@ -744,10 +741,7 @@ export class PodPhysics {
 
     // Cross-slope gravity on tilted floors: pulls grounded pods toward the low side
     if (
-      (currentFeature === 'tilted_slab' ||
-        currentFeature === 'camber_twist' ||
-        nearestSlice.variant === 'rim_road' ||
-        currentFeature === 'banked_corkscrew') &&
+      (nearestSlice.variant === 'rim_road' || currentFeature === 'banked_corkscrew') &&
       s.isGrounded &&
       driveEnabled
     ) {
@@ -801,8 +795,8 @@ export class PodPhysics {
         }
       } else if (currentFeature === 'ice_sheet') {
         // Black ice: glassy, low drag, very little lateral grip — the pod keeps sliding wide
-        terrainDragMult = nearestSlice.variant === 'frozen_waterfall' ? 0.8 : 0.85;
-        terrainGripMult = nearestSlice.variant === 'frozen_waterfall' ? 0.5 : 0.42;
+        terrainDragMult = 0.85;
+        terrainGripMult = 0.42;
       } else if (currentFeature === 'cliff_shelf') {
         terrainDragMult = 0.97;
         terrainGripMult = 1.1;
@@ -882,7 +876,7 @@ export class PodPhysics {
         terrainGripMult = THREE.MathUtils.lerp(1.25, 0.65, trap);
       } else if (isWideOpenFeature(currentFeature)) {
         // Wide-open elements: surface depends on where you are (wet vs firm channels, dune
-        // crests vs soft valleys, bowl rim, playa vs mud fringe)
+        // crests vs soft valleys, bowl rim)
         const along = relSliceX * nearestSlice.tangent.x + relSliceZ * nearestSlice.tangent.z;
         const surf = getWideOpenSurface(nearestSlice, sliceLatDist, along);
         terrainDragMult = surf.drag;
