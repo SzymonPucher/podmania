@@ -89,7 +89,13 @@ export type TrackFeature =
   | 'dune_sea'
   | 'lakebed_sweep'
   | 'island_split'
-  | 'funnel_narrows';
+  | 'funnel_narrows'
+  | 'fork_mouth'
+  | 'kicker_rollers'
+  | 'vent_floor'
+  | 'glide_valley'
+  | 'silt_flats'
+  | 'gap_ramp';
 
 export type MapBiome =
   | 'desert'
@@ -133,6 +139,34 @@ export interface MapDefinition {
   isLoop?: boolean;
   stations: TrackStationDef[];
   medalsMs?: MedalTimesMs;
+  /** Split-route elements: extra routes that leave the main track and rejoin it later. */
+  forks?: TrackForkDef[];
+}
+
+/** The five split-route elements (see docs/terrain-elements-catalog.md). */
+export type ForkElementId =
+  | 'fork_switchback_kickers'
+  | 'fork_furnace_meltwater'
+  | 'fork_glide_ladder'
+  | 'fork_silt_ribbon'
+  | 'fork_twin_gaps';
+
+/**
+ * A split-route element: the track forks at main station `fromStation`, the main stations
+ * carry on as one route, and `stations` describe the other route, which rejoins the main
+ * track at main station `toStation`. The two routes are separated by a rock island and can
+ * run a couple of hundred meters apart. Never put a checkpoint between the two stations
+ * (respawn uses the checkpoint center).
+ */
+export interface TrackForkDef {
+  id: ForkElementId;
+  fromStation: number;
+  toStation: number;
+  /** Interior stations of the branch route (the fork/merge points are taken from the main track). */
+  stations: TrackStationDef[];
+  /** Pod type each route is built for; tints the pylons at the fork mouth. */
+  mainFavors: PodModificationId;
+  branchFavors: PodModificationId;
 }
 
 export interface MapRecord {

@@ -1,5 +1,14 @@
 import * as THREE from 'three';
-import type { GroundSample, MapBiome, MapDefinition, TrackFeature, TrackStationDef } from '../types';
+import type {
+  GroundSample,
+  MapBiome,
+  MapDefinition,
+  PodModificationId,
+  TrackFeature,
+  TrackForkDef,
+  TrackStationDef,
+} from '../types';
+import { getModificationById } from '../pod/PodConfig';
 import {
   ASYM_FORK_DIVIDER_X,
   BIOME_PALETTES,
@@ -42,6 +51,104 @@ export interface SampledSlice {
   terraceIdx?: number;
   /** `lakebed_sweep`: +1/-1 = side (+right/-right) on the inside of the bend. */
   featSign?: number;
+  /**
+   * Split-route forks: side (+1 = +right, -1 = -right) facing the other route, and the gap in
+   * meters between the two routes' floor edges (<= 0 where the floors still overlap).
+   * Only set on slices of maps that have `forks`.
+   */
+  forkInnerSign?: number;
+  forkGap?: number;
+  /** How far (m) this route's island-side wall reaches out past the floor edge. */
+  forkReach?: number;
+  /** The other route of the fork this slice runs alongside. */
+  forkPartner?: TrackBuilder;
+}
+
+/** Split-route forks: how far (m) a canyon wall normally reaches out past the floor edge. */
+const FORK_WALL_REACH_M = 68;
+/** Split-route forks: routes farther apart than this (floor edge to floor edge) keep normal walls. */
+const FORK_MAX_GAP_M = FORK_WALL_REACH_M * 2 + 40;
+/** Kicker Rollers: one kicker every this many meters (flat run, then a low kicker lip). */
+const KICKER_ROLLER_UNIT_M = 210;
+const KICKER_ROLLER_LIP_LEN_M = 26;
+const KICKER_ROLLER_LIP_H_M = 1.6;
+/** Glide Valley: launch lip, then a deep valley, then a landing deck. */
+const GLIDE_LIP_LEN_M = 34;
+const GLIDE_LIP_H_M = 3.4;
+const GLIDE_VALLEY_DEPTH_M = 22;
+const GLIDE_DECK_DROP_M = 6;
+/** Meters from the start of the glide span to the landing deck (a top-speed stock jump barely makes it). */
+const GLIDE_DECK_START_M = 340;
+
+function glideDeckStart(len: number): number {
+  return Math.min(len * 0.8, GLIDE_DECK_START_M);
+}
+
+/** Kicker Rollers floor height above the span base at `x` meters into the span. */
+function kickerRollerHeight(x: number, len: number): number {
+  const units = Math.max(1, Math.round(len / KICKER_ROLLER_UNIT_M));
+  const unitLen = len / units;
+  const local = x - Math.min(units - 1, Math.floor(x / unitLen)) * unitLen;
+  const lipStart = unitLen - KICKER_ROLLER_LIP_LEN_M - 10;
+  const lipEnd = unitLen - 10;
+  if (local >= lipStart && local < lipEnd) {
+    const u = (local - lipStart) / KICKER_ROLLER_LIP_LEN_M;
+    return u * u * KICKER_ROLLER_LIP_H_M;
+  }
+  if (local >= lipEnd) {
+    // Short back face down to the next flat run (you fly over it)
+    const u = (local - lipEnd) / 10;
+    return KICKER_ROLLER_LIP_H_M * (1 - smooth01(u));
+  }
+  return 0;
+}
+
+/** Gap Ramp: flat run-up ending in a concave takeoff ramp (8° at the lip) before a gap. */
+const GAP_RAMP_LEN_M = 40;
+const GAP_RAMP_TAKEOFF_SLOPE = 0.14;
+
+function gapRampHeight(x: number, len: number): number {
+  const rampStart = Math.max(0, len - GAP_RAMP_LEN_M);
+  if (x <= rampStart) return 0;
+  const rampLen = len - rampStart;
+  const u = Math.min(1, (x - rampStart) / rampLen);
+  return u * u * rampLen * GAP_RAMP_TAKEOFF_SLOPE * 0.5;
+}
+
+/**
+ * Glide Valley floor height (relative to the straight line between the span ends): a launch
+ * lip, a dive into a valley with a rough, draggy floor, a long gentle climb back out (so a
+ * short landing never turns into a ski-jump), then the landing deck.
+ */
+function glideValleyHeight(x: number, len: number): number {
+  const deckStart = glideDeckStart(len);
+  if (x <= GLIDE_LIP_LEN_M) {
+    const u = x / GLIDE_LIP_LEN_M;
+    return u * u * GLIDE_LIP_H_M;
+  }
+  if (x >= deckStart) {
+    // Landing deck, easing back onto the straight line by the end of the span
+    const u = (x - deckStart) / Math.max(1, len - deckStart);
+    return -GLIDE_DECK_DROP_M * (1 - smooth01(u));
+  }
+  const span = deckStart - GLIDE_LIP_LEN_M;
+  const diveEnd = GLIDE_LIP_LEN_M + span * 0.22;
+  const climbStart = deckStart - span * 0.35;
+  if (x < diveEnd) {
+    const u = (x - GLIDE_LIP_LEN_M) / (diveEnd - GLIDE_LIP_LEN_M);
+    return lerp(GLIDE_LIP_H_M * 0.2, -GLIDE_VALLEY_DEPTH_M, smooth01(u));
+  }
+  if (x < climbStart) return -GLIDE_VALLEY_DEPTH_M;
+  const u = (x - climbStart) / (deckStart - climbStart);
+  return lerp(-GLIDE_VALLEY_DEPTH_M, -GLIDE_DECK_DROP_M, smooth01(u));
+}
+
+/** Glide Valley: true on the rough valley floor (high drag), for PodPhysics. */
+export function isGlideValleyFloor(slice: SampledSlice): boolean {
+  if (slice.feature !== 'glide_valley') return false;
+  const x = slice.distance - (slice.featSpanStart ?? slice.distance);
+  const len = (slice.featSpanEnd ?? slice.distance) - (slice.featSpanStart ?? slice.distance);
+  return glideValleyHeight(x, len) < -GLIDE_VALLEY_DEPTH_M * 0.55;
 }
 
 /** One-side-open features (`cliff_shelf`, open `tilted_slab`): returns +1/-1 for the open side, 0 if none. */
@@ -484,6 +591,12 @@ export class TrackBuilder {
   public readonly biome: MapBiome;
   public readonly isLoop: boolean;
   private readonly sliceStepM: number;
+  /** Split-route forks: the other route of each fork (empty for maps without forks). */
+  public readonly branches: TrackBuilder[] = [];
+  /** Set on a branch route: the fork it belongs to. */
+  public forkDef: TrackForkDef | null = null;
+  /** Squared distance metric of the last findNearestSliceIndex() call. */
+  private lastNearestD2 = 0;
 
   private readonly groundGrid = new Map<number, Tri2D[]>();
   private readonly ceilingGrid = new Map<number, Tri2D[]>();
@@ -505,7 +618,11 @@ export class TrackBuilder {
   private readonly nearestLightIdx = new Int32Array(MAX_CAVE_LIGHTS);
   private readonly nearestLightDistSq = new Float64Array(MAX_CAVE_LIGHTS);
 
-  constructor(map: MapDefinition) {
+  /**
+   * @param branchOf set only when building the second route of a split-route fork: the slices
+   *   are built here, and the parent track finishes the meshes once both routes exist.
+   */
+  constructor(map: MapDefinition, branchOf?: TrackBuilder) {
     this.biome = map.biome ?? 'desert';
     this.isLoop = Boolean(map.isLoop);
     const curvePoints = map.stations.map((s) => new THREE.Vector3(...s.pos));
@@ -550,7 +667,19 @@ export class TrackBuilder {
     this.computeFeatureProfiles();
     this.buildSliceSpatialGrid();
     this.startSlice = this.slices[2];
+    if (branchOf) return;
     this.buildCheckpointList(map.stations, curve, approxLen);
+    if (map.forks && map.forks.length > 0) {
+      this.buildForkBranches(map, map.forks);
+    }
+    this.finishBuild();
+    if (this.branches.length > 0) {
+      this.buildForkPylons();
+      this.buildForkChasmFloor();
+    }
+  }
+
+  private finishBuild(): void {
     this.buildTerrainMesh();
     this.buildCaveCeilings();
     this.initCaveLightPool();
@@ -558,7 +687,272 @@ export class TrackBuilder {
     this.buildDecorativeProps();
   }
 
+  /** Split-route forks: builds the second route of each fork and marks where the routes meet. */
+  private buildForkBranches(map: MapDefinition, forks: TrackForkDef[]): void {
+    for (const fork of forks) {
+      const from = map.stations[fork.fromStation];
+      const to = map.stations[fork.toStation];
+      const stations: TrackStationDef[] = [
+        { ...from, feature: 'fork_mouth', checkpoint: false },
+        ...fork.stations.map((st) => ({ ...st, checkpoint: false })),
+        { ...to, feature: 'fork_mouth', checkpoint: false },
+      ];
+      const branch = new TrackBuilder(
+        { ...map, isLoop: false, laps: undefined, forks: undefined, stations },
+        this
+      );
+      branch.forkDef = fork;
+      this.branches.push(branch);
+
+      // Which side of the main track the branch runs on (seen from the main track)
+      const mid = branch.slices[Math.floor(branch.slices.length / 2)];
+      const mainNear = this.slices[this.findNearestSliceIndex(mid.center.x, mid.center.z)];
+      const branchSide =
+        Math.sign(
+          (mid.center.x - mainNear.center.x) * mainNear.right.x +
+            (mid.center.z - mainNear.center.z) * mainNear.right.z
+        ) || 1;
+      this.markForkPartner(branch, branchSide);
+      branch.markForkPartner(this, -branchSide);
+    }
+    this.computeForkReach();
+    for (const branch of this.branches) branch.computeForkReach();
+    for (const branch of this.branches) {
+      branch.finishBuild();
+      this.group.add(branch.group);
+    }
+  }
+
+  /**
+   * Marks every slice that runs alongside `other` with the side facing it and the gap between
+   * the two floors, so the walls between the routes form one rock island instead of two
+   * canyon walls cutting through each other's floor.
+   */
+  private markForkPartner(other: TrackBuilder, defaultSign: number): void {
+    const os = other.slices;
+    for (const s of this.slices) {
+      let best = 0;
+      let bestD2 = Infinity;
+      for (let k = 0; k < os.length; k++) {
+        const dx = os[k].center.x - s.center.x;
+        const dz = os[k].center.z - s.center.z;
+        const d2 = dx * dx + dz * dz;
+        if (d2 < bestD2) {
+          bestD2 = d2;
+          best = k;
+        }
+      }
+      const o = os[best];
+      const along = (s.center.x - o.center.x) * o.tangent.x + (s.center.z - o.center.z) * o.tangent.z;
+      if ((best === 0 && along < -0.5) || (best === os.length - 1 && along > 0.5)) continue;
+      const lat = (o.center.x - s.center.x) * s.right.x + (o.center.z - s.center.z) * s.right.z;
+      const dist = Math.sqrt(bestD2);
+      const overlapping = dist < (s.canyonWidth + o.canyonWidth) * 0.5;
+      // Only where the other route runs beside this one (not ahead of or behind it)
+      if (!overlapping && Math.abs(lat) > 2 && Math.abs(lat) < dist * 0.7) continue;
+      const gap = overlapping
+        ? Math.min(0, Math.abs(lat) - (s.canyonWidth + o.canyonWidth) * 0.5)
+        : Math.abs(lat) - (s.canyonWidth + o.canyonWidth) * 0.5;
+      if (gap > FORK_MAX_GAP_M) continue;
+      if (s.forkGap === undefined || gap < s.forkGap) {
+        s.forkGap = gap;
+        s.forkInnerSign = Math.abs(lat) > 2 ? Math.sign(lat) : defaultSign;
+        s.forkPartner = other;
+      }
+    }
+  }
+
+  /**
+   * How far each island-side wall reaches: to the middle of the island so the two routes'
+   * rock tops meet, but never over another stretch of the same route (e.g. switchbacks).
+   */
+  private computeForkReach(): void {
+    for (let i = 0; i < this.slices.length; i++) {
+      const s = this.slices[i];
+      if (s.forkInnerSign === undefined || !s.forkPartner) continue;
+      const partner = s.forkPartner;
+      const halfW = s.canyonWidth * 0.5;
+      if ((s.forkGap ?? 0) <= 0) {
+        s.forkReach = 0;
+        continue;
+      }
+      // March out from the floor edge until we'd reach the other route's floor (walls from
+      // both sides then overlap into one ridge) or another stretch of this same route.
+      let reach = 0;
+      for (let r = 2; r <= FORK_MAX_GAP_M; r += 2) {
+        const px = s.center.x + s.right.x * s.forkInnerSign * (halfW + r);
+        const pz = s.center.z + s.right.z * s.forkInnerSign * (halfW + r);
+        const pj = partner.findNearestSliceIndex(px, pz);
+        const ps = partner.slices[pj];
+        const lat = Math.abs((px - ps.center.x) * ps.right.x + (pz - ps.center.z) * ps.right.z);
+        if (lat < ps.canyonWidth * 0.5 + 6) break;
+        if (r > FORK_WALL_REACH_M) {
+          const j = this.findNearestSliceIndex(px, pz);
+          if (Math.abs(j - i) > 12) {
+            const o = this.slices[j];
+            if (Math.hypot(o.center.x - px, o.center.z - pz) - o.canyonWidth * 0.5 < 40) break;
+          }
+        }
+        reach = r;
+      }
+      s.forkReach = reach;
+    }
+  }
+
+  /**
+   * Visual-only floor deep inside the island between two routes, so looking across the island
+   * shows a deep chasm instead of open sky. Not part of the ground collision.
+   */
+  private buildForkChasmFloor(): void {
+    const positions: number[] = [];
+    for (const branch of this.branches) {
+      const pts: { a: THREE.Vector3; b: THREE.Vector3 }[] = [];
+      let minY = Infinity;
+      for (const s of this.slices) {
+        if (s.forkInnerSign === undefined || (s.forkGap ?? 0) < 4) continue;
+        const bi = branch.findNearestSliceIndex(s.center.x, s.center.z);
+        const o = branch.slices[bi];
+        if (o.forkInnerSign === undefined) continue;
+        const sideA = s.canyonWidth * 0.5 + (s.forkReach ?? 0) * 0.7;
+        const sideB = o.canyonWidth * 0.5 + (o.forkReach ?? 0) * 0.7;
+        pts.push({
+          a: new THREE.Vector3(
+            s.center.x + s.right.x * s.forkInnerSign * sideA,
+            0,
+            s.center.z + s.right.z * s.forkInnerSign * sideA
+          ),
+          b: new THREE.Vector3(
+            o.center.x + o.right.x * o.forkInnerSign * sideB,
+            0,
+            o.center.z + o.right.z * o.forkInnerSign * sideB
+          ),
+        });
+        minY = Math.min(minY, s.center.y, o.center.y);
+      }
+      if (pts.length < 2) continue;
+      const y = minY - 46;
+      for (let k = 0; k < pts.length - 1; k += 1) {
+        const p0 = pts[k];
+        const p1 = pts[k + 1];
+        positions.push(
+          p0.a.x, y, p0.a.z, p1.a.x, y, p1.a.z, p0.b.x, y, p0.b.z,
+          p0.b.x, y, p0.b.z, p1.a.x, y, p1.a.z, p1.b.x, y, p1.b.z
+        );
+      }
+    }
+    if (positions.length === 0) return;
+    const geo = this.trackGeo(new THREE.BufferGeometry());
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geo.computeVertexNormals();
+    const pal = BIOME_PALETTES[this.biome];
+    const mat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: new THREE.Color(pal.terra).multiplyScalar(0.45),
+        roughness: 1,
+        side: THREE.DoubleSide,
+      })
+    );
+    this.group.add(new THREE.Mesh(geo, mat));
+  }
+
+  /** Pylons at each fork mouth, tinted in the accent colour of the pod each route is built for. */
+  private buildForkPylons(): void {
+    const groups = new Map<string, THREE.Matrix4[]>();
+    const caps = new Map<string, THREE.Matrix4[]>();
+    const place = (route: SampledSlice[], favors: PodModificationId, fromEnd: boolean): void => {
+      // First slice (from the fork mouth) where this route's floor has left the other one
+      const n = route.length;
+      let startIdx = -1;
+      for (let j = 0; j < n; j++) {
+        const s = route[fromEnd ? n - 1 - j : j];
+        if (s.forkGap !== undefined && s.forkGap > 2) {
+          startIdx = fromEnd ? n - 1 - j : j;
+          break;
+        }
+      }
+      if (startIdx < 0) return;
+      const color = getModificationById(favors).accentColor;
+      if (!groups.has(color)) {
+        groups.set(color, []);
+        caps.set(color, []);
+      }
+      const baseOut = groups.get(color)!;
+      const capOut = caps.get(color)!;
+      // Pylons on both edges, running back toward the mouth over ~60m
+      for (let j = 0; j < 6; j++) {
+        const idx = fromEnd ? startIdx + j * 4 : startIdx - j * 4;
+        if (idx < 0 || idx >= n) break;
+        const s = route[idx];
+        const yaw = Math.atan2(s.tangent.x, s.tangent.z);
+        for (const side of [-1, 1]) {
+          const off = side * (s.canyonWidth * 0.5 - 1.2);
+          const x = s.center.x + s.right.x * off;
+          const z = s.center.z + s.right.z * off;
+          const g = this.sampleGround(x, s.center.y + 6, z);
+          this.pushPylonInstance(x, g.groundY, z, 4.2, yaw, baseOut, capOut);
+        }
+      }
+    };
+    for (const branch of this.branches) {
+      const fork = branch.forkDef!;
+      const mainSpan = this.slices.filter((s) => s.forkGap !== undefined);
+      // Main route slices of this fork: the ones whose nearest neighbour route is this branch
+      const mainRoute = mainSpan.filter((s) => {
+        const bi = branch.findNearestSliceIndex(s.center.x, s.center.z);
+        const b = branch.slices[bi];
+        return Math.hypot(b.center.x - s.center.x, b.center.z - s.center.z) <
+          (s.forkGap ?? 0) + s.canyonWidth + b.canyonWidth + 4;
+      });
+      place(mainRoute, fork.mainFavors, false);
+      place(branch.slices, fork.branchFavors, false);
+    }
+    if (groups.size === 0) return;
+    const baseGeo = this.trackGeo(new THREE.CylinderGeometry(0.3, 0.46, 1, 6));
+    const capGeo = this.trackGeo(new THREE.BoxGeometry(0.9, 0.9, 0.9));
+    const baseMat = this.trackMat(
+      new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.4, metalness: 0.65 })
+    );
+    for (const [color, mats] of groups) {
+      this.createInstancedMesh(baseGeo, baseMat, mats);
+      const capMat = this.trackMat(
+        new THREE.MeshStandardMaterial({
+          color,
+          emissive: color,
+          emissiveIntensity: 1.8,
+          roughness: 0.25,
+        })
+      );
+      this.createInstancedMesh(capGeo, capMat, caps.get(color)!);
+    }
+  }
+
   public sampleGround(x: number, y: number, z: number): GroundSample {
+    if (this.branches.length === 0) return this.sampleGroundLocal(x, y, z);
+    // Split-route fork: union of all routes' ground
+    const maxSnapUp = y + 4.8;
+    let best: GroundSample | null = null;
+    let lowest: GroundSample | null = null;
+    let fallback: GroundSample | null = null;
+    let fallbackD2 = Infinity;
+    const consider = (b: TrackBuilder): void => {
+      const g = b.sampleGroundLocal(x, y, z);
+      if (g.found) {
+        if (g.groundY <= maxSnapUp) {
+          if (!best || g.groundY > best.groundY) best = g;
+        } else if (!lowest || g.groundY < lowest.groundY) {
+          lowest = g;
+        }
+      } else if (b.lastNearestD2 < fallbackD2) {
+        fallbackD2 = b.lastNearestD2;
+        fallback = g;
+      }
+    };
+    consider(this);
+    for (let i = 0; i < this.branches.length; i++) consider(this.branches[i]);
+    return best ?? lowest ?? fallback!;
+  }
+
+  private sampleGroundLocal(x: number, y: number, z: number): GroundSample {
     const cx = Math.floor(x / CELL_SIZE);
     const cz = Math.floor(z / CELL_SIZE);
     const key = packCellKey(cx, cz);
@@ -598,7 +992,7 @@ export class TrackBuilder {
     if (lowestFallback) return lowestFallback;
 
     // Fallback: nearest slice center (or deep abyss if off the edge of an open-edge section / void_gap)
-    const nearest = this.findNearestSlice(x, z, y);
+    const nearest = this.slices[this.findNearestSliceIndex(x, z, y)];
     const relX = x - nearest.center.x;
     const relZ = z - nearest.center.z;
     const latDist = Math.abs(relX * nearest.right.x + relZ * nearest.right.z);
@@ -627,6 +1021,15 @@ export class TrackBuilder {
   }
 
   public sampleCeiling(x: number, z: number): number | null {
+    let lowest = this.sampleCeilingLocal(x, z);
+    for (let i = 0; i < this.branches.length; i++) {
+      const c = this.branches[i].sampleCeilingLocal(x, z);
+      if (c !== null && (lowest === null || c < lowest)) lowest = c;
+    }
+    return lowest;
+  }
+
+  private sampleCeilingLocal(x: number, z: number): number | null {
     const cx = Math.floor(x / CELL_SIZE);
     const cz = Math.floor(z / CELL_SIZE);
     const tris = this.ceilingGrid.get(packCellKey(cx, cz));
@@ -642,6 +1045,56 @@ export class TrackBuilder {
   }
 
   public resolveWallAndCeilingCollision(
+    pos: THREE.Vector3,
+    vel: THREE.Vector3,
+    radius: number,
+    headOnSpeedMs = 200 / 3.6,
+    headOnCosThreshold = 0.78,
+    options?: WallCollisionOptions
+  ): WallCollisionResult {
+    if (this.branches.length === 0) {
+      return this.resolveWallAndCeilingCollisionLocal(
+        pos, vel, radius, headOnSpeedMs, headOnCosThreshold, options
+      );
+    }
+    // Split-route fork: the pod only hits a wall when it is outside every route's corridor,
+    // so collide against the route it is most inside of.
+    let chosen: TrackBuilder = this;
+    let bestOver = this.corridorOverflow(pos, radius);
+    for (let i = 0; i < this.branches.length; i++) {
+      const over = this.branches[i].corridorOverflow(pos, radius);
+      if (over < bestOver) {
+        bestOver = over;
+        chosen = this.branches[i];
+      }
+    }
+    return chosen.resolveWallAndCeilingCollisionLocal(
+      pos, vel, radius, headOnSpeedMs, headOnCosThreshold, options
+    );
+  }
+
+  /** How far (m) the point is outside this route's corridor (negative = inside). */
+  private corridorOverflow(pos: THREE.Vector3, radius: number): number {
+    const c = this.sampleContinuousCorridor(pos.x, pos.z, pos.y);
+    const relX = pos.x - c.centerX;
+    const relZ = pos.z - c.centerZ;
+    let over = Math.abs(relX * c.rightX + relZ * c.rightZ) - (c.canyonWidth * 0.5 - radius);
+    // Past either end of a branch route (or of a non-loop track)
+    const n = this.slices.length;
+    const s = c.slice;
+    if (!this.isLoop && (s === this.slices[0] || s === this.slices[n - 1])) {
+      const along = relX * s.tangent.x + relZ * s.tangent.z;
+      const beyond = s === this.slices[0] ? -along : along;
+      if (beyond > this.sliceStepM) over += beyond;
+    }
+    // Routes stacked at different heights
+    const dy = pos.y - c.centerY;
+    if (dy < -30) over += -30 - dy;
+    else if (dy > 70) over += dy - 70;
+    return over;
+  }
+
+  private resolveWallAndCeilingCollisionLocal(
     pos: THREE.Vector3,
     vel: THREE.Vector3,
     radius: number,
@@ -864,7 +1317,19 @@ export class TrackBuilder {
   }
 
   public findNearestSlice(x: number, z: number, y?: number): SampledSlice {
-    return this.slices[this.findNearestSliceIndex(x, z, y)];
+    const idx = this.findNearestSliceIndex(x, z, y);
+    if (this.branches.length === 0) return this.slices[idx];
+    let best = this.slices[idx];
+    let bestD2 = this.lastNearestD2;
+    for (let i = 0; i < this.branches.length; i++) {
+      const b = this.branches[i];
+      const bi = b.findNearestSliceIndex(x, z, y);
+      if (b.lastNearestD2 < bestD2) {
+        bestD2 = b.lastNearestD2;
+        best = b.slices[bi];
+      }
+    }
+    return best;
   }
 
   private findNearestSliceIndex(x: number, z: number, y?: number): number {
@@ -889,6 +1354,7 @@ export class TrackBuilder {
       }
       // Only accept the local grid hit when guaranteed closer than any slice omitted outside SLICE_GRID_PAD
       if (bestD2 <= SLICE_GRID_PAD * SLICE_GRID_PAD) {
+        this.lastNearestD2 = bestD2;
         return bestIdx;
       }
     }
@@ -907,6 +1373,7 @@ export class TrackBuilder {
         bestIdx = i;
       }
     }
+    this.lastNearestD2 = bestD2;
     return bestIdx;
   }
 
@@ -1014,6 +1481,9 @@ export class TrackBuilder {
   }
 
   public update(podPos: THREE.Vector3, elapsedTime: number, _dt: number): void {
+    for (let i = 0; i < this.branches.length; i++) {
+      this.branches[i].update(podPos, elapsedTime, _dt);
+    }
     for (let i = 0; i < this.animatedShaderMaterials.length; i++) {
       this.animatedShaderMaterials[i].uniforms.uTime.value = elapsedTime;
     }
@@ -1064,6 +1534,9 @@ export class TrackBuilder {
   }
 
   public dispose(): void {
+    for (let i = 0; i < this.branches.length; i++) {
+      this.branches[i].dispose();
+    }
     // Shared cached textures from BiomeTextures.ts are intentionally kept alive across map switches.
     for (let i = 0; i < this.disposableGeometries.length; i++) {
       this.disposableGeometries[i].dispose();
@@ -1419,6 +1892,30 @@ export class TrackBuilder {
             this.slices[k].terraceIdx = terrace;
           }
         }
+      } else if (feat === 'kicker_rollers' || feat === 'glide_valley' || feat === 'gap_ramp') {
+        // Split-route span profiles (heights relative to the straight line between the span ends)
+        const start = i;
+        while (i < this.slices.length && this.slices[i].feature === feat) i++;
+        const end = i - 1;
+        const d0 = this.slices[start].distance;
+        const d1 = this.slices[end].distance;
+        const len = Math.max(1, d1 - d0);
+        const y0 = this.slices[Math.max(0, start - 1)].center.y;
+        const y1 = this.slices[Math.min(this.slices.length - 1, end + 1)].center.y;
+        for (let k = start; k <= end; k++) {
+          const sl = this.slices[k];
+          const x = sl.distance - d0;
+          sl.featSpanStart = d0;
+          sl.featSpanEnd = d1;
+          const base = lerp(y0, y1, x / len);
+          if (feat === 'gap_ramp') {
+            // Flat run-up at the span's start height (the gap that follows takes the drop)
+            sl.stepOffset = y0 + gapRampHeight(x, len) - sl.center.y;
+            continue;
+          }
+          const h = feat === 'kicker_rollers' ? kickerRollerHeight(x, len) : glideValleyHeight(x, len);
+          sl.stepOffset = base + h - sl.center.y;
+        }
       } else if (feat === 'kicker_ramp') {
         const start = i;
         while (i < this.slices.length && this.slices[i].feature === 'kicker_ramp') i++;
@@ -1691,6 +2188,8 @@ export class TrackBuilder {
         const sideOpenSign = oneSideOpenSign(s);
         const shelfOpenCol = sideOpenSign !== 0 && Math.sign(latNorm) === sideOpenSign;
         const ridgeFlankCol = s.feature === 'knife_ridge';
+        const forkInnerCol =
+          s.forkInnerSign !== undefined && absN > 0.55 && Math.sign(latNorm) === s.forkInnerSign;
         // Fade toward an open flank on rows next to an open-flank span (0 for all other rows)
         const flankBlend =
           shelfOpenCol || ridgeFlankCol || absN <= 0.55
@@ -1716,7 +2215,11 @@ export class TrackBuilder {
           if (isViaductDeck) {
             d = viaductD;
           } else {
-            const baseOuter = shelfOpenCol || ridgeFlankCol ? 46 : isCompactOpenEdge ? 18 : 68;
+            let baseOuter = shelfOpenCol || ridgeFlankCol ? 46 : isCompactOpenEdge ? 18 : 68;
+            if (forkInnerCol) {
+              // Split-route fork: stop at the middle of the island between the two routes
+              baseOuter = s.forkReach ?? 0;
+            }
             const canyonD = Math.sign(latNorm) * (halfW + wallFrac * wallFrac * baseOuter);
             d = lerp(canyonD, viaductD, vBlend);
             if (flankBlend > 0) {
@@ -2028,6 +2531,47 @@ export class TrackBuilder {
               default:
                 tmpCol.copy(colGroove).lerp(colDirtEdge, Math.pow(uFloor, 1.3));
             }
+          } else if (s.feature === 'fork_mouth') {
+            // Flat floor so the two routes' floors meet cleanly where they overlap
+            wy += bank;
+            tmpCol.copy(colGroove).lerp(colSandstone, 0.25 + uFloor * 0.25);
+          } else if (s.feature === 'gap_ramp') {
+            wy += (s.stepOffset ?? 0) + bank;
+            const x = s.distance - (s.featSpanStart ?? s.distance);
+            const len = (s.featSpanEnd ?? s.distance) - (s.featSpanStart ?? s.distance);
+            const isRamp = gapRampHeight(x, len) > 0.02;
+            tmpCol.copy(isRamp ? colSandstone : colGroove).lerp(colDirtEdge, uFloor * 0.4);
+            if (isRamp && uFloor > 0.8) tmpCol.copy(colKickerStripe);
+          } else if (s.feature === 'kicker_rollers' || s.feature === 'glide_valley') {
+            wy += (s.stepOffset ?? 0) + uFloor * uFloor * 0.45 + bank;
+            const x = s.distance - (s.featSpanStart ?? s.distance);
+            const len = (s.featSpanEnd ?? s.distance) - (s.featSpanStart ?? s.distance);
+            const isLip =
+              s.feature === 'kicker_rollers'
+                ? kickerRollerHeight(x, len) > 0.05
+                : x <= GLIDE_LIP_LEN_M;
+            const deckX = x - glideDeckStart(len);
+            const isMarker = s.feature === 'glide_valley' && deckX >= -60 && (deckX + 60) % 20 < 4;
+            if (isLip) {
+              tmpCol.copy(colSandstone).lerp(colGroove, 0.3);
+              if (uFloor > 0.8) tmpCol.copy(colKickerStripe);
+            } else if (isGlideValleyFloor(s)) {
+              // Rough boulder-strewn valley floor
+              wy += noise * 0.5;
+              tmpCol.copy(colScreeDark).lerp(colDirtEdge, 0.3 + noise * 0.2);
+            } else {
+              tmpCol.copy(isMarker ? colKickerStripe : colGroove).lerp(colDirtEdge, uFloor * 0.4);
+            }
+          } else if (s.feature === 'vent_floor') {
+            // Volcanic vent flats: dark basalt crusted over glowing heat seams
+            wy += uFloor * uFloor * 0.6 + bank + noise * 0.08;
+            const seam = Math.abs(Math.sin(wx * 0.21 + Math.sin(wz * 0.13) * 2.2));
+            tmpCol.copy(colHazardLedge).lerp(colTerra, 0.18);
+            if (seam < 0.12) tmpCol.lerp(colHazardCore, 0.85 * (1 - seam / 0.12));
+          } else if (s.feature === 'silt_flats') {
+            // Whole floor is deep silt
+            wy += -0.35 + uFloor * uFloor * 0.8 + bank + noise * 0.14;
+            tmpCol.copy(colSiltBog).lerp(colDirtEdge, 0.12 + uFloor * 0.2);
           } else if (s.feature === 'kicker_ramp') {
             wy += (s.stepOffset ?? 0) + uFloor * uFloor * 0.45 + bank;
             const x = s.kickerX ?? 0;
@@ -2062,7 +2606,11 @@ export class TrackBuilder {
             aoFactor *= lerp(1.0, 0.78, (uFloor - 0.82) / 0.18);
           }
         } else {
-          const wallD = absD - halfW;
+          // Fork island walls are squeezed sideways; keep the normal wall profile shape
+          const wallD =
+            forkInnerCol && (s.forkReach ?? 0) < FORK_WALL_REACH_M
+              ? wallFrac * wallFrac * FORK_WALL_REACH_M
+              : absD - halfW;
           const bank = Math.sign(d) * halfW * Math.tan(s.bankingRad);
           if (ridgeFlankCol) {
             // Knife-Edge Ridge flanks: short lip, then ~40° slopes down into deep valleys
@@ -2139,6 +2687,12 @@ export class TrackBuilder {
             wy += lerp(canyonY, curbY, vBlend);
             const band = 0.5 + 0.5 * Math.sin(wy * 0.35 + macroFbm * 2.1);
             tmpCol.copy(colSandstone).lerp(colWallStrata, band * 0.25).lerp(colRim, rimFrac);
+          }
+          if (forkInnerCol) {
+            // The island rises gradually as the routes separate (flat where the floors overlap)
+            const rise = smooth01((s.forkGap ?? 0) / 30);
+            const edgeY = s.center.y + bank;
+            wy = edgeY + (wy - edgeY) * rise;
           }
           if (flankBlend > 0) {
             const flankWallD = Math.abs(d) - halfW;
@@ -3921,6 +4475,10 @@ export class TrackBuilder {
       if (oneSideOpenSign(s) !== 0 && side === oneSideOpenSign(s)) continue;
       if (s.feature === 'knife_ridge') continue;
       const offset = s.canyonWidth * 0.5 + 24 + hash2D(i, 3) * 24;
+      // Split-route fork: keep landmarks off the island unless it is wide enough
+      if (s.forkInnerSign === side && (s.forkGap ?? 0) < (offset - s.canyonWidth * 0.5) * 2 + 30) {
+        continue;
+      }
       const px = s.center.x + s.right.x * side * offset;
       const pz = s.center.z + s.right.z * side * offset;
       const py = s.center.y + s.wallHeight * 0.72;

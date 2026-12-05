@@ -88,6 +88,7 @@ These elements are available for **new** maps only. None of the 25 maps above us
 - `?devmap=dev_element_proving_grounds`: Cliffside Shelf, Black Ice Sheet, Ski-Jump Kicker, Sinkhole Field
 - `?devmap=dev_terrain_gauntlet`: the 12 shape and physics elements from proposal v2
 - `?devmap=dev_wide_open`: the 7 wide-track elements (Delta Fan, Bowl Arena, Boulder Garden Plain, Dune Sea, Dry Lakebed Sweep, Island Split, Funnel Narrows)
+- `?devmap=dev_split_routes`: the 5 split-route forks below
 
 Runs on these tracks never save records or submit times to the leaderboards.
 
@@ -123,3 +124,20 @@ These need wide stations (`120–190m`). A map that uses any of them gets a fine
 | **Dry Lakebed Sweep** (`lakebed_sweep`) | Glassy cracked salt playa on a huge bend: low drag (0.9×) and low grip (0.84×). The inside edge of the bend (outer 28% of half-width on the inside) is soft mud (drag up to 1.3×), so over-cutting the apex costs speed. Pick a tight inside line or swing wide. | Put it on a sweeping bend with radius well above half the width (e.g. `~420m` radius, `190m` wide). Low walls (`~10m`) look best. |
 | **Island Split** (`island_split`) | The track widens around a central mesa (`9m` high, `~36%` of the half-width). Pass on either side, or ride up the front ramp, cross the flat top and jump off the sharp back lip. The mesa sides are steep and lined with a rock skirt that stops pods in the side lanes; the low front part of the ramp has gentle side slopes so cutting across it never kicks you into the air. | Widen from `~100m` to `160m` and back over `~450m`. |
 | **Funnel Narrows** (`funnel_narrows`) | A wide open area (shallow V floor, orange chevrons pointing in) that squeezes over the second half of the span into a `22m` stone gate (two pillars and a lintel). Boulders in front of the gate block the late central line, so you need to set up your approach early; a pod on the outside late meets the closing wall. The gate width holds for `70m` after the span. | Use constant wide stations (`~170m`) and follow with a narrow normal station (`~24m`). |
+
+### Split routes (forks)
+
+A fork splits the track into two separate routes, each with its own floor and walls, that run up to a couple of hundred metres apart and then merge again. A rock island rises between them as they separate. Each fork is tuned so the routes favour different pod modifications. Maps without `forks` use exactly the old code path.
+
+**How to use in a map:** add an entry to `MapDefinition.forks` (`TrackForkDef`): `fromStation` and `toStation` are indices into the main `stations` (the main route between them is one route), `stations` are the branch's interior stations, and `mainFavors` / `branchFavors` name the pod each route favours. Make the first and last station of both routes `fork_mouth` and keep them about `25–30m` either side of the centre line, so the routes leave and rejoin smoothly. **Never put a checkpoint inside a fork** (respawn uses the checkpoint centre); put one on the main track after the merge.
+
+| Fork | Main route | Branch route | Who wins where (autopilot, main minus branch) |
+| :--- | :--- | :--- | :--- |
+| **Switchback Kickers** (`fork_switchback_kickers`) | Short route with a tight S-bend that drops pods below `250 km/h`; nitro's double thrust gets back to speed fastest. | Kicker Valley: a long swing out to `420m` wide over **Kicker Rollers** (`kicker_rollers`, `1.6m` lips every `210m`) that each give stock a big vector landing boost. | Nitro −1.1s on main; stock +2.0s (takes the branch). |
+| **Furnace / Meltwater** (`fork_furnace_meltwater`) | Furnace Straight on **Vent Floor** (`vent_floor`): glowing basalt seams that add `+20%/s` engine heat, no hull damage. Cooled pods flush it with coolant. | Meltwater Bends: a gentle water ford curve. | Cooled −0.9s on main; the others are within `0.3s` or prefer the branch. |
+| **Glide / Ladder** (`fork_glide_ladder`) | **Glide Valley** (`glide_valley`): a lip, then a `22m`-deep valley with a rough, draggy floor (drag 3.0×, grip 0.85×). Flying pods thrust across it in the air. | Landing Ladder: a stepped cascade where stock collects landing boosts. | Flying −2.4s on main; stock +2.8s (takes the branch). |
+| **Silt / Ribbon** (`fork_silt_ribbon`) | **Silt Flats** (`silt_flats`, drag 6.0×, grip 0.62×), `50–70m` wide and straight; only nitro has the thrust to push through. | Firm Ribbon: a longer, firm arc. | Nitro −0.7s on main; stock +0.9s and flying +1.3s (take the branch). |
+| **Twin Gaps** (`fork_twin_gaps`) | Chicane, then a **Gap Ramp** (`gap_ramp`, `40m` orange ramp, 0.14 takeoff) over a `100m` bottomless gap. Only nitro (or flying) clears it. | Runway: a long straight run-up to a gap ramp over a `150m` gap that any pod at full speed clears. | Nitro −2.6s and flying −3.1s on main; stock and cooled fall short and must take the runway. |
+
+`fork_mouth` is a plain flat floor used for the stations where routes split and merge.
+

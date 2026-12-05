@@ -1,4 +1,4 @@
-import type { MapDefinition } from '../../types';
+import type { MapDefinition, TrackFeature, TrackForkDef, TrackStationDef } from '../../types';
 
 /**
  * Developer-only test maps. They are NOT part of MAP_REGISTRY, so they never appear in
@@ -223,7 +223,243 @@ export const DEV_WIDE_OPEN: MapDefinition = {
   ],
 };
 
-export const DEV_TEST_MAPS: MapDefinition[] = [DEV_ELEMENT_PROVING_GROUNDS, DEV_TERRAIN_GAUNTLET, DEV_WIDE_OPEN];
+
+/** Station shorthand for the split-route test track. */
+function st(
+  x: number,
+  y: number,
+  z: number,
+  canyonWidth: number,
+  feature: TrackFeature,
+  extra: Partial<TrackStationDef> = {}
+): TrackStationDef {
+  return { pos: [x, y, z], canyonWidth, wallHeight: 28, bankingDeg: 0, feature, ...extra };
+}
+
+/**
+ * Builds the split-route test track: the main stations, plus each fork's branch route.
+ * `fork()` marks the main station where the track splits; `merge()` the one where it rejoins.
+ */
+function buildSplitRoutesTrack(): { stations: TrackStationDef[]; forks: TrackForkDef[] } {
+  const stations: TrackStationDef[] = [];
+  const forks: TrackForkDef[] = [];
+  const add = (...defs: TrackStationDef[]): void => {
+    stations.push(...defs);
+  };
+  const fork = (
+    id: TrackForkDef['id'],
+    mainFavors: TrackForkDef['mainFavors'],
+    branchFavors: TrackForkDef['branchFavors'],
+    split: TrackStationDef,
+    mainRoute: TrackStationDef[],
+    merge: TrackStationDef,
+    branchRoute: TrackStationDef[]
+  ): void => {
+    stations.push(split);
+    const fromStation = stations.length - 1;
+    stations.push(...mainRoute, merge);
+    forks.push({
+      id,
+      fromStation,
+      toStation: stations.length - 1,
+      stations: branchRoute,
+      mainFavors,
+      branchFavors,
+    });
+  };
+
+  // Start
+  add(st(0, 0, 20, 30, 'normal'), st(0, 0, -80, 28, 'fork_mouth', { checkpoint: true }));
+
+  // 1. Switchback Ridge Fork: left = Switchback Climb (nitro), right = Kicker Valley (stock).
+  // The climb ends in a launch over a deep valley: a fast exit (nitro) clears it onto the deck,
+  // anything slower lands in the valley and has to climb out.
+  fork(
+    'fork_switchback_kickers',
+    'nitro',
+    'none',
+    st(0, 0, -180, 28, 'fork_mouth'),
+    [
+      st(-30, 0, -260, 26, 'fork_mouth'),
+      st(-70, 0, -330, 28, 'normal'),
+      st(-115, 4, -420, 30, 'normal', { bankingDeg: 8 }),
+      st(-82, 10, -510, 30, 'normal', { bankingDeg: -8 }),
+      st(-112, 14, -600, 30, 'normal', { bankingDeg: 6 }),
+      st(-110, 14, -720, 28, 'normal'),
+      st(-100, 10, -880, 28, 'normal'),
+      st(-90, 6, -1020, 28, 'normal'),
+      st(-80, 3, -1130, 28, 'normal'),
+      st(-60, 1, -1220, 28, 'normal', { bankingDeg: -4 }),
+      st(-30, 0, -1290, 28, 'fork_mouth'),
+    ],
+    st(0, 0, -1380, 28, 'fork_mouth'),
+    [
+      st(30, 0, -260, 28, 'fork_mouth'),
+      st(130, 0, -320, 30, 'normal', { bankingDeg: -6 }),
+      st(280, 0, -430, 32, 'kicker_rollers'),
+      st(390, 0, -580, 32, 'kicker_rollers'),
+      st(420, 0, -750, 32, 'kicker_rollers'),
+      st(390, 0, -920, 32, 'kicker_rollers'),
+      st(280, 0, -1070, 32, 'kicker_rollers'),
+      st(130, 0, -1200, 30, 'normal', { bankingDeg: 6 }),
+      st(30, 0, -1300, 28, 'fork_mouth'),
+    ]
+  );
+  add(st(0, 0, -1480, 28, 'fork_mouth', { checkpoint: true }));
+
+  // 2. Furnace Fork: left = Furnace Straight (cooled), right = Meltwater Bends (everyone else)
+  fork(
+    'fork_furnace_meltwater',
+    'cooled',
+    'none',
+    st(0, 0, -1580, 28, 'fork_mouth'),
+    [
+      st(-25, 0, -1660, 28, 'fork_mouth'),
+      st(-45, 0, -1760, 30, 'vent_floor'),
+      st(-50, 0, -1880, 30, 'vent_floor'),
+      st(-50, 0, -2000, 30, 'vent_floor'),
+      st(-50, 0, -2120, 30, 'vent_floor'),
+      st(-50, 0, -2240, 30, 'vent_floor'),
+      st(-45, 0, -2340, 28, 'vent_floor'),
+      st(-25, 0, -2440, 28, 'fork_mouth'),
+    ],
+    st(0, 0, -2520, 28, 'fork_mouth'),
+    [
+      st(30, 0, -1660, 28, 'fork_mouth'),
+      st(65, 0, -1750, 30, 'normal', { bankingDeg: 4 }),
+      st(85, -2, -1860, 32, 'water_ford'),
+      st(92, -3, -1980, 32, 'normal'),
+      st(92, -3, -2100, 32, 'water_ford'),
+      st(85, -2, -2220, 32, 'normal'),
+      st(65, 0, -2340, 30, 'water_ford', { bankingDeg: -4 }),
+      st(30, 0, -2440, 28, 'fork_mouth'),
+    ]
+  );
+  add(st(0, 0, -2620, 28, 'fork_mouth', { checkpoint: true }));
+
+  // 3. Glide Fork: left = Glide Canyon (flying), right = Landing Ladder (stock)
+  fork(
+    'fork_glide_ladder',
+    'flying',
+    'none',
+    st(0, 0, -2720, 28, 'fork_mouth'),
+    [
+      st(-25, 0, -2800, 28, 'fork_mouth'),
+      st(-60, 0, -2890, 30, 'normal'),
+      st(-70, 0, -2990, 34, 'glide_valley'),
+      st(-70, -2, -3110, 36, 'glide_valley'),
+      st(-70, -4, -3230, 36, 'glide_valley'),
+      st(-70, -6, -3350, 34, 'glide_valley'),
+      st(-65, -14, -3450, 30, 'normal'),
+      st(-50, -22, -3550, 28, 'normal'),
+      st(-25, -24, -3640, 28, 'fork_mouth'),
+    ],
+    st(0, -24, -3720, 28, 'fork_mouth'),
+    [
+      st(30, 0, -2800, 28, 'fork_mouth'),
+      st(75, 0, -2880, 28, 'normal'),
+      st(95, 0, -2970, 30, 'stepped_cascade'),
+      st(100, -6, -3090, 30, 'stepped_cascade'),
+      st(100, -12, -3210, 30, 'stepped_cascade'),
+      st(100, -18, -3330, 30, 'stepped_cascade'),
+      st(95, -24, -3440, 30, 'normal'),
+      st(70, -24, -3550, 28, 'normal'),
+      st(25, -24, -3640, 28, 'fork_mouth'),
+    ]
+  );
+  add(st(0, -24, -3820, 28, 'fork_mouth', { checkpoint: true }));
+
+  // 4. Silt Basin Fork: left = Silt Flats (nitro), right = Firm Ribbon (cooled / stock)
+  fork(
+    'fork_silt_ribbon',
+    'nitro',
+    'cooled',
+    st(0, -24, -3920, 28, 'fork_mouth'),
+    [
+      st(-25, -24, -4000, 28, 'fork_mouth'),
+      st(-50, -24, -4090, 50, 'silt_flats'),
+      st(-65, -24, -4220, 70, 'silt_flats'),
+      st(-65, -24, -4370, 70, 'silt_flats'),
+      st(-55, -24, -4520, 60, 'silt_flats'),
+      st(-40, -24, -4630, 30, 'normal'),
+      st(-20, -24, -4710, 28, 'fork_mouth'),
+    ],
+    st(0, -24, -4780, 28, 'fork_mouth'),
+    [
+      st(30, -24, -4000, 28, 'fork_mouth'),
+      st(80, -24, -4080, 28, 'normal', { bankingDeg: 4 }),
+      st(110, -24, -4200, 28, 'normal', { bankingDeg: 3 }),
+      st(118, -24, -4330, 28, 'normal'),
+      st(118, -24, -4460, 28, 'normal'),
+      st(100, -24, -4580, 28, 'normal', { bankingDeg: -3 }),
+      st(65, -24, -4660, 28, 'normal', { bankingDeg: -4 }),
+      st(25, -24, -4710, 28, 'fork_mouth'),
+    ]
+  );
+  add(st(0, -24, -4880, 28, 'fork_mouth', { checkpoint: true }));
+
+  // 5. Twin Gap Fork: left = Hairpin Gap (nitro), right = Runway Gap (flying / stock)
+  fork(
+    'fork_twin_gaps',
+    'nitro',
+    'none',
+    st(0, -24, -4980, 28, 'fork_mouth'),
+    [
+      st(-25, -24, -5060, 28, 'fork_mouth'),
+      st(-70, -24, -5140, 28, 'normal'),
+      st(-120, -24, -5200, 30, 'normal', { bankingDeg: -8 }),
+      st(-150, -24, -5280, 30, 'normal', { bankingDeg: -14 }),
+      st(-110, -24, -5340, 30, 'normal', { bankingDeg: 14 }),
+      st(-90, -24, -5400, 28, 'gap_ramp'),
+      st(-95, -24, -5460, 28, 'gap_ramp'),
+      st(-100, -28, -5520, 28, 'void_gap', { voidGapLengthM: 100 }),
+      st(-85, -30, -5570, 30, 'landing_slope'),
+      st(-60, -30, -5660, 28, 'normal'),
+      st(-25, -30, -5750, 28, 'fork_mouth'),
+    ],
+    st(0, -30, -5830, 28, 'fork_mouth'),
+    [
+      st(25, -24, -5060, 28, 'fork_mouth'),
+      st(110, -24, -5130, 28, 'normal', { bankingDeg: -4 }),
+      st(200, -24, -5220, 28, 'normal'),
+      st(215, -24, -5320, 28, 'gap_ramp'),
+      st(215, -24, -5420, 28, 'gap_ramp'),
+      st(210, -30, -5520, 28, 'void_gap', { voidGapLengthM: 150 }),
+      st(195, -34, -5620, 30, 'landing_slope'),
+      st(120, -32, -5710, 28, 'normal'),
+      st(25, -30, -5770, 28, 'fork_mouth'),
+    ]
+  );
+  add(
+    st(0, -30, -5930, 28, 'fork_mouth', { checkpoint: true }),
+    st(0, -30, -6030, 30, 'finish_basin'),
+    st(0, -30, -6130, 32, 'finish_basin')
+  );
+
+  return { stations, forks };
+}
+
+const SPLIT_ROUTES_TRACK = buildSplitRoutesTrack();
+
+export const DEV_SPLIT_ROUTES: MapDefinition = {
+  id: 'dev_split_routes',
+  name: 'Split Routes',
+  subtitle: 'Dev • 5 split-route forks',
+  description:
+    'Developer test track with the five split-route forks: Switchback Ridge, Furnace, Glide, Silt Basin and Twin Gap. At each fork the pylons are tinted in the colour of the pod that route suits.',
+  playable: false,
+  difficulty: 'hard',
+  biome: 'badlands',
+  stations: SPLIT_ROUTES_TRACK.stations,
+  forks: SPLIT_ROUTES_TRACK.forks,
+};
+
+export const DEV_TEST_MAPS: MapDefinition[] = [
+  DEV_ELEMENT_PROVING_GROUNDS,
+  DEV_TERRAIN_GAUNTLET,
+  DEV_WIDE_OPEN,
+  DEV_SPLIT_ROUTES,
+];
 
 export function getDevTestMap(id: string | null | undefined): MapDefinition | null {
   if (!id) return null;

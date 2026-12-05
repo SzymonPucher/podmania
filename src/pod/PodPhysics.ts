@@ -8,7 +8,12 @@ import type {
   WreckImpactInfo,
 } from '../types';
 import type { TrackBuilder } from '../world/TrackBuilder';
-import { getWideOpenSurface, isOverCrevasseCrack, isWideOpenFeature } from '../world/TrackBuilder';
+import {
+  getWideOpenSurface,
+  isGlideValleyFloor,
+  isOverCrevasseCrack,
+  isWideOpenFeature,
+} from '../world/TrackBuilder';
 import { getHullPerformanceScale, getModificationById, POD_CONFIG } from './PodConfig';
 
 export interface PhysicsStateSnapshot {
@@ -832,6 +837,18 @@ export class PodPhysics {
           terrainDragMult = 0.95;
           terrainGripMult = 1.15;
         }
+      } else if (currentFeature === 'vent_floor') {
+        // Furnace vent flats: no hull damage, but the heat soaks into both engines
+        const ventHeat = 20.0 * heatRateMult * dt;
+        s.heatLeft = Math.min(100, s.heatLeft + ventHeat);
+        s.heatRight = Math.min(100, s.heatRight + ventHeat);
+      } else if (currentFeature === 'glide_valley' && isGlideValleyFloor(nearestSlice)) {
+        // Rough valley floor under a glide jump: landing short is slow going
+        terrainDragMult = 3.0;
+        terrainGripMult = 0.85;
+      } else if (currentFeature === 'silt_flats') {
+        terrainDragMult = 6.0;
+        terrainGripMult = 0.62;
       } else if (currentFeature === 'asymmetric_fork') {
         if (sliceLatDist < -4.0) {
           terrainDragMult = 0.86;
