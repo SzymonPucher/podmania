@@ -1,6 +1,6 @@
 # Proposal v2: More Map Elements (for discussion)
 
-Status: **proposal only, nothing implemented.**
+Status: **all 12 implemented** (see the New Elements section of `docs/terrain-elements-catalog.md`; try them with `?devmap=dev_terrain_gauntlet`).
 
 Szymon picked the shape-and-physics elements from v1 (Cliffside Shelf, Black Ice, Sinkhole
 Field, Ski-Jump Kicker) and passed on the moving, boosting and visual-effect ones. So every

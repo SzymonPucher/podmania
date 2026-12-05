@@ -33,11 +33,52 @@ export interface SampledSlice {
   sinkSpanEnd?: number;
   /** `kicker_ramp`: meters from the start of the contiguous kicker span. */
   kickerX?: number;
+  /** Generic contiguous-span extent (track distance) for newer span-based features. */
+  featSpanStart?: number;
+  featSpanEnd?: number;
+  /** `step_up`: index of the ledge this slice belongs to (0..STEP_UP_COUNT). */
+  stepUpIdx?: number;
+  /** `terrace_hill`: index of the terrace this slice belongs to. */
+  terraceIdx?: number;
 }
+
+/** One-side-open features (`cliff_shelf`, open `tilted_slab`): returns +1/-1 for the open side, 0 if none. */
+function oneSideOpenSign(s: SampledSlice): number {
+  if (s.feature === 'cliff_shelf') return s.shelfOpenSign ?? 1;
+  if (s.feature === 'tilted_slab' && s.shelfOpenSign !== undefined) return s.shelfOpenSign;
+  return 0;
+}
+
+/** Step-Up Ledges: number of ledges, ledge rise fraction reached by each kicker lip. */
+const STEP_UP_COUNT = 4;
+const STEP_UP_LIP_FRAC = 0.7;
+/** Crevasse Field: crack spacing along the track and lateral skew. */
+const CREVASSE_SPACING_M = 20;
+const CREVASSE_SKEW = 0;
+/** Pressure Ridges: spacing and diagonal angle (tan) of the ice heaves. */
+const PRESSURE_RIDGE_SPACING_M = 24;
+const PRESSURE_RIDGE_TAN = 0.7;
 
 /** Ski-Jump Kicker lip geometry (meters). */
 const KICKER_LIP_LENGTH_M = 24;
 const KICKER_LIP_HEIGHT_M = 4.2;
+
+/** True when (distance, lateral) on a `crevasse_field` slice is over one of its ~3.5m-wide cracks. */
+export function isOverCrevasseCrack(slice: SampledSlice, lateral: number, along: number): boolean {
+  if (slice.feature !== 'crevasse_field') return false;
+  const spanStart = slice.featSpanStart ?? slice.distance;
+  const spanEnd = slice.featSpanEnd ?? slice.distance;
+  const dist = slice.distance + along;
+  if (dist - spanStart <= 14 || spanEnd - dist <= 14) return false;
+  const phase = dist - spanStart + lateral * CREVASSE_SKEW;
+  const local = ((phase % CREVASSE_SPACING_M) + CREVASSE_SPACING_M) % CREVASSE_SPACING_M;
+  return Math.abs(local - CREVASSE_SPACING_M * 0.5) < 1.75;
+}
+
+function smooth01(t: number): number {
+  const u = Math.min(1, Math.max(0, t));
+  return u * u * (3 - 2 * u);
+}
 
 export interface CheckpointMarkerData {
   index: number;
@@ -166,6 +207,7 @@ export class TrackBuilder {
   public readonly totalLength: number;
   public readonly biome: MapBiome;
   public readonly isLoop: boolean;
+  private readonly sliceStepM: number;
 
   private readonly groundGrid = new Map<number, Tri2D[]>();
   private readonly ceilingGrid = new Map<number, Tri2D[]>();
@@ -197,6 +239,7 @@ export class TrackBuilder {
     const stepM = approxLen > 6000 ? 4.8 : 4.0;
     const numSlices = Math.max(120, Math.round(approxLen / stepM));
     this.totalLength = approxLen;
+    this.sliceStepM = approxLen / numSlices;
 
     // Sample spline slices
     for (let i = 0; i <= numSlices; i++) {
@@ -222,6 +265,9 @@ export class TrackBuilder {
         ...(stationProps.feature === 'cliff_shelf'
           ? { shelfOpenSign: stationProps.shelfOpenSide === 'left' ? -1 : 1 }
           : {}),
+        ...(stationProps.feature === 'tilted_slab' && stationProps.slabOpenEdge
+          ? { shelfOpenSign: stationProps.bankingDeg >= 0 ? -1 : 1 }
+          : {}),
       });
     }
 
@@ -233,7 +279,62 @@ export class TrackBuilder {
     this.buildCaveCeilings();
     this.initCaveLightPool();
     this.buildFeatureProps();
+    this.buildStepUpFaces();
     this.buildDecorativeProps();
+  }
+
+  /**
+   * Step-Up Ledges: the terrain grid can only make a ~4m-long slope where a ledge rises,
+   * so a vertical rock face is drawn at each rise to read as a real step. The matching
+   * collision is a virtual face handled in PodPhysics (see `stepUpIdx`).
+   */
+  private buildStepUpFaces(): void {
+    const positions: number[] = [];
+    const colors: number[] = [];
+    const indices: number[] = [];
+    const pal = BIOME_PALETTES[this.biome];
+    const colFace = new THREE.Color(pal.wallStrataTint).lerp(new THREE.Color(pal.terra), 0.4);
+    const colTop = new THREE.Color(TRACK_FEATURE_COLORS.cliffRim);
+    const lat = 10;
+    for (let r = 1; r < this.slices.length; r++) {
+      const lo = this.slices[r - 1];
+      const hi = this.slices[r];
+      if (lo.feature !== 'step_up' || hi.feature !== 'step_up') continue;
+      if ((hi.stepUpIdx ?? 0) <= (lo.stepUpIdx ?? 0)) continue;
+      const halfW = lo.canyonWidth * 0.5 + 2.0;
+      const base = positions.length / 3;
+      for (let c = 0; c <= lat; c++) {
+        const d = (c / lat) * 2 - 1;
+        const dm = d * halfW;
+        const uFloor = Math.min(1, Math.abs(d));
+        const x = lo.center.x + lo.right.x * dm;
+        const z = lo.center.z + lo.right.z * dm;
+        const yLo =
+          lo.center.y + (lo.stepOffset ?? 0) + uFloor * uFloor * 0.45 + dm * Math.tan(lo.bankingRad) - 0.4;
+        const yHi =
+          hi.center.y + (hi.stepOffset ?? 0) + uFloor * uFloor * 0.45 + dm * Math.tan(hi.bankingRad);
+        positions.push(x, yLo, z, x, yHi, z);
+        colors.push(colFace.r, colFace.g, colFace.b, colTop.r, colTop.g, colTop.b);
+        if (c < lat) {
+          const a = base + c * 2;
+          indices.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
+        }
+      }
+    }
+    if (indices.length === 0) return;
+    const geo = this.trackGeo(new THREE.BufferGeometry());
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    geo.setIndex(indices);
+    geo.computeVertexNormals();
+    const mat = this.trackMat(
+      new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide })
+    );
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    mesh.matrixAutoUpdate = false;
+    this.group.add(mesh);
   }
 
   public sampleGround(x: number, y: number, z: number): GroundSample {
@@ -286,9 +387,10 @@ export class TrackBuilder {
       (nearest.feature === 'spiral_helix' && latDist > nearest.canyonWidth * 0.5 + 2.6) ||
       ((nearest.feature === 'crumbling_bridge' || nearest.feature === 'crosswind_zone') &&
         latDist > nearest.canyonWidth * 0.5 + 3.5) ||
-      (nearest.feature === 'cliff_shelf' &&
+      (oneSideOpenSign(nearest) !== 0 &&
         latDist > nearest.canyonWidth * 0.5 + 3.5 &&
-        Math.sign(relX * nearest.right.x + relZ * nearest.right.z) === (nearest.shelfOpenSign ?? 1));
+        Math.sign(relX * nearest.right.x + relZ * nearest.right.z) === oneSideOpenSign(nearest)) ||
+      (nearest.feature === 'knife_ridge' && latDist > nearest.canyonWidth * 0.5 + 3.5);
     if (openEdgeDrop) {
       return {
         groundY: nearest.center.y - 90,
@@ -354,7 +456,8 @@ export class TrackBuilder {
       slice.feature === 'crumbling_bridge' ||
       slice.feature === 'crosswind_zone' ||
       slice.feature === 'void_gap' ||
-      (slice.feature === 'cliff_shelf' && Math.sign(lateralDist) === (slice.shelfOpenSign ?? 1)) ||
+      slice.feature === 'knife_ridge' ||
+      (oneSideOpenSign(slice) !== 0 && Math.sign(lateralDist) === oneSideOpenSign(slice)) ||
       (Math.abs(lateralDist) > corridor.canyonWidth * 0.5 && pos.y < corridor.centerY - 6.0);
 
     if (!openDropEdge && Math.abs(lateralDist) > maxOffset) {
@@ -943,6 +1046,105 @@ export class TrackBuilder {
           this.slices[k].sinkSpanStart = d0;
           this.slices[k].sinkSpanEnd = d1;
         }
+      } else if (
+        feat === 'compression_dip' ||
+        feat === 'humpback_crest' ||
+        feat === 'crater_crossing' ||
+        feat === 'crevasse_field' ||
+        feat === 'mogul_field' ||
+        feat === 'pressure_ridges' ||
+        feat === 'camber_twist' ||
+        feat === 'pinch_chicane'
+      ) {
+        const start = i;
+        while (i < this.slices.length && this.slices[i].feature === feat) i++;
+        const end = i - 1;
+        const d0 = this.slices[start].distance;
+        const d1 = this.slices[end].distance;
+        const len = Math.max(1, d1 - d0);
+        const twistAmp =
+          Math.abs(this.slices[start].bankingRad) > THREE.MathUtils.degToRad(5)
+            ? this.slices[start].bankingRad
+            : THREE.MathUtils.degToRad(25);
+        for (let k = start; k <= end; k++) {
+          const sl = this.slices[k];
+          const x = sl.distance - d0;
+          const p = x / len;
+          sl.featSpanStart = d0;
+          sl.featSpanEnd = d1;
+          if (feat === 'compression_dip') {
+            // Smooth V-gully: zero slope at both rims, tight curved bottom 12m down
+            sl.stepOffset = -12 * Math.pow(Math.sin(Math.PI * p), 3);
+          } else if (feat === 'humpback_crest') {
+            // Rounded blind crest, 5m high
+            sl.stepOffset = 2.5 * (1 - Math.cos(2 * Math.PI * p));
+          } else if (feat === 'camber_twist') {
+            // Floor rolls from one camber to the opposite one and back to level
+            sl.bankingRad = twistAmp * Math.sin(2 * Math.PI * p);
+          } else if (feat === 'pinch_chicane') {
+            // Walls bulge in from alternate sides every 80m (narrowest ~16m)
+            const period = 80;
+            const local = x % period;
+            const bump = Math.pow(Math.max(0, Math.sin((Math.PI * local) / period)), 2);
+            const edgeFade = smooth01(Math.min(x, len - x) / 12);
+            const maxBulge = Math.max(0, sl.canyonWidth - 16);
+            const bulge = maxBulge * bump * edgeFade;
+            const side = Math.floor(x / period) % 2 === 0 ? 1 : -1;
+            // Narrow the corridor and shift its center away from the bulging wall,
+            // so the opposite wall stays where it was.
+            sl.canyonWidth -= bulge;
+            sl.center.addScaledVector(sl.right, -side * bulge * 0.5);
+          }
+        }
+      } else if (feat === 'step_up' || feat === 'terrace_hill') {
+        const start = i;
+        while (i < this.slices.length && this.slices[i].feature === feat) i++;
+        const end = i - 1;
+        const span = Math.max(1, end - start);
+        const y0 = this.slices[Math.max(0, start - 1)].center.y;
+        const y1 = this.slices[Math.min(this.slices.length - 1, end + 1)].center.y;
+        if (feat === 'step_up') {
+          for (let k = start; k <= end; k++) {
+            const p = (k - start) / span;
+            const stepF = p * STEP_UP_COUNT;
+            const stepIdx = Math.min(STEP_UP_COUNT - 1, Math.floor(stepF));
+            const frac = stepF - stepIdx;
+            // Flat ledge, then a concave kicker lip up to STEP_UP_LIP_FRAC of the next rise,
+            // then a vertical face (the remaining rise) at the next ledge boundary.
+            const lipT = frac < 0.62 ? 0 : (frac - 0.62) / 0.38;
+            const level = stepIdx + STEP_UP_LIP_FRAC * lipT * lipT;
+            const isLast = k === end;
+            const targetY = lerp(y0, y1, isLast ? 1 : level / STEP_UP_COUNT);
+            this.slices[k].stepOffset = targetY - this.slices[k].center.y;
+            this.slices[k].stepUpIdx = isLast ? STEP_UP_COUNT : stepIdx;
+          }
+        } else {
+          // Rolling terrace climb: small 0.8m steps over 85% of the span, then a blind crest
+          const d0 = this.slices[start].distance;
+          const len = Math.max(1, this.slices[end].distance - d0);
+          const rise = y1 - y0;
+          const climbLen = len * 0.85;
+          const nSteps = Math.max(2, Math.round(Math.abs(rise) / 0.8));
+          const stepLen = climbLen / nSteps;
+          for (let k = start; k <= end; k++) {
+            const x = this.slices[k].distance - d0;
+            let level: number;
+            let terrace: number;
+            if (x <= climbLen) {
+              terrace = Math.min(nSteps - 1, Math.floor(x / stepLen));
+              const frac = x / stepLen - terrace;
+              level = (terrace + smooth01((frac - 0.7) / 0.3)) / nSteps;
+            } else {
+              terrace = nSteps;
+              level = 1;
+            }
+            const crestT = x <= climbLen ? 0 : (x - climbLen) / Math.max(1, len - climbLen);
+            const crest = Math.sin(Math.PI * crestT) * 2.4;
+            const targetY = lerp(y0, y1, level) + crest;
+            this.slices[k].stepOffset = targetY - this.slices[k].center.y;
+            this.slices[k].terraceIdx = terrace;
+          }
+        }
       } else if (feat === 'kicker_ramp') {
         const start = i;
         while (i < this.slices.length && this.slices[i].feature === 'kicker_ramp') i++;
@@ -975,6 +1177,7 @@ export class TrackBuilder {
     feature: TrackFeature;
     voidGapLengthM?: number;
     shelfOpenSide?: 'left' | 'right';
+    slabOpenEdge?: boolean;
   } {
     if (this.isLoop) {
       const n = stations.length;
@@ -993,6 +1196,7 @@ export class TrackBuilder {
         feature: active.feature ?? 'normal',
         voidGapLengthM: active.voidGapLengthM,
         shelfOpenSide: active.shelfOpenSide,
+        slabOpenEdge: active.slabOpenEdge,
       };
     }
 
@@ -1011,6 +1215,7 @@ export class TrackBuilder {
       feature: active.feature ?? 'normal',
       voidGapLengthM: active.voidGapLengthM,
       shelfOpenSide: active.shelfOpenSide,
+      slabOpenEdge: active.slabOpenEdge,
     };
   }
 
@@ -1087,6 +1292,9 @@ export class TrackBuilder {
     const normals = new Float32Array(rows * cols * 3);
     const colors = new Float32Array(rows * cols * 3);
     const uvs = new Float32Array(rows * cols * 2);
+    // Crevasse crack vertices: drawn as deep cracks, but left out of the ground collision grid
+    // (crack physics is handled analytically in PodPhysics via isOverCrevasseCrack).
+    let crackVertex: Uint8Array | null = null;
 
     const pal = BIOME_PALETTES[this.biome];
     const colGroove = new THREE.Color(pal.groove);
@@ -1138,6 +1346,37 @@ export class TrackBuilder {
       }
     }
 
+    // Open-flank blend (cliff_shelf / open tilted_slab / knife_ridge): neighbouring rows fade their
+    // canyon walls into the open drop so the wall doesn't start/stop as a thin blade.
+    // Index 0 = left (-right) side, 1 = right side. Stays all-zero for maps without these features.
+    const openBlendL = new Float32Array(rows);
+    const openBlendR = new Float32Array(rows);
+    const openSlopeL = new Float32Array(rows);
+    const openSlopeR = new Float32Array(rows);
+    const openBlendRadius = 14;
+    for (let r = 0; r < rows; r++) {
+      const sr = this.slices[r];
+      const isKnife = sr.feature === 'knife_ridge';
+      const sign = oneSideOpenSign(sr);
+      if (!isKnife && sign === 0) continue;
+      const slope = isKnife ? 0.84 : 2.4;
+      for (let k = Math.max(0, r - openBlendRadius); k <= Math.min(rows - 1, r + openBlendRadius); k++) {
+        const w = smooth01(1 - Math.abs(k - r) / (openBlendRadius + 1));
+        if (isKnife || sign < 0) {
+          if (w > openBlendL[k]) {
+            openBlendL[k] = w;
+            openSlopeL[k] = slope;
+          }
+        }
+        if (isKnife || sign > 0) {
+          if (w > openBlendR[k]) {
+            openBlendR[k] = w;
+            openSlopeR[k] = slope;
+          }
+        }
+      }
+    }
+
     const bankKerbThreshold = THREE.MathUtils.degToRad(10);
 
     for (let r = 0; r < rows; r++) {
@@ -1171,8 +1410,17 @@ export class TrackBuilder {
       for (let c = 0; c < cols; c++) {
         const latNorm = (c / lateralSteps) * 2 - 1;
         const absN = Math.abs(latNorm);
-        const shelfOpenCol =
-          s.feature === 'cliff_shelf' && Math.sign(latNorm) === (s.shelfOpenSign ?? 1);
+        const sideOpenSign = oneSideOpenSign(s);
+        const shelfOpenCol = sideOpenSign !== 0 && Math.sign(latNorm) === sideOpenSign;
+        const ridgeFlankCol = s.feature === 'knife_ridge';
+        // Fade toward an open flank on rows next to an open-flank span (0 for all other rows)
+        const flankBlend =
+          shelfOpenCol || ridgeFlankCol || absN <= 0.55
+            ? 0
+            : latNorm < 0
+              ? openBlendL[r]
+              : openBlendR[r];
+        const flankSlope = latNorm < 0 ? openSlopeL[r] : openSlopeR[r];
         let d = 0;
         let wallFrac = 0;
         if (absN <= 0.55) {
@@ -1190,9 +1438,12 @@ export class TrackBuilder {
           if (isViaductDeck) {
             d = viaductD;
           } else {
-            const baseOuter = shelfOpenCol ? 46 : isCompactOpenEdge ? 18 : 68;
+            const baseOuter = shelfOpenCol || ridgeFlankCol ? 46 : isCompactOpenEdge ? 18 : 68;
             const canyonD = Math.sign(latNorm) * (halfW + wallFrac * wallFrac * baseOuter);
             d = lerp(canyonD, viaductD, vBlend);
+            if (flankBlend > 0) {
+              d = lerp(d, Math.sign(latNorm) * (halfW + wallFrac * wallFrac * 46), flankBlend);
+            }
           }
         }
 
@@ -1337,7 +1588,7 @@ export class TrackBuilder {
           } else if (s.feature === 'cliff_shelf') {
             wy += uFloor * uFloor * 0.6 + bank + noise * 0.12;
             tmpCol.copy(colGroove).lerp(colSandstone, Math.pow(uFloor, 1.2) * 0.6);
-            const onOpenSide = Math.sign(d) === (s.shelfOpenSign ?? 1);
+            const onOpenSide = Math.sign(d) === oneSideOpenSign(s);
             if (onOpenSide && uFloor > 0.86 && Math.floor(s.distance / 6) % 2 === 0) {
               tmpCol.copy(colCliffRim);
             }
@@ -1361,6 +1612,90 @@ export class TrackBuilder {
               wy += uFloor * uFloor * 1.1 + bank + noise * 0.25 - hole.rim * 0.6;
               tmpCol.copy(colGroove).lerp(colDirtEdge, Math.pow(uFloor, 1.3));
               if (hole.rim > 0) tmpCol.lerp(colScreeDark, hole.rim * 0.75);
+            }
+          } else if (s.feature === 'knife_ridge') {
+            // Crowned ridge top: highest on the spine, rolling off toward both edges
+            wy += (1 - uFloor * uFloor) * 1.1 + bank + noise * 0.1;
+            tmpCol.copy(colSandstone).lerp(colDirtEdge, uFloor * 0.5);
+            if (uFloor > 0.88) tmpCol.lerp(colCliffRim, 0.55);
+          } else if (s.feature === 'mogul_field') {
+            // Staggered 2D mounds (checkerboard of positive lobes)
+            const lobe = Math.sin(s.distance * 0.32) * Math.sin(d * 0.42 + 0.6);
+            const mound = Math.pow(Math.max(0, lobe), 0.85) * 1.25;
+            wy += uFloor * uFloor * 1.0 + bank + mound + noise * 0.08;
+            tmpCol.copy(colGroove).lerp(colDuneCrest, mound / 1.25 * 0.45).lerp(colDirtEdge, uFloor * 0.4);
+          } else if (s.feature === 'pressure_ridges') {
+            const phase = s.distance + d * PRESSURE_RIDGE_TAN;
+            const local = ((phase % PRESSURE_RIDGE_SPACING_M) + PRESSURE_RIDGE_SPACING_M) % PRESSURE_RIDGE_SPACING_M;
+            const ridgeT = Math.max(0, 1 - Math.abs(local - PRESSURE_RIDGE_SPACING_M * 0.5) / 3.6);
+            const ridge = ridgeT * ridgeT * (3 - 2 * ridgeT) * 1.05;
+            wy += uFloor * uFloor * 0.6 + bank + ridge;
+            tmpCol.copy(colBlackIce).lerp(colBlackIceSheen, 0.35 + ridgeT * 0.5).lerp(colDirtEdge, uFloor * 0.3);
+          } else if (s.feature === 'crevasse_field') {
+            const spanStart = s.featSpanStart ?? s.distance;
+            const spanEnd = s.featSpanEnd ?? s.distance;
+            const phase = s.distance - spanStart + d * CREVASSE_SKEW;
+            const local = ((phase % CREVASSE_SPACING_M) + CREVASSE_SPACING_M) % CREVASSE_SPACING_M;
+            const inCrack =
+              Math.abs(local - CREVASSE_SPACING_M * 0.5) < this.sliceStepM * 0.51 &&
+              s.distance - spanStart > 14 &&
+              spanEnd - s.distance > 14;
+            if (inCrack) {
+              wy -= 46;
+              tmpCol.copy(colVoidAbyss);
+              if (!crackVertex) crackVertex = new Uint8Array(rows * cols);
+              crackVertex[r * cols + c] = 1;
+            } else {
+              wy += uFloor * uFloor * 0.7 + bank + noise * 0.1;
+              const nearCrack = Math.abs(local - CREVASSE_SPACING_M * 0.5) < this.sliceStepM * 1.6;
+              tmpCol.copy(colGroove).lerp(nearCrack ? colBlackIceSheen : colDirtEdge, nearCrack ? 0.45 : uFloor * 0.5);
+            }
+          } else if (s.feature === 'crater_crossing') {
+            const spanStart = s.featSpanStart ?? s.distance;
+            const spanEnd = s.featSpanEnd ?? s.distance;
+            const mid = (spanStart + spanEnd) * 0.5;
+            const radius = Math.max(12, Math.min(34, (spanEnd - spanStart) * 0.5 - 4));
+            const a = s.distance - mid;
+            const rr = Math.hypot(a, d) / radius;
+            let craterY = 0;
+            if (rr < 1) {
+              craterY = -10 * (1 - rr * rr) * (1 - rr * rr * 0.35);
+            }
+            // Raised rim ring, much taller on the exit (far) side so it works as a kicker
+            const rimBand = Math.exp(-Math.pow((rr - 1) * radius / 3.2, 2));
+            const exitBias = smooth01((a / radius + 0.2) / 0.9);
+            craterY += rimBand * (0.9 + exitBias * 2.4);
+            wy += craterY + bank + noise * 0.15;
+            tmpCol.copy(colGroove).lerp(colScreeDark, rr < 1 ? (1 - rr) * 0.6 : 0).lerp(colCliffRim, rimBand * 0.35);
+          } else if (s.feature === 'pinch_chicane') {
+            // Flat floor right up to the bulging walls, so the bulge never acts as a ramp
+            wy += uFloor * uFloor * 0.3 + bank + noise * 0.1;
+            tmpCol.copy(colGroove).lerp(colDirtEdge, Math.pow(uFloor, 1.3));
+            if (uFloor > 0.88) tmpCol.lerp(colCliffRim, 0.4);
+          } else if (s.feature === 'tilted_slab') {
+            wy += uFloor * uFloor * 0.35 + bank + noise * 0.08;
+            tmpCol.copy(colSandstone).lerp(colGroove, 0.45);
+            const lowSide = Math.sign(d) === (s.bankingRad >= 0 ? -1 : 1);
+            if (uFloor > 0.86 && lowSide && Math.floor(s.distance / 6) % 2 === 0) tmpCol.copy(colCliffRim);
+          } else if (s.feature === 'camber_twist') {
+            wy += uFloor * uFloor * 0.6 + bank;
+            const kerb = uFloor > 0.84 && Math.floor(s.distance / 6) % 2 === 0;
+            tmpCol.copy(kerb ? colHalfPipeRim : colGroove).lerp(colDirtEdge, uFloor * 0.4);
+          } else if (
+            s.feature === 'compression_dip' ||
+            s.feature === 'humpback_crest' ||
+            s.feature === 'step_up' ||
+            s.feature === 'terrace_hill'
+          ) {
+            wy += (s.stepOffset ?? 0) + uFloor * uFloor * 0.45 + bank;
+            if (s.feature === 'step_up') {
+              tmpCol.copy(colSandstone).lerp(colGroove, 0.3);
+              if (uFloor > 0.84) tmpCol.copy(colCliffRim);
+            } else if (s.feature === 'terrace_hill') {
+              const band = (s.terraceIdx ?? 0) % 2 === 0;
+              tmpCol.copy(band ? colDuneTrough : colDuneCrest).lerp(colGroove, 0.35).lerp(colDirtEdge, uFloor * 0.4);
+            } else {
+              tmpCol.copy(colGroove).lerp(colDirtEdge, Math.pow(uFloor, 1.3));
             }
           } else if (s.feature === 'kicker_ramp') {
             wy += (s.stepOffset ?? 0) + uFloor * uFloor * 0.45 + bank;
@@ -1398,7 +1733,18 @@ export class TrackBuilder {
         } else {
           const wallD = absD - halfW;
           const bank = Math.sign(d) * halfW * Math.tan(s.bankingRad);
-          if (shelfOpenCol) {
+          if (ridgeFlankCol) {
+            // Knife-Edge Ridge flanks: short lip, then ~40° slopes down into deep valleys
+            if (wallD <= 1.2) {
+              wy += bank + (wallD / 1.2) * 0.25;
+              tmpCol.copy(colCliffRim);
+            } else {
+              const fall = Math.min((wallD - 1.2) * 0.84, 40);
+              wy += bank + 0.25 - fall + noise * 0.9 + macroFbm * 2.4;
+              const band = 0.5 + 0.5 * Math.sin(wy * 0.42 + macroFbm * 2.6);
+              tmpCol.copy(colSandstone).lerp(colWallStrata, band * 0.45).lerp(colTerra, Math.min(1, fall / 40));
+            }
+          } else if (shelfOpenCol) {
             // Cliffside Shelf open side: thin lip, then a sheer plunge down the cliff face
             if (wallD <= 1.6) {
               wy += bank + (wallD / 1.6) * 0.6;
@@ -1463,6 +1809,16 @@ export class TrackBuilder {
             const band = 0.5 + 0.5 * Math.sin(wy * 0.35 + macroFbm * 2.1);
             tmpCol.copy(colSandstone).lerp(colWallStrata, band * 0.25).lerp(colRim, rimFrac);
           }
+          if (flankBlend > 0) {
+            const flankWallD = Math.abs(d) - halfW;
+            const openY =
+              s.center.y +
+              bank +
+              (flankWallD <= 1.4
+                ? (flankWallD / 1.4) * 0.4
+                : 0.4 - Math.min((flankWallD - 1.4) * flankSlope, 100) + noise * 1.0);
+            wy = lerp(wy, openY, flankBlend);
+          }
         }
 
         const idx = (r * cols + c) * 3;
@@ -1513,7 +1869,10 @@ export class TrackBuilder {
         const n0 = Math.abs((c / lateralSteps) * 2 - 1);
         const n1 = Math.abs(((c + 1) / lateralSteps) * 2 - 1);
         const inViaductWrap = viaductRow && (n0 > 0.7525 || n1 > 0.7525);
-        if (!inViaductWrap && !isVoidBoundary) {
+        const crackQuad =
+          crackVertex !== null &&
+          (crackVertex[a] === 1 || crackVertex[b] === 1 || crackVertex[d] === 1 || crackVertex[e] === 1);
+        if (!inViaductWrap && !isVoidBoundary && !crackQuad) {
           this.insertTriIntoGrid(this.groundGrid, positions, a, d, b);
           this.insertTriIntoGrid(this.groundGrid, positions, b, d, e);
         }
@@ -2346,8 +2705,8 @@ export class TrackBuilder {
         this.dummyObj.scale.set(archScale, archScale * 1.15, 1.15 + hash2D(i, 7) * 0.35);
         this.dummyObj.updateMatrix();
         archMatrices.push(this.dummyObj.matrix.clone());
-      } else if (s.feature === 'cliff_shelf' && i % 4 === 0) {
-        const sign = s.shelfOpenSign ?? 1;
+      } else if (oneSideOpenSign(s) !== 0 && i % 4 === 0) {
+        const sign = oneSideOpenSign(s);
         const halfW = s.canyonWidth * 0.5 + 0.8;
         this.pushPylonInstance(
           s.center.x + s.right.x * sign * halfW,
@@ -2382,6 +2741,20 @@ export class TrackBuilder {
               pylonCapMatrices
             );
           }
+        }
+      } else if (s.feature === 'knife_ridge' && i % 5 === 0) {
+        const halfW = s.canyonWidth * 0.5 + 0.6;
+        const tanBank = Math.tan(s.bankingRad);
+        for (const side of [-1, 1]) {
+          this.pushPylonInstance(
+            s.center.x + s.right.x * side * halfW,
+            s.center.y + side * halfW * tanBank,
+            s.center.z + s.right.z * side * halfW,
+            2.2,
+            yaw,
+            pylonBaseMatrices,
+            pylonCapMatrices
+          );
         }
       } else if (s.feature === 'asymmetric_fork' && i % 3 === 0) {
         const d = -3.5;
@@ -3003,7 +3376,8 @@ export class TrackBuilder {
       if (s.feature === 'bridge_deck' || s.feature === 'spiral_helix') continue;
 
       const side = (Math.floor(i / 14) % 2 === 0 ? 1 : -1);
-      if (s.feature === 'cliff_shelf' && side === (s.shelfOpenSign ?? 1)) continue;
+      if (oneSideOpenSign(s) !== 0 && side === oneSideOpenSign(s)) continue;
+      if (s.feature === 'knife_ridge') continue;
       const offset = s.canyonWidth * 0.5 + 24 + hash2D(i, 3) * 24;
       const px = s.center.x + s.right.x * side * offset;
       const pz = s.center.z + s.right.z * side * offset;

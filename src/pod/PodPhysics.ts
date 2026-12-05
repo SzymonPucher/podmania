@@ -8,6 +8,7 @@ import type {
   WreckImpactInfo,
 } from '../types';
 import type { TrackBuilder } from '../world/TrackBuilder';
+import { isOverCrevasseCrack } from '../world/TrackBuilder';
 import { getHullPerformanceScale, getModificationById, POD_CONFIG } from './PodConfig';
 
 export interface PhysicsStateSnapshot {
@@ -15,6 +16,11 @@ export interface PhysicsStateSnapshot {
   yaw: number;
   pitch: number;
 }
+
+/** Step-Up Ledges: below this speed (≈126 km/h) a pod arriving low at a ledge face bounces off it. */
+const STEP_UP_MIN_HOP_SPEED_MS = 35;
+/** Crevasse Field: below this speed (≈108 km/h) a grounded pod snags on each crack it crosses. */
+const CREVASSE_MIN_SKIM_SPEED_MS = 30;
 
 export class PodPhysics {
   public readonly state: PodTelemetry;
@@ -63,6 +69,10 @@ export class PodPhysics {
   private wallBounceCooldown = 0;
   private wallGripGraceTimer = 0;
   private wallSlideFxCooldown = 0;
+  /** Step-Up Ledges: index of the ledge the pod is currently on (-1 = not on a step_up span). */
+  private lastStepUpIdx = -1;
+  /** Crevasse Field: true while the pod is over a crack it has already snagged on. */
+  private inCrevasseCrack = false;
 
   private readonly tmpForward = new THREE.Vector3();
   private readonly tmpRight = new THREE.Vector3();
@@ -212,6 +222,8 @@ export class PodPhysics {
     s.enginesOffTime = 0;
     s.coastReady = false;
     s.landingBoost = 0;
+    this.lastStepUpIdx = -1;
+    this.inCrevasseCrack = false;
     s.airborneOverload = false;
     s.timeToImpact = Infinity;
     s.hullIntegrity = 100;
@@ -694,7 +706,10 @@ export class PodPhysics {
         currentFeature === 'spiral_helix' ||
         currentFeature === 'crosswind_zone' ||
         currentFeature === 'cliff_shelf' ||
-        currentFeature === 'sinkhole_field') &&
+        currentFeature === 'sinkhole_field' ||
+        currentFeature === 'crevasse_field' ||
+        currentFeature === 'knife_ridge' ||
+        (currentFeature === 'tilted_slab' && nearestSlice.shelfOpenSign !== undefined)) &&
         s.pos.y < nearestSlice.center.y - 20.0)
     ) {
       s.hullIntegrity = 0;
@@ -711,6 +726,46 @@ export class PodPhysics {
       const gustAccel = 11.5 * (nearestSlice.windDir ?? 1);
       s.vel.x += nearestSlice.right.x * gustAccel * dt;
       s.vel.z += nearestSlice.right.z * gustAccel * dt;
+    }
+
+    // Crevasse Field: fast pods skim over the cracks; slow pods drop a nose in and snag hard
+    if (currentFeature === 'crevasse_field') {
+      const along =
+        relSliceX * nearestSlice.tangent.x + relSliceZ * nearestSlice.tangent.z;
+      const overCrack = isOverCrevasseCrack(nearestSlice, sliceLatDist, along);
+      if (
+        overCrack &&
+        !this.inCrevasseCrack &&
+        driveEnabled &&
+        s.isGrounded &&
+        horizSpeed < CREVASSE_MIN_SKIM_SPEED_MS
+      ) {
+        const dmg = THREE.MathUtils.clamp(14 + (CREVASSE_MIN_SKIM_SPEED_MS - horizSpeed) * 0.6, 14, 30);
+        s.hullIntegrity = Math.max(0, s.hullIntegrity - dmg);
+        s.vel.x *= 0.45;
+        s.vel.z *= 0.45;
+        s.vel.y = Math.max(s.vel.y, 3.0);
+        s.lastLandingEvent = 'hard_impact';
+        s.lastLandingDamage = dmg;
+        if (s.hullIntegrity <= 0 && wreckCause === null) {
+          wreckCause = 'ground_impact';
+          wreckImpactSpeed = horizSpeed;
+        }
+      }
+      this.inCrevasseCrack = overCrack;
+    } else {
+      this.inCrevasseCrack = false;
+    }
+
+    // Cross-slope gravity on tilted floors: pulls grounded pods toward the low side
+    if (
+      (currentFeature === 'tilted_slab' || currentFeature === 'camber_twist') &&
+      s.isGrounded &&
+      driveEnabled
+    ) {
+      const pull = POD_CONFIG.gravity * 0.55 * Math.sin(nearestSlice.bankingRad);
+      s.vel.x -= nearestSlice.right.x * pull * dt;
+      s.vel.z -= nearestSlice.right.z * pull * dt;
     }
 
     // Recalculate forward/lateral velocity components after crosswind
@@ -756,6 +811,12 @@ export class PodPhysics {
         // Black ice: glassy, low drag, very little lateral grip — the pod keeps sliding wide
         terrainDragMult = 0.85;
         terrainGripMult = 0.42;
+      } else if (currentFeature === 'mogul_field') {
+        terrainDragMult = 1.08;
+        terrainGripMult = 0.92;
+      } else if (currentFeature === 'pressure_ridges') {
+        terrainDragMult = 0.92;
+        terrainGripMult = 0.82;
       } else if (currentFeature === 'cliff_shelf') {
         terrainDragMult = 0.97;
         terrainGripMult = 1.1;
@@ -1074,7 +1135,48 @@ export class PodPhysics {
         currentFeature === 'bridge_deck') &&
       postGround.groundY - s.pos.y > 2.2;
 
-    if (slammedIntoCliffWall) {
+    // Step-Up Ledges: a virtual vertical face at each rise. A pod that reaches the face low
+    // (not already above the ledge) and too slow to hop it bounces off instead of riding the grid slope.
+    let stepFaceHit = false;
+    if (currentFeature === 'step_up' && driveEnabled && !slammedIntoCliffWall) {
+      const postSlice = track.findNearestSlice(s.pos.x, s.pos.z, s.pos.y);
+      const idxNow = postSlice.feature === 'step_up' ? (postSlice.stepUpIdx ?? -1) : -1;
+      if (this.lastStepUpIdx >= 0 && idxNow > this.lastStepUpIdx) {
+        const lat =
+          (s.pos.x - postSlice.center.x) * postSlice.right.x +
+          (s.pos.z - postSlice.center.z) * postSlice.right.z;
+        const uFloor = Math.min(1, Math.abs(lat) / Math.max(1, postSlice.canyonWidth * 0.5));
+        const ledgeTop =
+          postSlice.center.y +
+          (postSlice.stepOffset ?? 0) +
+          uFloor * uFloor * 0.45 +
+          lat * Math.tan(postSlice.bankingRad);
+        const crossSpd = Math.hypot(this.preStepVel.x, this.preStepVel.z);
+        if (s.pos.y < ledgeTop + 1.3 && crossSpd < STEP_UP_MIN_HOP_SPEED_MS) {
+          stepFaceHit = true;
+        }
+      }
+      if (!stepFaceHit) this.lastStepUpIdx = idxNow;
+    } else if (currentFeature !== 'step_up') {
+      this.lastStepUpIdx = -1;
+    }
+
+    if (stepFaceHit) {
+      const horizSpd = Math.hypot(this.preStepVel.x, this.preStepVel.z);
+      s.pos.copy(this.preStepPos);
+      s.vel.x = -this.preStepVel.x * 0.18;
+      s.vel.z = -this.preStepVel.z * 0.18;
+      s.vel.y = Math.max(0, s.vel.y);
+      const dmg = THREE.MathUtils.clamp(6 + horizSpd * 0.5, 6, 24);
+      s.hullIntegrity = Math.max(0, s.hullIntegrity - dmg);
+      s.lastLandingEvent = 'hard_impact';
+      s.lastLandingDamage = dmg;
+      if (s.hullIntegrity <= 0 && wreckCause === null) {
+        wreckCause = 'cliff_impact';
+        wreckImpactSpeed = horizSpd;
+        this.wreckNormal.set(-this.tmpForward.x, 0.22, -this.tmpForward.z).normalize();
+      }
+    } else if (slammedIntoCliffWall) {
       s.hullIntegrity = 0;
       s.pos.copy(this.preStepPos);
       const horizSpd = Math.hypot(this.preStepVel.x, this.preStepVel.z);

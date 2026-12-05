@@ -70,7 +70,19 @@ export type TrackFeature =
   | 'cliff_shelf'
   | 'ice_sheet'
   | 'sinkhole_field'
-  | 'kicker_ramp';
+  | 'kicker_ramp'
+  | 'knife_ridge'
+  | 'mogul_field'
+  | 'pressure_ridges'
+  | 'compression_dip'
+  | 'step_up'
+  | 'tilted_slab'
+  | 'humpback_crest'
+  | 'crater_crossing'
+  | 'camber_twist'
+  | 'crevasse_field'
+  | 'pinch_chicane'
+  | 'terrace_hill';
 
 export type MapBiome =
   | 'desert'
@@ -92,6 +104,8 @@ export interface TrackStationDef {
   voidGapLengthM?: number;
   /** `cliff_shelf` only: which side of the shelf is the open drop (the other side is a rock wall). Default `'right'`. */
   shelfOpenSide?: 'left' | 'right';
+  /** `tilted_slab` only: when true the low side of the slab is an open drop instead of a wall. */
+  slabOpenEdge?: boolean;
 }
 
 export interface MedalTimesMs {
