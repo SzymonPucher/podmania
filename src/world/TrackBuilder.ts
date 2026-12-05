@@ -77,6 +77,12 @@ const GLIDE_LIP_LEN_M = 34;
 const GLIDE_LIP_H_M = 3.4;
 const GLIDE_VALLEY_DEPTH_M = 22;
 const GLIDE_DECK_DROP_M = 6;
+/** Kill zone depth below the lowest point of the track (general rule for every map). */
+export const KILL_ZONE_DEPTH_M = 100;
+/** A section counts as "track below" only if it is at least this far under the one fallen off. */
+const LOWER_TRACK_MIN_DROP_M = 8;
+/** `banked_corkscrew`: inward bank used when a station gives less than 5 degrees. */
+const CORKSCREW_DEFAULT_BANK_DEG = 28;
 /** Meters from the start of the glide span to the landing deck (a top-speed stock jump barely makes it). */
 const GLIDE_DECK_START_M = 340;
 
@@ -149,6 +155,14 @@ export function isGlideValleyFloor(slice: SampledSlice): boolean {
   const x = slice.distance - (slice.featSpanStart ?? slice.distance);
   const len = (slice.featSpanEnd ?? slice.distance) - (slice.featSpanStart ?? slice.distance);
   return glideValleyHeight(x, len) < -GLIDE_VALLEY_DEPTH_M * 0.55;
+}
+
+/**
+ * Elevated helix viaducts: `spiral_helix` and the inward-banked `banked_corkscrew` share the
+ * same open-edge deck, underside, pylons and fall-off rules.
+ */
+export function isHelixDeck(f: TrackFeature): boolean {
+  return f === 'spiral_helix' || f === 'banked_corkscrew';
 }
 
 /** One-side-open features (`cliff_shelf`, open `tilted_slab`): returns +1/-1 for the open side, 0 if none. */
@@ -595,6 +609,11 @@ export class TrackBuilder {
   public readonly branches: TrackBuilder[] = [];
   /** Set on a branch route: the fork it belongs to. */
   public forkDef: TrackForkDef | null = null;
+  /**
+   * Kill zone: a flat, invisible plane KILL_ZONE_DEPTH_M below the lowest point of the track
+   * (all routes). Any pod below it is wrecked. Set on the main track once every route exists.
+   */
+  public killPlaneY = -Infinity;
   /** Squared distance metric of the last findNearestSliceIndex() call. */
   private lastNearestD2 = 0;
 
@@ -672,6 +691,7 @@ export class TrackBuilder {
     if (map.forks && map.forks.length > 0) {
       this.buildForkBranches(map, map.forks);
     }
+    this.killPlaneY = this.computeKillPlaneY();
     this.finishBuild();
     if (this.branches.length > 0) {
       this.buildForkPylons();
@@ -926,6 +946,51 @@ export class TrackBuilder {
     }
   }
 
+  /** Lowest track surface point over every route, minus KILL_ZONE_DEPTH_M. */
+  private computeKillPlaneY(): number {
+    let lowest = Infinity;
+    for (const t of [this as TrackBuilder, ...this.branches]) {
+      for (const s of t.slices) {
+        lowest = Math.min(lowest, s.center.y + Math.min(0, s.stepOffset ?? 0));
+      }
+    }
+    return lowest - KILL_ZONE_DEPTH_M;
+  }
+
+  /**
+   * True when another, lower part of the track (any route) lies directly under (x, z), below
+   * the pod and clearly below `from` (the section the pod fell off). A pod falling there can
+   * land on that lower section, so the "fell off this section" wreck must not fire yet.
+   */
+  public isAboveLowerTrack(x: number, y: number, z: number, from: SampledSlice): boolean {
+    if (this.isAboveLowerTrackLocal(x, y, z, from)) return true;
+    for (let i = 0; i < this.branches.length; i++) {
+      if (this.branches[i].isAboveLowerTrackLocal(x, y, z, from)) return true;
+    }
+    return false;
+  }
+
+  private isAboveLowerTrackLocal(x: number, y: number, z: number, from: SampledSlice): boolean {
+    const candidates = this.sliceGrid.get(
+      packCellKey(Math.floor(x / SLICE_CELL_SIZE), Math.floor(z / SLICE_CELL_SIZE))
+    );
+    if (!candidates) return false;
+    const maxAlong = this.sliceStepM * 0.75;
+    for (let i = 0; i < candidates.length; i++) {
+      const s = this.slices[candidates[i]];
+      if (s.center.y > from.center.y - LOWER_TRACK_MIN_DROP_M) continue;
+      if (y < s.center.y - 3) continue;
+      const rx = x - s.center.x;
+      const rz = z - s.center.z;
+      const lat = Math.abs(rx * s.right.x + rz * s.right.z);
+      if (lat > s.canyonWidth * 0.5 + 4) continue;
+      // Horizontal tangent is the right vector turned 90 degrees
+      const along = Math.abs(rx * s.right.z - rz * s.right.x);
+      if (along <= maxAlong) return true;
+    }
+    return false;
+  }
+
   public sampleGround(x: number, y: number, z: number): GroundSample {
     if (this.branches.length === 0) return this.sampleGroundLocal(x, y, z);
     // Split-route fork: union of all routes' ground
@@ -999,7 +1064,7 @@ export class TrackBuilder {
     const openEdgeDrop =
       nearest.feature === 'void_gap' ||
       (nearest.feature === 'bridge_deck' && latDist > nearest.canyonWidth * 0.5 + 1.4) ||
-      (nearest.feature === 'spiral_helix' && latDist > nearest.canyonWidth * 0.5 + 2.6) ||
+      (isHelixDeck(nearest.feature) && latDist > nearest.canyonWidth * 0.5 + 2.6) ||
       ((nearest.feature === 'crumbling_bridge' || nearest.feature === 'crosswind_zone') &&
         latDist > nearest.canyonWidth * 0.5 + 3.5) ||
       (oneSideOpenSign(nearest) !== 0 &&
@@ -1126,7 +1191,7 @@ export class TrackBuilder {
     // Allow falling off the open edges of elevated / open-edge sections (and don't snap back once already fallen off)
     const openDropEdge =
       slice.feature === 'bridge_deck' ||
-      slice.feature === 'spiral_helix' ||
+      isHelixDeck(slice.feature) ||
       slice.feature === 'crumbling_bridge' ||
       slice.feature === 'crosswind_zone' ||
       slice.feature === 'void_gap' ||
@@ -1721,6 +1786,26 @@ export class TrackBuilder {
             }
           }
         }
+      } else if (feat === 'banked_corkscrew') {
+        // Banked Corkscrew: whatever sign the stations give, the floor always tilts toward the
+        // inside of the spiral (outer edge high, inner edge low). |bankingDeg| sets the angle.
+        const start = i;
+        while (i < this.slices.length && this.slices[i].feature === 'banked_corkscrew') i++;
+        const end = i - 1;
+        let turn = 0;
+        for (let k = start; k < end; k++) {
+          const a = this.slices[k];
+          const b = this.slices[k + 1];
+          turn += b.tangent.x * a.right.x + b.tangent.z * a.right.z;
+        }
+        // +1 = spiral turns toward +right, so +right is the inside and must be the low side
+        const inside = turn >= 0 ? 1 : -1;
+        const fallback = THREE.MathUtils.degToRad(CORKSCREW_DEFAULT_BANK_DEG);
+        for (let k = start; k <= end; k++) {
+          const sl = this.slices[k];
+          const mag = Math.abs(sl.bankingRad) > THREE.MathUtils.degToRad(5) ? Math.abs(sl.bankingRad) : fallback;
+          sl.bankingRad = -inside * mag;
+        }
       } else if (feat === 'crosswind_zone') {
         const start = i;
         while (i < this.slices.length && this.slices[i].feature === 'crosswind_zone') i++;
@@ -2107,13 +2192,13 @@ export class TrackBuilder {
     const blendRadius = 6;
     for (let r = 0; r < rows; r++) {
       const f = this.slices[r].feature;
-      if (f === 'bridge_deck' || f === 'spiral_helix') {
+      if (f === 'bridge_deck' || isHelixDeck(f)) {
         viaductBlend[r] = 1;
       } else {
         let minDist = blendRadius + 1;
         for (let k = Math.max(0, r - blendRadius); k <= Math.min(rows - 1, r + blendRadius); k++) {
           const fk = this.slices[k].feature;
-          if (fk === 'bridge_deck' || fk === 'spiral_helix') {
+          if (fk === 'bridge_deck' || isHelixDeck(fk)) {
             minDist = Math.min(minDist, Math.abs(k - r));
           }
         }
@@ -2171,11 +2256,11 @@ export class TrackBuilder {
         s.feature === 'crumbling_bridge' ||
         s.feature === 'void_gap' ||
         s.feature === 'crosswind_zone' ||
-        s.feature === 'spiral_helix';
+        isHelixDeck(s.feature);
       const isChasm = s.feature === 'chasm_floor';
 
       const isViaductDeck =
-        s.feature === 'bridge_deck' || s.feature === 'spiral_helix';
+        s.feature === 'bridge_deck' || isHelixDeck(s.feature);
       const isCompactOpenEdge =
         s.feature === 'crumbling_bridge' ||
         s.feature === 'crosswind_zone' ||
@@ -2363,7 +2448,7 @@ export class TrackBuilder {
             wy += trough + bank;
             const chevron = uFloor > 0.72 && Math.floor((s.distance - absD * 1.5) / 8) % 2 === 0;
             tmpCol.copy(chevron ? colCliffRim : colGroove).lerp(colSandstone, uFloor * 0.5);
-          } else if (s.feature === 'spiral_helix') {
+          } else if (isHelixDeck(s.feature)) {
             wy += bank + uFloor * uFloor * 0.5;
             tmpCol.copy(uFloor > 0.82 ? colHalfPipeRim : colBridgeDeck);
           } else if (s.feature === 'cliff_shelf') {
@@ -2738,9 +2823,9 @@ export class TrackBuilder {
       const isVoidBoundary = f0 === 'void_gap' || f1 === 'void_gap';
       const viaductRow =
         f0 === 'bridge_deck' ||
-        f0 === 'spiral_helix' ||
+        isHelixDeck(f0) ||
         f1 === 'bridge_deck' ||
-        f1 === 'spiral_helix';
+        isHelixDeck(f1);
 
       for (let c = 0; c < cols - 1; c++) {
         const a = r * cols + c;
@@ -2891,7 +2976,7 @@ export class TrackBuilder {
       const isCrumbling = s.feature === 'crumbling_bridge';
       const isCompact =
         s.feature === 'bridge_deck' ||
-        s.feature === 'spiral_helix' ||
+        isHelixDeck(s.feature) ||
         s.feature === 'crosswind_zone' ||
         s.feature === 'void_gap' ||
         isCrumbling;
@@ -3553,7 +3638,7 @@ export class TrackBuilder {
         (s.feature === 'crumbling_bridge' ||
           s.feature === 'void_gap' ||
           s.feature === 'funnel_squeeze' ||
-          s.feature === 'spiral_helix') &&
+          isHelixDeck(s.feature)) &&
         i % 5 === 0
       ) {
         const halfW = s.canyonWidth * 0.5 - 0.4;
@@ -4469,7 +4554,7 @@ export class TrackBuilder {
     for (let i = 12; i < this.slices.length - 8; i += 14) {
       const s = this.slices[i];
       if (s.feature === 'cave' || s.feature === 'stalactite_corridor') continue;
-      if (s.feature === 'bridge_deck' || s.feature === 'spiral_helix') continue;
+      if (s.feature === 'bridge_deck' || isHelixDeck(s.feature)) continue;
 
       const side = (Math.floor(i / 14) % 2 === 0 ? 1 : -1);
       if (oneSideOpenSign(s) !== 0 && side === oneSideOpenSign(s)) continue;

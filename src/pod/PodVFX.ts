@@ -67,6 +67,7 @@ export function computeSurfaceDebrisProfile(
     case 'void_gap':
     case 'bridge_deck':
     case 'spiral_helix':
+    case 'banked_corkscrew':
     case 'wallride_bowl':
     case 'crumbling_bridge':
     case 'off_camber':

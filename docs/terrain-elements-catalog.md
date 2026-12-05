@@ -89,6 +89,7 @@ These elements are available for **new** maps only. None of the 25 maps above us
 - `?devmap=dev_terrain_gauntlet`: the 12 shape and physics elements from proposal v2
 - `?devmap=dev_wide_open`: the 7 wide-track elements (Delta Fan, Bowl Arena, Boulder Garden Plain, Dune Sea, Dry Lakebed Sweep, Island Split, Funnel Narrows)
 - `?devmap=dev_split_routes`: the 5 split-route forks below
+- `?devmap=dev_corkscrew`: Banked Corkscrew, plus a drop from the entry viaduct onto the corkscrew exit below
 
 Runs on these tracks never save records or submit times to the leaderboards.
 
@@ -110,6 +111,13 @@ Runs on these tracks never save records or submit times to the leaderboards.
 | **Crevasse Field** (`crevasse_field`) | Bottomless cracks across the track every `20m`. They are drawn about one terrain row wide, and the danger zone is `3.5m`. Grounded pods under about `108 km/h` snag on each crack (14–30 hull damage, speed cut to 45%); faster pods skim over. The first and last `14m` of the span have no cracks. | Use `28–32m` width. |
 | **Canyon Pinch Chicane** (`pinch_chicane`) | The canyon walls bulge in from alternate sides every `80m`, down to a `16m` gap, forcing a left-right flick. The opposite wall stays in place, and the floor stays flat up to the walls. | Use `28–32m` width over 3+ stations. Don't put checkpoints on these stations. |
 | **Rolling Terrace Hill** (`terrace_hill`) | Uphill climb over `0.8m` terraces with alternating color bands, then a `2.4m` blind crest at the top. | The stations set the total rise (for example `+10m` over `270m`). |
+| **Banked Corkscrew** (`banked_corkscrew`) | Elevated corkscrew viaduct (same open-edge deck, curbs and pylons as the Helical Spiral Ramp) whose floor always tilts toward the inside of the spiral: the outer edge is higher than the inner edge. Grounded pods feel a pull toward the low inner edge, which helps hold a fast line, while a slow pod drifts inward and can slide off the inner edge. Grip 1.3×, like other viaduct decks. | `|bankingDeg|` sets the tilt (`28°` if under `5°`); the sign is always forced inward. Give the stations the inward sign anyway (negative for a right-hander), so the lead-in and lead-out blend the same way. Use `24–26m` width and a steady spiral (for example 7 stations over a 360° turn, dropping `~8m` per station). Let the spiral pass under its own entry (`50m` clearance) to set up a drop shortcut. |
+
+### Kill zone (applies to every map, including the original 25)
+
+The invisible kill zone is a flat plane **100m below the lowest point of the track** (`KILL_ZONE_DEPTH_M` in [TrackBuilder.ts](../src/world/TrackBuilder.ts); all routes of a fork count). Any pod below it is wrecked. The old "fell off this section" checks (about `14m` below an open edge, `20m` below a void gap, sinkhole, step-up gap, viaduct and so on) still apply, but only while no lower part of the track lies directly under the falling pod. So a pod that falls off an upper section (an entry viaduct, a corkscrew) can land on the track below and keep racing, while pods falling into empty space wreck exactly as before.
+
+When you design a map, remember that checkpoints are taken in order. A drop that skips a checkpoint is a dead end (the player can't finish without going back), so **leave the checkpoints out between an upper section and the track below it if the drop should be a legal shortcut**, and put one in if it shouldn't. A 50m drop costs about 55% hull.
 
 ### Wide-track elements
 

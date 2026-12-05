@@ -454,11 +454,47 @@ export const DEV_SPLIT_ROUTES: MapDefinition = {
   forks: SPLIT_ROUTES_TRACK.forks,
 };
 
+export const DEV_CORKSCREW: MapDefinition = {
+  id: 'dev_corkscrew',
+  name: 'Corkscrew Drop',
+  subtitle: 'Dev • Banked Corkscrew + kill zone drop test',
+  description:
+    'Developer test track for the Banked Corkscrew: an elevated right-hand corkscrew whose outer edge is always higher than its inner edge. It dives 50m and passes back under its own entry viaduct with no checkpoint in between, so dropping off the entry deck onto the exit below is a legal shortcut under the kill zone rule.',
+  playable: false,
+  difficulty: 'hard',
+  biome: 'desert',
+  stations: [
+    { pos: [0, 0, 20], canyonWidth: 26, wallHeight: 26, bankingDeg: 0, feature: 'normal' },
+    { pos: [0, -6, -75], canyonWidth: 26, wallHeight: 26, bankingDeg: 0, feature: 'normal' },
+    { pos: [0, -12, -170], canyonWidth: 26, wallHeight: 26, bankingDeg: 0, feature: 'normal', checkpoint: true },
+    { pos: [15, -16, -265], canyonWidth: 28, wallHeight: 20, bankingDeg: 0, feature: 'bridge_deck' },
+    // Entry viaduct: crosses right over the corkscrew exit ~50m below
+    { pos: [45, -18, -360], canyonWidth: 28, wallHeight: 18, bankingDeg: -6, feature: 'bridge_deck' },
+
+    // Banked Corkscrew: 360 degree right-hander, inner (right) edge low, outer edge high
+    { pos: [105, -24, -440], canyonWidth: 25, wallHeight: 16, bankingDeg: -22, feature: 'banked_corkscrew' },
+    { pos: [195, -32, -460], canyonWidth: 25, wallHeight: 16, bankingDeg: -28, feature: 'banked_corkscrew' },
+    { pos: [270, -40, -400], canyonWidth: 25, wallHeight: 16, bankingDeg: -30, feature: 'banked_corkscrew' },
+    { pos: [280, -48, -305], canyonWidth: 25, wallHeight: 16, bankingDeg: -30, feature: 'banked_corkscrew' },
+    { pos: [215, -56, -240], canyonWidth: 25, wallHeight: 16, bankingDeg: -30, feature: 'banked_corkscrew' },
+    { pos: [125, -64, -255], canyonWidth: 25, wallHeight: 16, bankingDeg: -28, feature: 'banked_corkscrew' },
+    { pos: [70, -70, -335], canyonWidth: 25, wallHeight: 16, bankingDeg: -20, feature: 'banked_corkscrew' },
+
+    // Exit viaduct: passes under the entry deck (no checkpoint until after the crossing)
+    { pos: [65, -74, -435], canyonWidth: 28, wallHeight: 18, bankingDeg: -4, feature: 'bridge_deck' },
+    { pos: [65, -78, -535], canyonWidth: 30, wallHeight: 20, bankingDeg: 0, feature: 'bridge_deck', checkpoint: true },
+    { pos: [65, -80, -635], canyonWidth: 28, wallHeight: 26, bankingDeg: 0, feature: 'normal' },
+    { pos: [65, -82, -735], canyonWidth: 30, wallHeight: 28, bankingDeg: 0, feature: 'finish_basin' },
+    { pos: [65, -82, -835], canyonWidth: 32, wallHeight: 28, bankingDeg: 0, feature: 'finish_basin' },
+  ],
+};
+
 export const DEV_TEST_MAPS: MapDefinition[] = [
   DEV_ELEMENT_PROVING_GROUNDS,
   DEV_TERRAIN_GAUNTLET,
   DEV_WIDE_OPEN,
   DEV_SPLIT_ROUTES,
+  DEV_CORKSCREW,
 ];
 
 export function getDevTestMap(id: string | null | undefined): MapDefinition | null {

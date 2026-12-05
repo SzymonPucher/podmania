@@ -64,6 +64,8 @@ export type TrackFeature =
   | 'water_ford'
   | 'asymmetric_fork'
   | 'spiral_helix'
+  /** Elevated corkscrew viaduct banked inward: outer edge always higher than the inner edge. */
+  | 'banked_corkscrew'
   | 'double_apex'
   | 'funnel_squeeze'
   | 'rock_arch_sequence'

@@ -11,6 +11,7 @@ import type { TrackBuilder } from '../world/TrackBuilder';
 import {
   getWideOpenSurface,
   isGlideValleyFloor,
+  isHelixDeck,
   isOverCrevasseCrack,
   isWideOpenFeature,
 } from '../world/TrackBuilder';
@@ -694,16 +695,19 @@ export class PodPhysics {
       driveAccel += s.landingBoost * POD_CONFIG.vectorBoostExtraAccel * hullPerfScale;
     }
 
-    // Abyss fall check on true void gaps, crumbling bridges, and falling off elevated bridge decks
+    // Abyss fall check on true void gaps, crumbling bridges, and falling off elevated bridge decks.
+    // Kill zone rule: a pod below the track's kill plane (100m under its lowest point) is always
+    // wrecked. The "fell off this section" checks below only fire when no lower part of the
+    // track is underneath the airborne pod, so it can drop onto a section below and keep going.
     const fellOffBridgeEdge =
       Math.abs(sliceLatDist) > nearestSlice.canyonWidth * 0.5 + 2.0 &&
       s.pos.y < nearestSlice.center.y - 14.0;
-    if (
+    const fellOffSection =
       fellOffBridgeEdge ||
       ((currentFeature === 'void_gap' ||
         currentFeature === 'crumbling_bridge' ||
         currentFeature === 'bridge_deck' ||
-        currentFeature === 'spiral_helix' ||
+        isHelixDeck(currentFeature) ||
         currentFeature === 'crosswind_zone' ||
         currentFeature === 'cliff_shelf' ||
         currentFeature === 'sinkhole_field' ||
@@ -711,7 +715,11 @@ export class PodPhysics {
         currentFeature === 'knife_ridge' ||
         currentFeature === 'step_up' ||
         (currentFeature === 'tilted_slab' && nearestSlice.shelfOpenSign !== undefined)) &&
-        s.pos.y < nearestSlice.center.y - 20.0)
+        s.pos.y < nearestSlice.center.y - 20.0);
+    if (
+      s.pos.y < track.killPlaneY ||
+      (fellOffSection &&
+        (s.isGrounded || !track.isAboveLowerTrack(s.pos.x, s.pos.y, s.pos.z, nearestSlice)))
     ) {
       s.hullIntegrity = 0;
       s.lastLandingEvent = 'hard_impact';
@@ -760,7 +768,9 @@ export class PodPhysics {
 
     // Cross-slope gravity on tilted floors: pulls grounded pods toward the low side
     if (
-      (currentFeature === 'tilted_slab' || currentFeature === 'camber_twist') &&
+      (currentFeature === 'tilted_slab' ||
+        currentFeature === 'camber_twist' ||
+        currentFeature === 'banked_corkscrew') &&
       s.isGrounded &&
       driveEnabled
     ) {
@@ -782,7 +792,7 @@ export class PodPhysics {
       } else if (currentFeature === 'rough_scree') {
         terrainDragMult = 1.28;
         terrainGripMult = 0.9;
-      } else if (currentFeature === 'bridge_deck' || currentFeature === 'spiral_helix') {
+      } else if (currentFeature === 'bridge_deck' || isHelixDeck(currentFeature)) {
         terrainDragMult = 0.9;
         terrainGripMult = 1.3;
       } else if (currentFeature === 'half_pipe') {

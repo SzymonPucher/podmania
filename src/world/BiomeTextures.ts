@@ -364,6 +364,7 @@ export function computeSurfaceBaseColor(
       break;
     case 'bridge_deck':
     case 'spiral_helix':
+    case 'banked_corkscrew':
     case 'crumbling_bridge':
       target.setHex(TRACK_FEATURE_COLORS.bridgeDeck);
       break;
