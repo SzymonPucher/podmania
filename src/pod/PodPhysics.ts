@@ -692,7 +692,9 @@ export class PodPhysics {
         currentFeature === 'crumbling_bridge' ||
         currentFeature === 'bridge_deck' ||
         currentFeature === 'spiral_helix' ||
-        currentFeature === 'crosswind_zone') &&
+        currentFeature === 'crosswind_zone' ||
+        currentFeature === 'cliff_shelf' ||
+        currentFeature === 'sinkhole_field') &&
         s.pos.y < nearestSlice.center.y - 20.0)
     ) {
       s.hullIntegrity = 0;
@@ -750,6 +752,13 @@ export class PodPhysics {
         if (s.overheatedRight && s.heatRight <= POD_CONFIG.overheatRecoverThreshold) {
           s.overheatedRight = false;
         }
+      } else if (currentFeature === 'ice_sheet') {
+        // Black ice: glassy, low drag, very little lateral grip — the pod keeps sliding wide
+        terrainDragMult = 0.85;
+        terrainGripMult = 0.42;
+      } else if (currentFeature === 'cliff_shelf') {
+        terrainDragMult = 0.97;
+        terrainGripMult = 1.1;
       } else if (currentFeature === 'silt_trench') {
         const ribbonCenter = Math.sin(nearestSlice.distance * 0.045) * nearestSlice.canyonWidth * 0.21;
         if (Math.abs(sliceLatDist - ribbonCenter) > 5.0) {

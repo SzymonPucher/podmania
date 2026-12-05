@@ -25,6 +25,7 @@ import { LeaderboardService } from './core/LeaderboardService';
 import { computeStarsAndScore } from './core/Scoring';
 import { StorageManager } from './core/StorageManager';
 import { getMapById } from './maps/mapRegistry';
+import { getDevTestMap } from './maps/dev/devTestMaps';
 import { FIXED_DT, WRECK_ANIM_DURATION_SEC } from './pod/PodConfig';
 import { PodDisassembly } from './pod/PodDisassembly';
 import { PodMeshBuilder } from './pod/PodMeshBuilder';
@@ -287,6 +288,12 @@ class PodManiaApp {
 
     this.showMenu();
 
+    // Developer-only test maps (not in the map menu): open with ?devmap=<id>
+    const devMap = getDevTestMap(new URLSearchParams(window.location.search).get('devmap'));
+    if (devMap) {
+      this.loadAndStartMap(devMap.id);
+    }
+
     this.auth.onAuthChange((user) => {
       this.enqueueAuthStateChange(user);
     });
@@ -327,7 +334,7 @@ class PodManiaApp {
       this.checkpoints.dispose();
     }
 
-    this.activeMap = getMapById(mapId);
+    this.activeMap = getDevTestMap(mapId) ?? getMapById(mapId);
     const biome = this.activeMap.biome ?? 'desert';
     this.env.setBiome(biome);
     this.podVfx.setBiomeDustColor(biome);
@@ -371,7 +378,7 @@ class PodManiaApp {
   private async loadMapWithLoadingScreen(mapId: string): Promise<void> {
     this.isLoadingMap = true;
     const shownAt = performance.now();
-    const map = getMapById(mapId);
+    const map = getDevTestMap(mapId) ?? getMapById(mapId);
     this.input.clearAll();
     (document.activeElement as HTMLElement | null)?.blur();
     this.showRaceLoader(map.name, map.subtitle);
@@ -832,6 +839,17 @@ class PodManiaApp {
     const achievedAt = Date.now();
     const { stars, score } = computeStarsAndScore(this.activeMap.id, finishMs);
     const user = this.auth.getUser();
+
+    if (getDevTestMap(this.activeMap.id)) {
+      // Dev test maps never save records or submit to leaderboards
+      this.lastFinishedRun = null;
+      this.hud.setState('FINISHED');
+      this.fullscreen.setWakeLockActive(false);
+      this.hud.showFinishScreen({ timeMs: finishMs, stars, score, isNewPB: false, isSignedIn: false });
+      this.audio.playCheckpoint(true);
+      this.audio.updateEngines(0, 0, 0, 0, false, false);
+      return;
+    }
 
     this.lastFinishedRun = {
       mapId: this.activeMap.id,

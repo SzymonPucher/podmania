@@ -258,11 +258,61 @@ export const TRACK_FEATURE_COLORS = {
   siltBog: 0x6b4f2c,
   shaleSlick: 0x475569,
   voidAbyss: 0x05070d,
+  blackIce: 0x1c3a5c,
+  blackIceSheen: 0x7fb8e6,
+  kickerStripe: 0x1d4ed8,
 } as const;
 
 export const SILT_RIBBON_HALF_WIDTH = 4.8;
 export const HAZARD_CORE_U = 0.42;
 export const ASYM_FORK_DIVIDER_X = -3.5;
+
+// ---- Sinkhole Field layout (shared by terrain mesh + any gameplay queries) ----
+export const SINKHOLE_ROW_SPACING_M = 26;
+export const SINKHOLE_EDGE_MARGIN_M = 22;
+
+function sinkHash(a: number, b: number): number {
+  const v = Math.sin(a * 127.1 + b * 311.7) * 43758.5453;
+  return v - Math.floor(v);
+}
+
+/**
+ * Returns 1 inside a sinkhole, 0 on solid ground, with a narrow 0..1 rim band.
+ * Holes are laid out in rows every SINKHOLE_ROW_SPACING_M; each row has 1 or 2 holes
+ * and always leaves at least one clear lane, which shifts from row to row.
+ */
+export function getSinkholeFactor(
+  distance: number,
+  lateral: number,
+  halfW: number,
+  spanStart: number,
+  spanEnd: number
+): { inHole: boolean; rim: number } {
+  let rim = 0;
+  const k0 = Math.round(distance / SINKHOLE_ROW_SPACING_M);
+  for (let k = k0 - 1; k <= k0 + 1; k++) {
+    const rowDist = k * SINKHOLE_ROW_SPACING_M;
+    if (rowDist < spanStart + SINKHOLE_EDGE_MARGIN_M || rowDist > spanEnd - SINKHOLE_EDGE_MARGIN_M) continue;
+    const twoHoles = sinkHash(k, 3) > 0.45;
+    const radius = Math.min(halfW * 0.26, 5.2 + sinkHash(k, 5) * 2.4);
+    const lats: number[] = [];
+    if (twoHoles) {
+      const spread = halfW * (0.42 + sinkHash(k, 7) * 0.12);
+      const shift = (sinkHash(k, 9) - 0.5) * halfW * 0.2;
+      lats.push(shift - spread, shift + spread);
+    } else {
+      lats.push((sinkHash(k, 11) * 2 - 1) * halfW * 0.38);
+    }
+    for (let h = 0; h < lats.length; h++) {
+      const along = (distance - rowDist) * 0.85;
+      const dl = lateral - lats[h];
+      const dist = Math.hypot(along, dl);
+      if (dist <= radius) return { inHole: true, rim: 1 };
+      if (dist <= radius + 3.0) rim = Math.max(rim, 1 - (dist - radius) / 3.0);
+    }
+  }
+  return { inHole: false, rim };
+}
 
 export function getSiltRibbonCenter(distance: number, halfW: number): number {
   return Math.sin(distance * 0.045) * halfW * 0.42;
@@ -368,6 +418,11 @@ export function computeSurfaceBaseColor(
           .setHex(TRACK_FEATURE_COLORS.hazardLedge)
           .lerp(_tmpSurfLerp.setHex(pal.sandstone), (uFloor - HAZARD_CORE_U) / (1 - HAZARD_CORE_U));
       }
+      break;
+    case 'ice_sheet':
+      target
+        .setHex(TRACK_FEATURE_COLORS.blackIce)
+        .lerp(_tmpSurfLerp.setHex(TRACK_FEATURE_COLORS.blackIceSheen), 0.3);
       break;
     case 'water_ford':
       target

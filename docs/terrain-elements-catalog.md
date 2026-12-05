@@ -78,3 +78,16 @@ A catalog of all 34 terrain features and layout elements across all 25 playable 
 | **Double-Apex Sweeper** (`double_apex`) | Long curving basin with striped racing kerbs and two distinct apexes separated by a short straightening kink. | Oasis Mirage Circuit, Cloudspan Causeway, Cinder Velodrome, Colossus Sky Grand Prix |
 | **Funnel / Bottleneck Entry** (`funnel_squeeze`) | Rapid chevron-marked narrowing from an ultra-wide plaza (`54–58m`) down to a tight `19–24m` gate. | Cloudspan Causeway, Copperhead Badlands, Ion Conduit Ring, Pod Graveyard Gauntlet |
 | **Natural Rock Arch Sequence** (`rock_arch_sequence`) | Series of open-air stone arches spanning the canyon, casting rhythmic sunlight and shadow stripes across the floor. | Sunstone Arches, Cloudspan Causeway, Twin-Span Viaduct, Great Rift Odyssey |
+
+---
+
+## New Elements (added after the original 25 maps)
+
+These elements are available for **new** maps only. None of the 25 maps above use them. You can try all four on the developer test track, which isn't listed in the map menu: open the game with `?devmap=dev_element_proving_grounds` ([devTestMaps.ts](../src/maps/dev/devTestMaps.ts)). Runs on that track never save records or submit times to the leaderboards.
+
+| Element | Description | How to use in a map |
+| :--- | :--- | :--- |
+| **Cliffside Shelf** (`cliff_shelf`) | Ledge road cut into a cliff face. One side is a tall rock wall, safe to scrape. The other side has a thin orange lip with warning pylons, then a sheer plunge. Driving off the open edge wrecks the pod (abyss fall). Grip is slightly higher than normal (1.1×). | Set `shelfOpenSide: 'left' \| 'right'` on each station (default `'right'`). Positive `bankingDeg` tilts the floor toward the left wall. Works best at `22–26m` width with tall walls (`40m+`). |
+| **Black Ice Sheet** (`ice_sheet`) | Glassy blue-black frozen lake with sheen cracks. Very low lateral grip (0.42×, the lowest in the game) and low drag (0.85×), so pods carry speed but slide wide. Players need to turn in early and use differential thrust. | Use wide sections (`40–50m`) with long sweeping curves. Most at home in the glacier biome, but works in any biome. |
+| **Ski-Jump Kicker** (`kicker_ramp`) | A concave lip, `4.2m` high over the first `24m` of the span (about a 19° takeoff), launches the pod onto a long downslope. Blue distance stripes and marker pylons sit every `20m` past the lip. Coast with both engines off, then fire them just before touchdown for a big vector landing boost. | Give the stations after the lip a steep descent (about `-24m` per `90m`). Only the first 24m of the span has the lip, and the rest follows the station heights. Use 2–3 consecutive `kicker_ramp` stations so the markers cover the landing hill. |
+| **Sinkhole Field** (`sinkhole_field`) | Wide cracked plain with round bottomless holes (`~10–15m`) punched through the middle of the track, laid out in rows every `26m`. Each row has 1–2 holes and always leaves a clear lane, which shifts from row to row. Falling into a hole wrecks the pod. The first and last `22m` of the span are hole-free. | Use `50–56m` width and spans of `300m+`. The hole layout is deterministic, so every run is the same. |

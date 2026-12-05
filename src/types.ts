@@ -66,7 +66,11 @@ export type TrackFeature =
   | 'spiral_helix'
   | 'double_apex'
   | 'funnel_squeeze'
-  | 'rock_arch_sequence';
+  | 'rock_arch_sequence'
+  | 'cliff_shelf'
+  | 'ice_sheet'
+  | 'sinkhole_field'
+  | 'kicker_ramp';
 
 export type MapBiome =
   | 'desert'
@@ -86,6 +90,8 @@ export interface TrackStationDef {
   checkpoint?: boolean;
   /** Optional cap on `void_gap` span length in meters (trims trailing void slices to `landing_slope`). */
   voidGapLengthM?: number;
+  /** `cliff_shelf` only: which side of the shelf is the open drop (the other side is a rock wall). Default `'right'`. */
+  shelfOpenSide?: 'left' | 'right';
 }
 
 export interface MedalTimesMs {

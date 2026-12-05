@@ -7,6 +7,7 @@ import {
   getFloatingRockTextures,
   getRampDeckTextures,
   getSiltRibbonCenter,
+  getSinkholeFactor,
   HAZARD_CORE_U,
   SILT_RIBBON_HALF_WIDTH,
   TRACK_FEATURE_COLORS,
@@ -25,7 +26,18 @@ export interface SampledSlice {
   terraceHeight?: number;
   stepOffset?: number;
   windDir?: number;
+  /** `cliff_shelf`: +1 = open drop on the right (+right) side, -1 = on the left. */
+  shelfOpenSign?: number;
+  /** `sinkhole_field`: start/end track distance of the contiguous span. */
+  sinkSpanStart?: number;
+  sinkSpanEnd?: number;
+  /** `kicker_ramp`: meters from the start of the contiguous kicker span. */
+  kickerX?: number;
 }
+
+/** Ski-Jump Kicker lip geometry (meters). */
+const KICKER_LIP_LENGTH_M = 24;
+const KICKER_LIP_HEIGHT_M = 4.2;
 
 export interface CheckpointMarkerData {
   index: number;
@@ -207,6 +219,9 @@ export class TrackBuilder {
         bankingRad: THREE.MathUtils.degToRad(stationProps.bankingDeg),
         feature: stationProps.feature,
         voidGapLengthM: stationProps.voidGapLengthM,
+        ...(stationProps.feature === 'cliff_shelf'
+          ? { shelfOpenSign: stationProps.shelfOpenSide === 'left' ? -1 : 1 }
+          : {}),
       });
     }
 
@@ -270,7 +285,10 @@ export class TrackBuilder {
       (nearest.feature === 'bridge_deck' && latDist > nearest.canyonWidth * 0.5 + 1.4) ||
       (nearest.feature === 'spiral_helix' && latDist > nearest.canyonWidth * 0.5 + 2.6) ||
       ((nearest.feature === 'crumbling_bridge' || nearest.feature === 'crosswind_zone') &&
-        latDist > nearest.canyonWidth * 0.5 + 3.5);
+        latDist > nearest.canyonWidth * 0.5 + 3.5) ||
+      (nearest.feature === 'cliff_shelf' &&
+        latDist > nearest.canyonWidth * 0.5 + 3.5 &&
+        Math.sign(relX * nearest.right.x + relZ * nearest.right.z) === (nearest.shelfOpenSign ?? 1));
     if (openEdgeDrop) {
       return {
         groundY: nearest.center.y - 90,
@@ -336,6 +354,7 @@ export class TrackBuilder {
       slice.feature === 'crumbling_bridge' ||
       slice.feature === 'crosswind_zone' ||
       slice.feature === 'void_gap' ||
+      (slice.feature === 'cliff_shelf' && Math.sign(lateralDist) === (slice.shelfOpenSign ?? 1)) ||
       (Math.abs(lateralDist) > corridor.canyonWidth * 0.5 && pos.y < corridor.centerY - 6.0);
 
     if (!openDropEdge && Math.abs(lateralDist) > maxOffset) {
@@ -914,6 +933,32 @@ export class TrackBuilder {
         for (let k = start; k <= end; k++) {
           this.slices[k].windDir = dir;
         }
+      } else if (feat === 'sinkhole_field') {
+        const start = i;
+        while (i < this.slices.length && this.slices[i].feature === 'sinkhole_field') i++;
+        const end = i - 1;
+        const d0 = this.slices[start].distance;
+        const d1 = this.slices[end].distance;
+        for (let k = start; k <= end; k++) {
+          this.slices[k].sinkSpanStart = d0;
+          this.slices[k].sinkSpanEnd = d1;
+        }
+      } else if (feat === 'kicker_ramp') {
+        const start = i;
+        while (i < this.slices.length && this.slices[i].feature === 'kicker_ramp') i++;
+        const end = i - 1;
+        const d0 = this.slices[start].distance;
+        for (let k = start; k <= end; k++) {
+          const x = this.slices[k].distance - d0;
+          this.slices[k].kickerX = x;
+          if (x <= KICKER_LIP_LENGTH_M) {
+            const u = x / KICKER_LIP_LENGTH_M;
+            // Concave ski-jump lip: gentle entry, steepest at the takeoff edge (~19°)
+            this.slices[k].stepOffset = u * u * KICKER_LIP_HEIGHT_M;
+          } else {
+            this.slices[k].stepOffset = 0;
+          }
+        }
       } else {
         i++;
       }
@@ -929,6 +974,7 @@ export class TrackBuilder {
     bankingDeg: number;
     feature: TrackFeature;
     voidGapLengthM?: number;
+    shelfOpenSide?: 'left' | 'right';
   } {
     if (this.isLoop) {
       const n = stations.length;
@@ -946,6 +992,7 @@ export class TrackBuilder {
         bankingDeg: lerp(s0.bankingDeg, s1.bankingDeg, t),
         feature: active.feature ?? 'normal',
         voidGapLengthM: active.voidGapLengthM,
+        shelfOpenSide: active.shelfOpenSide,
       };
     }
 
@@ -963,6 +1010,7 @@ export class TrackBuilder {
       bankingDeg: lerp(s0.bankingDeg, s1.bankingDeg, t),
       feature: active.feature ?? 'normal',
       voidGapLengthM: active.voidGapLengthM,
+      shelfOpenSide: active.shelfOpenSide,
     };
   }
 
@@ -1067,6 +1115,9 @@ export class TrackBuilder {
     const colSiltBog = new THREE.Color(TRACK_FEATURE_COLORS.siltBog);
     const colShaleSlick = new THREE.Color(TRACK_FEATURE_COLORS.shaleSlick);
     const colVoidAbyss = new THREE.Color(TRACK_FEATURE_COLORS.voidAbyss);
+    const colBlackIce = new THREE.Color(TRACK_FEATURE_COLORS.blackIce);
+    const colBlackIceSheen = new THREE.Color(TRACK_FEATURE_COLORS.blackIceSheen);
+    const colKickerStripe = new THREE.Color(TRACK_FEATURE_COLORS.kickerStripe);
     const tmpCol = new THREE.Color();
 
     const viaductBlend = new Float32Array(rows);
@@ -1120,6 +1171,8 @@ export class TrackBuilder {
       for (let c = 0; c < cols; c++) {
         const latNorm = (c / lateralSteps) * 2 - 1;
         const absN = Math.abs(latNorm);
+        const shelfOpenCol =
+          s.feature === 'cliff_shelf' && Math.sign(latNorm) === (s.shelfOpenSign ?? 1);
         let d = 0;
         let wallFrac = 0;
         if (absN <= 0.55) {
@@ -1137,7 +1190,7 @@ export class TrackBuilder {
           if (isViaductDeck) {
             d = viaductD;
           } else {
-            const baseOuter = isCompactOpenEdge ? 18 : 68;
+            const baseOuter = shelfOpenCol ? 46 : isCompactOpenEdge ? 18 : 68;
             const canyonD = Math.sign(latNorm) * (halfW + wallFrac * wallFrac * baseOuter);
             d = lerp(canyonD, viaductD, vBlend);
           }
@@ -1281,6 +1334,45 @@ export class TrackBuilder {
           } else if (s.feature === 'spiral_helix') {
             wy += bank + uFloor * uFloor * 0.5;
             tmpCol.copy(uFloor > 0.82 ? colHalfPipeRim : colBridgeDeck);
+          } else if (s.feature === 'cliff_shelf') {
+            wy += uFloor * uFloor * 0.6 + bank + noise * 0.12;
+            tmpCol.copy(colGroove).lerp(colSandstone, Math.pow(uFloor, 1.2) * 0.6);
+            const onOpenSide = Math.sign(d) === (s.shelfOpenSign ?? 1);
+            if (onOpenSide && uFloor > 0.86 && Math.floor(s.distance / 6) % 2 === 0) {
+              tmpCol.copy(colCliffRim);
+            }
+          } else if (s.feature === 'ice_sheet') {
+            wy += uFloor * uFloor * 0.5 + bank;
+            const crack = Math.abs(Math.sin(wx * 0.19 + wz * 0.11 + macroFbm * 4.0));
+            tmpCol.copy(colBlackIce).lerp(colBlackIceSheen, crack < 0.07 ? 0.75 : 0.12 + noise * 0.06);
+            if (uFloor > 0.86) tmpCol.lerp(colDirtEdge, (uFloor - 0.86) / 0.14);
+          } else if (s.feature === 'sinkhole_field') {
+            const hole = getSinkholeFactor(
+              s.distance,
+              d,
+              halfW,
+              s.sinkSpanStart ?? s.distance,
+              s.sinkSpanEnd ?? s.distance
+            );
+            if (hole.inHole) {
+              wy -= 46;
+              tmpCol.copy(colVoidAbyss);
+            } else {
+              wy += uFloor * uFloor * 1.1 + bank + noise * 0.25 - hole.rim * 0.6;
+              tmpCol.copy(colGroove).lerp(colDirtEdge, Math.pow(uFloor, 1.3));
+              if (hole.rim > 0) tmpCol.lerp(colScreeDark, hole.rim * 0.75);
+            }
+          } else if (s.feature === 'kicker_ramp') {
+            wy += (s.stepOffset ?? 0) + uFloor * uFloor * 0.45 + bank;
+            const x = s.kickerX ?? 0;
+            const landX = x - KICKER_LIP_LENGTH_M;
+            const isMarker = landX >= 18 && landX % 20 < 4.5;
+            if (x <= KICKER_LIP_LENGTH_M) {
+              tmpCol.copy(colSandstone).lerp(colGroove, 0.3);
+              if (uFloor > 0.82) tmpCol.copy(colCliffRim);
+            } else {
+              tmpCol.copy(isMarker ? colKickerStripe : colGroove).lerp(colDirtEdge, uFloor * 0.4);
+            }
           } else {
             const trough = uFloor * uFloor * 1.4;
             const floorJitter = flatRamp || isChasm ? 0 : noise * 0.2;
@@ -1306,7 +1398,17 @@ export class TrackBuilder {
         } else {
           const wallD = absD - halfW;
           const bank = Math.sign(d) * halfW * Math.tan(s.bankingRad);
-          if (openEdge) {
+          if (shelfOpenCol) {
+            // Cliffside Shelf open side: thin lip, then a sheer plunge down the cliff face
+            if (wallD <= 1.6) {
+              wy += bank + (wallD / 1.6) * 0.6;
+              tmpCol.copy(colCliffRim);
+            } else {
+              wy += bank + 0.6 - (wallD - 1.6) * 2.4 + noise * 1.2 + macroFbm * 3.0;
+              const band = 0.5 + 0.5 * Math.sin(wy * 0.42 + macroFbm * 2.6);
+              tmpCol.copy(colTerra).lerp(colWallStrata, band * 0.55).lerp(colRim, 0.25);
+            }
+          } else if (openEdge) {
             if (s.feature === 'void_gap') {
               wy -= 4.0;
               tmpCol.copy(colVoidAbyss);
@@ -2244,6 +2346,43 @@ export class TrackBuilder {
         this.dummyObj.scale.set(archScale, archScale * 1.15, 1.15 + hash2D(i, 7) * 0.35);
         this.dummyObj.updateMatrix();
         archMatrices.push(this.dummyObj.matrix.clone());
+      } else if (s.feature === 'cliff_shelf' && i % 4 === 0) {
+        const sign = s.shelfOpenSign ?? 1;
+        const halfW = s.canyonWidth * 0.5 + 0.8;
+        this.pushPylonInstance(
+          s.center.x + s.right.x * sign * halfW,
+          s.center.y + sign * halfW * Math.tan(s.bankingRad),
+          s.center.z + s.right.z * sign * halfW,
+          2.6,
+          yaw,
+          pylonBaseMatrices,
+          pylonCapMatrices
+        );
+      } else if (s.feature === 'kicker_ramp') {
+        // Takeoff-edge pylons + landing distance marker pylons every 20m
+        const x = s.kickerX ?? 0;
+        const prevX = this.slices[i - 1].kickerX ?? -1;
+        const landX = x - KICKER_LIP_LENGTH_M;
+        const prevLandX = prevX - KICKER_LIP_LENGTH_M;
+        const atLip = x >= KICKER_LIP_LENGTH_M && prevX < KICKER_LIP_LENGTH_M;
+        const atMarker =
+          landX >= 20 && Math.floor(landX / 20) !== Math.floor(Math.max(0, prevLandX) / 20);
+        if (atLip || atMarker) {
+          const halfW = s.canyonWidth * 0.5 - 0.6;
+          const tanBank = Math.tan(s.bankingRad);
+          const lipY = atLip ? KICKER_LIP_HEIGHT_M : 0;
+          for (const side of [-1, 1]) {
+            this.pushPylonInstance(
+              s.center.x + s.right.x * side * halfW,
+              s.center.y + lipY + side * halfW * tanBank,
+              s.center.z + s.right.z * side * halfW,
+              atLip ? 3.4 : 2.2,
+              yaw,
+              pylonBaseMatrices,
+              pylonCapMatrices
+            );
+          }
+        }
       } else if (s.feature === 'asymmetric_fork' && i % 3 === 0) {
         const d = -3.5;
         const wx = s.center.x + s.right.x * d;
@@ -2864,6 +3003,7 @@ export class TrackBuilder {
       if (s.feature === 'bridge_deck' || s.feature === 'spiral_helix') continue;
 
       const side = (Math.floor(i / 14) % 2 === 0 ? 1 : -1);
+      if (s.feature === 'cliff_shelf' && side === (s.shelfOpenSign ?? 1)) continue;
       const offset = s.canyonWidth * 0.5 + 24 + hash2D(i, 3) * 24;
       const px = s.center.x + s.right.x * side * offset;
       const pz = s.center.z + s.right.z * side * offset;
