@@ -114,7 +114,9 @@ export type TrackFeature =
   /** Sweeping canyon whose glowing magma inside wall heats the closer engine faster. */
   | 'magma_wall_bend'
   /** Wide heavy-gravel apron crossed by a tight high-grip S-chicane ribbon for brake-and-pivot lines. */
-  | 'chicane_apron';
+  | 'chicane_apron'
+  /** Expert precision jump across a chasm directly into a cliffside cave mouth (narrow speed window). */
+  | 'cave_mouth_jump';
 
 export type MapBiome =
   | 'desert'

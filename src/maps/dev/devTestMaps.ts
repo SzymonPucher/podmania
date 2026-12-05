@@ -48,9 +48,9 @@ export const DEV_ELEMENT_PROVING_GROUNDS: MapDefinition = {
 export const DEV_TERRAIN_GAUNTLET: MapDefinition = {
   id: 'dev_terrain_gauntlet',
   name: 'Terrain Gauntlet',
-  subtitle: 'Dev • 9 shape & physics elements',
+  subtitle: 'Dev • 10 shape & physics elements',
   description:
-    'Developer test track running through Humpback Crest, Compression Dip, Over-Under Catwalk, Alternating Wind-Shear Slots, Canyon Pinch Chicane, Low-Overhang Gate, Crater Crossing, Motocross Rhythm Doubles and Barrier Hurdle.',
+    'Developer test track running through Humpback Crest, Compression Dip, Over-Under Catwalk, Alternating Wind-Shear Slots, Canyon Pinch Chicane, Low-Overhang Gate, Crater Crossing, Motocross Rhythm Doubles, Barrier Hurdle and Expert Cave-Mouth Jump.',
   playable: false,
   difficulty: 'hard',
   biome: 'badlands',
@@ -112,11 +112,19 @@ export const DEV_TERRAIN_GAUNTLET: MapDefinition = {
     { pos: [175, -6, -3520], canyonWidth: 34, wallHeight: 26, bankingDeg: 0, feature: 'barrier_hurdle' },
     { pos: [175, -6, -3630], canyonWidth: 34, wallHeight: 26, bankingDeg: 0, feature: 'barrier_hurdle' },
     { pos: [175, -6, -3740], canyonWidth: 34, wallHeight: 26, bankingDeg: 0, feature: 'barrier_hurdle' },
-    { pos: [175, -6, -3840], canyonWidth: 30, wallHeight: 26, bankingDeg: 0, feature: 'normal' },
+    { pos: [175, -6, -3840], canyonWidth: 30, wallHeight: 26, bankingDeg: 0, feature: 'normal', checkpoint: true },
+    { pos: [175, -6, -3940], canyonWidth: 28, wallHeight: 28, bankingDeg: 0, feature: 'normal' },
+
+    // Expert Cave-Mouth Jump: launch across a 90m chasm straight into a cliffside cave (target ~230-270 km/h)
+    { pos: [175, -6, -4040], canyonWidth: 28, wallHeight: 28, bankingDeg: 0, feature: 'cave_mouth_jump' },
+    { pos: [175, -6, -4140], canyonWidth: 28, wallHeight: 28, bankingDeg: 0, feature: 'cave_mouth_jump' },
+    { pos: [175, -6, -4240], canyonWidth: 28, wallHeight: 28, bankingDeg: 0, feature: 'cave_mouth_jump' },
+    { pos: [175, -6, -4340], canyonWidth: 28, wallHeight: 28, bankingDeg: 0, feature: 'cave_mouth_jump' },
+    { pos: [175, -6, -4440], canyonWidth: 30, wallHeight: 26, bankingDeg: 0, feature: 'normal', checkpoint: true },
 
     // Finish
-    { pos: [175, -6, -3940], canyonWidth: 30, wallHeight: 28, bankingDeg: 0, feature: 'finish_basin' },
-    { pos: [175, -6, -4040], canyonWidth: 32, wallHeight: 28, bankingDeg: 0, feature: 'finish_basin' },
+    { pos: [175, -6, -4540], canyonWidth: 30, wallHeight: 28, bankingDeg: 0, feature: 'finish_basin' },
+    { pos: [175, -6, -4640], canyonWidth: 32, wallHeight: 28, bankingDeg: 0, feature: 'finish_basin' },
   ],
 };
 

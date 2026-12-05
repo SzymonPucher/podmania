@@ -45,6 +45,9 @@ export interface SampledSlice {
   featSpanEnd?: number;
   /** `+1/-1` side indicator (inside of bend for `split_grip_curve`, `magma_wall_bend`). */
   featSign?: number;
+  /** `cave_mouth_jump`: phase along the jump (`ramp` | `gap` | `cave`) and track distance of the cave portal. */
+  caveJumpPhase?: 'ramp' | 'gap' | 'cave';
+  caveJumpMouthDist?: number;
   /**
    * Split-route forks: side (+1 = +right, -1 = -right) facing the other route, and the gap in
    * meters between the two routes' floor edges (<= 0 where the floors still overlap).
@@ -240,6 +243,22 @@ export function getWindShearGust(slice: SampledSlice, along: number): number {
   const dir = slotIdx % 2 === 0 ? 1 : -1;
   return dir * WIND_SHEAR_PEAK_ACCEL * Math.sin(Math.PI * u);
 }
+
+/** True on bottomless void-gap slices (original `void_gap` or the chasm of `cave_mouth_jump`). */
+function isVoidSlice(s: SampledSlice): boolean {
+  return s.feature === 'void_gap' || s.caveJumpPhase === 'gap';
+}
+
+/**
+ * Expert Cave-Mouth Jump: approach + concave takeoff ramp -> bottomless chasm -> enclosed cave
+ * punched into a sheer cliff face. Tuned so pods must hit the lip in a precise ~230-270 km/h
+ * window: too slow slams into the cliff below the mouth, too fast slams into the cliff brow above.
+ */
+const CAVE_JUMP_RAMP_START_M = 34;
+const CAVE_JUMP_RAMP_LEN_M = 32;
+const CAVE_JUMP_LIP_H_M = 4.5;
+const CAVE_JUMP_GAP_LEN_M = 90;
+const CAVE_JUMP_MOUTH_H_M = 8.4;
 
 /** Low-Overhang Gate: crest length and ceiling clearance above track floor. */
 const OVERHANG_CREST_MAX_LEN_M = 90;
@@ -1138,7 +1157,7 @@ export class TrackBuilder {
     const relZ = z - nearest.center.z;
     const latDist = Math.abs(relX * nearest.right.x + relZ * nearest.right.z);
     const openEdgeDrop =
-      nearest.feature === 'void_gap' ||
+      isVoidSlice(nearest) ||
       (nearest.feature === 'bridge_deck' && latDist > nearest.canyonWidth * 0.5 + 1.4) ||
       (isHelixDeck(nearest.feature) && latDist > nearest.canyonWidth * 0.5 + 2.6) ||
       ((nearest.feature === 'crumbling_bridge' || nearest.feature === 'crosswind_zone') &&
@@ -1269,7 +1288,7 @@ export class TrackBuilder {
       isHelixDeck(slice.feature) ||
       slice.feature === 'crumbling_bridge' ||
       slice.feature === 'crosswind_zone' ||
-      slice.feature === 'void_gap' ||
+      isVoidSlice(slice) ||
       (oneSideOpenSign(slice) !== 0 && Math.sign(lateralDist) === oneSideOpenSign(slice)) ||
       (Math.abs(lateralDist) > corridor.canyonWidth * 0.5 && pos.y < corridor.centerY - 6.0);
 
@@ -1939,7 +1958,8 @@ export class TrackBuilder {
         feat === 'thermal_stream' ||
         feat === 'wind_shear' ||
         feat === 'magma_wall_bend' ||
-        feat === 'chicane_apron'
+        feat === 'chicane_apron' ||
+        feat === 'cave_mouth_jump'
       ) {
         const start = i;
         while (i < this.slices.length && this.slices[i].feature === feat) i++;
@@ -2005,6 +2025,25 @@ export class TrackBuilder {
             }
           } else if (feat === 'split_grip_curve' || feat === 'magma_wall_bend') {
             sl.featSign = turnSign;
+          } else if (feat === 'cave_mouth_jump') {
+            const rampEnd = CAVE_JUMP_RAMP_START_M + CAVE_JUMP_RAMP_LEN_M;
+            const mouthX = rampEnd + CAVE_JUMP_GAP_LEN_M;
+            sl.caveJumpMouthDist = d0 + mouthX;
+            if (x <= rampEnd) {
+              sl.caveJumpPhase = 'ramp';
+              if (x >= CAVE_JUMP_RAMP_START_M) {
+                const u = Math.min(1, (x - CAVE_JUMP_RAMP_START_M) / Math.max(1, CAVE_JUMP_RAMP_LEN_M - this.sliceStepM));
+                sl.stepOffset = u * u * CAVE_JUMP_LIP_H_M;
+              } else {
+                sl.stepOffset = 0;
+              }
+            } else if (x < mouthX) {
+              sl.caveJumpPhase = 'gap';
+              sl.stepOffset = 0;
+            } else {
+              sl.caveJumpPhase = 'cave';
+              sl.stepOffset = 0;
+            }
           }
         }
       } else if (isWideOpenFeature(feat)) {
@@ -2304,7 +2343,7 @@ export class TrackBuilder {
       const openEdge =
         s.feature === 'bridge_deck' ||
         s.feature === 'crumbling_bridge' ||
-        s.feature === 'void_gap' ||
+        isVoidSlice(s) ||
         s.feature === 'crosswind_zone' ||
         isHelixDeck(s.feature);
       const isChasm = s.feature === 'chasm_floor';
@@ -2314,7 +2353,7 @@ export class TrackBuilder {
       const isCompactOpenEdge =
         s.feature === 'crumbling_bridge' ||
         s.feature === 'crosswind_zone' ||
-        s.feature === 'void_gap';
+        isVoidSlice(s);
       const isBankedTurn = Math.abs(s.bankingRad) >= bankKerbThreshold;
 
       for (let c = 0; c < cols; c++) {
@@ -2603,6 +2642,28 @@ export class TrackBuilder {
           } else if (s.feature === 'barrier_hurdle') {
             wy += uFloor * uFloor * 0.6 + bank + noise * 0.12;
             tmpCol.copy(colGroove).lerp(colSandstone, uFloor * 0.5);
+          } else if (s.feature === 'cave_mouth_jump') {
+            if (s.caveJumpPhase === 'gap') {
+              wy -= 4.0;
+              tmpCol.copy(colVoidAbyss);
+            } else if (s.caveJumpPhase === 'ramp') {
+              const x = s.distance - (s.featSpanStart ?? s.distance);
+              const onRamp = x >= CAVE_JUMP_RAMP_START_M;
+              wy += (s.stepOffset ?? 0) + uFloor * uFloor * 0.4 + bank;
+              if (onRamp) {
+                tmpCol.copy(colSandstone).lerp(colGroove, 0.25);
+                if (uFloor > 0.78) tmpCol.copy(colCliffRim);
+              } else {
+                const warnBand = uFloor > 0.76 && Math.floor(s.distance / 5) % 2 === 0;
+                tmpCol.copy(warnBand ? colCliffRim : colGroove).lerp(colDirtEdge, uFloor * 0.4);
+              }
+            } else {
+              // Inside landing cavern: flat floor with subtle glowing guide strips near the mouth
+              const intoCave = s.distance - (s.caveJumpMouthDist ?? s.distance);
+              wy += uFloor * uFloor * 0.45 + bank + noise * 0.08;
+              const guideStripe = intoCave < 50 && uFloor > 0.76 && Math.floor(s.distance / 6) % 2 === 0;
+              tmpCol.copy(guideStripe ? colKickerStripe : colGroove).lerp(colDirtEdge, uFloor * 0.45);
+            }
           } else if (s.feature === 'crater_crossing') {
             const spanStart = s.featSpanStart ?? s.distance;
             const spanEnd = s.featSpanEnd ?? s.distance;
@@ -2790,7 +2851,7 @@ export class TrackBuilder {
               tmpCol.copy(colTerra).lerp(colWallStrata, band * 0.55).lerp(colRim, 0.25);
             }
           } else if (openEdge) {
-            if (s.feature === 'void_gap') {
+            if (isVoidSlice(s)) {
               wy -= 4.0;
               tmpCol.copy(colVoidAbyss);
             } else if (isViaductDeck) {
@@ -2886,9 +2947,13 @@ export class TrackBuilder {
         uvs[uvIdx] = d / 16;
         uvs[uvIdx + 1] = s.distance / 16;
 
-        if (s.feature === 'cave' || s.feature === 'stalactite_corridor') {
+        if (
+          s.feature === 'cave' ||
+          s.feature === 'stalactite_corridor' ||
+          s.caveJumpPhase === 'cave'
+        ) {
           tmpCol.multiplyScalar(0.62 * aoFactor);
-        } else if (s.feature !== 'void_gap') {
+        } else if (!isVoidSlice(s)) {
           const colJitter = (hash2D(wx * 0.23, wz * 0.23) - 0.5) * 0.065;
           tmpCol.offsetHSL(0, 0, colJitter);
           tmpCol.multiplyScalar(aoFactor);
@@ -2903,10 +2968,14 @@ export class TrackBuilder {
     // Build global face-normal accumulation & collision spatial grid across ALL slices
     // so vertex normals across chunk boundaries are 100% seamless.
     for (let r = 0; r < rows - 1; r++) {
-      const f0 = this.slices[r].feature;
-      const f1 = this.slices[r + 1].feature;
-      if (f0 === 'void_gap' && f1 === 'void_gap') continue;
-      const isVoidBoundary = f0 === 'void_gap' || f1 === 'void_gap';
+      const s0 = this.slices[r];
+      const s1 = this.slices[r + 1];
+      const f0 = s0.feature;
+      const f1 = s1.feature;
+      const v0 = isVoidSlice(s0);
+      const v1 = isVoidSlice(s1);
+      if (v0 && v1) continue;
+      const isVoidBoundary = v0 || v1;
       const viaductRow =
         f0 === 'bridge_deck' ||
         isHelixDeck(f0) ||
@@ -2994,9 +3063,7 @@ export class TrackBuilder {
       const chunkIndices: number[] = [];
       for (let lr = 0; lr < chunkRows - 1; lr++) {
         const globalR = startR + lr;
-        const f0 = this.slices[globalR].feature;
-        const f1 = this.slices[globalR + 1].feature;
-        if (f0 === 'void_gap' && f1 === 'void_gap') continue;
+        if (isVoidSlice(this.slices[globalR]) && isVoidSlice(this.slices[globalR + 1])) continue;
 
         for (let c = 0; c < cols - 1; c++) {
           const a = lr * cols + c;
@@ -3061,7 +3128,7 @@ export class TrackBuilder {
         s.feature === 'bridge_deck' ||
         isHelixDeck(s.feature) ||
         s.feature === 'crosswind_zone' ||
-        s.feature === 'void_gap' ||
+        isVoidSlice(s) ||
         isCrumbling;
 
       // Precompute top-surface lateral offsets for row r so underside stays strictly below top floor
@@ -3167,9 +3234,7 @@ export class TrackBuilder {
 
     // Accumulate downward-oriented normals globally across all slices
     for (let r = 0; r < rows - 1; r++) {
-      const f0 = this.slices[r].feature;
-      const f1 = this.slices[r + 1].feature;
-      if (f0 === 'void_gap' && f1 === 'void_gap') continue;
+      if (isVoidSlice(this.slices[r]) && isVoidSlice(this.slices[r + 1])) continue;
 
       for (let u = 0; u < underCols - 1; u++) {
         const a = r * underCols + u;
@@ -3243,9 +3308,7 @@ export class TrackBuilder {
       const chunkIndices: number[] = [];
       for (let lr = 0; lr < chunkRows - 1; lr++) {
         const globalR = startR + lr;
-        const f0 = this.slices[globalR].feature;
-        const f1 = this.slices[globalR + 1].feature;
-        if (f0 === 'void_gap' && f1 === 'void_gap') continue;
+        if (isVoidSlice(this.slices[globalR]) && isVoidSlice(this.slices[globalR + 1])) continue;
 
         for (let u = 0; u < underCols - 1; u++) {
           const a = lr * underCols + u;
@@ -3305,7 +3368,8 @@ export class TrackBuilder {
     }
 
     for (let r = 0; r < rows; r++) {
-      const f = this.slices[r].feature;
+      const s = this.slices[r];
+      const f = s.feature;
       if (f === 'void_gap') {
         const prevVoid = r > 0 && this.slices[r - 1].feature === 'void_gap';
         const nextVoid = r < rows - 1 && this.slices[r + 1].feature === 'void_gap';
@@ -3317,6 +3381,11 @@ export class TrackBuilder {
         if (prevVoid && !nextVoid) {
           capSlices.add(r);
         }
+      } else if (s.caveJumpPhase === 'gap') {
+        const prevGap = r > 0 && this.slices[r - 1].caveJumpPhase === 'gap';
+        const nextGap = r < rows - 1 && this.slices[r + 1].caveJumpPhase === 'gap';
+        if (!prevGap && r > 0) capSlices.add(r - 1);
+        if (!nextGap && r < rows - 1) capSlices.add(r + 1);
       } else if (f === 'crumbling_bridge') {
         if (r > 0 && this.slices[r - 1].feature !== 'crumbling_bridge') {
           capSlices.add(r - 1);
@@ -3514,6 +3583,234 @@ export class TrackBuilder {
     }
 
     this.buildOverhangGates();
+    this.buildCaveMouthJumps();
+  }
+
+  /**
+   * Expert Cave-Mouth Jump: builds the landing cavern ceiling (inserted into `ceilingGrid`),
+   * a towering sheer rock cliff wall rising above the cave portal, glowing portal framing beacons,
+   * and interior cave crystals so the target slot reads clearly from across the chasm.
+   */
+  private buildCaveMouthJumps(): void {
+    const pal = BIOME_PALETTES[this.biome];
+    const beaconMatrices: THREE.Matrix4[] = [];
+    const crystalMatrices0: THREE.Matrix4[] = [];
+    const crystalMatrices1: THREE.Matrix4[] = [];
+
+    let i = 0;
+    while (i < this.slices.length) {
+      if (this.slices[i].feature !== 'cave_mouth_jump') {
+        i++;
+        continue;
+      }
+      const start = i;
+      while (i < this.slices.length && this.slices[i].feature === 'cave_mouth_jump') i++;
+      const end = i - 1;
+
+      let cStart = -1;
+      for (let k = start; k <= end; k++) {
+        if (this.slices[k].caveJumpPhase === 'cave') {
+          cStart = k;
+          break;
+        }
+      }
+      if (cStart < 0 || end - cStart < 2) continue;
+
+      const archSteps = 10;
+      const cols = archSteps + 1;
+      const rows = end - cStart + 1;
+      const positions = new Float32Array(rows * cols * 3);
+      const colors = new Float32Array(rows * cols * 3);
+      const colDark = new THREE.Color(pal.caveDark);
+      const colInner = new THREE.Color(pal.caveInner);
+      const colRimWarn = new THREE.Color(TRACK_FEATURE_COLORS.cliffRim);
+      const tmp = new THREE.Color();
+
+      for (let r = 0; r < rows; r++) {
+        const s = this.slices[cStart + r];
+        const halfSpan = s.canyonWidth * 0.5 + 8;
+        // Mouth opens at exact CAVE_JUMP_MOUTH_H_M, easing +2.5m taller deeper inside the cave
+        const mouthBlend = smooth01(r / 5);
+        const peakH = CAVE_JUMP_MOUTH_H_M + mouthBlend * 2.5;
+        for (let c = 0; c < cols; c++) {
+          const t = c / archSteps;
+          const angle = t * Math.PI;
+          const d = Math.cos(angle) * halfSpan;
+          const sinA = Math.sin(angle);
+          // Broad arch near mouth so clearance stays consistent across the lane width
+          const archH = Math.pow(sinA, 0.55) * peakH + 1.0;
+          const wx = s.center.x + s.right.x * d;
+          const wz = s.center.z + s.right.z * d;
+          const jag = (hash2D(wx * 0.14, wz * 0.14) - 0.5) * (r < 3 ? 0.6 : 1.8);
+          const wy = s.center.y + archH + jag;
+
+          const idx = (r * cols + c) * 3;
+          positions[idx] = wx;
+          positions[idx + 1] = wy;
+          positions[idx + 2] = wz;
+
+          tmp.copy(colDark).lerp(colInner, sinA);
+          if (r === 0) tmp.lerp(colRimWarn, 0.35);
+          colors[idx] = tmp.r;
+          colors[idx + 1] = tmp.g;
+          colors[idx + 2] = tmp.b;
+        }
+
+        // Interior glowing crystals + pooled cave light anchors
+        if (r > 1 && r % 6 === 0) {
+          const side = (r / 6) % 2 === 0 ? 1 : -1;
+          const crystalPos = new THREE.Vector3(
+            s.center.x + s.right.x * side * (s.canyonWidth * 0.47),
+            s.center.y + 4.2,
+            s.center.z + s.right.z * side * (s.canyonWidth * 0.47)
+          );
+          const useSecond = (r / 6) % 3 === 0;
+          this.dummyObj.position.copy(crystalPos);
+          this.dummyObj.rotation.set(0, 0, side * 0.45);
+          this.dummyObj.scale.set(1, 1, 1);
+          this.dummyObj.updateMatrix();
+          if (useSecond) crystalMatrices1.push(this.dummyObj.matrix.clone());
+          else crystalMatrices0.push(this.dummyObj.matrix.clone());
+          this.caveAnchors.push({
+            pos: crystalPos.clone().add(new THREE.Vector3(-s.right.x * side * 2, 0, -s.right.z * side * 2)),
+            color: new THREE.Color(useSecond ? pal.crystalColors[1] : pal.crystalColors[0]),
+          });
+        }
+      }
+
+      const indices: number[] = [];
+      for (let r = 0; r < rows - 1; r++) {
+        for (let c = 0; c < cols - 1; c++) {
+          const a = r * cols + c;
+          const b = a + 1;
+          const dIdx = (r + 1) * cols + c;
+          const e = dIdx + 1;
+          indices.push(a, b, dIdx, b, e, dIdx);
+          this.insertTriIntoGrid(this.ceilingGrid, positions, a, b, dIdx);
+          this.insertTriIntoGrid(this.ceilingGrid, positions, b, e, dIdx);
+        }
+      }
+
+      const roofGeo = this.trackGeo(new THREE.BufferGeometry());
+      roofGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      roofGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+      roofGeo.setIndex(indices);
+      roofGeo.computeVertexNormals();
+      const roofMat = this.trackMat(
+        new THREE.MeshStandardMaterial({
+          vertexColors: true,
+          roughness: 0.92,
+          metalness: 0.05,
+          flatShading: true,
+          side: THREE.DoubleSide,
+        })
+      );
+      const roofMesh = new THREE.Mesh(roofGeo, roofMat);
+      roofMesh.matrixAutoUpdate = false;
+      this.group.add(roofMesh);
+
+      // Towering sheer rock cliff brow rising +36m ABOVE the cave portal arch
+      const frontSlice = this.slices[cStart];
+      const browCols = archSteps + 1;
+      const browTopY = frontSlice.center.y + CAVE_JUMP_MOUTH_H_M + 36;
+      const browDepth = 18;
+      const fwdX = frontSlice.tangent.x;
+      const fwdZ = frontSlice.tangent.z;
+      const cliffVerts: number[] = [];
+      const pushQ = (
+        p0: [number, number, number],
+        p1: [number, number, number],
+        p2: [number, number, number],
+        p3: [number, number, number]
+      ): void => {
+        cliffVerts.push(...p0, ...p1, ...p2, ...p1, ...p3, ...p2);
+      };
+      for (let c = 0; c < browCols - 1; c++) {
+        const ax = positions[c * 3], ay = positions[c * 3 + 1], az = positions[c * 3 + 2];
+        const bx = positions[(c + 1) * 3], by = positions[(c + 1) * 3 + 1], bz = positions[(c + 1) * 3 + 2];
+        const jagA = (hash2D(ax * 0.09, az * 0.09) - 0.5) * 4.5;
+        const jagB = (hash2D(bx * 0.09, bz * 0.09) - 0.5) * 4.5;
+        pushQ(
+          [ax, ay, az],
+          [bx, by, bz],
+          [ax, browTopY + jagA, az],
+          [bx, browTopY + jagB, bz]
+        );
+        pushQ(
+          [ax, browTopY + jagA, az],
+          [bx, browTopY + jagB, bz],
+          [ax + fwdX * browDepth, browTopY + jagA + 3, az + fwdZ * browDepth],
+          [bx + fwdX * browDepth, browTopY + jagB + 3, bz + fwdZ * browDepth]
+        );
+      }
+      const cliffGeo = this.trackGeo(new THREE.BufferGeometry());
+      cliffGeo.setAttribute('position', new THREE.Float32BufferAttribute(cliffVerts, 3));
+      cliffGeo.computeVertexNormals();
+      const cliffMat = this.trackMat(
+        new THREE.MeshStandardMaterial({
+          color: pal.terra,
+          roughness: 0.94,
+          flatShading: true,
+          side: THREE.DoubleSide,
+        })
+      );
+      const cliffMesh = new THREE.Mesh(cliffGeo, cliffMat);
+      cliffMesh.matrixAutoUpdate = false;
+      this.group.add(cliffMesh);
+
+      // Glowing amber warning beacons framing the top arch of the cave mouth
+      const yaw = Math.atan2(-frontSlice.tangent.x, -frontSlice.tangent.z);
+      const halfSpan = frontSlice.canyonWidth * 0.5 + 8;
+      for (const t of [0.22, 0.36, 0.5, 0.64, 0.78]) {
+        const angle = t * Math.PI;
+        const d = Math.cos(angle) * halfSpan;
+        const archH = Math.pow(Math.sin(angle), 0.55) * CAVE_JUMP_MOUTH_H_M + 1.0;
+        this.dummyObj.position.set(
+          frontSlice.center.x + frontSlice.right.x * d,
+          frontSlice.center.y + archH + 0.3,
+          frontSlice.center.z + frontSlice.right.z * d
+        );
+        this.dummyObj.rotation.order = 'YXZ';
+        this.dummyObj.rotation.set(0, yaw, (t - 0.5) * 0.5);
+        this.dummyObj.scale.set(2.8, 0.75, 0.9);
+        this.dummyObj.updateMatrix();
+        beaconMatrices.push(this.dummyObj.matrix.clone());
+      }
+    }
+
+    if (beaconMatrices.length > 0) {
+      const geo = this.trackGeo(new THREE.BoxGeometry(1, 1, 1));
+      const mat = this.trackMat(
+        new THREE.MeshStandardMaterial({
+          color: 0xf97316,
+          emissive: 0xf97316,
+          emissiveIntensity: 2.3,
+          roughness: 0.25,
+        })
+      );
+      this.createInstancedMesh(geo, mat, beaconMatrices);
+    }
+
+    if (crystalMatrices0.length > 0 || crystalMatrices1.length > 0) {
+      const crystalGeo = this.trackGeo(new THREE.OctahedronGeometry(1.1, 0));
+      crystalGeo.scale(0.6, 1.8, 0.6);
+      if (crystalMatrices0.length > 0) {
+        const c0 = pal.crystalColors[0];
+        this.createInstancedMesh(
+          crystalGeo,
+          this.trackMat(new THREE.MeshStandardMaterial({ color: c0, emissive: c0, emissiveIntensity: 1.4, flatShading: true })),
+          crystalMatrices0
+        );
+      }
+      if (crystalMatrices1.length > 0) {
+        const c1 = pal.crystalColors[1];
+        this.createInstancedMesh(
+          crystalGeo,
+          this.trackMat(new THREE.MeshStandardMaterial({ color: c1, emissive: c1, emissiveIntensity: 1.4, flatShading: true })),
+          crystalMatrices1
+        );
+      }
+    }
   }
 
   /**
@@ -3992,6 +4289,26 @@ export class TrackBuilder {
               pylonCapMatrices
             );
           }
+        }
+      } else if (
+        s.feature === 'cave_mouth_jump' &&
+        s.caveJumpPhase === 'ramp' &&
+        i + 1 < this.slices.length &&
+        this.slices[i + 1].caveJumpPhase === 'gap'
+      ) {
+        // Tall takeoff pylons right on the chasm launch lip
+        const halfW = s.canyonWidth * 0.5 - 0.6;
+        const lipY = s.stepOffset ?? 0;
+        for (const side of [-1, 1]) {
+          this.pushPylonInstance(
+            s.center.x + s.right.x * side * halfW,
+            s.center.y + lipY,
+            s.center.z + s.right.z * side * halfW,
+            3.8,
+            yaw,
+            pylonBaseMatrices,
+            pylonCapMatrices
+          );
         }
       } else if (s.feature === 'asymmetric_fork' && i % 3 === 0) {
         const d = -3.5;
@@ -5109,7 +5426,7 @@ export class TrackBuilder {
 
     for (let i = 12; i < this.slices.length - 8; i += 14) {
       const s = this.slices[i];
-      if (s.feature === 'cave' || s.feature === 'stalactite_corridor') continue;
+      if (s.feature === 'cave' || s.feature === 'stalactite_corridor' || s.feature === 'cave_mouth_jump') continue;
       if (s.feature === 'bridge_deck' || isHelixDeck(s.feature)) continue;
 
       const side = (Math.floor(i / 14) % 2 === 0 ? 1 : -1);

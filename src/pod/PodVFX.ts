@@ -86,6 +86,7 @@ export function computeSurfaceDebrisProfile(
       return makeSurfaceDebrisProfile(0.48 * (0.5 + 0.5 * biomeBase), 0.85);
     case 'cave':
     case 'stalactite_corridor':
+    case 'cave_mouth_jump':
       return makeSurfaceDebrisProfile(0.52 * (0.5 + 0.5 * biomeBase), 0.86);
     case 'crosswind_zone':
       return makeSurfaceDebrisProfile(0.55 * (0.5 + 0.5 * biomeBase), 0.88);

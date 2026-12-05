@@ -1,6 +1,6 @@
 # Terrain & Track Element Catalog
 
-A catalog of the 35 terrain features and layout elements used across the 25 playable maps in Podmania, plus 32 newer elements (13 terrain/track, 5 wide-track, 5 split-route forks, 9 technique elements) and 6 fork-only floor types that only the developer test tracks use so far, based on [mapRegistry.ts](../src/maps/mapRegistry.ts), [TrackBuilder.ts](../src/world/TrackBuilder.ts), and [PodPhysics.ts](../src/pod/PodPhysics.ts).
+A catalog of the 35 terrain features and layout elements used across the 25 playable maps in Podmania, plus 33 newer elements (14 terrain/track, 5 wide-track, 5 split-route forks, 9 technique elements) and 6 fork-only floor types that only the developer test tracks use so far, based on [mapRegistry.ts](../src/maps/mapRegistry.ts), [TrackBuilder.ts](../src/world/TrackBuilder.ts), and [PodPhysics.ts](../src/pod/PodPhysics.ts).
 
 ## Maps Reference (Categorized by Difficulty)
 
@@ -86,7 +86,7 @@ A catalog of the 35 terrain features and layout elements used across the 25 play
 These elements are available for **new** maps only. None of the 25 maps above use them. You can try them on the developer test tracks, which aren't listed in the map menu ([devTestMaps.ts](../src/maps/dev/devTestMaps.ts)):
 
 - `?devmap=dev_element_proving_grounds`: Cliffside Shelf, Black Ice Sheet, Ski-Jump Kicker
-- `?devmap=dev_terrain_gauntlet`: 9 shape and physics elements (Humpback Crest, Compression Dip, Over-Under Catwalk, Alternating Wind-Shear Slots, Canyon Pinch Chicane, Low-Overhang Gate, Crater Crossing, Motocross Rhythm Doubles, Barrier Hurdle)
+- `?devmap=dev_terrain_gauntlet`: 10 shape and physics elements (Humpback Crest, Compression Dip, Over-Under Catwalk, Alternating Wind-Shear Slots, Canyon Pinch Chicane, Low-Overhang Gate, Crater Crossing, Motocross Rhythm Doubles, Barrier Hurdle, Cave-Mouth Jump)
 - `?devmap=dev_wide_open`: the 5 wide-track elements (Delta Fan, Bowl Arena, Dune Sea, Island Split, Funnel Narrows)
 - `?devmap=dev_split_routes`: the 5 split-route forks below
 - `?devmap=dev_corkscrew`: Banked Corkscrew, plus a drop from the entry viaduct onto the corkscrew exit below
@@ -108,6 +108,7 @@ Runs on these tracks never save records or submit times to the leaderboards.
 | **Barrier Hurdle** (`barrier_hurdle`) | Low horizontal blast/rock walls (`4.6m` tall) spanning ~70% of the canyon, paired with a launch kicker ramp `32m` ahead so fast pods jump cleanly over the wall, plus a tight wall-side bypass (`~9–10m`) for slow or damaged pods. | Use `32–36m` width; spans of `150–220m` place one hurdle, `240m+` place alternating hurdles every `160m`. |
 | **Alternating Wind-Shear Slots** (`wind_shear`) | Walled canyon with deep wind notches carved into alternating walls every `105m` and visible wind-streak ribbons. Each notch fires a crisp lateral gust (peak `17.5 m/s²`, alternating left and right) separated by calm sheltered stretches. | Use `30–34m` width over `300m+` with tall walls (`26m+`). |
 | **Low-Overhang Gate** (`overhang_gate`) | A smooth blind crest (`3.8m`) launching toward a thick, low-hanging rock overhang (`~9.2m` ceiling clearance, orange lip beacons) spanning wall-to-wall. Full-speed blind arcs slam the ceiling; lifting briefly before the crest threads cleanly underneath. | Use `28–32m` width over `180–240m` (2–3 stations). |
+| **Cave-Mouth Jump** (`cave_mouth_jump`) *(Expert)* | Precision speed-window jump: a `34m` marked approach and `32m` concave ramp (`4.5m` lip) launch across a `90m` bottomless chasm directly into a beacon-framed cave mouth (`~9.5m` portal clearance) punched into a towering sheer cliff face. Calibrated for a **`~230–275 km/h`** takeoff window (sweet spot `~245–265 km/h` for 100% hull + landing boost): slower pods slam into the cliff face below the mouth, faster pods slam into the sheer rock brow above. | Use `26–30m` width on level stations over `320–400m` (4 consecutive stations) so the landing cavern has plenty of runout. Place a checkpoint at least `100m` before the span (never inside it). |
 | **Banked Corkscrew** (`banked_corkscrew`) | Elevated corkscrew viaduct (same open-edge deck, curbs and pylons as the Helical Spiral Ramp) whose floor always tilts toward the inside of the spiral: the outer edge is higher than the inner edge. Grounded pods feel a pull toward the low inner edge, which helps hold a fast line, while a slow pod drifts inward and can slide off the inner edge. Grip 1.3×, like other viaduct decks. | `|bankingDeg|` sets the tilt (`28°` if under `5°`); the sign is always forced inward. Give the stations the inward sign anyway (negative for a right-hander), so the lead-in and lead-out blend the same way. Use `24–26m` width and a steady spiral (for example 7 stations over a 360° turn, dropping `~8m` per station). Let the spiral pass under its own entry (`50m` clearance) to set up a drop shortcut. |
 
 ### Kill zone (applies to every map, including the original 25)

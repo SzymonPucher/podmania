@@ -709,7 +709,8 @@ export class PodPhysics {
         currentFeature === 'bridge_deck' ||
         isHelixDeck(currentFeature) ||
         currentFeature === 'crosswind_zone' ||
-        currentFeature === 'cliff_shelf') &&
+        currentFeature === 'cliff_shelf' ||
+        currentFeature === 'cave_mouth_jump') &&
         s.pos.y < nearestSlice.center.y - 20.0);
     if (
       s.pos.y < track.killPlaneY ||
@@ -1210,10 +1211,26 @@ export class PodPhysics {
       (!wasGrounded ||
         currentFeature === 'void_gap' ||
         currentFeature === 'crumbling_bridge' ||
-        currentFeature === 'bridge_deck') &&
+        currentFeature === 'bridge_deck' ||
+        currentFeature === 'cave_mouth_jump') &&
       postGround.groundY - s.pos.y > 2.2;
 
-    if (slammedIntoCliffWall) {
+    // Cave-Mouth Jump: flying too fast sends the pod into the sheer cliff face above the cave mouth
+    let slammedIntoCaveBrow = false;
+    if (driveEnabled && !slammedIntoCliffWall && currentFeature === 'cave_mouth_jump') {
+      const postSlice = track.findNearestSlice(s.pos.x, s.pos.z, s.pos.y);
+      if (postSlice.feature === 'cave_mouth_jump' && postSlice.caveJumpPhase === 'cave') {
+        const intoCave = postSlice.distance - (postSlice.caveJumpMouthDist ?? postSlice.distance);
+        if (intoCave >= -2.0 && intoCave <= 18.0) {
+          const portalCeilY = track.sampleCeiling(s.pos.x, s.pos.z);
+          if (portalCeilY !== null && s.pos.y > portalCeilY - 1.15) {
+            slammedIntoCaveBrow = true;
+          }
+        }
+      }
+    }
+
+    if (slammedIntoCliffWall || slammedIntoCaveBrow) {
       s.hullIntegrity = 0;
       s.pos.copy(this.preStepPos);
       const horizSpd = Math.hypot(this.preStepVel.x, this.preStepVel.z);
