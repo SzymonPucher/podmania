@@ -310,6 +310,15 @@ export interface TrackLeaderboardEntry {
   isCurrentUser: boolean;
 }
 
+export interface PlayerTrackStanding {
+  mapId: string;
+  mapName: string;
+  difficulty: MapDifficulty;
+  rank: number | null;
+  bestTimeMs: number | null;
+  stars: MasteryStars;
+}
+
 export interface GlobalStandingEntry {
   rank: number;
   userId: string;
@@ -328,4 +337,5 @@ export interface GlobalStandingEntry {
   /** Maximum possible Track Mastery Stars across all playable tracks. */
   maxStars: number;
   isCurrentUser: boolean;
+  trackDetails: PlayerTrackStanding[];
 }

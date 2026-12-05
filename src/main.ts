@@ -633,7 +633,7 @@ class PodManiaApp {
   }
 
   private async openLeaderboards(initialMapId?: string): Promise<void> {
-    await this.hud.openLeaderboardScreen(initialMapId ?? this.activeMap.id);
+    await this.hud.openLeaderboardScreen(initialMapId);
   }
 
   private handleAcceptCookies(): void {

@@ -394,7 +394,7 @@ export class GamepadMenuNavigator {
         {
           id: 'menu-leaderboard',
           elId: 'menu-screen-leaderboard',
-          defaultSelector: '#btn-lb-tab-track',
+          defaultSelector: '#btn-lb-tab-global',
           scrollId: 'lb-content',
           hasTabs: true,
         },
@@ -662,8 +662,8 @@ export class GamepadMenuNavigator {
 
     if (context.id === 'menu-leaderboard') {
       const tabs = [
-        document.getElementById('btn-lb-tab-track') as HTMLButtonElement | null,
         document.getElementById('btn-lb-tab-global') as HTMLButtonElement | null,
+        document.getElementById('btn-lb-tab-track') as HTMLButtonElement | null,
       ].filter((t): t is HTMLButtonElement => Boolean(t));
       if (tabs.length <= 1) return;
       const curIdx = Math.max(

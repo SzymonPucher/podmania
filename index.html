@@ -736,6 +736,16 @@
         text-align: left;
       }
 
+      @media (hover: hover) and (pointer: fine) and (min-width: 769px) and (min-height: 541px) {
+        #menu-modal-card.menu-modal-wizard {
+          align-self: flex-start;
+          margin-top: clamp(20px, 4.5vh, 48px);
+          max-height: calc(100vh - clamp(56px, 9vh, 88px));
+          max-height: calc(100dvh - clamp(56px, 9vh, 88px));
+          scrollbar-gutter: stable;
+        }
+      }
+
       .updates-list {
         display: flex;
         flex-direction: column;
@@ -2059,6 +2069,90 @@
         text-align: center;
         color: var(--text-muted);
         font-size: 13px;
+      }
+
+      .lb-row-clickable {
+        cursor: pointer;
+        transition: background 0.14s ease;
+      }
+
+      .lb-row-clickable:hover,
+      .lb-row-clickable:focus-visible {
+        background: rgba(56, 189, 248, 0.12);
+        outline: none;
+      }
+
+      .lb-row-me.lb-row-clickable:hover,
+      .lb-row-me.lb-row-clickable:focus-visible {
+        background: rgba(56, 189, 248, 0.22);
+      }
+
+      .lb-pilot-chevron {
+        color: var(--text-muted);
+        font-size: 15px;
+        font-weight: 700;
+        margin-left: auto;
+        padding-left: 6px;
+        opacity: 0.65;
+        transition: transform 0.14s ease, opacity 0.14s ease;
+      }
+
+      .lb-row-clickable:hover .lb-pilot-chevron,
+      .lb-row-clickable:focus-visible .lb-pilot-chevron {
+        opacity: 1;
+        transform: translateX(2px);
+      }
+
+      .lb-details-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 10px;
+        margin-bottom: 12px;
+        padding: 10px 12px;
+        border-radius: 10px;
+        border: 1px solid rgba(56, 189, 248, 0.25);
+        background: rgba(15, 23, 42, 0.72);
+      }
+
+      .lb-details-pilot {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        min-width: 0;
+      }
+
+      .lb-details-pilot-name {
+        font-size: 15px;
+        font-weight: 800;
+        color: var(--text-main);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .lb-details-meta {
+        font-size: 12px;
+        color: var(--text-muted);
+        font-weight: 600;
+      }
+
+      .lb-diff-pill {
+        display: inline-block;
+        padding: 2px 8px;
+        border-radius: 999px;
+        font-size: 10px;
+        font-weight: 800;
+        letter-spacing: 0.05em;
+        text-transform: uppercase;
+        border: 1px solid currentColor;
+        background: rgba(255, 255, 255, 0.05);
+        white-space: nowrap;
+      }
+
+      .lb-row-unplayed {
+        opacity: 0.55;
       }
 
       .finish-lb-section {
@@ -5022,15 +5116,22 @@
               <span class="menu-section-title">Leaderboards</span>
               <button type="button" class="btn btn-secondary btn-fullscreen-menu" id="btn-lb-refresh" title="Refresh rankings">↻ Refresh</button>
             </div>
-            <div class="lb-tabs">
-              <button type="button" class="lb-tab-btn active" id="btn-lb-tab-track">Track Rankings</button>
-              <button type="button" class="lb-tab-btn" id="btn-lb-tab-global">Global Standings</button>
+            <div class="lb-tabs" id="lb-tabs">
+              <button type="button" class="lb-tab-btn active" id="btn-lb-tab-global">Global Standings</button>
+              <button type="button" class="lb-tab-btn" id="btn-lb-tab-track">Track Rankings</button>
             </div>
-            <div class="lb-toolbar" id="lb-track-toolbar">
+            <div class="lb-toolbar hidden" id="lb-track-toolbar">
               <select class="lb-select" id="lb-diff-select" aria-label="Difficulty filter"></select>
               <select class="lb-select" id="lb-map-select" aria-label="Track selector"></select>
             </div>
             <div class="lb-table-wrap" id="lb-content"></div>
+            <div id="lb-player-details" class="hidden">
+              <div class="lb-details-header">
+                <div class="lb-details-pilot" id="lb-details-summary"></div>
+                <button type="button" class="btn btn-secondary btn-fullscreen-menu" id="btn-lb-details-back">← All Standings</button>
+              </div>
+              <div class="lb-table-wrap" id="lb-details-table-wrap"></div>
+            </div>
           </div>
 
           <!-- Updates Screen -->

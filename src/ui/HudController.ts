@@ -109,12 +109,16 @@ export class HudController {
   private readonly menuScreenLeaderboardEl = document.getElementById('menu-screen-leaderboard')!;
   private readonly menuScreenUpdatesEl = document.getElementById('menu-screen-updates')!;
   private readonly updatesListEl = document.getElementById('updates-list')!;
+  private readonly lbTabsEl = document.getElementById('lb-tabs')!;
   private readonly lbTabTrackBtn = document.getElementById('btn-lb-tab-track')!;
   private readonly lbTabGlobalBtn = document.getElementById('btn-lb-tab-global')!;
   private readonly lbTrackToolbarEl = document.getElementById('lb-track-toolbar')!;
   private readonly lbDiffSelectEl = document.getElementById('lb-diff-select') as HTMLSelectElement;
   private readonly lbMapSelectEl = document.getElementById('lb-map-select') as HTMLSelectElement;
   private readonly lbContentEl = document.getElementById('lb-content')!;
+  private readonly lbPlayerDetailsEl = document.getElementById('lb-player-details')!;
+  private readonly lbDetailsSummaryEl = document.getElementById('lb-details-summary')!;
+  private readonly lbDetailsTableWrapEl = document.getElementById('lb-details-table-wrap')!;
   private readonly pauseEl = document.getElementById('pause-overlay')!;
   private readonly wreckedEl = document.getElementById('wrecked-overlay')!;
   private readonly finishEl = document.getElementById('finish-overlay')!;
@@ -231,10 +235,12 @@ export class HudController {
   private lastWreckQuipIdx = -1;
   private currentMod: PodModificationId = 'none';
   private lastGamepadConnected = false;
-  private activeLbTab: 'track' | 'global' = 'track';
+  private activeLbTab: 'track' | 'global' = 'global';
   private activeMenuScreen: MenuScreen = 'home';
   private lbReturnScreen: 'home' | 'map' = 'home';
   private leaderboardRequestId = 0;
+  private selectedGlobalUserId: string | null = null;
+  private lastGlobalEntries: GlobalStandingEntry[] = [];
   private worldRecords: Record<string, TrackLeaderboardEntry> = {};
   private lastRenderedFps = -1;
 
@@ -315,13 +321,24 @@ export class HudController {
     document.getElementById('btn-pod-back')?.addEventListener('click', () => this.setMenuScreen('home'));
     document.getElementById('btn-diff-back')?.addEventListener('click', () => this.setMenuScreen('pod'));
     document.getElementById('btn-map-back')?.addEventListener('click', () => this.setMenuScreen('difficulty'));
-    document.getElementById('btn-lb-back')?.addEventListener('click', () => this.setMenuScreen(this.lbReturnScreen));
+    document.getElementById('btn-lb-back')?.addEventListener('click', () => {
+      if (this.selectedGlobalUserId !== null) {
+        this.closeGlobalPlayerDetails();
+        return;
+      }
+      this.setMenuScreen(this.lbReturnScreen);
+    });
+    document.getElementById('btn-lb-details-back')?.addEventListener('click', () => {
+      this.closeGlobalPlayerDetails();
+    });
     document.getElementById('btn-lb-refresh')?.addEventListener('click', () => void this.refreshActiveLeaderboard(true));
     this.lbTabTrackBtn.addEventListener('click', () => {
+      this.selectedGlobalUserId = null;
       this.activeLbTab = 'track';
       void this.refreshActiveLeaderboard(false);
     });
     this.lbTabGlobalBtn.addEventListener('click', () => {
+      this.selectedGlobalUserId = null;
       this.activeLbTab = 'global';
       void this.refreshActiveLeaderboard(false);
     });
@@ -919,6 +936,10 @@ export class HudController {
       this.cancelKeyListening();
     }
     this.menuModalCardEl.classList.toggle('menu-modal-compact', screen === 'home');
+    this.menuModalCardEl.classList.toggle(
+      'menu-modal-wizard',
+      screen === 'pod' || screen === 'difficulty' || screen === 'map'
+    );
     this.menuModalCardEl.classList.toggle('menu-modal-options', screen === 'options');
     this.menuModalCardEl.classList.toggle('menu-modal-updates', screen === 'updates');
     this.menuScreenHomeEl.classList.toggle('hidden', screen !== 'home');
@@ -1332,6 +1353,7 @@ export class HudController {
   }
 
   public async openLeaderboardScreen(initialMapId?: string): Promise<void> {
+    this.selectedGlobalUserId = null;
     if (initialMapId) {
       const map = getMapById(initialMapId);
       const diff = map.difficulty ?? 'easy';
@@ -1339,7 +1361,10 @@ export class HudController {
       this.populateLeaderboardMapSelect();
       this.lbMapSelectEl.value = map.id;
       this.activeLbTab = 'track';
+    } else {
+      this.activeLbTab = 'global';
     }
+    this.updateLeaderboardDetailsVisibility();
     this.setMenuScreen('leaderboard');
     await this.refreshActiveLeaderboard(false);
   }
@@ -1367,12 +1392,24 @@ export class HudController {
     }
   }
 
+  private updateLeaderboardDetailsVisibility(): void {
+    const showingDetails =
+      this.activeLbTab === 'global' && this.selectedGlobalUserId !== null;
+    this.lbTabsEl.classList.toggle('hidden', showingDetails);
+    this.lbContentEl.classList.toggle('hidden', showingDetails);
+    this.lbTrackToolbarEl.classList.toggle(
+      'hidden',
+      showingDetails || this.activeLbTab !== 'track'
+    );
+    this.lbPlayerDetailsEl.classList.toggle('hidden', !showingDetails);
+  }
+
   private async refreshActiveLeaderboard(forceRefresh: boolean): Promise<void> {
     const requestId = ++this.leaderboardRequestId;
     const isTrack = this.activeLbTab === 'track';
     this.lbTabTrackBtn.classList.toggle('active', isTrack);
     this.lbTabGlobalBtn.classList.toggle('active', !isTrack);
-    this.lbTrackToolbarEl.classList.toggle('hidden', !isTrack);
+    this.updateLeaderboardDetailsVisibility();
     this.lbContentEl.innerHTML = '<div class="lb-empty">Loading rankings…</div>';
 
     if (isTrack) {
@@ -1383,7 +1420,16 @@ export class HudController {
     } else {
       const entries = await this.actions.onFetchGlobalLeaderboard(forceRefresh);
       if (requestId !== this.leaderboardRequestId) return;
+      this.lastGlobalEntries = entries;
       this.renderGlobalLeaderboardTable(entries);
+      if (this.selectedGlobalUserId !== null) {
+        const stillExists = entries.some((e) => e.userId === this.selectedGlobalUserId);
+        if (stillExists) {
+          this.openGlobalPlayerDetails(this.selectedGlobalUserId);
+        } else {
+          this.closeGlobalPlayerDetails();
+        }
+      }
     }
   }
 
@@ -1450,10 +1496,12 @@ export class HudController {
         const rankCls = entry.rank <= 3 ? `lb-rank-${entry.rank}` : '';
         const rowCls = entry.isCurrentUser ? 'lb-row-me' : '';
         const rankLabel = this.formatRankWithPodium(entry.rank);
+        const safeUserId = this.escapeHtml(entry.userId);
+        const safeName = this.escapeHtml(entry.displayName);
         return `
-          <tr class="${rowCls}">
+          <tr class="${rowCls} lb-row-clickable" data-user-id="${safeUserId}" tabindex="0" role="button" aria-label="View track details for ${safeName}">
             <td class="lb-rank ${rankCls}">${rankLabel}</td>
-            <td>${this.renderPilotCell(entry.displayName, entry.photoURL)}</td>
+            <td>${this.renderPilotCell(entry.displayName, entry.photoURL, '<span class="lb-pilot-chevron" aria-hidden="true">›</span>')}</td>
             <td style="white-space:nowrap;" title="Track Podiums: #1 Gold · #2 Silver · #3 Bronze">
               <span style="color:var(--accent-gold);font-weight:700;">🥇${entry.goldCount}</span> ·
               <span style="color:var(--accent-silver);font-weight:700;">🥈${entry.silverCount}</span> ·
@@ -1482,6 +1530,87 @@ export class HudController {
         <tbody>${rowsHtml}</tbody>
       </table>
     `;
+
+    const clickableRows = this.lbContentEl.querySelectorAll<HTMLTableRowElement>(
+      'tbody tr[data-user-id]'
+    );
+    for (const row of clickableRows) {
+      const userId = row.dataset.userId;
+      if (!userId) continue;
+      row.addEventListener('click', () => this.openGlobalPlayerDetails(userId));
+      row.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Enter' || ev.key === ' ') {
+          ev.preventDefault();
+          this.openGlobalPlayerDetails(userId);
+        }
+      });
+    }
+  }
+
+  private openGlobalPlayerDetails(userId: string): void {
+    const entry = this.lastGlobalEntries.find((e) => e.userId === userId);
+    if (!entry) return;
+
+    this.selectedGlobalUserId = userId;
+    this.updateLeaderboardDetailsVisibility();
+
+    const rankLabel = this.formatRankWithPodium(entry.rank);
+    const safePhoto = this.sanitizePhotoUrl(entry.photoURL);
+    const initial = this.escapeHtml(entry.displayName.trim().charAt(0).toUpperCase() || 'P');
+    const avatarHtml = safePhoto
+      ? `<img class="lb-avatar" src="${this.escapeHtml(safePhoto)}" alt="" referrerpolicy="no-referrer" />`
+      : `<span class="lb-avatar-fallback">${initial}</span>`;
+
+    this.lbDetailsSummaryEl.innerHTML = `
+      ${avatarHtml}
+      <div style="min-width: 0;">
+        <div class="lb-details-pilot-name">${this.escapeHtml(entry.displayName)}</div>
+        <div class="lb-details-meta">Global ${rankLabel} · ${entry.totalScore.toLocaleString()} pts · ★ ${entry.totalStars}/${entry.maxStars}</div>
+      </div>
+    `;
+
+    const tierById = new Map(DIFFICULTY_TIERS.map((t) => [t.id, t]));
+    const rowsHtml = entry.trackDetails
+      .map((detail) => {
+        const tier = tierById.get(detail.difficulty) ?? DIFFICULTY_TIERS[0];
+        const hasTime = detail.bestTimeMs !== null && detail.rank !== null;
+        const rowCls = hasTime ? '' : 'lb-row-unplayed';
+        const rankCls = detail.rank !== null && detail.rank <= 3 ? `lb-rank-${detail.rank}` : '';
+        const rankText = detail.rank !== null ? this.formatRankWithPodium(detail.rank) : '—';
+        const timeText = detail.bestTimeMs !== null ? formatTimeMs(detail.bestTimeMs) : '--:--.---';
+        const starsHtml = this.renderMasteryStarsHtml(detail.stars);
+
+        return `
+          <tr class="${rowCls}">
+            <td><strong>${this.escapeHtml(detail.mapName)}</strong></td>
+            <td><span class="lb-diff-pill" style="color:${tier.color};">${this.escapeHtml(tier.label)}</span></td>
+            <td class="lb-rank ${rankCls}">${rankText}</td>
+            <td class="lb-time">${timeText}</td>
+            <td>${starsHtml}</td>
+          </tr>
+        `;
+      })
+      .join('');
+
+    this.lbDetailsTableWrapEl.innerHTML = `
+      <table class="lb-table">
+        <thead>
+          <tr>
+            <th>Track</th>
+            <th>Difficulty</th>
+            <th>Rank</th>
+            <th>Time</th>
+            <th>Mastery</th>
+          </tr>
+        </thead>
+        <tbody>${rowsHtml}</tbody>
+      </table>
+    `;
+  }
+
+  private closeGlobalPlayerDetails(): void {
+    this.selectedGlobalUserId = null;
+    this.updateLeaderboardDetailsVisibility();
   }
 
   public renderFinishLeaderboard(
@@ -1561,14 +1690,18 @@ export class HudController {
     return trimmed;
   }
 
-  private renderPilotCell(displayName: string, photoURL: string | null): string {
+  private renderPilotCell(
+    displayName: string,
+    photoURL: string | null,
+    trailingHtml = ''
+  ): string {
     const safeName = this.escapeHtml(displayName);
     const initial = this.escapeHtml(displayName.trim().charAt(0).toUpperCase() || 'P');
     const safePhoto = this.sanitizePhotoUrl(photoURL);
     const avatarHtml = safePhoto
       ? `<img class="lb-avatar" src="${this.escapeHtml(safePhoto)}" alt="" referrerpolicy="no-referrer" />`
       : `<span class="lb-avatar-fallback">${initial}</span>`;
-    return `<div class="lb-pilot">${avatarHtml}<span class="lb-pilot-name" title="${safeName}">${safeName}</span></div>`;
+    return `<div class="lb-pilot">${avatarHtml}<span class="lb-pilot-name" title="${safeName}">${safeName}</span>${trailingHtml}</div>`;
   }
 
   private formatRankWithPodium(rank: number): string {

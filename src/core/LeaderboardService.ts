@@ -18,6 +18,8 @@ import type {
   GlobalStandingEntry,
   GoogleUserProfile,
   MapRecord,
+  MasteryStars,
+  PlayerTrackStanding,
   PodModificationId,
   TrackLeaderboardEntry,
 } from '../types';
@@ -463,7 +465,8 @@ export class LeaderboardService {
     forceRefresh = false
   ): Promise<GlobalStandingEntry[]> {
     const all = await this.fetchAllRecords(forceRefresh);
-    const maxStars = MAP_REGISTRY.filter((m) => m.playable).length * 3;
+    const playableMaps = MAP_REGISTRY.filter((m) => m.playable);
+    const maxStars = playableMaps.length * 3;
     const byUser = new Map<
       string,
       {
@@ -477,6 +480,7 @@ export class LeaderboardService {
         silverCount: number;
         bronzeCount: number;
         totalStars: number;
+        tracksByMap: Map<string, { rank: number; bestTimeMs: number; stars: MasteryStars }>;
       }
     >();
 
@@ -498,6 +502,7 @@ export class LeaderboardService {
       });
 
       records.forEach((rec, idx) => {
+        const rank = idx + 1;
         const stars = computeMasteryStars(rec.mapId, rec.bestTimeMs);
         const score = computeScore(rec.mapId, rec.bestTimeMs);
         let entry = byUser.get(rec.userId);
@@ -513,6 +518,7 @@ export class LeaderboardService {
             silverCount: 0,
             bronzeCount: 0,
             totalStars: 0,
+            tracksByMap: new Map(),
           };
           byUser.set(rec.userId, entry);
         } else if (rec.achievedAt >= entry.latestAchievedAt) {
@@ -524,6 +530,11 @@ export class LeaderboardService {
         entry.totalScore += score;
         entry.mapsCompleted += 1;
         entry.totalStars += stars;
+        entry.tracksByMap.set(rec.mapId, {
+          rank,
+          bestTimeMs: rec.bestTimeMs,
+          stars,
+        });
         if (idx === 0) entry.goldCount += 1;
         else if (idx === 1) entry.silverCount += 1;
         else if (idx === 2) entry.bronzeCount += 1;
@@ -539,20 +550,35 @@ export class LeaderboardService {
       return b.mapsCompleted - a.mapsCompleted;
     });
 
-    return sorted.map((item, idx) => ({
-      rank: idx + 1,
-      userId: item.userId,
-      displayName: item.displayName,
-      photoURL: item.photoURL,
-      totalScore: item.totalScore,
-      mapsCompleted: item.mapsCompleted,
-      goldCount: item.goldCount,
-      silverCount: item.silverCount,
-      bronzeCount: item.bronzeCount,
-      totalStars: item.totalStars,
-      maxStars,
-      isCurrentUser: currentUserId !== null && item.userId === currentUserId,
-    }));
+    return sorted.map((item, idx) => {
+      const trackDetails: PlayerTrackStanding[] = playableMaps.map((m) => {
+        const rec = item.tracksByMap.get(m.id);
+        return {
+          mapId: m.id,
+          mapName: m.name,
+          difficulty: m.difficulty ?? 'easy',
+          rank: rec ? rec.rank : null,
+          bestTimeMs: rec ? rec.bestTimeMs : null,
+          stars: rec ? rec.stars : 0,
+        };
+      });
+
+      return {
+        rank: idx + 1,
+        userId: item.userId,
+        displayName: item.displayName,
+        photoURL: item.photoURL,
+        totalScore: item.totalScore,
+        mapsCompleted: item.mapsCompleted,
+        goldCount: item.goldCount,
+        silverCount: item.silverCount,
+        bronzeCount: item.bronzeCount,
+        totalStars: item.totalStars,
+        maxStars,
+        isCurrentUser: currentUserId !== null && item.userId === currentUserId,
+        trackDetails,
+      };
+    });
   }
 
   private buildCompactMapRecord(record: MapRecord): CompactMapRecord {
