@@ -121,21 +121,28 @@ export const DEV_TERRAIN_GAUNTLET: MapDefinition = {
     { pos: [235, -12, -3180], canyonWidth: 72, wallHeight: 22, bankingDeg: 0, feature: 'crater_crossing' },
     { pos: [235, -12, -3270], canyonWidth: 30, wallHeight: 26, bankingDeg: 0, feature: 'normal' },
 
-    // Step-Up Ledges (stations set the total rise; one ledge per ~95m of span, each with a jump ramp + gap)
-    { pos: [235, -10, -3360], canyonWidth: 30, wallHeight: 28, bankingDeg: 0, feature: 'step_up' },
-    { pos: [235, -7, -3450], canyonWidth: 30, wallHeight: 28, bankingDeg: 0, feature: 'step_up' },
-    { pos: [235, -3, -3540], canyonWidth: 30, wallHeight: 28, bankingDeg: 0, feature: 'step_up' },
-    { pos: [235, -1, -3630], canyonWidth: 30, wallHeight: 26, bankingDeg: 0, feature: 'normal', checkpoint: true },
+    // Step-Up Ledges (stations set the total rise; one ledge per ~280m of span, each with a jump ramp + 120m bottomless gap.
+    // No checkpoint inside the span: respawns need a long run-up to clear the gaps.)
+    { pos: [235, -12, -3360], canyonWidth: 30, wallHeight: 26, bankingDeg: 0, feature: 'normal' },
+    { pos: [235, -12, -3460], canyonWidth: 30, wallHeight: 28, bankingDeg: 0, feature: 'step_up' },
+    { pos: [235, -11, -3600], canyonWidth: 30, wallHeight: 28, bankingDeg: 0, feature: 'step_up' },
+    { pos: [235, -9, -3740], canyonWidth: 30, wallHeight: 28, bankingDeg: 0, feature: 'step_up' },
+    { pos: [235, -7, -3880], canyonWidth: 30, wallHeight: 28, bankingDeg: 0, feature: 'step_up' },
+    { pos: [235, -5, -4020], canyonWidth: 30, wallHeight: 28, bankingDeg: 0, feature: 'step_up' },
+    { pos: [235, -4, -4160], canyonWidth: 30, wallHeight: 28, bankingDeg: 0, feature: 'step_up' },
+    { pos: [235, -3, -4300], canyonWidth: 30, wallHeight: 28, bankingDeg: 0, feature: 'step_up' },
+    { pos: [235, -1, -4460], canyonWidth: 30, wallHeight: 28, bankingDeg: 0, feature: 'step_up' },
+    { pos: [235, -1, -4550], canyonWidth: 30, wallHeight: 26, bankingDeg: 0, feature: 'normal', checkpoint: true },
 
     // Rolling Terrace Hill
-    { pos: [235, 4, -3720], canyonWidth: 30, wallHeight: 26, bankingDeg: 0, feature: 'terrace_hill' },
-    { pos: [235, 8, -3810], canyonWidth: 30, wallHeight: 26, bankingDeg: 0, feature: 'terrace_hill' },
-    { pos: [235, 12, -3900], canyonWidth: 30, wallHeight: 26, bankingDeg: 0, feature: 'terrace_hill' },
-    { pos: [235, 13, -3990], canyonWidth: 30, wallHeight: 26, bankingDeg: 0, feature: 'normal' },
+    { pos: [235, 4, -4640], canyonWidth: 30, wallHeight: 26, bankingDeg: 0, feature: 'terrace_hill' },
+    { pos: [235, 8, -4730], canyonWidth: 30, wallHeight: 26, bankingDeg: 0, feature: 'terrace_hill' },
+    { pos: [235, 12, -4820], canyonWidth: 30, wallHeight: 26, bankingDeg: 0, feature: 'terrace_hill' },
+    { pos: [235, 13, -4910], canyonWidth: 30, wallHeight: 26, bankingDeg: 0, feature: 'normal' },
 
     // Finish
-    { pos: [235, 13, -4090], canyonWidth: 30, wallHeight: 28, bankingDeg: 0, feature: 'finish_basin' },
-    { pos: [235, 13, -4190], canyonWidth: 32, wallHeight: 28, bankingDeg: 0, feature: 'finish_basin' },
+    { pos: [235, 13, -5010], canyonWidth: 30, wallHeight: 28, bankingDeg: 0, feature: 'finish_basin' },
+    { pos: [235, 13, -5110], canyonWidth: 32, wallHeight: 28, bankingDeg: 0, feature: 'finish_basin' },
   ],
 };
 

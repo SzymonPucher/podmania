@@ -17,8 +17,6 @@ export interface PhysicsStateSnapshot {
   pitch: number;
 }
 
-/** Step-Up Ledges: below this speed (≈126 km/h) a pod arriving low at a ledge face bounces off it. */
-const STEP_UP_MIN_HOP_SPEED_MS = 35;
 /** Crevasse Field: below this speed (≈108 km/h) a grounded pod snags on each crack it crosses. */
 const CREVASSE_MIN_SKIM_SPEED_MS = 30;
 
@@ -69,8 +67,6 @@ export class PodPhysics {
   private wallBounceCooldown = 0;
   private wallGripGraceTimer = 0;
   private wallSlideFxCooldown = 0;
-  /** Step-Up Ledges: index of the ledge the pod is currently on (-1 = not on a step_up span). */
-  private lastStepUpIdx = -1;
   /** Crevasse Field: true while the pod is over a crack it has already snagged on. */
   private inCrevasseCrack = false;
 
@@ -222,7 +218,6 @@ export class PodPhysics {
     s.enginesOffTime = 0;
     s.coastReady = false;
     s.landingBoost = 0;
-    this.lastStepUpIdx = -1;
     this.inCrevasseCrack = false;
     s.airborneOverload = false;
     s.timeToImpact = Infinity;
@@ -709,6 +704,7 @@ export class PodPhysics {
         currentFeature === 'sinkhole_field' ||
         currentFeature === 'crevasse_field' ||
         currentFeature === 'knife_ridge' ||
+        currentFeature === 'step_up' ||
         (currentFeature === 'tilted_slab' && nearestSlice.shelfOpenSign !== undefined)) &&
         s.pos.y < nearestSlice.center.y - 20.0)
     ) {
@@ -1135,48 +1131,7 @@ export class PodPhysics {
         currentFeature === 'bridge_deck') &&
       postGround.groundY - s.pos.y > 2.2;
 
-    // Step-Up Ledges: a virtual vertical face at each rise. A pod that reaches the face low
-    // (not already above the ledge) and too slow to hop it bounces off instead of riding the grid slope.
-    let stepFaceHit = false;
-    if (currentFeature === 'step_up' && driveEnabled && !slammedIntoCliffWall) {
-      const postSlice = track.findNearestSlice(s.pos.x, s.pos.z, s.pos.y);
-      const idxNow = postSlice.feature === 'step_up' ? (postSlice.stepUpIdx ?? -1) : -1;
-      if (this.lastStepUpIdx >= 0 && idxNow > this.lastStepUpIdx) {
-        const lat =
-          (s.pos.x - postSlice.center.x) * postSlice.right.x +
-          (s.pos.z - postSlice.center.z) * postSlice.right.z;
-        const uFloor = Math.min(1, Math.abs(lat) / Math.max(1, postSlice.canyonWidth * 0.5));
-        const ledgeTop =
-          postSlice.center.y +
-          (postSlice.stepOffset ?? 0) +
-          uFloor * uFloor * 0.45 +
-          lat * Math.tan(postSlice.bankingRad);
-        const crossSpd = Math.hypot(this.preStepVel.x, this.preStepVel.z);
-        if (s.pos.y < ledgeTop + 1.3 && crossSpd < STEP_UP_MIN_HOP_SPEED_MS) {
-          stepFaceHit = true;
-        }
-      }
-      if (!stepFaceHit) this.lastStepUpIdx = idxNow;
-    } else if (currentFeature !== 'step_up') {
-      this.lastStepUpIdx = -1;
-    }
-
-    if (stepFaceHit) {
-      const horizSpd = Math.hypot(this.preStepVel.x, this.preStepVel.z);
-      s.pos.copy(this.preStepPos);
-      s.vel.x = -this.preStepVel.x * 0.18;
-      s.vel.z = -this.preStepVel.z * 0.18;
-      s.vel.y = Math.max(0, s.vel.y);
-      const dmg = THREE.MathUtils.clamp(6 + horizSpd * 0.5, 6, 24);
-      s.hullIntegrity = Math.max(0, s.hullIntegrity - dmg);
-      s.lastLandingEvent = 'hard_impact';
-      s.lastLandingDamage = dmg;
-      if (s.hullIntegrity <= 0 && wreckCause === null) {
-        wreckCause = 'cliff_impact';
-        wreckImpactSpeed = horizSpd;
-        this.wreckNormal.set(-this.tmpForward.x, 0.22, -this.tmpForward.z).normalize();
-      }
-    } else if (slammedIntoCliffWall) {
+    if (slammedIntoCliffWall) {
       s.hullIntegrity = 0;
       s.pos.copy(this.preStepPos);
       const horizSpd = Math.hypot(this.preStepVel.x, this.preStepVel.z);

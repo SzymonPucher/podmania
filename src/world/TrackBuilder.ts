@@ -36,8 +36,8 @@ export interface SampledSlice {
   /** Generic contiguous-span extent (track distance) for newer span-based features. */
   featSpanStart?: number;
   featSpanEnd?: number;
-  /** `step_up`: index of the ledge this slice belongs to (0..STEP_UP_COUNT). */
-  stepUpIdx?: number;
+  /** `step_up`: true on the bottomless gap between a jump ramp and the next ledge. */
+  stepGap?: boolean;
   /** `terrace_hill`: index of the terrace this slice belongs to. */
   terraceIdx?: number;
 }
@@ -50,13 +50,14 @@ function oneSideOpenSign(s: SampledSlice): number {
 }
 
 /**
- * Step-Up Ledges: each ledge "unit" is a long flat run, then a jump ramp, then a short gap at
- * the lower level, then the vertical face of the next (higher) ledge.
+ * Step-Up Ledges: each ledge "unit" is a long flat run, then a jump ramp, then a bottomless gap,
+ * then the next (higher) ledge. The gap is sized so a typical-speed run only just clears it.
  */
-const STEP_UP_UNIT_M = 95;
-const STEP_UP_RAMP_LEN_M = 18;
-const STEP_UP_GAP_LEN_M = 9;
-const STEP_UP_RAMP_FRAC = 0.7;
+const STEP_UP_UNIT_M = 280;
+/** Jump ramp lip height as a fraction of the ledge rise, and the ramp's end (takeoff) slope. */
+const STEP_UP_RAMP_FRAC = 0.9;
+const STEP_UP_TAKEOFF_SLOPE = 0.2;
+const STEP_UP_GAP_LEN_M = 145;
 /** Crevasse Field: crack spacing along the track and lateral skew. */
 const CREVASSE_SPACING_M = 20;
 const CREVASSE_SKEW = 0;
@@ -284,71 +285,7 @@ export class TrackBuilder {
     this.buildCaveCeilings();
     this.initCaveLightPool();
     this.buildFeatureProps();
-    this.buildStepUpFaces();
     this.buildDecorativeProps();
-  }
-
-  /**
-   * Step-Up Ledges: the terrain grid can only make a ~4m-long slope where a ledge rises,
-   * so a vertical rock face is drawn at each rise to read as a real step. The matching
-   * collision is a virtual face handled in PodPhysics (see `stepUpIdx`).
-   */
-  private buildStepUpFaces(): void {
-    const positions: number[] = [];
-    const colors: number[] = [];
-    const indices: number[] = [];
-    const pal = BIOME_PALETTES[this.biome];
-    const colFace = new THREE.Color(pal.wallStrataTint).lerp(new THREE.Color(pal.terra), 0.4);
-    const colTop = new THREE.Color(TRACK_FEATURE_COLORS.cliffRim);
-    const lat = 10;
-    for (let r = 1; r < this.slices.length; r++) {
-      const lo = this.slices[r - 1];
-      const hi = this.slices[r];
-      if (lo.feature !== 'step_up' || hi.feature !== 'step_up') continue;
-      const yLoC = lo.center.y + (lo.stepOffset ?? 0);
-      const yHiC = hi.center.y + (hi.stepOffset ?? 0);
-      const isRise = (hi.stepUpIdx ?? 0) > (lo.stepUpIdx ?? 0);
-      // Also give each jump ramp a vertical back wall where it drops into the gap
-      const isRampBack = !isRise && yLoC - yHiC > 0.8;
-      if (!isRise && !isRampBack) continue;
-      // For a ramp back wall, the face stands at the lower (gap) row and spans gap floor -> ramp lip
-      const faceAt = isRise ? lo : hi;
-      const bottom = isRise ? lo : hi;
-      const top = isRise ? hi : lo;
-      const halfW = faceAt.canyonWidth * 0.5 + 2.0;
-      const base = positions.length / 3;
-      for (let c = 0; c <= lat; c++) {
-        const d = (c / lat) * 2 - 1;
-        const dm = d * halfW;
-        const uFloor = Math.min(1, Math.abs(d));
-        const x = faceAt.center.x + faceAt.right.x * dm;
-        const z = faceAt.center.z + faceAt.right.z * dm;
-        const yLo =
-          bottom.center.y + (bottom.stepOffset ?? 0) + uFloor * uFloor * 0.45 + dm * Math.tan(bottom.bankingRad) - 0.4;
-        const yHi =
-          top.center.y + (top.stepOffset ?? 0) + uFloor * uFloor * 0.45 + dm * Math.tan(top.bankingRad);
-        positions.push(x, yLo, z, x, yHi, z);
-        colors.push(colFace.r, colFace.g, colFace.b, colTop.r, colTop.g, colTop.b);
-        if (c < lat) {
-          const a = base + c * 2;
-          indices.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
-        }
-      }
-    }
-    if (indices.length === 0) return;
-    const geo = this.trackGeo(new THREE.BufferGeometry());
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-    geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-    geo.setIndex(indices);
-    geo.computeVertexNormals();
-    const mat = this.trackMat(
-      new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide })
-    );
-    const mesh = new THREE.Mesh(geo, mat);
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    mesh.matrixAutoUpdate = false;
-    this.group.add(mesh);
   }
 
   public sampleGround(x: number, y: number, z: number): GroundSample {
@@ -1127,18 +1064,22 @@ export class TrackBuilder {
             const isLast = k === end;
             const unit = Math.min(units - 1, Math.floor(x / unitLen));
             const local = x - unit * unitLen;
-            const rampStart = unitLen - STEP_UP_GAP_LEN_M - STEP_UP_RAMP_LEN_M;
+            // Concave jump ramp (gentle entry, steepest at the lip) whose length keeps the
+            // takeoff slope constant, so the jump distance doesn't depend on the ledge rise
+            const lipH = STEP_UP_RAMP_FRAC * rise;
+            const rampLen = Math.max(8, (2 * lipH) / STEP_UP_TAKEOFF_SLOPE);
+            const rampStart = unitLen - STEP_UP_GAP_LEN_M - rampLen;
             const rampEnd = unitLen - STEP_UP_GAP_LEN_M;
             let extra = 0;
             if (local >= rampStart && local < rampEnd) {
-              // Concave jump ramp: gentle entry, steepest at the lip
-              const t = (local - rampStart) / STEP_UP_RAMP_LEN_M;
-              extra = t * t * STEP_UP_RAMP_FRAC * rise;
+              // Reach full lip height one slice before the gap so slice spacing never shaves the lip
+              const t = Math.min(1, (local - rampStart) / Math.max(1, rampLen - this.sliceStepM));
+              extra = t * t * lipH;
             }
             const baseY = y0 + unit * rise;
             const targetY = isLast ? y1 : baseY + extra;
             this.slices[k].stepOffset = targetY - this.slices[k].center.y;
-            this.slices[k].stepUpIdx = isLast ? units : unit;
+            if (!isLast && local >= rampEnd) this.slices[k].stepGap = true;
           }
         } else {
           // Rolling terrace climb: small 0.8m steps over 85% of the span, then a blind crest
@@ -1710,7 +1651,10 @@ export class TrackBuilder {
             s.feature === 'terrace_hill'
           ) {
             wy += (s.stepOffset ?? 0) + uFloor * uFloor * 0.45 + bank;
-            if (s.feature === 'step_up') {
+            if (s.stepGap) {
+              wy -= 46;
+              tmpCol.copy(colVoidAbyss);
+            } else if (s.feature === 'step_up') {
               // Jump ramps are painted warning orange; ledge tops stay plain rock
               const onRamp = (s.stepOffset ?? 0) + s.center.y > (this.slices[Math.max(0, r - 1)].stepOffset ?? 0) + this.slices[Math.max(0, r - 1)].center.y + 0.05;
               tmpCol.copy(colSandstone).lerp(colGroove, 0.3);
