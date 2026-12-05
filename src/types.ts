@@ -82,7 +82,14 @@ export type TrackFeature =
   | 'camber_twist'
   | 'crevasse_field'
   | 'pinch_chicane'
-  | 'terrace_hill';
+  | 'terrace_hill'
+  | 'delta_fan'
+  | 'bowl_arena'
+  | 'boulder_garden'
+  | 'dune_sea'
+  | 'lakebed_sweep'
+  | 'island_split'
+  | 'funnel_narrows';
 
 export type MapBiome =
   | 'desert'

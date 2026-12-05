@@ -261,6 +261,9 @@ export const TRACK_FEATURE_COLORS = {
   blackIce: 0x1c3a5c,
   blackIceSheen: 0x7fb8e6,
   kickerStripe: 0x1d4ed8,
+  playa: 0xd8ccb2,
+  playaCrack: 0x8a7a62,
+  lakeMud: 0x5a4838,
 } as const;
 
 export const SILT_RIBBON_HALF_WIDTH = 4.8;

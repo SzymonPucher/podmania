@@ -146,7 +146,84 @@ export const DEV_TERRAIN_GAUNTLET: MapDefinition = {
   ],
 };
 
-export const DEV_TEST_MAPS: MapDefinition[] = [DEV_ELEMENT_PROVING_GROUNDS, DEV_TERRAIN_GAUNTLET];
+export const DEV_WIDE_OPEN: MapDefinition = {
+  id: 'dev_wide_open',
+  name: 'Wide Open',
+  subtitle: 'Dev • 7 wide-track elements',
+  description:
+    'Developer test track running through Delta Fan, Bowl Arena, Boulder Garden Plain, Dune Sea, Dry Lakebed Sweep, Island Split and Funnel Narrows.',
+  playable: false,
+  difficulty: 'hard',
+  biome: 'desert',
+  stations: [
+    // Start straight
+    { pos: [0, 0, 20], canyonWidth: 32, wallHeight: 26, bankingDeg: 0, feature: 'normal' },
+    { pos: [0, 0, -80], canyonWidth: 34, wallHeight: 26, bankingDeg: 0, feature: 'normal' },
+
+    // Delta Fan: fans out into six braided channels, firm and wet
+    { pos: [0, 0, -180], canyonWidth: 80, wallHeight: 18, bankingDeg: 0, feature: 'delta_fan' },
+    { pos: [10, -1, -290], canyonWidth: 150, wallHeight: 16, bankingDeg: 0, feature: 'delta_fan' },
+    { pos: [20, -2, -410], canyonWidth: 170, wallHeight: 16, bankingDeg: 0, feature: 'delta_fan' },
+    { pos: [20, -3, -530], canyonWidth: 170, wallHeight: 16, bankingDeg: 0, feature: 'delta_fan' },
+    { pos: [10, -4, -640], canyonWidth: 120, wallHeight: 18, bankingDeg: 0, feature: 'delta_fan' },
+    { pos: [0, -4, -740], canyonWidth: 36, wallHeight: 24, bankingDeg: 0, feature: 'normal', checkpoint: true },
+
+    // Bowl Arena: round arena, boulder slalom through the bowl or the clear rim lane around it
+    { pos: [0, -4, -820], canyonWidth: 44, wallHeight: 24, bankingDeg: 0, feature: 'normal' },
+    { pos: [0, -4, -900], canyonWidth: 60, wallHeight: 22, bankingDeg: 0, feature: 'bowl_arena' },
+    { pos: [0, -4, -1000], canyonWidth: 60, wallHeight: 22, bankingDeg: 0, feature: 'bowl_arena' },
+    { pos: [0, -4, -1100], canyonWidth: 60, wallHeight: 22, bankingDeg: 0, feature: 'bowl_arena' },
+    { pos: [0, -4, -1200], canyonWidth: 60, wallHeight: 22, bankingDeg: 0, feature: 'bowl_arena' },
+    { pos: [0, -4, -1280], canyonWidth: 44, wallHeight: 24, bankingDeg: 0, feature: 'normal' },
+    { pos: [0, -4, -1360], canyonWidth: 38, wallHeight: 24, bankingDeg: 0, feature: 'normal', checkpoint: true },
+
+    // Boulder Garden Plain: very wide plain, forced slalom between big rocks
+    { pos: [0, -4, -1450], canyonWidth: 120, wallHeight: 16, bankingDeg: 0, feature: 'boulder_garden' },
+    { pos: [-10, -4, -1570], canyonWidth: 170, wallHeight: 14, bankingDeg: 0, feature: 'boulder_garden' },
+    { pos: [-20, -4, -1710], canyonWidth: 170, wallHeight: 14, bankingDeg: 0, feature: 'boulder_garden' },
+    { pos: [-20, -4, -1850], canyonWidth: 170, wallHeight: 14, bankingDeg: 0, feature: 'boulder_garden' },
+    { pos: [-10, -4, -1960], canyonWidth: 120, wallHeight: 16, bankingDeg: 0, feature: 'boulder_garden' },
+    { pos: [0, -4, -2060], canyonWidth: 36, wallHeight: 24, bankingDeg: 0, feature: 'normal', checkpoint: true },
+
+    // Dune Sea: snaking firm crests, soft sand valleys
+    { pos: [0, -4, -2160], canyonWidth: 130, wallHeight: 16, bankingDeg: 0, feature: 'dune_sea' },
+    { pos: [10, -3, -2300], canyonWidth: 160, wallHeight: 14, bankingDeg: 0, feature: 'dune_sea' },
+    { pos: [10, -2, -2440], canyonWidth: 160, wallHeight: 14, bankingDeg: 0, feature: 'dune_sea' },
+    { pos: [0, -2, -2580], canyonWidth: 160, wallHeight: 14, bankingDeg: 0, feature: 'dune_sea' },
+    { pos: [0, -2, -2700], canyonWidth: 120, wallHeight: 16, bankingDeg: 0, feature: 'dune_sea' },
+    { pos: [0, -2, -2800], canyonWidth: 36, wallHeight: 24, bankingDeg: 0, feature: 'normal', checkpoint: true },
+
+    // Dry Lakebed Sweep: 90° right-hander, radius ~420m, so wide you pick your own line
+    { pos: [0, -2, -2880], canyonWidth: 150, wallHeight: 10, bankingDeg: 0, feature: 'lakebed_sweep' },
+    { pos: [32, -2, -3041], canyonWidth: 190, wallHeight: 10, bankingDeg: 0, feature: 'lakebed_sweep' },
+    { pos: [123, -2, -3177], canyonWidth: 190, wallHeight: 10, bankingDeg: 0, feature: 'lakebed_sweep' },
+    { pos: [259, -2, -3268], canyonWidth: 190, wallHeight: 10, bankingDeg: 0, feature: 'lakebed_sweep' },
+    { pos: [420, -2, -3300], canyonWidth: 150, wallHeight: 10, bankingDeg: 0, feature: 'lakebed_sweep' },
+    { pos: [520, -2, -3300], canyonWidth: 38, wallHeight: 22, bankingDeg: 0, feature: 'normal', checkpoint: true },
+
+    // Island Split: central mesa, go either side or ride up the ramp and jump off the back
+    { pos: [640, -2, -3300], canyonWidth: 100, wallHeight: 18, bankingDeg: 0, feature: 'island_split' },
+    { pos: [760, -2, -3300], canyonWidth: 160, wallHeight: 16, bankingDeg: 0, feature: 'island_split' },
+    { pos: [880, -2, -3300], canyonWidth: 160, wallHeight: 16, bankingDeg: 0, feature: 'island_split' },
+    { pos: [1000, -2, -3300], canyonWidth: 100, wallHeight: 18, bankingDeg: 0, feature: 'island_split' },
+    { pos: [1110, -2, -3300], canyonWidth: 38, wallHeight: 24, bankingDeg: 0, feature: 'normal', checkpoint: true },
+
+    // Funnel Narrows: wide approach squeezing into a stone gate
+    { pos: [1200, -2, -3300], canyonWidth: 60, wallHeight: 22, bankingDeg: 0, feature: 'normal' },
+    { pos: [1300, -2, -3300], canyonWidth: 170, wallHeight: 18, bankingDeg: 0, feature: 'funnel_narrows' },
+    { pos: [1440, -2, -3300], canyonWidth: 170, wallHeight: 18, bankingDeg: 0, feature: 'funnel_narrows' },
+    { pos: [1580, -2, -3300], canyonWidth: 170, wallHeight: 20, bankingDeg: 0, feature: 'funnel_narrows' },
+    { pos: [1700, -2, -3300], canyonWidth: 170, wallHeight: 22, bankingDeg: 0, feature: 'funnel_narrows' },
+    { pos: [1800, -2, -3300], canyonWidth: 24, wallHeight: 26, bankingDeg: 0, feature: 'normal', checkpoint: true },
+    { pos: [1900, -2, -3300], canyonWidth: 30, wallHeight: 26, bankingDeg: 0, feature: 'normal' },
+
+    // Finish
+    { pos: [2000, -2, -3300], canyonWidth: 30, wallHeight: 28, bankingDeg: 0, feature: 'finish_basin' },
+    { pos: [2100, -2, -3300], canyonWidth: 32, wallHeight: 28, bankingDeg: 0, feature: 'finish_basin' },
+  ],
+};
+
+export const DEV_TEST_MAPS: MapDefinition[] = [DEV_ELEMENT_PROVING_GROUNDS, DEV_TERRAIN_GAUNTLET, DEV_WIDE_OPEN];
 
 export function getDevTestMap(id: string | null | undefined): MapDefinition | null {
   if (!id) return null;

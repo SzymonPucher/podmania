@@ -87,6 +87,7 @@ These elements are available for **new** maps only. None of the 25 maps above us
 
 - `?devmap=dev_element_proving_grounds`: Cliffside Shelf, Black Ice Sheet, Ski-Jump Kicker, Sinkhole Field
 - `?devmap=dev_terrain_gauntlet`: the 12 shape and physics elements from proposal v2
+- `?devmap=dev_wide_open`: the 7 wide-track elements (Delta Fan, Bowl Arena, Boulder Garden Plain, Dune Sea, Dry Lakebed Sweep, Island Split, Funnel Narrows)
 
 Runs on these tracks never save records or submit times to the leaderboards.
 
@@ -108,3 +109,17 @@ Runs on these tracks never save records or submit times to the leaderboards.
 | **Crevasse Field** (`crevasse_field`) | Bottomless cracks across the track every `20m`. They are drawn about one terrain row wide, and the danger zone is `3.5m`. Grounded pods under about `108 km/h` snag on each crack (14–30 hull damage, speed cut to 45%); faster pods skim over. The first and last `14m` of the span have no cracks. | Use `28–32m` width. |
 | **Canyon Pinch Chicane** (`pinch_chicane`) | The canyon walls bulge in from alternate sides every `80m`, down to a `16m` gap, forcing a left-right flick. The opposite wall stays in place, and the floor stays flat up to the walls. | Use `28–32m` width over 3+ stations. Don't put checkpoints on these stations. |
 | **Rolling Terrace Hill** (`terrace_hill`) | Uphill climb over `0.8m` terraces with alternating color bands, then a `2.4m` blind crest at the top. | The stations set the total rise (for example `+10m` over `270m`). |
+
+### Wide-track elements
+
+These need wide stations (`120–190m`). A map that uses any of them gets a finer terrain grid (96 lateral steps instead of 32); maps without them are unchanged.
+
+| Element | Description | How to use in a map |
+| :--- | :--- | :--- |
+| **Delta Fan** (`delta_fan`) | The track fans out into 6 shallow channels split by 5 low banks (`1.7m`) that meander slightly. Each bank has a `~20m` gap every `95m` (staggered per bank) to switch channels without hopping. In every `130m` segment, 2 channels are firm gravel (drag 0.93×, grip 1.05×) and the rest are wet silt (drag 1.38×, grip 0.8×); the firm pair moves each segment, so you read the colors ahead and change lanes. | Start narrow (`~80m`), widen to `150–170m`, then narrow back. Spans of `500m+`. |
+| **Bowl Arena** (`bowl_arena`) | A round arena: the walls bulge out around a shallow bowl (radius up to `96m`, `7m` deep), leaving a clear, grippy rim lane (`24m`, drag 0.94×, grip 1.12×) all the way round. Inside the bowl, rows of touching boulders with staggered `15m` gates force a slalom; no straight line crosses the bowl. Center line = shorter but slalom; rim = longer but flat-out. | Give the stations a normal width (`~60m`); the arena width is generated from the span length (span `~450m` gives the full 96m bowl). No checkpoint inside. |
+| **Boulder Garden Plain** (`boulder_garden`) | Very wide, gently rolling plain with rows of big boulders every `38m`. Each row is a wall of touching boulders (some house-sized) broken by `15m` gates; neighbouring rows put their gates half a period apart with jitter, so there is no straight line through — the pod has to weave. | Use `150–170m` width and spans of `400m+`. |
+| **Dune Sea** (`dune_sea`) | Snaking dune crests (`4.2m`) running roughly along the track, every `46m` across, plus a long low swell. Crests are firm wind-packed sand (drag 0.92×, full grip); the valleys between them are soft (drag 1.32×, grip 0.8×). Following a crest is fastest but it drifts side to side, so you hop from crest to crest. | Use `130–160m` width. |
+| **Dry Lakebed Sweep** (`lakebed_sweep`) | Glassy cracked salt playa on a huge bend: low drag (0.9×) and low grip (0.84×). The inside edge of the bend (outer 28% of half-width on the inside) is soft mud (drag up to 1.3×), so over-cutting the apex costs speed. Pick a tight inside line or swing wide. | Put it on a sweeping bend with radius well above half the width (e.g. `~420m` radius, `190m` wide). Low walls (`~10m`) look best. |
+| **Island Split** (`island_split`) | The track widens around a central mesa (`9m` high, `~36%` of the half-width). Pass on either side, or ride up the front ramp, cross the flat top and jump off the sharp back lip. The mesa sides are steep and lined with a rock skirt that stops pods in the side lanes; the low front part of the ramp has gentle side slopes so cutting across it never kicks you into the air. | Widen from `~100m` to `160m` and back over `~450m`. |
+| **Funnel Narrows** (`funnel_narrows`) | A wide open area (shallow V floor, orange chevrons pointing in) that squeezes over the second half of the span into a `22m` stone gate (two pillars and a lintel). Boulders in front of the gate block the late central line, so you need to set up your approach early; a pod on the outside late meets the closing wall. The gate width holds for `70m` after the span. | Use constant wide stations (`~170m`) and follow with a narrow normal station (`~24m`). |

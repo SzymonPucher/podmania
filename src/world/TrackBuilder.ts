@@ -40,6 +40,8 @@ export interface SampledSlice {
   stepGap?: boolean;
   /** `terrace_hill`: index of the terrace this slice belongs to. */
   terraceIdx?: number;
+  /** `lakebed_sweep`: +1/-1 = side (+right/-right) on the inside of the bend. */
+  featSign?: number;
 }
 
 /** One-side-open features (`cliff_shelf`, open `tilted_slab`): returns +1/-1 for the open side, 0 if none. */
@@ -84,6 +86,274 @@ export function isOverCrevasseCrack(slice: SampledSlice, lateral: number, along:
 function smooth01(t: number): number {
   const u = Math.min(1, Math.max(0, t));
   return u * u * (3 - 2 * u);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Wide-open elements (delta_fan, bowl_arena, boulder_garden, dune_sea, lakebed_sweep,
+// island_split, funnel_narrows). All of their shape and surface rules live here so the terrain
+// mesh, the props and the pod physics read exactly the same values.
+// ---------------------------------------------------------------------------------------------
+
+export type WideOpenFeature =
+  | 'delta_fan'
+  | 'bowl_arena'
+  | 'boulder_garden'
+  | 'dune_sea'
+  | 'lakebed_sweep'
+  | 'island_split'
+  | 'funnel_narrows';
+
+export function isWideOpenFeature(f: TrackFeature): f is WideOpenFeature {
+  return (
+    f === 'delta_fan' ||
+    f === 'bowl_arena' ||
+    f === 'boulder_garden' ||
+    f === 'dune_sea' ||
+    f === 'lakebed_sweep' ||
+    f === 'island_split' ||
+    f === 'funnel_narrows'
+  );
+}
+
+/** Bowl Arena: clear hard-packed rim lane between the bowl edge and the arena wall. */
+const BOWL_RIM_LANE_M = 24;
+const BOWL_DEPTH_M = 7;
+export function bowlArenaRadius(spanLen: number): number {
+  return Math.max(30, Math.min(96, spanLen * 0.5 - 26));
+}
+
+/** Delta Fan: 5 low banks split the floor into 6 channels; firm/wet channels swap every segment. */
+const DELTA_BANKS = 5;
+const DELTA_BANK_H = 1.7;
+const DELTA_GAP_PERIOD_M = 95;
+const DELTA_SURFACE_SEG_M = 130;
+
+/** Island Split: central mesa height; it fills this fraction of the local half-width. */
+export const ISLAND_HEIGHT_M = 9;
+const ISLAND_HALF_WIDTH_FRAC = 0.36;
+const ISLAND_LEN_FRAC = 0.4;
+
+/** Funnel Narrows: gate width and where the squeeze starts / ends along the span. */
+const FUNNEL_GATE_WIDTH_M = 22;
+const FUNNEL_SQUEEZE_START = 0.5;
+const FUNNEL_SQUEEZE_END = 0.86;
+
+const WideTone = {
+  Plain: 0,
+  Bank: 1,
+  WetChannel: 2,
+  FirmChannel: 3,
+  Dune: 4,
+  Bowl: 5,
+  Rim: 6,
+  Playa: 7,
+  Mud: 8,
+  IslandTop: 9,
+  IslandCliff: 10,
+  Chevron: 11,
+  Rubble: 12,
+} as const;
+type WideTone = (typeof WideTone)[keyof typeof WideTone];
+
+export interface WideFloorSample {
+  /** Height offset above the slice center (before banking). */
+  h: number;
+  tone: WideTone;
+  /** 0..1 shade within the tone (dune crest, bank height, crack line...). */
+  shade: number;
+  drag: number;
+  grip: number;
+}
+
+function deltaBankPos(k: number, halfW: number, x: number): number {
+  return halfW * ((k / (DELTA_BANKS + 1)) * 2 - 1) * 0.92 + Math.sin(x * 0.017 + k * 1.9) * halfW * 0.05;
+}
+
+/** Island Split mesa half-width at `a` meters from the span midpoint (0 outside the mesa). */
+export function islandHalfWidth(a: number, spanLen: number, halfW: number): number {
+  const la = spanLen * ISLAND_LEN_FRAC;
+  const t = a / (la * 1.06);
+  const k = 1 - t * t * t * t;
+  return k <= 0 ? 0 : halfW * ISLAND_HALF_WIDTH_FRAC * Math.sqrt(k);
+}
+
+/** Island Split mesa top height at `a` (front ramp, flat top, sharp back lip). */
+function islandTopHeight(a: number, spanLen: number): number {
+  const la = spanLen * ISLAND_LEN_FRAC;
+  if (a < -la || a > la) return 0;
+  const rampLen = la * 0.62;
+  const front = smooth01((a + la) / rampLen);
+  const back = 1 - smooth01((a - (la - 8)) / 5);
+  return ISLAND_HEIGHT_M * Math.min(front, back);
+}
+
+/** Island Split mesa height at a point, including the steep side faces. */
+export function islandHeightAt(a: number, d: number, spanLen: number, halfW: number): number {
+  const iw = islandHalfWidth(a, spanLen, halfW);
+  if (iw <= 0) return 0;
+  const top = islandTopHeight(a, spanLen);
+  // Steep cliff faces only where the rock skirt (obstacles) guards them; the low front part of
+  // the ramp gets gentle side slopes so crossing it at an angle never acts as a kicker.
+  const faceW = lerp(9, 3.5, smooth01((top - 1.6) / 0.8));
+  const lat = 1 - smooth01((Math.abs(d) - (iw - faceW)) / faceW);
+  return top * lat;
+}
+
+/**
+ * Floor height and surface of a wide-open element at track distance `dist` and lateral offset `d`.
+ * `halfW` is the local floor half-width; span extent comes from the slice.
+ */
+export function sampleWideFloor(slice: SampledSlice, dist: number, d: number, halfW: number): WideFloorSample {
+  const d0 = slice.featSpanStart ?? slice.distance;
+  const d1 = slice.featSpanEnd ?? slice.distance;
+  const len = Math.max(1, d1 - d0);
+  const x = Math.min(len, Math.max(0, dist - d0));
+  const p = x / len;
+  const fade = smooth01(Math.min(x, len - x) / 24);
+  const u = Math.min(1, Math.abs(d) / Math.max(1, halfW));
+  const out: WideFloorSample = { h: u * u * 0.6, tone: WideTone.Plain as WideTone, shade: 0, drag: 1, grip: 1 };
+
+  switch (slice.feature) {
+    case 'delta_fan': {
+      let nearest = Infinity;
+      let nearestK = 0;
+      let channel = 0;
+      for (let k = 1; k <= DELTA_BANKS; k++) {
+        const bp = deltaBankPos(k, halfW, x);
+        if (d > bp) channel = k;
+        const dd = Math.abs(d - bp);
+        if (dd < nearest) {
+          nearest = dd;
+          nearestK = k;
+        }
+      }
+      // Each bank is broken by a ~20m gap every 95m (staggered per bank) to switch channels
+      const gl = (((x + nearestK * 37) % DELTA_GAP_PERIOD_M) + DELTA_GAP_PERIOD_M) % DELTA_GAP_PERIOD_M;
+      const gapDist = Math.min(gl, DELTA_GAP_PERIOD_M - gl);
+      const bankOn = smooth01((gapDist - 8) / 6);
+      const bankH = DELTA_BANK_H * fade * bankOn * Math.exp(-Math.pow(nearest / 3.0, 2));
+      const dip = -0.75 * fade * smooth01(nearest / 7);
+      out.h = u * u * 0.5 + bankH + dip;
+      // Two firm channels per segment, the rest are wet silt; the fast pair changes each segment
+      const seg = Math.floor(x / DELTA_SURFACE_SEG_M);
+      const firmA = Math.floor(hash2D(seg * 3 + 1, 5) * (DELTA_BANKS + 1));
+      const firmB = (firmA + 2 + Math.floor(hash2D(seg * 5 + 2, 9) * 3)) % (DELTA_BANKS + 1);
+      const firm = fade < 0.5 || channel === firmA || channel === firmB;
+      if (bankH > 0.5) {
+        out.tone = WideTone.Bank;
+        out.shade = bankH / DELTA_BANK_H;
+      } else {
+        out.tone = firm ? WideTone.FirmChannel : WideTone.WetChannel;
+        out.shade = smooth01(nearest / 7);
+        out.drag = firm ? 0.93 : 1.38;
+        out.grip = firm ? 1.05 : 0.8;
+      }
+      break;
+    }
+    case 'dune_sea': {
+      // Snaking longitudinal dune crests (firm, wind-packed) with soft sand valleys between them
+      const snake = 1.6 * Math.sin(x * 0.012) + 0.8 * Math.sin(x * 0.031 + 1.0);
+      const phi = (d * 2 * Math.PI) / 46 + snake;
+      const crestT = 0.5 + 0.5 * Math.cos(phi);
+      const ridge = 4.2 * Math.pow(crestT, 1.5);
+      const swell = 0.9 * Math.sin(x * 0.05 + d * 0.02);
+      out.h = u * u * 0.6 + fade * (ridge + swell);
+      out.tone = WideTone.Dune;
+      out.shade = crestT;
+      const firm = smooth01((crestT - 0.55) / 0.3);
+      out.drag = lerp(1.32, 0.92, firm * fade + (1 - fade));
+      out.grip = lerp(0.8, 1.0, firm * fade + (1 - fade));
+      break;
+    }
+    case 'bowl_arena': {
+      const R = bowlArenaRadius(len);
+      const a = x - len * 0.5;
+      const rr = Math.hypot(a, d) / R;
+      let h = u * u * 1.2;
+      if (rr < 1) {
+        const k = 1 - rr * rr;
+        h -= BOWL_DEPTH_M * k * k;
+      }
+      const lip = Math.exp(-Math.pow(((rr - 1) * R) / 5, 2));
+      h += lip * 0.7;
+      out.h = h;
+      if (rr < 0.97) {
+        out.tone = WideTone.Bowl;
+        out.shade = rr;
+        out.drag = 1.04;
+      } else {
+        out.tone = WideTone.Rim;
+        out.shade = lip;
+        out.drag = 0.94;
+        out.grip = 1.12;
+      }
+      break;
+    }
+    case 'boulder_garden': {
+      const roll = 0.8 * Math.sin(x * 0.035 + d * 0.05) * Math.cos(d * 0.031 + x * 0.011);
+      out.h = u * u * 0.8 + roll * fade;
+      const cell = hash2D(Math.floor(x / 14), Math.floor(d / 14) + 40);
+      out.tone = cell > 0.72 ? WideTone.Rubble : WideTone.Plain;
+      out.shade = cell;
+      break;
+    }
+    case 'lakebed_sweep': {
+      // Glassy cracked playa; a soft mud fringe on the inside of the bend punishes over-cutting
+      out.h = Math.pow(u, 6) * 3.2;
+      const inside = Math.sign(d) === (slice.featSign ?? 0) && u > 0.72;
+      if (inside) {
+        out.tone = WideTone.Mud;
+        out.shade = smooth01((u - 0.72) / 0.1);
+        out.drag = lerp(0.9, 1.3, out.shade * fade + (1 - fade) * 0.25);
+        out.grip = 0.86;
+      } else {
+        out.tone = WideTone.Playa;
+        // Polygon crack network (jittered grid lines)
+        const cx = x / 9 + 0.35 * Math.sin(d * 0.21);
+        const cz = d / 9 + 0.35 * Math.sin(x * 0.19);
+        const fx = Math.abs(cx - Math.round(cx));
+        const fz = Math.abs(cz - Math.round(cz));
+        out.shade = Math.min(fx, fz) < 0.07 ? 1 : 0;
+        out.drag = 0.9;
+        out.grip = 0.84;
+      }
+      break;
+    }
+    case 'island_split': {
+      const a = x - len * 0.5;
+      const ih = islandHeightAt(a, d, len, halfW);
+      out.h = u * u * 0.6 + ih;
+      if (ih > 0.4) {
+        const top = islandTopHeight(a, len);
+        const onFace = ih < top - 0.6;
+        out.tone = onFace ? WideTone.IslandCliff : WideTone.IslandTop;
+        out.shade = top / ISLAND_HEIGHT_M;
+      }
+      break;
+    }
+    case 'funnel_narrows': {
+      // Shallow V in the wide part so pods drift to the middle; chevrons point at the gate
+      const wide = 1 - smooth01((p - FUNNEL_SQUEEZE_START) / (FUNNEL_SQUEEZE_END - FUNNEL_SQUEEZE_START));
+      out.h = u * u * (0.5 + 2.4 * wide * fade);
+      const chev = Math.floor((x + Math.abs(d) * 0.8) / 12) % 2 === 0;
+      if (u > 0.7 && chev) out.tone = WideTone.Chevron;
+      break;
+    }
+  }
+  return out;
+}
+
+/** Surface drag/grip multipliers for a pod on a wide-open element (1/1 elsewhere). */
+export function getWideOpenSurface(slice: SampledSlice, lateral: number, along: number): { drag: number; grip: number } {
+  if (!isWideOpenFeature(slice.feature)) return { drag: 1, grip: 1 };
+  const s = sampleWideFloor(slice, slice.distance + along, lateral, slice.canyonWidth * 0.5);
+  return { drag: s.drag, grip: s.grip };
+}
+
+/** Funnel Narrows corridor width at fraction `p` of the span. */
+function funnelWidth(baseWidth: number, p: number): number {
+  const t = smooth01((p - FUNNEL_SQUEEZE_START) / (FUNNEL_SQUEEZE_END - FUNNEL_SQUEEZE_START));
+  return lerp(baseWidth, Math.min(baseWidth, FUNNEL_GATE_WIDTH_M), t);
 }
 
 export interface CheckpointMarkerData {
@@ -1047,6 +1317,47 @@ export class TrackBuilder {
             sl.center.addScaledVector(sl.right, -side * bulge * 0.5);
           }
         }
+      } else if (isWideOpenFeature(feat)) {
+        const start = i;
+        while (i < this.slices.length && this.slices[i].feature === feat) i++;
+        const end = i - 1;
+        const d0 = this.slices[start].distance;
+        const d1 = this.slices[end].distance;
+        const len = Math.max(1, d1 - d0);
+        // Lakebed Sweep: the tangent turns toward the inside of the bend
+        const ts = this.slices[start].tangent;
+        const te = this.slices[end].tangent;
+        const rm = this.slices[Math.floor((start + end) / 2)].right;
+        const turn = (te.x - ts.x) * rm.x + (te.z - ts.z) * rm.z;
+        const insideSign = turn > 0 ? 1 : -1;
+        const bowlR = bowlArenaRadius(len);
+        for (let k = start; k <= end; k++) {
+          const sl = this.slices[k];
+          const x = sl.distance - d0;
+          sl.featSpanStart = d0;
+          sl.featSpanEnd = d1;
+          if (feat === 'lakebed_sweep') {
+            sl.featSign = insideSign;
+          } else if (feat === 'bowl_arena') {
+            // Round arena: the walls bulge out around the bowl, leaving a clear rim lane
+            const a = x - len * 0.5;
+            const outer = bowlR + BOWL_RIM_LANE_M;
+            const arenaHalf = a * a < outer * outer ? Math.sqrt(outer * outer - a * a) : 0;
+            sl.canyonWidth = Math.max(sl.canyonWidth, arenaHalf * 2);
+          } else if (feat === 'funnel_narrows') {
+            sl.canyonWidth = funnelWidth(sl.canyonWidth, x / len);
+          }
+        }
+        if (feat === 'funnel_narrows') {
+          // Keep the gate tight for a while after the span, then let it open back up gently
+          const gateW = this.slices[end].canyonWidth;
+          for (let k = end + 1; k < this.slices.length; k++) {
+            const sl = this.slices[k];
+            const t = (sl.distance - d1) / 70;
+            if (t >= 1) break;
+            sl.canyonWidth = Math.min(sl.canyonWidth, lerp(gateW, sl.canyonWidth, smooth01(t)));
+          }
+        }
       } else if (feat === 'step_up' || feat === 'terrace_hill') {
         const start = i;
         while (i < this.slices.length && this.slices[i].feature === feat) i++;
@@ -1247,7 +1558,8 @@ export class TrackBuilder {
   }
 
   private buildTerrainMesh(): void {
-    const lateralSteps = 32;
+    // Wide-open elements need a finer lateral grid; every other map keeps the original 32 steps
+    const lateralSteps = this.slices.some((sl) => isWideOpenFeature(sl.feature)) ? 96 : 32;
     const cols = lateralSteps + 1;
     const rows = this.slices.length;
 
@@ -1289,6 +1601,9 @@ export class TrackBuilder {
     const colBlackIce = new THREE.Color(TRACK_FEATURE_COLORS.blackIce);
     const colBlackIceSheen = new THREE.Color(TRACK_FEATURE_COLORS.blackIceSheen);
     const colKickerStripe = new THREE.Color(TRACK_FEATURE_COLORS.kickerStripe);
+    const colPlaya = new THREE.Color(TRACK_FEATURE_COLORS.playa);
+    const colPlayaCrack = new THREE.Color(TRACK_FEATURE_COLORS.playaCrack);
+    const colLakeMud = new THREE.Color(TRACK_FEATURE_COLORS.lakeMud);
     const tmpCol = new THREE.Color();
 
     const viaductBlend = new Float32Array(rows);
@@ -1668,6 +1983,50 @@ export class TrackBuilder {
               tmpCol.copy(band ? colDuneTrough : colDuneCrest).lerp(colGroove, 0.35).lerp(colDirtEdge, uFloor * 0.4);
             } else {
               tmpCol.copy(colGroove).lerp(colDirtEdge, Math.pow(uFloor, 1.3));
+            }
+          } else if (isWideOpenFeature(s.feature)) {
+            const wf = sampleWideFloor(s, s.distance, d, halfW);
+            wy += wf.h + bank + noise * 0.08;
+            switch (wf.tone) {
+              case WideTone.Bank:
+                tmpCol.copy(colDirtEdge).lerp(colDuneCrest, wf.shade * 0.5);
+                break;
+              case WideTone.WetChannel:
+                tmpCol.copy(colSiltBog).lerp(colWaterBed, 0.22 * (1 - wf.shade)).lerp(colGroove, 0.15);
+                break;
+              case WideTone.FirmChannel:
+                tmpCol.copy(colSandstone).lerp(colDuneCrest, 0.35 * (1 - wf.shade));
+                break;
+              case WideTone.Dune:
+                tmpCol.copy(colDuneTrough).lerp(colDuneCrest, smooth01((wf.shade - 0.25) / 0.6));
+                break;
+              case WideTone.Bowl:
+                tmpCol.copy(colScreeDark).lerp(colGroove, 0.35 + wf.shade * 0.45);
+                break;
+              case WideTone.Rim:
+                tmpCol.copy(colSandstone).lerp(colGroove, 0.2);
+                if (wf.shade > 0.5 && Math.floor((s.distance + d) / 7) % 2 === 0) tmpCol.lerp(colCliffRim, 0.6);
+                break;
+              case WideTone.Playa:
+                tmpCol.copy(wf.shade > 0.5 ? colPlayaCrack : colPlaya).lerp(colDirtEdge, Math.pow(uFloor, 6) * 0.6);
+                break;
+              case WideTone.Mud:
+                tmpCol.copy(colPlaya).lerp(colLakeMud, wf.shade);
+                break;
+              case WideTone.IslandTop:
+                tmpCol.copy(colSandstone).lerp(colTerra, 0.25);
+                break;
+              case WideTone.IslandCliff:
+                tmpCol.copy(colTerra).lerp(colWallStrata, 0.4);
+                break;
+              case WideTone.Chevron:
+                tmpCol.copy(colCliffRim).lerp(colGroove, 0.25);
+                break;
+              case WideTone.Rubble:
+                tmpCol.copy(colScreeDark).lerp(colGroove, 0.4);
+                break;
+              default:
+                tmpCol.copy(colGroove).lerp(colDirtEdge, Math.pow(uFloor, 1.3));
             }
           } else if (s.feature === 'kicker_ramp') {
             wy += (s.stepOffset ?? 0) + uFloor * uFloor * 0.45 + bank;
@@ -2818,6 +3177,7 @@ export class TrackBuilder {
     this.buildAnimatedWaterAndHazardRibbons();
     this.buildPillarSlalomProps();
     this.buildHalfRockBarriers();
+    this.buildWideOpenProps();
     this.buildDebrisFields();
   }
 
@@ -3066,6 +3426,216 @@ export class TrackBuilder {
       col.offsetHSL(0, 0, shadeJitter);
     }
     collector.colors[variant].push(col);
+  }
+
+  /** Index of the first slice at or after track distance `dist` (searching from `from`). */
+  private sliceIndexAtDistance(dist: number, from: number): number {
+    let k = Math.max(0, from);
+    while (k < this.slices.length - 1 && this.slices[k + 1].distance <= dist) k++;
+    return k;
+  }
+
+  /** World position on a slice at lateral offset `d`, with y snapped to the built terrain. */
+  private groundPointOnSlice(s: SampledSlice, d: number): THREE.Vector3 {
+    const wx = s.center.x + s.right.x * d;
+    const wz = s.center.z + s.right.z * d;
+    const wy = this.sampleGround(wx, s.center.y + 20, wz).groundY;
+    return new THREE.Vector3(wx, wy, wz);
+  }
+
+  private pushBoulder(p: THREE.Vector3, radius: number, height: number, seed: number, colorHex: number): void {
+    this.pushRockInstance(
+      Math.floor(hash2D(seed, 3) * 3) % 3,
+      new THREE.Vector3(p.x, p.y + height * 0.36 - 0.8, p.z),
+      new THREE.Euler((hash2D(seed, 5) - 0.5) * 0.3, hash2D(seed, 7) * Math.PI * 2, (hash2D(seed, 11) - 0.5) * 0.3),
+      new THREE.Vector3(
+        radius * (1.0 + hash2D(seed, 13) * 0.25),
+        height * 0.65,
+        radius * (1.0 + hash2D(seed, 17) * 0.25)
+      ),
+      colorHex,
+      (hash2D(seed, 19) - 0.5) * 0.1
+    );
+  }
+
+  /**
+   * Staggered boulder rows for forced slaloms. Each row is a wall of touching boulders broken by
+   * ~15m gates; neighbouring rows put their gates half a period apart (plus jitter and a varying
+   * period), so there is no straight line through the field — the pod has to weave.
+   */
+  private buildSlalomField(
+    start: number,
+    end: number,
+    opts: {
+      seed: number;
+      rowSpacing: number;
+      periodMin: number;
+      periodMax: number;
+      gap: number;
+      boulderR: number;
+      edgeMargin: number;
+      firstRow: number;
+      lastRowFromEnd: number;
+      accept: (a: number, d: number, len: number) => boolean;
+      bigBoulderChance: number;
+    }
+  ): void {
+    const pal = BIOME_PALETTES[this.biome];
+    const d0 = this.slices[start].distance;
+    const len = Math.max(1, this.slices[end].distance - d0);
+    let k = start;
+    let row = 0;
+    for (let x = opts.firstRow; x <= len - opts.lastRowFromEnd; x += opts.rowSpacing, row++) {
+      k = this.sliceIndexAtDistance(d0 + x, k);
+      const s = this.slices[k];
+      const halfW = s.canyonWidth * 0.5 - opts.edgeMargin;
+      const a = x - len * 0.5;
+      const period = lerp(opts.periodMin, opts.periodMax, hash2D(row, opts.seed));
+      const offset = (row % 2) * period * 0.5 + (hash2D(row * 7 + 3, opts.seed) - 0.5) * period * 0.3;
+      const jMin = Math.floor((-halfW - offset) / period) - 1;
+      const jMax = Math.ceil((halfW - offset) / period) + 1;
+      for (let j = jMin; j < jMax; j++) {
+        const segA = offset + j * period + opts.gap * 0.5;
+        const segB = offset + (j + 1) * period - opts.gap * 0.5;
+        const segLen = segB - segA;
+        const n = Math.max(1, Math.round(segLen / (opts.boulderR * 2)));
+        const spacing = segLen / n;
+        const seedBase = row * 131 + j * 17 + opts.seed * 1000;
+        const big = hash2D(seedBase, 23) < opts.bigBoulderChance;
+        if (big) {
+          // One house-sized boulder fills the whole segment
+          const d = (segA + segB) * 0.5;
+          if (Math.abs(d) > halfW || !opts.accept(a, d, len)) continue;
+          const radius = segLen * 0.5 + 0.8;
+          const height = 13 + hash2D(seedBase, 29) * 6;
+          const pt = this.groundPointOnSlice(s, d);
+          this.pushBoulder(pt, radius * 0.95, height, seedBase, pal.terra);
+          this.registerObstacle({ x: pt.x, y: pt.y, z: pt.z, radius, height });
+          continue;
+        }
+        for (let m = 0; m < n; m++) {
+          const d = segA + spacing * (m + 0.5);
+          if (Math.abs(d) > halfW || !opts.accept(a, d, len)) continue;
+          // Overlapping collision circles so a pod can never squeeze between two boulders
+          const radius = spacing * 0.5 + 0.9;
+          const height = 7.5 + hash2D(seedBase + m, 31) * 5;
+          const pt = this.groundPointOnSlice(s, d);
+          this.pushBoulder(pt, radius * 0.92, height, seedBase + m * 3, pal.terra);
+          this.registerObstacle({ x: pt.x, y: pt.y, z: pt.z, radius, height });
+        }
+      }
+    }
+  }
+
+  private buildWideOpenProps(): void {
+    const pal = BIOME_PALETTES[this.biome];
+    let i = 0;
+    while (i < this.slices.length) {
+      const feat = this.slices[i].feature;
+      if (!isWideOpenFeature(feat)) {
+        i++;
+        continue;
+      }
+      const start = i;
+      while (i < this.slices.length && this.slices[i].feature === feat) i++;
+      const end = i - 1;
+      const d0 = this.slices[start].distance;
+      const len = Math.max(1, this.slices[end].distance - d0);
+
+      if (feat === 'bowl_arena') {
+        const R = bowlArenaRadius(len);
+        this.buildSlalomField(start, end, {
+          seed: 7,
+          rowSpacing: 34,
+          periodMin: 46,
+          periodMax: 54,
+          gap: 15,
+          boulderR: 5.5,
+          edgeMargin: 4,
+          firstRow: len * 0.5 - R * 0.8,
+          lastRowFromEnd: len * 0.5 - R * 0.8,
+          accept: (a, d) => Math.hypot(a, d) < R * 0.84,
+          bigBoulderChance: 0.12,
+        });
+      } else if (feat === 'boulder_garden') {
+        this.buildSlalomField(start, end, {
+          seed: 3,
+          rowSpacing: 38,
+          periodMin: 44,
+          periodMax: 58,
+          gap: 15,
+          boulderR: 5.0,
+          edgeMargin: 3,
+          firstRow: 40,
+          lastRowFromEnd: 40,
+          accept: () => true,
+          bigBoulderChance: 0.22,
+        });
+      } else if (feat === 'island_split') {
+        // Rock skirt along both cliff sides of the mesa (solid to pods in the side lanes,
+        // but low enough that pods up on the mesa top pass over it)
+        const la = len * 0.4;
+        let k = start;
+        for (let a = -la; a <= la; a += 4.5) {
+          k = this.sliceIndexAtDistance(d0 + len * 0.5 + a, k);
+          const s = this.slices[k];
+          const halfW = s.canyonWidth * 0.5;
+          const iw = islandHalfWidth(a, len, halfW);
+          const top = islandHeightAt(a, 0, len, halfW);
+          if (iw < 6 || top < 2.0) continue;
+          for (const side of [-1, 1]) {
+            const laneP = this.groundPointOnSlice(s, side * (iw + 4));
+            const d = side * (iw - 1.2);
+            const wx = s.center.x + s.right.x * d;
+            const wz = s.center.z + s.right.z * d;
+            // Tall enough to stop a pod in the lane, low enough that a pod on the mesa top passes over
+            const height = top + 0.3;
+            const seed = Math.round(a * 3) * 7 + (side > 0 ? 1 : 0);
+            this.pushBoulder(new THREE.Vector3(wx, laneP.y, wz), 3.6, height, seed, pal.terra);
+            this.registerObstacle({ x: wx, y: laneP.y, z: wz, radius: 3.0, height });
+          }
+        }
+      } else if (feat === 'funnel_narrows') {
+        // Stone gate where the funnel closes, plus boulders that punish a late, central approach
+        const gateK = this.sliceIndexAtDistance(d0 + len * FUNNEL_SQUEEZE_END, start);
+        const g = this.slices[gateK];
+        const gHalf = g.canyonWidth * 0.5;
+        const yaw = Math.atan2(-g.tangent.x, -g.tangent.z);
+        for (const side of [-1, 1]) {
+          const pt = this.groundPointOnSlice(g, side * (gHalf + 2.5));
+          this.pushRockInstance(
+            side > 0 ? 1 : 2,
+            new THREE.Vector3(pt.x, pt.y + 12, pt.z),
+            new THREE.Euler(0, yaw + side * 0.4, 0),
+            new THREE.Vector3(5.5, 20, 5.5),
+            pal.terra,
+            -0.05
+          );
+          this.registerObstacle({ x: pt.x, y: pt.y, z: pt.z, radius: 4.2, height: 32 });
+        }
+        const lintel = this.groundPointOnSlice(g, 0);
+        this.pushRockInstance(
+          0,
+          new THREE.Vector3(lintel.x, g.center.y + 28, lintel.z),
+          new THREE.Euler(0, yaw + Math.PI * 0.5, 0.06),
+          new THREE.Vector3(4.5, 3.2, gHalf + 9),
+          pal.terra,
+          -0.08
+        );
+        const blockers: Array<[number, number, number]> = [
+          [0.6, 0, 6.5],
+          [0.7, -15, 5.5],
+          [0.7, 15, 5.5],
+        ];
+        for (const [fp, dd, r] of blockers) {
+          const k = this.sliceIndexAtDistance(d0 + len * fp, start);
+          const pt = this.groundPointOnSlice(this.slices[k], dd);
+          const height = 11;
+          this.pushBoulder(pt, r, height, Math.round(fp * 100 + dd), pal.terra);
+          this.registerObstacle({ x: pt.x, y: pt.y, z: pt.z, radius: r, height });
+        }
+      }
+    }
   }
 
   private buildDebrisFields(): void {

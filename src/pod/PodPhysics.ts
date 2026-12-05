@@ -8,7 +8,7 @@ import type {
   WreckImpactInfo,
 } from '../types';
 import type { TrackBuilder } from '../world/TrackBuilder';
-import { isOverCrevasseCrack } from '../world/TrackBuilder';
+import { getWideOpenSurface, isOverCrevasseCrack, isWideOpenFeature } from '../world/TrackBuilder';
 import { getHullPerformanceScale, getModificationById, POD_CONFIG } from './PodConfig';
 
 export interface PhysicsStateSnapshot {
@@ -816,6 +816,13 @@ export class PodPhysics {
       } else if (currentFeature === 'cliff_shelf') {
         terrainDragMult = 0.97;
         terrainGripMult = 1.1;
+      } else if (isWideOpenFeature(currentFeature)) {
+        // Wide-open elements: surface depends on where you are (wet vs firm channels, dune
+        // crests vs soft valleys, bowl rim, playa vs mud fringe)
+        const along = relSliceX * nearestSlice.tangent.x + relSliceZ * nearestSlice.tangent.z;
+        const surf = getWideOpenSurface(nearestSlice, sliceLatDist, along);
+        terrainDragMult = surf.drag;
+        terrainGripMult = surf.grip;
       } else if (currentFeature === 'silt_trench') {
         const ribbonCenter = Math.sin(nearestSlice.distance * 0.045) * nearestSlice.canyonWidth * 0.21;
         if (Math.abs(sliceLatDist - ribbonCenter) > 5.0) {
