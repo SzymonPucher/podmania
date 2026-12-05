@@ -5,8 +5,10 @@ import {
   computeSurfaceBaseColor,
   getBiomeSurfaceIrradiance,
   getSiltRibbonCenter,
+  getThermalStreamCenter,
   HAZARD_CORE_U,
   SILT_RIBBON_HALF_WIDTH,
+  THERMAL_STREAM_HALF_WIDTH,
   type SurfaceSampleContext,
 } from '../world/BiomeTextures';
 import { getHullMalfunctionTier } from './PodConfig';
@@ -116,6 +118,16 @@ export function computeSurfaceDebrisProfile(
 
     case 'water_ford':
       return { dustMultiplier: 0, scaleMultiplier: 0, waterSpray: true };
+
+    case 'thermal_stream': {
+      const streamCenter = getThermalStreamCenter(distance, halfW);
+      return Math.abs(lateralOffset - streamCenter) <= THERMAL_STREAM_HALF_WIDTH
+        ? { dustMultiplier: 0, scaleMultiplier: 0, waterSpray: true }
+        : makeSurfaceDebrisProfile(0.45, 0.8);
+    }
+
+    case 'catwalk_overpass':
+      return makeSurfaceDebrisProfile(0.55 * biomeBase, 0.88);
 
     case 'double_apex':
     case 'funnel_squeeze':

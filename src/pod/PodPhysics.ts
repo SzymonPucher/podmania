@@ -9,13 +9,18 @@ import type {
 } from '../types';
 import type { TrackBuilder } from '../world/TrackBuilder';
 import {
+  CATWALK_DECK_HEIGHT_M,
+  getChicaneApronFactor,
   getWideOpenSurface,
+  getWindShearGust,
+  gravelTrapFactor,
   isGlideValleyFloor,
   isHelixDeck,
-  isOverCrevasseCrack,
-  gravelTrapFactor,
+  isRhythmDoubleTrough,
   isWideOpenFeature,
+  MAGMA_WALL_HEAT_RANGE_M,
 } from '../world/TrackBuilder';
+import { getThermalStreamCenter, THERMAL_STREAM_HALF_WIDTH } from '../world/BiomeTextures';
 import { getHullPerformanceScale, getModificationById, POD_CONFIG } from './PodConfig';
 
 export interface PhysicsStateSnapshot {
@@ -23,9 +28,6 @@ export interface PhysicsStateSnapshot {
   yaw: number;
   pitch: number;
 }
-
-/** Crevasse Field: below this speed (≈108 km/h) a grounded pod snags on each crack it crosses. */
-const CREVASSE_MIN_SKIM_SPEED_MS = 30;
 
 export class PodPhysics {
   public readonly state: PodTelemetry;
@@ -74,8 +76,6 @@ export class PodPhysics {
   private wallBounceCooldown = 0;
   private wallGripGraceTimer = 0;
   private wallSlideFxCooldown = 0;
-  /** Crevasse Field: true while the pod is over a crack it has already snagged on. */
-  private inCrevasseCrack = false;
 
   private readonly tmpForward = new THREE.Vector3();
   private readonly tmpRight = new THREE.Vector3();
@@ -225,7 +225,6 @@ export class PodPhysics {
     s.enginesOffTime = 0;
     s.coastReady = false;
     s.landingBoost = 0;
-    this.inCrevasseCrack = false;
     s.airborneOverload = false;
     s.timeToImpact = Infinity;
     s.hullIntegrity = 100;
@@ -712,9 +711,7 @@ export class PodPhysics {
         currentFeature === 'crosswind_zone' ||
         currentFeature === 'cliff_shelf' ||
         currentFeature === 'sinkhole_field' ||
-        currentFeature === 'crevasse_field' ||
         currentFeature === 'knife_ridge' ||
-        currentFeature === 'step_up' ||
         (currentFeature === 'tilted_slab' && nearestSlice.shelfOpenSign !== undefined)) &&
         s.pos.y < nearestSlice.center.y - 20.0);
     if (
@@ -731,47 +728,24 @@ export class PodPhysics {
       }
     }
 
-    // Lateral crosswind gusts
+    // Lateral crosswind gusts (steady crosswind_zone + alternating wind_shear slots)
     if (currentFeature === 'crosswind_zone' && driveEnabled) {
       const gustAccel = 11.5 * (nearestSlice.windDir ?? 1);
       s.vel.x += nearestSlice.right.x * gustAccel * dt;
       s.vel.z += nearestSlice.right.z * gustAccel * dt;
-    }
-
-    // Crevasse Field: fast pods skim over the cracks; slow pods drop a nose in and snag hard
-    if (currentFeature === 'crevasse_field') {
-      const along =
-        relSliceX * nearestSlice.tangent.x + relSliceZ * nearestSlice.tangent.z;
-      const overCrack = isOverCrevasseCrack(nearestSlice, sliceLatDist, along);
-      if (
-        overCrack &&
-        !this.inCrevasseCrack &&
-        driveEnabled &&
-        s.isGrounded &&
-        horizSpeed < CREVASSE_MIN_SKIM_SPEED_MS
-      ) {
-        const dmg = THREE.MathUtils.clamp(14 + (CREVASSE_MIN_SKIM_SPEED_MS - horizSpeed) * 0.6, 14, 30);
-        s.hullIntegrity = Math.max(0, s.hullIntegrity - dmg);
-        s.vel.x *= 0.45;
-        s.vel.z *= 0.45;
-        s.vel.y = Math.max(s.vel.y, 3.0);
-        s.lastLandingEvent = 'hard_impact';
-        s.lastLandingDamage = dmg;
-        if (s.hullIntegrity <= 0 && wreckCause === null) {
-          wreckCause = 'ground_impact';
-          wreckImpactSpeed = horizSpeed;
-        }
+    } else if (currentFeature === 'wind_shear' && driveEnabled) {
+      const along = relSliceX * nearestSlice.tangent.x + relSliceZ * nearestSlice.tangent.z;
+      const gustAccel = getWindShearGust(nearestSlice, along);
+      if (gustAccel !== 0) {
+        s.vel.x += nearestSlice.right.x * gustAccel * dt;
+        s.vel.z += nearestSlice.right.z * gustAccel * dt;
       }
-      this.inCrevasseCrack = overCrack;
-    } else {
-      this.inCrevasseCrack = false;
     }
 
     // Cross-slope gravity on tilted floors: pulls grounded pods toward the low side
     if (
       (currentFeature === 'tilted_slab' ||
         currentFeature === 'camber_twist' ||
-        currentFeature === 'reverse_camber_crest' ||
         nearestSlice.variant === 'rim_road' ||
         currentFeature === 'banked_corkscrew') &&
       s.isGrounded &&
@@ -829,15 +803,83 @@ export class PodPhysics {
         // Black ice: glassy, low drag, very little lateral grip — the pod keeps sliding wide
         terrainDragMult = nearestSlice.variant === 'frozen_waterfall' ? 0.8 : 0.85;
         terrainGripMult = nearestSlice.variant === 'frozen_waterfall' ? 0.5 : 0.42;
-      } else if (currentFeature === 'mogul_field') {
-        terrainDragMult = 1.08;
-        terrainGripMult = 0.92;
-      } else if (currentFeature === 'pressure_ridges') {
-        terrainDragMult = 0.92;
-        terrainGripMult = 0.82;
       } else if (currentFeature === 'cliff_shelf') {
         terrainDragMult = 0.97;
         terrainGripMult = 1.1;
+      } else if (currentFeature === 'rhythm_doubles') {
+        const along = relSliceX * nearestSlice.tangent.x + relSliceZ * nearestSlice.tangent.z;
+        if (isRhythmDoubleTrough(nearestSlice, along)) {
+          terrainDragMult = 2.2;
+          terrainGripMult = 0.85;
+        } else {
+          terrainDragMult = 0.96;
+          terrainGripMult = 1.05;
+        }
+      } else if (currentFeature === 'catwalk_overpass') {
+        if (s.pos.y > nearestSlice.center.y + CATWALK_DECK_HEIGHT_M * 0.55) {
+          terrainDragMult = 0.88;
+          terrainGripMult = 1.3;
+        } else {
+          terrainDragMult = 1.38;
+          terrainGripMult = 0.88;
+        }
+      } else if (currentFeature === 'split_grip_curve') {
+        // Inside half: glassy black ice; outside half: high-grip basalt (smooth 2m seam)
+        const iceSide = nearestSlice.featSign ?? 1;
+        const iceBlend = THREE.MathUtils.clamp(0.5 + (sliceLatDist * iceSide) / 2.0, 0, 1);
+        terrainDragMult = THREE.MathUtils.lerp(1.08, 0.85, iceBlend);
+        terrainGripMult = THREE.MathUtils.lerp(1.38, 0.4, iceBlend);
+      } else if (currentFeature === 'thermal_stream') {
+        const streamCenter = getThermalStreamCenter(
+          nearestSlice.distance,
+          nearestSlice.canyonWidth * 0.5
+        );
+        if (Math.abs(sliceLatDist - streamCenter) <= THERMAL_STREAM_HALF_WIDTH) {
+          terrainDragMult = 1.28;
+          terrainGripMult = 0.88;
+          const coolDelta = 32.0 * coolRateMult * dt;
+          s.heatLeft = Math.max(0, s.heatLeft - coolDelta);
+          s.heatRight = Math.max(0, s.heatRight - coolDelta);
+          if (s.overheatedLeft && s.heatLeft <= POD_CONFIG.overheatRecoverThreshold) {
+            s.overheatedLeft = false;
+          }
+          if (s.overheatedRight && s.heatRight <= POD_CONFIG.overheatRecoverThreshold) {
+            s.overheatedRight = false;
+          }
+        } else {
+          terrainDragMult = 0.92;
+          terrainGripMult = 1.05;
+          const soak = 18.0 * heatRateMult * dt;
+          s.heatLeft = Math.min(100, s.heatLeft + soak);
+          s.heatRight = Math.min(100, s.heatRight + soak);
+        }
+      } else if (currentFeature === 'magma_wall_bend') {
+        terrainDragMult = 0.94;
+        terrainGripMult = 1.08;
+        const magmaSide = nearestSlice.featSign ?? 1;
+        const distWall = nearestSlice.canyonWidth * 0.5 - sliceLatDist * magmaSide;
+        if (distWall < MAGMA_WALL_HEAT_RANGE_M) {
+          const uProx = THREE.MathUtils.clamp(1 - distWall / MAGMA_WALL_HEAT_RANGE_M, 0, 1);
+          const prox = uProx * uProx * (3 - 2 * uProx);
+          // Heat the turbine closer to the glowing magma wall much faster than the outer one
+          const rightTowardWall =
+            this.tmpRight.x * (nearestSlice.right.x * magmaSide) +
+            this.tmpRight.z * (nearestSlice.right.z * magmaSide);
+          const nearHeat = 26.0 * prox * heatRateMult * dt;
+          const farHeat = 9.0 * prox * heatRateMult * dt;
+          if (rightTowardWall >= 0) {
+            s.heatRight = Math.min(100, s.heatRight + nearHeat);
+            s.heatLeft = Math.min(100, s.heatLeft + farHeat);
+          } else {
+            s.heatLeft = Math.min(100, s.heatLeft + nearHeat);
+            s.heatRight = Math.min(100, s.heatRight + farHeat);
+          }
+        }
+      } else if (currentFeature === 'chicane_apron') {
+        const along = relSliceX * nearestSlice.tangent.x + relSliceZ * nearestSlice.tangent.z;
+        const trap = getChicaneApronFactor(nearestSlice, sliceLatDist, along);
+        terrainDragMult = THREE.MathUtils.lerp(0.94, 2.5, trap);
+        terrainGripMult = THREE.MathUtils.lerp(1.25, 0.65, trap);
       } else if (isWideOpenFeature(currentFeature)) {
         // Wide-open elements: surface depends on where you are (wet vs firm channels, dune
         // crests vs soft valleys, bowl rim, playa vs mud fringe)
@@ -871,13 +913,6 @@ export class PodPhysics {
         const trap = gravelTrapFactor(absSliceLatFrac);
         terrainDragMult = THREE.MathUtils.lerp(0.97, 2.4, trap);
         terrainGripMult = THREE.MathUtils.lerp(1.05, 0.7, trap);
-      } else if (currentFeature === 'sand_berm_chicane') {
-        // Packed sand: a little draggy, but the berms hold a line well
-        terrainDragMult = 1.05;
-        terrainGripMult = 1.12;
-      } else if (currentFeature === 'riverbed_meander') {
-        terrainDragMult = 1.03;
-        terrainGripMult = 1.0;
       } else if (currentFeature === 'asymmetric_fork') {
         if (sliceLatDist < -4.0) {
           terrainDragMult = 0.86;

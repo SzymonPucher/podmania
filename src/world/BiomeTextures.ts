@@ -267,6 +267,7 @@ export const TRACK_FEATURE_COLORS = {
 } as const;
 
 export const SILT_RIBBON_HALF_WIDTH = 4.8;
+export const THERMAL_STREAM_HALF_WIDTH = 3.6;
 export const HAZARD_CORE_U = 0.42;
 export const ASYM_FORK_DIVIDER_X = -3.5;
 
@@ -319,6 +320,10 @@ export function getSinkholeFactor(
 
 export function getSiltRibbonCenter(distance: number, halfW: number): number {
   return Math.sin(distance * 0.045) * halfW * 0.42;
+}
+
+export function getThermalStreamCenter(distance: number, halfW: number): number {
+  return Math.sin(distance * 0.022) * halfW * 0.45;
 }
 
 export interface SurfaceSampleContext {
@@ -432,6 +437,29 @@ export function computeSurfaceBaseColor(
       target
         .setHex(TRACK_FEATURE_COLORS.waterBed)
         .lerp(_tmpSurfLerp.setHex(TRACK_FEATURE_COLORS.waterEdge), 0.35);
+      break;
+    case 'thermal_stream': {
+      const streamCenter = getThermalStreamCenter(ctx.distance, halfW);
+      if (Math.abs(ctx.lateralOffset - streamCenter) <= THERMAL_STREAM_HALF_WIDTH) {
+        target
+          .setHex(TRACK_FEATURE_COLORS.waterBed)
+          .lerp(_tmpSurfLerp.setHex(TRACK_FEATURE_COLORS.waterEdge), 0.35);
+      } else {
+        target
+          .setHex(TRACK_FEATURE_COLORS.hazardLedge)
+          .lerp(_tmpSurfLerp.setHex(pal.terra), 0.22);
+      }
+      break;
+    }
+    case 'magma_wall_bend':
+      target
+        .setHex(TRACK_FEATURE_COLORS.hazardLedge)
+        .lerp(_tmpSurfLerp.setHex(pal.groove), 0.35);
+      break;
+    case 'chicane_apron':
+      target
+        .setHex(0x8a8378)
+        .lerp(_tmpSurfLerp.setHex(TRACK_FEATURE_COLORS.screeDark), 0.25);
       break;
     case 'ridge_split':
       target.setHex(pal.groove).lerp(_tmpSurfLerp.setHex(pal.dirtEdge), uFloor);

@@ -55,9 +55,9 @@ export const DEV_ELEMENT_PROVING_GROUNDS: MapDefinition = {
 export const DEV_TERRAIN_GAUNTLET: MapDefinition = {
   id: 'dev_terrain_gauntlet',
   name: 'Terrain Gauntlet',
-  subtitle: 'Dev • 12 shape & physics elements (proposal v2)',
+  subtitle: 'Dev • 12 shape & physics elements',
   description:
-    'Developer test track running through Humpback Crest, Compression Dip, Mogul Field, Pressure Ridges, Camber Twist, Tilted Slab, Knife-Edge Ridge, Canyon Pinch Chicane, Crevasse Field, Crater Crossing, Step-Up Ledges and Rolling Terrace Hill.',
+    'Developer test track running through Humpback Crest, Compression Dip, Over-Under Catwalk, Alternating Wind-Shear Slots, Camber Twist, Tilted Slab, Knife-Edge Ridge, Canyon Pinch Chicane, Low-Overhang Gate, Crater Crossing, Motocross Rhythm Doubles and Barrier Hurdle.',
   playable: false,
   difficulty: 'hard',
   biome: 'badlands',
@@ -75,83 +75,81 @@ export const DEV_TERRAIN_GAUNTLET: MapDefinition = {
     { pos: [20, 0, -510], canyonWidth: 28, wallHeight: 28, bankingDeg: 0, feature: 'compression_dip' },
     { pos: [30, 0, -600], canyonWidth: 30, wallHeight: 26, bankingDeg: 0, feature: 'normal' },
 
-    // Mogul Field
-    { pos: [40, -2, -690], canyonWidth: 40, wallHeight: 24, bankingDeg: 0, feature: 'mogul_field' },
-    { pos: [50, -4, -780], canyonWidth: 42, wallHeight: 24, bankingDeg: 0, feature: 'mogul_field' },
-    { pos: [55, -6, -870], canyonWidth: 40, wallHeight: 24, bankingDeg: 0, feature: 'mogul_field' },
-    { pos: [55, -6, -960], canyonWidth: 30, wallHeight: 26, bankingDeg: 0, feature: 'normal', checkpoint: true },
+    // Over-Under Catwalk: narrow elevated center beam above a rough lower canyon floor
+    { pos: [40, -2, -690], canyonWidth: 34, wallHeight: 26, bankingDeg: 0, feature: 'catwalk_overpass' },
+    { pos: [50, -4, -790], canyonWidth: 34, wallHeight: 26, bankingDeg: 0, feature: 'catwalk_overpass' },
+    { pos: [55, -6, -890], canyonWidth: 34, wallHeight: 26, bankingDeg: 0, feature: 'catwalk_overpass' },
+    { pos: [55, -6, -990], canyonWidth: 34, wallHeight: 26, bankingDeg: 0, feature: 'catwalk_overpass' },
+    { pos: [55, -6, -1080], canyonWidth: 30, wallHeight: 26, bankingDeg: 0, feature: 'normal', checkpoint: true },
 
-    // Pressure Ridges
-    { pos: [60, -6, -1050], canyonWidth: 36, wallHeight: 24, bankingDeg: 0, feature: 'pressure_ridges' },
-    { pos: [80, -6, -1140], canyonWidth: 36, wallHeight: 24, bankingDeg: 0, feature: 'pressure_ridges' },
-    { pos: [110, -6, -1220], canyonWidth: 36, wallHeight: 24, bankingDeg: 0, feature: 'pressure_ridges' },
-    { pos: [140, -6, -1300], canyonWidth: 30, wallHeight: 26, bankingDeg: 0, feature: 'normal' },
+    // Alternating Wind-Shear Slots: wall notches with left-right lateral wind gusts
+    { pos: [60, -6, -1180], canyonWidth: 32, wallHeight: 28, bankingDeg: 0, feature: 'wind_shear' },
+    { pos: [70, -6, -1290], canyonWidth: 32, wallHeight: 28, bankingDeg: 0, feature: 'wind_shear' },
+    { pos: [85, -6, -1400], canyonWidth: 32, wallHeight: 28, bankingDeg: 0, feature: 'wind_shear' },
+    { pos: [105, -6, -1510], canyonWidth: 32, wallHeight: 28, bankingDeg: 0, feature: 'wind_shear' },
+    { pos: [130, -6, -1610], canyonWidth: 30, wallHeight: 26, bankingDeg: 0, feature: 'normal' },
 
     // Camber Twist (amplitude from bankingDeg, here 25°)
-    { pos: [170, -6, -1390], canyonWidth: 28, wallHeight: 28, bankingDeg: 25, feature: 'camber_twist' },
-    { pos: [195, -6, -1480], canyonWidth: 28, wallHeight: 28, bankingDeg: 25, feature: 'camber_twist' },
-    { pos: [215, -6, -1570], canyonWidth: 30, wallHeight: 26, bankingDeg: 0, feature: 'normal', checkpoint: true },
+    { pos: [160, -6, -1700], canyonWidth: 28, wallHeight: 28, bankingDeg: 25, feature: 'camber_twist' },
+    { pos: [185, -6, -1790], canyonWidth: 28, wallHeight: 28, bankingDeg: 25, feature: 'camber_twist' },
+    { pos: [205, -6, -1880], canyonWidth: 30, wallHeight: 26, bankingDeg: 0, feature: 'normal', checkpoint: true },
 
     // Tilted Slab: leans 12° to the left, open drop on the low (left) side
-    { pos: [235, -6, -1660], canyonWidth: 30, wallHeight: 30, bankingDeg: 12, feature: 'tilted_slab', slabOpenEdge: true },
-    { pos: [255, -6, -1750], canyonWidth: 30, wallHeight: 30, bankingDeg: 12, feature: 'tilted_slab', slabOpenEdge: true },
-    { pos: [270, -6, -1840], canyonWidth: 30, wallHeight: 30, bankingDeg: 12, feature: 'tilted_slab', slabOpenEdge: true },
-    { pos: [280, -6, -1930], canyonWidth: 30, wallHeight: 26, bankingDeg: 0, feature: 'normal' },
+    { pos: [225, -6, -1970], canyonWidth: 30, wallHeight: 30, bankingDeg: 12, feature: 'tilted_slab', slabOpenEdge: true },
+    { pos: [245, -6, -2060], canyonWidth: 30, wallHeight: 30, bankingDeg: 12, feature: 'tilted_slab', slabOpenEdge: true },
+    { pos: [260, -6, -2150], canyonWidth: 30, wallHeight: 30, bankingDeg: 12, feature: 'tilted_slab', slabOpenEdge: true },
+    { pos: [270, -6, -2240], canyonWidth: 30, wallHeight: 26, bankingDeg: 0, feature: 'normal' },
 
     // Knife-Edge Ridge
-    { pos: [285, -6, -2020], canyonWidth: 17, wallHeight: 20, bankingDeg: 0, feature: 'knife_ridge' },
-    { pos: [280, -6, -2110], canyonWidth: 16, wallHeight: 20, bankingDeg: 0, feature: 'knife_ridge' },
-    { pos: [265, -6, -2200], canyonWidth: 17, wallHeight: 20, bankingDeg: 0, feature: 'knife_ridge' },
-    { pos: [250, -6, -2290], canyonWidth: 28, wallHeight: 26, bankingDeg: 0, feature: 'normal', checkpoint: true },
+    { pos: [275, -6, -2330], canyonWidth: 17, wallHeight: 20, bankingDeg: 0, feature: 'knife_ridge' },
+    { pos: [270, -6, -2420], canyonWidth: 16, wallHeight: 20, bankingDeg: 0, feature: 'knife_ridge' },
+    { pos: [255, -6, -2510], canyonWidth: 17, wallHeight: 20, bankingDeg: 0, feature: 'knife_ridge' },
+    { pos: [240, -6, -2600], canyonWidth: 28, wallHeight: 26, bankingDeg: 0, feature: 'normal', checkpoint: true },
 
     // Canyon Pinch Chicane
-    { pos: [240, -6, -2380], canyonWidth: 28, wallHeight: 30, bankingDeg: 0, feature: 'pinch_chicane' },
-    { pos: [235, -6, -2470], canyonWidth: 28, wallHeight: 30, bankingDeg: 0, feature: 'pinch_chicane' },
-    { pos: [235, -6, -2560], canyonWidth: 28, wallHeight: 30, bankingDeg: 0, feature: 'pinch_chicane' },
-    { pos: [235, -6, -2650], canyonWidth: 30, wallHeight: 26, bankingDeg: 0, feature: 'normal' },
+    { pos: [235, -6, -2690], canyonWidth: 32, wallHeight: 30, bankingDeg: 0, feature: 'pinch_chicane' },
+    { pos: [235, -6, -2780], canyonWidth: 32, wallHeight: 30, bankingDeg: 0, feature: 'pinch_chicane' },
+    { pos: [235, -6, -2870], canyonWidth: 32, wallHeight: 30, bankingDeg: 0, feature: 'pinch_chicane' },
+    { pos: [235, -6, -2960], canyonWidth: 30, wallHeight: 26, bankingDeg: 0, feature: 'normal' },
 
-    // Crevasse Field
-    { pos: [235, -8, -2740], canyonWidth: 30, wallHeight: 24, bankingDeg: 0, feature: 'crevasse_field' },
-    { pos: [235, -10, -2830], canyonWidth: 30, wallHeight: 24, bankingDeg: 0, feature: 'crevasse_field' },
-    { pos: [235, -12, -2920], canyonWidth: 30, wallHeight: 24, bankingDeg: 0, feature: 'crevasse_field' },
-    { pos: [235, -12, -3010], canyonWidth: 30, wallHeight: 26, bankingDeg: 0, feature: 'normal', checkpoint: true },
+    // Low-Overhang Gate: blind crest launching toward a low rock ceiling overhang
+    { pos: [235, -6, -3050], canyonWidth: 30, wallHeight: 28, bankingDeg: 0, feature: 'overhang_gate' },
+    { pos: [235, -6, -3150], canyonWidth: 30, wallHeight: 28, bankingDeg: 0, feature: 'overhang_gate' },
+    { pos: [235, -6, -3250], canyonWidth: 30, wallHeight: 28, bankingDeg: 0, feature: 'overhang_gate' },
+    { pos: [235, -6, -3340], canyonWidth: 30, wallHeight: 26, bankingDeg: 0, feature: 'normal', checkpoint: true },
 
     // Crater Crossing
-    { pos: [235, -12, -3100], canyonWidth: 72, wallHeight: 22, bankingDeg: 0, feature: 'crater_crossing' },
-    { pos: [235, -12, -3180], canyonWidth: 72, wallHeight: 22, bankingDeg: 0, feature: 'crater_crossing' },
-    { pos: [235, -12, -3270], canyonWidth: 30, wallHeight: 26, bankingDeg: 0, feature: 'normal' },
+    { pos: [235, -6, -3430], canyonWidth: 72, wallHeight: 22, bankingDeg: 0, feature: 'crater_crossing' },
+    { pos: [235, -6, -3510], canyonWidth: 72, wallHeight: 22, bankingDeg: 0, feature: 'crater_crossing' },
+    { pos: [235, -6, -3600], canyonWidth: 30, wallHeight: 26, bankingDeg: 0, feature: 'normal' },
 
-    // Step-Up Ledges (stations set the total rise; one ledge per ~280m of span, each with a jump ramp + 120m bottomless gap.
-    // No checkpoint inside the span: respawns need a long run-up to clear the gaps.)
-    { pos: [235, -12, -3360], canyonWidth: 30, wallHeight: 26, bankingDeg: 0, feature: 'normal' },
-    { pos: [235, -12, -3460], canyonWidth: 30, wallHeight: 28, bankingDeg: 0, feature: 'step_up' },
-    { pos: [235, -11, -3600], canyonWidth: 30, wallHeight: 28, bankingDeg: 0, feature: 'step_up' },
-    { pos: [235, -9, -3740], canyonWidth: 30, wallHeight: 28, bankingDeg: 0, feature: 'step_up' },
-    { pos: [235, -7, -3880], canyonWidth: 30, wallHeight: 28, bankingDeg: 0, feature: 'step_up' },
-    { pos: [235, -5, -4020], canyonWidth: 30, wallHeight: 28, bankingDeg: 0, feature: 'step_up' },
-    { pos: [235, -4, -4160], canyonWidth: 30, wallHeight: 28, bankingDeg: 0, feature: 'step_up' },
-    { pos: [235, -3, -4300], canyonWidth: 30, wallHeight: 28, bankingDeg: 0, feature: 'step_up' },
-    { pos: [235, -1, -4460], canyonWidth: 30, wallHeight: 28, bankingDeg: 0, feature: 'step_up' },
-    { pos: [235, -1, -4550], canyonWidth: 30, wallHeight: 26, bankingDeg: 0, feature: 'normal', checkpoint: true },
+    // Motocross Rhythm Doubles: 4 spaced doubles with high-drag troughs and downslope catch ramps
+    { pos: [235, -6, -3700], canyonWidth: 30, wallHeight: 26, bankingDeg: 0, feature: 'rhythm_doubles' },
+    { pos: [235, -6, -3825], canyonWidth: 30, wallHeight: 26, bankingDeg: 0, feature: 'rhythm_doubles' },
+    { pos: [235, -6, -3950], canyonWidth: 30, wallHeight: 26, bankingDeg: 0, feature: 'rhythm_doubles' },
+    { pos: [235, -6, -4075], canyonWidth: 30, wallHeight: 26, bankingDeg: 0, feature: 'rhythm_doubles' },
+    { pos: [235, -6, -4200], canyonWidth: 30, wallHeight: 26, bankingDeg: 0, feature: 'rhythm_doubles' },
+    { pos: [235, -6, -4300], canyonWidth: 30, wallHeight: 26, bankingDeg: 0, feature: 'normal', checkpoint: true },
 
-    // Rolling Terrace Hill
-    { pos: [235, 4, -4640], canyonWidth: 30, wallHeight: 26, bankingDeg: 0, feature: 'terrace_hill' },
-    { pos: [235, 8, -4730], canyonWidth: 30, wallHeight: 26, bankingDeg: 0, feature: 'terrace_hill' },
-    { pos: [235, 12, -4820], canyonWidth: 30, wallHeight: 26, bankingDeg: 0, feature: 'terrace_hill' },
-    { pos: [235, 13, -4910], canyonWidth: 30, wallHeight: 26, bankingDeg: 0, feature: 'normal' },
+    // Barrier Hurdle: low horizontal walls with launch kicker ramps + tight side bypasses
+    { pos: [235, -6, -4400], canyonWidth: 34, wallHeight: 26, bankingDeg: 0, feature: 'barrier_hurdle' },
+    { pos: [235, -6, -4510], canyonWidth: 34, wallHeight: 26, bankingDeg: 0, feature: 'barrier_hurdle' },
+    { pos: [235, -6, -4620], canyonWidth: 34, wallHeight: 26, bankingDeg: 0, feature: 'barrier_hurdle' },
+    { pos: [235, -6, -4730], canyonWidth: 34, wallHeight: 26, bankingDeg: 0, feature: 'barrier_hurdle' },
+    { pos: [235, -6, -4830], canyonWidth: 30, wallHeight: 26, bankingDeg: 0, feature: 'normal' },
 
     // Finish
-    { pos: [235, 13, -5010], canyonWidth: 30, wallHeight: 28, bankingDeg: 0, feature: 'finish_basin' },
-    { pos: [235, 13, -5110], canyonWidth: 32, wallHeight: 28, bankingDeg: 0, feature: 'finish_basin' },
+    { pos: [235, -6, -4930], canyonWidth: 30, wallHeight: 28, bankingDeg: 0, feature: 'finish_basin' },
+    { pos: [235, -6, -5030], canyonWidth: 32, wallHeight: 28, bankingDeg: 0, feature: 'finish_basin' },
   ],
 };
 
 export const DEV_WIDE_OPEN: MapDefinition = {
   id: 'dev_wide_open',
   name: 'Wide Open',
-  subtitle: 'Dev • 7 wide-track elements',
+  subtitle: 'Dev • 6 wide-track elements',
   description:
-    'Developer test track running through Delta Fan, Bowl Arena, Boulder Garden Plain, Dune Sea, Dry Lakebed Sweep, Island Split and Funnel Narrows.',
+    'Developer test track running through Delta Fan, Bowl Arena, Dune Sea, Dry Lakebed Sweep, Island Split and Funnel Narrows.',
   playable: false,
   difficulty: 'hard',
   biome: 'desert',
@@ -177,49 +175,41 @@ export const DEV_WIDE_OPEN: MapDefinition = {
     { pos: [0, -4, -1280], canyonWidth: 44, wallHeight: 24, bankingDeg: 0, feature: 'normal' },
     { pos: [0, -4, -1360], canyonWidth: 38, wallHeight: 24, bankingDeg: 0, feature: 'normal', checkpoint: true },
 
-    // Boulder Garden Plain: very wide plain, forced slalom between big rocks
-    { pos: [0, -4, -1450], canyonWidth: 120, wallHeight: 16, bankingDeg: 0, feature: 'boulder_garden' },
-    { pos: [-10, -4, -1570], canyonWidth: 170, wallHeight: 14, bankingDeg: 0, feature: 'boulder_garden' },
-    { pos: [-20, -4, -1710], canyonWidth: 170, wallHeight: 14, bankingDeg: 0, feature: 'boulder_garden' },
-    { pos: [-20, -4, -1850], canyonWidth: 170, wallHeight: 14, bankingDeg: 0, feature: 'boulder_garden' },
-    { pos: [-10, -4, -1960], canyonWidth: 120, wallHeight: 16, bankingDeg: 0, feature: 'boulder_garden' },
-    { pos: [0, -4, -2060], canyonWidth: 36, wallHeight: 24, bankingDeg: 0, feature: 'normal', checkpoint: true },
-
     // Dune Sea: snaking firm crests, soft sand valleys
-    { pos: [0, -4, -2160], canyonWidth: 130, wallHeight: 16, bankingDeg: 0, feature: 'dune_sea' },
-    { pos: [10, -3, -2300], canyonWidth: 160, wallHeight: 14, bankingDeg: 0, feature: 'dune_sea' },
-    { pos: [10, -2, -2440], canyonWidth: 160, wallHeight: 14, bankingDeg: 0, feature: 'dune_sea' },
-    { pos: [0, -2, -2580], canyonWidth: 160, wallHeight: 14, bankingDeg: 0, feature: 'dune_sea' },
-    { pos: [0, -2, -2700], canyonWidth: 120, wallHeight: 16, bankingDeg: 0, feature: 'dune_sea' },
-    { pos: [0, -2, -2800], canyonWidth: 36, wallHeight: 24, bankingDeg: 0, feature: 'normal', checkpoint: true },
+    { pos: [0, -4, -1460], canyonWidth: 130, wallHeight: 16, bankingDeg: 0, feature: 'dune_sea' },
+    { pos: [10, -3, -1600], canyonWidth: 160, wallHeight: 14, bankingDeg: 0, feature: 'dune_sea' },
+    { pos: [10, -2, -1740], canyonWidth: 160, wallHeight: 14, bankingDeg: 0, feature: 'dune_sea' },
+    { pos: [0, -2, -1880], canyonWidth: 160, wallHeight: 14, bankingDeg: 0, feature: 'dune_sea' },
+    { pos: [0, -2, -2000], canyonWidth: 120, wallHeight: 16, bankingDeg: 0, feature: 'dune_sea' },
+    { pos: [0, -2, -2100], canyonWidth: 36, wallHeight: 24, bankingDeg: 0, feature: 'normal', checkpoint: true },
 
     // Dry Lakebed Sweep: 90° right-hander, radius ~420m, so wide you pick your own line
-    { pos: [0, -2, -2880], canyonWidth: 150, wallHeight: 10, bankingDeg: 0, feature: 'lakebed_sweep' },
-    { pos: [32, -2, -3041], canyonWidth: 190, wallHeight: 10, bankingDeg: 0, feature: 'lakebed_sweep' },
-    { pos: [123, -2, -3177], canyonWidth: 190, wallHeight: 10, bankingDeg: 0, feature: 'lakebed_sweep' },
-    { pos: [259, -2, -3268], canyonWidth: 190, wallHeight: 10, bankingDeg: 0, feature: 'lakebed_sweep' },
-    { pos: [420, -2, -3300], canyonWidth: 150, wallHeight: 10, bankingDeg: 0, feature: 'lakebed_sweep' },
-    { pos: [520, -2, -3300], canyonWidth: 38, wallHeight: 22, bankingDeg: 0, feature: 'normal', checkpoint: true },
+    { pos: [0, -2, -2180], canyonWidth: 150, wallHeight: 10, bankingDeg: 0, feature: 'lakebed_sweep' },
+    { pos: [32, -2, -2341], canyonWidth: 190, wallHeight: 10, bankingDeg: 0, feature: 'lakebed_sweep' },
+    { pos: [123, -2, -2477], canyonWidth: 190, wallHeight: 10, bankingDeg: 0, feature: 'lakebed_sweep' },
+    { pos: [259, -2, -2568], canyonWidth: 190, wallHeight: 10, bankingDeg: 0, feature: 'lakebed_sweep' },
+    { pos: [420, -2, -2600], canyonWidth: 150, wallHeight: 10, bankingDeg: 0, feature: 'lakebed_sweep' },
+    { pos: [520, -2, -2600], canyonWidth: 38, wallHeight: 22, bankingDeg: 0, feature: 'normal', checkpoint: true },
 
     // Island Split: central mesa, go either side or ride up the ramp and jump off the back
-    { pos: [640, -2, -3300], canyonWidth: 100, wallHeight: 18, bankingDeg: 0, feature: 'island_split' },
-    { pos: [760, -2, -3300], canyonWidth: 160, wallHeight: 16, bankingDeg: 0, feature: 'island_split' },
-    { pos: [880, -2, -3300], canyonWidth: 160, wallHeight: 16, bankingDeg: 0, feature: 'island_split' },
-    { pos: [1000, -2, -3300], canyonWidth: 100, wallHeight: 18, bankingDeg: 0, feature: 'island_split' },
-    { pos: [1110, -2, -3300], canyonWidth: 38, wallHeight: 24, bankingDeg: 0, feature: 'normal', checkpoint: true },
+    { pos: [640, -2, -2600], canyonWidth: 100, wallHeight: 18, bankingDeg: 0, feature: 'island_split' },
+    { pos: [760, -2, -2600], canyonWidth: 160, wallHeight: 16, bankingDeg: 0, feature: 'island_split' },
+    { pos: [880, -2, -2600], canyonWidth: 160, wallHeight: 16, bankingDeg: 0, feature: 'island_split' },
+    { pos: [1000, -2, -2600], canyonWidth: 100, wallHeight: 18, bankingDeg: 0, feature: 'island_split' },
+    { pos: [1110, -2, -2600], canyonWidth: 38, wallHeight: 24, bankingDeg: 0, feature: 'normal', checkpoint: true },
 
     // Funnel Narrows: wide approach squeezing into a stone gate
-    { pos: [1200, -2, -3300], canyonWidth: 60, wallHeight: 22, bankingDeg: 0, feature: 'normal' },
-    { pos: [1300, -2, -3300], canyonWidth: 170, wallHeight: 18, bankingDeg: 0, feature: 'funnel_narrows' },
-    { pos: [1440, -2, -3300], canyonWidth: 170, wallHeight: 18, bankingDeg: 0, feature: 'funnel_narrows' },
-    { pos: [1580, -2, -3300], canyonWidth: 170, wallHeight: 20, bankingDeg: 0, feature: 'funnel_narrows' },
-    { pos: [1700, -2, -3300], canyonWidth: 170, wallHeight: 22, bankingDeg: 0, feature: 'funnel_narrows' },
-    { pos: [1800, -2, -3300], canyonWidth: 24, wallHeight: 26, bankingDeg: 0, feature: 'normal', checkpoint: true },
-    { pos: [1900, -2, -3300], canyonWidth: 30, wallHeight: 26, bankingDeg: 0, feature: 'normal' },
+    { pos: [1200, -2, -2600], canyonWidth: 60, wallHeight: 22, bankingDeg: 0, feature: 'normal' },
+    { pos: [1300, -2, -2600], canyonWidth: 170, wallHeight: 18, bankingDeg: 0, feature: 'funnel_narrows' },
+    { pos: [1440, -2, -2600], canyonWidth: 170, wallHeight: 18, bankingDeg: 0, feature: 'funnel_narrows' },
+    { pos: [1580, -2, -2600], canyonWidth: 170, wallHeight: 20, bankingDeg: 0, feature: 'funnel_narrows' },
+    { pos: [1700, -2, -2600], canyonWidth: 170, wallHeight: 22, bankingDeg: 0, feature: 'funnel_narrows' },
+    { pos: [1800, -2, -2600], canyonWidth: 24, wallHeight: 26, bankingDeg: 0, feature: 'normal', checkpoint: true },
+    { pos: [1900, -2, -2600], canyonWidth: 30, wallHeight: 26, bankingDeg: 0, feature: 'normal' },
 
     // Finish
-    { pos: [2000, -2, -3300], canyonWidth: 30, wallHeight: 28, bankingDeg: 0, feature: 'finish_basin' },
-    { pos: [2100, -2, -3300], canyonWidth: 32, wallHeight: 28, bankingDeg: 0, feature: 'finish_basin' },
+    { pos: [2000, -2, -2600], canyonWidth: 30, wallHeight: 28, bankingDeg: 0, feature: 'finish_basin' },
+    { pos: [2100, -2, -2600], canyonWidth: 32, wallHeight: 28, bankingDeg: 0, feature: 'finish_basin' },
   ],
 };
 
@@ -492,9 +482,9 @@ export const DEV_CORKSCREW: MapDefinition = {
 export const DEV_NEW_ELEMENTS: MapDefinition = {
   id: 'dev_new_elements',
   name: 'Technique Elements',
-  subtitle: 'Dev - 9 technique elements',
+  subtitle: 'Dev - 10 technique elements',
   description:
-    'Developer test track with nine elements that each ask for a different riding technique: Gravel Trap Runoff, Riverbed Meander, Gully Drop-In, Reverse-Camber Crest, Sand Berm Chicane, Rim Road, Frozen Waterfall, Ice Bridge and Rock Bridge Pair. Checkpoints sit between the elements.',
+    'Developer test track with ten technique elements: Gravel Trap Runoff, Magma Wall Bend, Gully Drop-In, Split-Grip Curve, Chicane Apron, Scorched Thermal Stream, Rim Road, Frozen Waterfall, Ice Bridge and Rock Bridge Pair. Checkpoints sit between the elements.',
   playable: false,
   difficulty: 'hard',
   biome: 'glacier',
@@ -509,11 +499,11 @@ export const DEV_NEW_ELEMENTS: MapDefinition = {
     { pos: [100, 0, -415], canyonWidth: 40, wallHeight: 24, bankingDeg: 4, feature: 'gravel_runoff' },
     { pos: [160, 0, -470], canyonWidth: 30, wallHeight: 26, bankingDeg: 0, feature: 'normal', checkpoint: true },
 
-    // Riverbed Meander: wide sunken channel, ride the banks
-    { pos: [230, 0, -520], canyonWidth: 52, wallHeight: 26, bankingDeg: 0, feature: 'riverbed_meander' },
-    { pos: [310, 0, -545], canyonWidth: 52, wallHeight: 26, bankingDeg: 0, feature: 'riverbed_meander' },
-    { pos: [390, 0, -560], canyonWidth: 52, wallHeight: 26, bankingDeg: 0, feature: 'riverbed_meander' },
-    { pos: [470, 0, -570], canyonWidth: 52, wallHeight: 26, bankingDeg: 0, feature: 'riverbed_meander' },
+    // Magma Wall Bend: sweeping right-hander, glowing magma inside wall heats closer engine faster
+    { pos: [230, 0, -520], canyonWidth: 28, wallHeight: 28, bankingDeg: 4, feature: 'magma_wall_bend' },
+    { pos: [310, 0, -565], canyonWidth: 28, wallHeight: 28, bankingDeg: 6, feature: 'magma_wall_bend' },
+    { pos: [395, 0, -585], canyonWidth: 28, wallHeight: 28, bankingDeg: 6, feature: 'magma_wall_bend' },
+    { pos: [480, 0, -585], canyonWidth: 28, wallHeight: 28, bankingDeg: 4, feature: 'magma_wall_bend' },
     { pos: [550, 0, -575], canyonWidth: 30, wallHeight: 26, bankingDeg: 0, feature: 'normal', checkpoint: true },
 
     // Gully Drop-In: 8m drop into a narrow trench, long climb out
@@ -522,52 +512,60 @@ export const DEV_NEW_ELEMENTS: MapDefinition = {
     { pos: [820, 0, -590], canyonWidth: 28, wallHeight: 26, bankingDeg: 0, feature: 'gully_dropin' },
     { pos: [910, 0, -595], canyonWidth: 28, wallHeight: 26, bankingDeg: 0, feature: 'normal', checkpoint: true },
 
-    // Reverse-Camber Crest: blind crest, floor tilts away at the top (12 degrees)
-    { pos: [1000, 0, -600], canyonWidth: 28, wallHeight: 26, bankingDeg: 12, feature: 'reverse_camber_crest' },
-    { pos: [1085, 0, -600], canyonWidth: 28, wallHeight: 26, bankingDeg: 12, feature: 'reverse_camber_crest' },
-    { pos: [1170, 0, -600], canyonWidth: 28, wallHeight: 26, bankingDeg: 12, feature: 'reverse_camber_crest' },
-    { pos: [1260, 0, -600], canyonWidth: 28, wallHeight: 26, bankingDeg: 0, feature: 'normal', checkpoint: true },
+    // Split-Grip Curve: 90-degree left-hand sweeper, black ice inside half, high-grip basalt outside
+    { pos: [995, 0, -605], canyonWidth: 42, wallHeight: 24, bankingDeg: 0, feature: 'split_grip_curve' },
+    { pos: [1075, 0, -640], canyonWidth: 42, wallHeight: 24, bankingDeg: 0, feature: 'split_grip_curve' },
+    { pos: [1135, 0, -700], canyonWidth: 42, wallHeight: 24, bankingDeg: 0, feature: 'split_grip_curve' },
+    { pos: [1170, 0, -780], canyonWidth: 42, wallHeight: 24, bankingDeg: 0, feature: 'split_grip_curve' },
+    { pos: [1180, 0, -870], canyonWidth: 30, wallHeight: 26, bankingDeg: 0, feature: 'normal', checkpoint: true },
 
-    // Sand Berm Chicane: weave through, banking off the berms
-    { pos: [1350, 0, -600], canyonWidth: 30, wallHeight: 24, bankingDeg: 0, feature: 'sand_berm_chicane' },
-    { pos: [1470, 0, -600], canyonWidth: 30, wallHeight: 24, bankingDeg: 0, feature: 'sand_berm_chicane' },
-    { pos: [1590, 0, -600], canyonWidth: 30, wallHeight: 24, bankingDeg: 0, feature: 'sand_berm_chicane' },
-    { pos: [1710, 0, -600], canyonWidth: 30, wallHeight: 24, bankingDeg: 0, feature: 'sand_berm_chicane' },
-    { pos: [1800, 0, -600], canyonWidth: 28, wallHeight: 30, bankingDeg: 0, feature: 'normal', checkpoint: true },
+    // Chicane Apron: wide heavy-gravel escape apron crossed by a tight high-grip S-chicane ribbon
+    { pos: [1180, 0, -980], canyonWidth: 56, wallHeight: 24, bankingDeg: 0, feature: 'chicane_apron' },
+    { pos: [1180, 0, -1100], canyonWidth: 56, wallHeight: 24, bankingDeg: 0, feature: 'chicane_apron' },
+    { pos: [1180, 0, -1220], canyonWidth: 56, wallHeight: 24, bankingDeg: 0, feature: 'chicane_apron' },
+    { pos: [1180, 0, -1340], canyonWidth: 56, wallHeight: 24, bankingDeg: 0, feature: 'chicane_apron' },
+    { pos: [1180, 0, -1440], canyonWidth: 30, wallHeight: 26, bankingDeg: 0, feature: 'normal', checkpoint: true },
+
+    // Scorched Thermal Stream: hot radiating basalt flat with a narrow weaving cooling stream
+    { pos: [1180, 0, -1550], canyonWidth: 36, wallHeight: 26, bankingDeg: 0, feature: 'thermal_stream' },
+    { pos: [1180, 0, -1670], canyonWidth: 36, wallHeight: 26, bankingDeg: 0, feature: 'thermal_stream' },
+    { pos: [1180, 0, -1790], canyonWidth: 36, wallHeight: 26, bankingDeg: 0, feature: 'thermal_stream' },
+    { pos: [1180, 0, -1910], canyonWidth: 36, wallHeight: 26, bankingDeg: 0, feature: 'thermal_stream' },
+    { pos: [1180, 0, -2010], canyonWidth: 28, wallHeight: 30, bankingDeg: 0, feature: 'normal', checkpoint: true },
 
     // Rim Road: left-hand arc around a crater, open drop on the inside (left)
-    { pos: [1875, 0, -620], canyonWidth: 24, wallHeight: 40, bankingDeg: 0, feature: 'rim_road' },
-    { pos: [1930, 0, -675], canyonWidth: 24, wallHeight: 40, bankingDeg: 0, feature: 'rim_road' },
-    { pos: [1950, 0, -750], canyonWidth: 24, wallHeight: 40, bankingDeg: 0, feature: 'rim_road' },
-    { pos: [1930, 0, -825], canyonWidth: 24, wallHeight: 40, bankingDeg: 0, feature: 'rim_road' },
-    { pos: [1875, 0, -880], canyonWidth: 28, wallHeight: 30, bankingDeg: 0, feature: 'normal', checkpoint: true },
+    { pos: [1165, 0, -2090], canyonWidth: 24, wallHeight: 40, bankingDeg: 0, feature: 'rim_road' },
+    { pos: [1120, 0, -2160], canyonWidth: 24, wallHeight: 40, bankingDeg: 0, feature: 'rim_road' },
+    { pos: [1050, 0, -2205], canyonWidth: 24, wallHeight: 40, bankingDeg: 0, feature: 'rim_road' },
+    { pos: [970, 0, -2220], canyonWidth: 24, wallHeight: 40, bankingDeg: 0, feature: 'rim_road' },
+    { pos: [880, 0, -2220], canyonWidth: 28, wallHeight: 30, bankingDeg: 0, feature: 'normal', checkpoint: true },
 
     // Frozen Waterfall: steep slick ice descent
-    { pos: [1797, -10, -925], canyonWidth: 34, wallHeight: 26, bankingDeg: 0, feature: 'frozen_waterfall' },
-    { pos: [1719, -26, -970], canyonWidth: 34, wallHeight: 26, bankingDeg: 0, feature: 'frozen_waterfall' },
-    { pos: [1641, -44, -1015], canyonWidth: 34, wallHeight: 26, bankingDeg: 0, feature: 'frozen_waterfall' },
-    { pos: [1563, -60, -1060], canyonWidth: 34, wallHeight: 26, bankingDeg: 0, feature: 'frozen_waterfall' },
-    { pos: [1485, -62, -1105], canyonWidth: 28, wallHeight: 26, bankingDeg: 0, feature: 'normal', checkpoint: true },
+    { pos: [790, -10, -2220], canyonWidth: 34, wallHeight: 26, bankingDeg: 0, feature: 'frozen_waterfall' },
+    { pos: [700, -26, -2220], canyonWidth: 34, wallHeight: 26, bankingDeg: 0, feature: 'frozen_waterfall' },
+    { pos: [610, -44, -2220], canyonWidth: 34, wallHeight: 26, bankingDeg: 0, feature: 'frozen_waterfall' },
+    { pos: [520, -60, -2220], canyonWidth: 34, wallHeight: 26, bankingDeg: 0, feature: 'frozen_waterfall' },
+    { pos: [430, -62, -2220], canyonWidth: 28, wallHeight: 26, bankingDeg: 0, feature: 'normal', checkpoint: true },
 
     // Ice Bridge: narrow glassy span with a drop on both sides
-    { pos: [1407, -64, -1150], canyonWidth: 12, wallHeight: 14, bankingDeg: 0, feature: 'ice_bridge' },
-    { pos: [1329, -64, -1195], canyonWidth: 12, wallHeight: 14, bankingDeg: 0, feature: 'ice_bridge' },
-    { pos: [1251, -64, -1240], canyonWidth: 12, wallHeight: 14, bankingDeg: 0, feature: 'ice_bridge' },
-    { pos: [1173, -64, -1285], canyonWidth: 12, wallHeight: 14, bankingDeg: 0, feature: 'ice_bridge' },
-    { pos: [1095, -64, -1330], canyonWidth: 28, wallHeight: 26, bankingDeg: 0, feature: 'normal', checkpoint: true },
+    { pos: [340, -64, -2220], canyonWidth: 14, wallHeight: 14, bankingDeg: 0, feature: 'ice_bridge' },
+    { pos: [250, -64, -2220], canyonWidth: 14, wallHeight: 14, bankingDeg: 0, feature: 'ice_bridge' },
+    { pos: [160, -64, -2220], canyonWidth: 14, wallHeight: 14, bankingDeg: 0, feature: 'ice_bridge' },
+    { pos: [70, -64, -2220], canyonWidth: 14, wallHeight: 14, bankingDeg: 0, feature: 'ice_bridge' },
+    { pos: [-20, -64, -2220], canyonWidth: 28, wallHeight: 26, bankingDeg: 0, feature: 'normal', checkpoint: true },
 
     // Rock Bridge Pair: 550m of twin spans (merged deck, then split, some spans broken)
-    { pos: [999, -64, -1385], canyonWidth: 28, wallHeight: 18, bankingDeg: 0, feature: 'rock_bridge_pair' },
-    { pos: [903, -64, -1440], canyonWidth: 28, wallHeight: 18, bankingDeg: 0, feature: 'rock_bridge_pair' },
-    { pos: [807, -64, -1495], canyonWidth: 28, wallHeight: 18, bankingDeg: 0, feature: 'rock_bridge_pair' },
-    { pos: [711, -64, -1550], canyonWidth: 28, wallHeight: 18, bankingDeg: 0, feature: 'rock_bridge_pair' },
-    { pos: [615, -64, -1605], canyonWidth: 28, wallHeight: 18, bankingDeg: 0, feature: 'rock_bridge_pair' },
-    { pos: [519, -64, -1660], canyonWidth: 28, wallHeight: 18, bankingDeg: 0, feature: 'rock_bridge_pair' },
-    { pos: [423, -64, -1715], canyonWidth: 28, wallHeight: 26, bankingDeg: 0, feature: 'normal', checkpoint: true },
+    { pos: [-120, -64, -2220], canyonWidth: 28, wallHeight: 18, bankingDeg: 0, feature: 'rock_bridge_pair' },
+    { pos: [-230, -64, -2220], canyonWidth: 28, wallHeight: 18, bankingDeg: 0, feature: 'rock_bridge_pair' },
+    { pos: [-340, -64, -2220], canyonWidth: 28, wallHeight: 18, bankingDeg: 0, feature: 'rock_bridge_pair' },
+    { pos: [-450, -64, -2220], canyonWidth: 28, wallHeight: 18, bankingDeg: 0, feature: 'rock_bridge_pair' },
+    { pos: [-560, -64, -2220], canyonWidth: 28, wallHeight: 18, bankingDeg: 0, feature: 'rock_bridge_pair' },
+    { pos: [-670, -64, -2220], canyonWidth: 28, wallHeight: 18, bankingDeg: 0, feature: 'rock_bridge_pair' },
+    { pos: [-770, -64, -2220], canyonWidth: 28, wallHeight: 26, bankingDeg: 0, feature: 'normal', checkpoint: true },
 
     // Finish
-    { pos: [327, -64, -1770], canyonWidth: 30, wallHeight: 28, bankingDeg: 0, feature: 'finish_basin' },
-    { pos: [231, -64, -1825], canyonWidth: 32, wallHeight: 28, bankingDeg: 0, feature: 'finish_basin' },
+    { pos: [-870, -64, -2220], canyonWidth: 30, wallHeight: 28, bankingDeg: 0, feature: 'finish_basin' },
+    { pos: [-970, -64, -2220], canyonWidth: 32, wallHeight: 28, bankingDeg: 0, feature: 'finish_basin' },
   ],
 };
 

@@ -17,8 +17,10 @@ import {
   getRampDeckTextures,
   getSiltRibbonCenter,
   getSinkholeFactor,
+  getThermalStreamCenter,
   HAZARD_CORE_U,
   SILT_RIBBON_HALF_WIDTH,
+  THERMAL_STREAM_HALF_WIDTH,
   TRACK_FEATURE_COLORS,
 } from './BiomeTextures';
 
@@ -45,11 +47,7 @@ export interface SampledSlice {
   /** Generic contiguous-span extent (track distance) for newer span-based features. */
   featSpanStart?: number;
   featSpanEnd?: number;
-  /** `step_up`: true on the bottomless gap between a jump ramp and the next ledge. */
-  stepGap?: boolean;
-  /** `terrace_hill`: index of the terrace this slice belongs to. */
-  terraceIdx?: number;
-  /** `lakebed_sweep`: +1/-1 = side (+right/-right) on the inside of the bend. */
+  /** `+1/-1` side indicator (inside of bend for `lakebed_sweep`, `split_grip_curve`, `magma_wall_bend`). */
   featSign?: number;
   /**
    * Split-route forks: side (+1 = +right, -1 = -right) facing the other route, and the gap in
@@ -174,36 +172,104 @@ function oneSideOpenSign(s: SampledSlice): number {
   return 0;
 }
 
-/**
- * Step-Up Ledges: each ledge "unit" is a long flat run, then a jump ramp, then a bottomless gap,
- * then the next (higher) ledge. The gap is sized so a typical-speed run only just clears it.
- */
-const STEP_UP_UNIT_M = 280;
-/** Jump ramp lip height as a fraction of the ledge rise, and the ramp's end (takeoff) slope. */
-const STEP_UP_RAMP_FRAC = 0.9;
-const STEP_UP_TAKEOFF_SLOPE = 0.2;
-const STEP_UP_GAP_LEN_M = 145;
-/** Crevasse Field: crack spacing along the track and lateral skew. */
-const CREVASSE_SPACING_M = 20;
-const CREVASSE_SKEW = 0;
-/** Pressure Ridges: spacing and diagonal angle (tan) of the ice heaves. */
-const PRESSURE_RIDGE_SPACING_M = 24;
-const PRESSURE_RIDGE_TAN = 0.7;
-
 /** Ski-Jump Kicker lip geometry (meters). */
 const KICKER_LIP_LENGTH_M = 24;
 const KICKER_LIP_HEIGHT_M = 4.2;
 
-/** True when (distance, lateral) on a `crevasse_field` slice is over one of its ~3.5m-wide cracks. */
-export function isOverCrevasseCrack(slice: SampledSlice, lateral: number, along: number): boolean {
-  if (slice.feature !== 'crevasse_field') return false;
-  const spanStart = slice.featSpanStart ?? slice.distance;
-  const spanEnd = slice.featSpanEnd ?? slice.distance;
+/** Motocross Rhythm Doubles: spaced double jumps with high-drag troughs and downslope catch ramps. */
+const RHYTHM_DOUBLE_UNIT_M = 125;
+const RHYTHM_DOUBLE_LIP_H_M = 1.6;
+const RHYTHM_DOUBLE_TROUGH_D_M = 2.2;
+
+function rhythmDoubleProfile(x: number, len: number): { h: number; inTrough: boolean; zone: 'lip' | 'trough' | 'catch' } {
+  const units = Math.max(1, Math.round(len / RHYTHM_DOUBLE_UNIT_M));
+  const unitLen = len / units;
+  const local = x - Math.min(units - 1, Math.floor(x / unitLen)) * unitLen;
+  const p = local / unitLen;
+  if (p < 0.2) {
+    const u = p / 0.2;
+    return { h: u * u * RHYTHM_DOUBLE_LIP_H_M, inTrough: false, zone: 'lip' };
+  }
+  if (p < 0.3) {
+    const u = (p - 0.2) / 0.1;
+    return { h: lerp(RHYTHM_DOUBLE_LIP_H_M, -RHYTHM_DOUBLE_TROUGH_D_M, smooth01(u)), inTrough: u > 0.35, zone: 'trough' };
+  }
+  if (p < 0.62) {
+    return { h: -RHYTHM_DOUBLE_TROUGH_D_M, inTrough: true, zone: 'trough' };
+  }
+  if (p < 0.77) {
+    const u = (p - 0.62) / 0.15;
+    return { h: lerp(-RHYTHM_DOUBLE_TROUGH_D_M, RHYTHM_DOUBLE_LIP_H_M, smooth01(u)), inTrough: u < 0.4, zone: 'catch' };
+  }
+  const u = (p - 0.77) / 0.23;
+  return { h: RHYTHM_DOUBLE_LIP_H_M * (1 - smooth01(u)), inTrough: false, zone: 'catch' };
+}
+
+/** True when a pod on `rhythm_doubles` is down in a rough, high-drag trough between doubles. */
+export function isRhythmDoubleTrough(slice: SampledSlice, along: number): boolean {
+  if (slice.feature !== 'rhythm_doubles') return false;
+  const d0 = slice.featSpanStart ?? slice.distance;
+  const d1 = slice.featSpanEnd ?? slice.distance;
+  const len = Math.max(1, d1 - d0);
+  const x = Math.min(len, Math.max(0, slice.distance + along - d0));
+  return rhythmDoubleProfile(x, len).inTrough;
+}
+
+/** Over-Under Catwalk: elevated center beam height and half-width above the lower canyon floor. */
+export const CATWALK_DECK_HEIGHT_M = 7.5;
+export const CATWALK_HALF_WIDTH_M = 5.5;
+const CATWALK_RAMP_LEN_M = 40;
+
+/** Barrier Hurdle: low horizontal obstacle wall height (jumpable via kicker ramp). */
+const BARRIER_HURDLE_HEIGHT_M = 4.6;
+
+/** Magma Wall Bend: heat radiation reach inward from the glowing inside canyon wall. */
+export const MAGMA_WALL_HEAT_RANGE_M = 10.0;
+
+/** Alternating Wind-Shear Slots: spacing and peak lateral gust acceleration. */
+const WIND_SHEAR_PERIOD_M = 105;
+const WIND_SHEAR_PEAK_ACCEL = 17.5;
+
+/** Signed lateral gust acceleration (m/s^2 along `slice.right`) inside `wind_shear` slots (0 when sheltered). */
+export function getWindShearGust(slice: SampledSlice, along: number): number {
+  if (slice.feature !== 'wind_shear') return 0;
+  const d0 = slice.featSpanStart ?? slice.distance;
+  const d1 = slice.featSpanEnd ?? slice.distance;
   const dist = slice.distance + along;
-  if (dist - spanStart <= 14 || spanEnd - dist <= 14) return false;
-  const phase = dist - spanStart + lateral * CREVASSE_SKEW;
-  const local = ((phase % CREVASSE_SPACING_M) + CREVASSE_SPACING_M) % CREVASSE_SPACING_M;
-  return Math.abs(local - CREVASSE_SPACING_M * 0.5) < 1.75;
+  const x = dist - d0;
+  if (x < 20 || d1 - dist < 20) return 0;
+  const slotIdx = Math.floor(x / WIND_SHEAR_PERIOD_M);
+  const local = x - slotIdx * WIND_SHEAR_PERIOD_M;
+  if (local < 28 || local > 76) return 0;
+  const u = (local - 28) / 48;
+  const dir = slotIdx % 2 === 0 ? 1 : -1;
+  return dir * WIND_SHEAR_PEAK_ACCEL * Math.sin(Math.PI * u);
+}
+
+/** Low-Overhang Gate: crest length and ceiling clearance above track floor. */
+const OVERHANG_CREST_MAX_LEN_M = 90;
+const OVERHANG_CREST_H_M = 3.8;
+const OVERHANG_CEILING_CLEARANCE_M = 9.2;
+
+/** Chicane with Gravel Escape Apron: S-ribbon wave period and firm half-width. */
+const CHICANE_APRON_PERIOD_M = 170;
+const CHICANE_APRON_RIBBON_HALF_W = 6.5;
+
+export function chicaneApronCenter(slice: SampledSlice, along: number): number {
+  const d0 = slice.featSpanStart ?? slice.distance;
+  const d1 = slice.featSpanEnd ?? slice.distance;
+  const dist = slice.distance + along;
+  const x = dist - d0;
+  const fade = smooth01(Math.min(x, d1 - dist) / 35);
+  const amp = Math.min(16, slice.canyonWidth * 0.5 * 0.56);
+  return fade * amp * Math.sin((2 * Math.PI * x) / CHICANE_APRON_PERIOD_M);
+}
+
+/** Chicane Apron: 0 on the firm S-chicane racing ribbon, 1 in the heavy gravel escape apron. */
+export function getChicaneApronFactor(slice: SampledSlice, lateral: number, along: number): number {
+  if (slice.feature !== 'chicane_apron') return 0;
+  const distFromRibbon = Math.abs(lateral - chicaneApronCenter(slice, along));
+  return smooth01((distFromRibbon - CHICANE_APRON_RIBBON_HALF_W) / 2.5);
 }
 
 /**
@@ -224,24 +290,6 @@ const RIM_ROAD_DEFAULT_BANK_DEG = 7;
 /** Gravel Trap Runoff: how much of a shoulder (0..1) the pod is on, from its lateral fraction of the half-width. */
 export function gravelTrapFactor(latFrac: number): number {
   return smooth01((latFrac - 0.56) / 0.1);
-}
-
-/** Riverbed Meander: lateral position of the dry channel's centre line at track distance `dist`. */
-export function riverbedCenter(dist: number, halfW: number): number {
-  return Math.sin(dist * 0.026) * halfW * 0.3;
-}
-
-/** Sand Berm Chicane: length of one left-right weave, and how far the line weaves each side. */
-const SAND_BERM_PERIOD_M = 110;
-const SAND_BERM_AMP_M = 6;
-
-/** Sand Berm Chicane weave phase (-1..1, fading in and out at the span ends). */
-function sandBermPhase(slice: SampledSlice): number {
-  const d0 = slice.featSpanStart ?? slice.distance;
-  const d1 = slice.featSpanEnd ?? slice.distance;
-  const x = slice.distance - d0;
-  const fade = smooth01(Math.min(x, d1 - slice.distance) / (SAND_BERM_PERIOD_M * 0.5));
-  return fade * Math.sin((2 * Math.PI * x) / SAND_BERM_PERIOD_M);
 }
 
 /**
@@ -282,7 +330,7 @@ function smooth01(t: number): number {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Wide-open elements (delta_fan, bowl_arena, boulder_garden, dune_sea, lakebed_sweep,
+// Wide-open elements (delta_fan, bowl_arena, dune_sea, lakebed_sweep,
 // island_split, funnel_narrows). All of their shape and surface rules live here so the terrain
 // mesh, the props and the pod physics read exactly the same values.
 // ---------------------------------------------------------------------------------------------
@@ -290,7 +338,6 @@ function smooth01(t: number): number {
 export type WideOpenFeature =
   | 'delta_fan'
   | 'bowl_arena'
-  | 'boulder_garden'
   | 'dune_sea'
   | 'lakebed_sweep'
   | 'island_split'
@@ -300,7 +347,6 @@ export function isWideOpenFeature(f: TrackFeature): f is WideOpenFeature {
   return (
     f === 'delta_fan' ||
     f === 'bowl_arena' ||
-    f === 'boulder_garden' ||
     f === 'dune_sea' ||
     f === 'lakebed_sweep' ||
     f === 'island_split' ||
@@ -480,14 +526,6 @@ export function sampleWideFloor(slice: SampledSlice, dist: number, d: number, ha
         out.drag = 0.94;
         out.grip = 1.12;
       }
-      break;
-    }
-    case 'boulder_garden': {
-      const roll = 0.8 * Math.sin(x * 0.035 + d * 0.05) * Math.cos(d * 0.031 + x * 0.011);
-      out.h = u * u * 0.8 + roll * fade;
-      const cell = hash2D(Math.floor(x / 14), Math.floor(d / 14) + 40);
-      out.tone = cell > 0.72 ? WideTone.Rubble : WideTone.Plain;
-      out.shade = cell;
       break;
     }
     case 'lakebed_sweep': {
@@ -1938,14 +1976,18 @@ export class TrackBuilder {
         feat === 'compression_dip' ||
         feat === 'humpback_crest' ||
         feat === 'crater_crossing' ||
-        feat === 'crevasse_field' ||
-        feat === 'mogul_field' ||
-        feat === 'pressure_ridges' ||
         feat === 'camber_twist' ||
         feat === 'pinch_chicane' ||
-        feat === 'reverse_camber_crest' ||
         feat === 'gully_dropin' ||
-        feat === 'sand_berm_chicane'
+        feat === 'rhythm_doubles' ||
+        feat === 'overhang_gate' ||
+        feat === 'catwalk_overpass' ||
+        feat === 'barrier_hurdle' ||
+        feat === 'split_grip_curve' ||
+        feat === 'thermal_stream' ||
+        feat === 'wind_shear' ||
+        feat === 'magma_wall_bend' ||
+        feat === 'chicane_apron'
       ) {
         const start = i;
         while (i < this.slices.length && this.slices[i].feature === feat) i++;
@@ -1953,13 +1995,21 @@ export class TrackBuilder {
         const d0 = this.slices[start].distance;
         const d1 = this.slices[end].distance;
         const len = Math.max(1, d1 - d0);
-        const crestBank0 = this.slices[start].bankingRad;
-        const crestAmp =
-          Math.abs(crestBank0) > THREE.MathUtils.degToRad(5) ? crestBank0 : THREE.MathUtils.degToRad(12);
         const twistAmp =
           Math.abs(this.slices[start].bankingRad) > THREE.MathUtils.degToRad(5)
             ? this.slices[start].bankingRad
             : THREE.MathUtils.degToRad(25);
+        let turnSign = 1;
+        if (feat === 'split_grip_curve' || feat === 'magma_wall_bend') {
+          let turn = 0;
+          for (let k = start; k < end; k++) {
+            const a = this.slices[k];
+            const b = this.slices[k + 1];
+            turn += b.tangent.x * a.right.x + b.tangent.z * a.right.z;
+          }
+          turnSign = turn >= 0 ? 1 : -1;
+        }
+        const overhangCrestLen = Math.min(OVERHANG_CREST_MAX_LEN_M, len * 0.48);
         for (let k = start; k <= end; k++) {
           const sl = this.slices[k];
           const x = sl.distance - d0;
@@ -1988,10 +2038,6 @@ export class TrackBuilder {
             // so the opposite wall stays where it was.
             sl.canyonWidth -= bulge;
             sl.center.addScaledVector(sl.right, -side * bulge * 0.5);
-          } else if (feat === 'reverse_camber_crest') {
-            // Blind 3.5m crest; the floor tilts away from the line, most at the top
-            sl.stepOffset = 1.75 * (1 - Math.cos(2 * Math.PI * p));
-            sl.bankingRad = crestAmp * Math.sin(Math.PI * p);
           } else if (feat === 'gully_dropin') {
             // Steep drop-in, flat trench floor, then a long smooth climb out; the walls close in
             const depth = 8;
@@ -2004,14 +2050,16 @@ export class TrackBuilder {
             sl.stepOffset = off;
             const trench = -off / depth;
             sl.canyonWidth = lerp(sl.canyonWidth, Math.min(sl.canyonWidth, 22), smooth01(trench));
-          } else if (feat === 'sand_berm_chicane') {
-            // The line weaves left-right; sand berms bank the outside of each bend
-            const fade = smooth01(Math.min(x, len - x) / (SAND_BERM_PERIOD_M * 0.5));
-            const amp = Math.min(SAND_BERM_AMP_M, sl.canyonWidth * 0.2);
-            sl.center.addScaledVector(
-              sl.right,
-              amp * fade * Math.sin((2 * Math.PI * x) / SAND_BERM_PERIOD_M)
-            );
+          } else if (feat === 'rhythm_doubles') {
+            sl.stepOffset = rhythmDoubleProfile(x, len).h;
+          } else if (feat === 'overhang_gate') {
+            if (x <= overhangCrestLen) {
+              sl.stepOffset = OVERHANG_CREST_H_M * 0.5 * (1 - Math.cos((2 * Math.PI * x) / overhangCrestLen));
+            } else {
+              sl.stepOffset = 0;
+            }
+          } else if (feat === 'split_grip_curve' || feat === 'magma_wall_bend') {
+            sl.featSign = turnSign;
           }
         }
       } else if (isWideOpenFeature(feat)) {
@@ -2053,67 +2101,6 @@ export class TrackBuilder {
             const t = (sl.distance - d1) / 70;
             if (t >= 1) break;
             sl.canyonWidth = Math.min(sl.canyonWidth, lerp(gateW, sl.canyonWidth, smooth01(t)));
-          }
-        }
-      } else if (feat === 'step_up' || feat === 'terrace_hill') {
-        const start = i;
-        while (i < this.slices.length && this.slices[i].feature === feat) i++;
-        const end = i - 1;
-        const y0 = this.slices[Math.max(0, start - 1)].center.y;
-        const y1 = this.slices[Math.min(this.slices.length - 1, end + 1)].center.y;
-        if (feat === 'step_up') {
-          const d0 = this.slices[start].distance;
-          const len = Math.max(1, this.slices[end].distance - d0);
-          const units = Math.max(1, Math.round(len / STEP_UP_UNIT_M));
-          const unitLen = len / units;
-          const rise = (y1 - y0) / units;
-          for (let k = start; k <= end; k++) {
-            const x = this.slices[k].distance - d0;
-            const isLast = k === end;
-            const unit = Math.min(units - 1, Math.floor(x / unitLen));
-            const local = x - unit * unitLen;
-            // Concave jump ramp (gentle entry, steepest at the lip) whose length keeps the
-            // takeoff slope constant, so the jump distance doesn't depend on the ledge rise
-            const lipH = STEP_UP_RAMP_FRAC * rise;
-            const rampLen = Math.max(8, (2 * lipH) / STEP_UP_TAKEOFF_SLOPE);
-            const rampStart = unitLen - STEP_UP_GAP_LEN_M - rampLen;
-            const rampEnd = unitLen - STEP_UP_GAP_LEN_M;
-            let extra = 0;
-            if (local >= rampStart && local < rampEnd) {
-              // Reach full lip height one slice before the gap so slice spacing never shaves the lip
-              const t = Math.min(1, (local - rampStart) / Math.max(1, rampLen - this.sliceStepM));
-              extra = t * t * lipH;
-            }
-            const baseY = y0 + unit * rise;
-            const targetY = isLast ? y1 : baseY + extra;
-            this.slices[k].stepOffset = targetY - this.slices[k].center.y;
-            if (!isLast && local >= rampEnd) this.slices[k].stepGap = true;
-          }
-        } else {
-          // Rolling terrace climb: small 0.8m steps over 85% of the span, then a blind crest
-          const d0 = this.slices[start].distance;
-          const len = Math.max(1, this.slices[end].distance - d0);
-          const rise = y1 - y0;
-          const climbLen = len * 0.85;
-          const nSteps = Math.max(2, Math.round(Math.abs(rise) / 0.8));
-          const stepLen = climbLen / nSteps;
-          for (let k = start; k <= end; k++) {
-            const x = this.slices[k].distance - d0;
-            let level: number;
-            let terrace: number;
-            if (x <= climbLen) {
-              terrace = Math.min(nSteps - 1, Math.floor(x / stepLen));
-              const frac = x / stepLen - terrace;
-              level = (terrace + smooth01((frac - 0.7) / 0.3)) / nSteps;
-            } else {
-              terrace = nSteps;
-              level = 1;
-            }
-            const crestT = x <= climbLen ? 0 : (x - climbLen) / Math.max(1, len - climbLen);
-            const crest = Math.sin(Math.PI * crestT) * 2.4;
-            const targetY = lerp(y0, y1, level) + crest;
-            this.slices[k].stepOffset = targetY - this.slices[k].center.y;
-            this.slices[k].terraceIdx = terrace;
           }
         }
       } else if (feat === 'kicker_rollers' || feat === 'glide_valley' || feat === 'gap_ramp') {
@@ -2288,9 +2275,6 @@ export class TrackBuilder {
     const normals = new Float32Array(rows * cols * 3);
     const colors = new Float32Array(rows * cols * 3);
     const uvs = new Float32Array(rows * cols * 2);
-    // Crevasse crack vertices: drawn as deep cracks, but left out of the ground collision grid
-    // (crack physics is handled analytically in PodPhysics via isOverCrevasseCrack).
-    let crackVertex: Uint8Array | null = null;
 
     const pal = BIOME_PALETTES[this.biome];
     const colGroove = new THREE.Color(pal.groove);
@@ -2618,22 +2602,6 @@ export class TrackBuilder {
             tmpCol.copy(colGroove).lerp(colSandstone, 0.3);
             tmpCol.lerp(colGravel, trap * 0.85).lerp(colScreeDark, trap * 0.25 * (noise * 0.5 + 0.5));
             if (uFloor > 0.5 && uFloor < 0.58 && Math.floor(s.distance / 5) % 2 === 0) tmpCol.copy(colCliffRim);
-          } else if (s.feature === 'riverbed_meander') {
-            // Sunken, winding dry channel between high banks
-            const bedC = riverbedCenter(s.distance, halfW);
-            const off = Math.abs(d - bedC);
-            const bankT = smooth01((off - halfW * 0.3) / (halfW * 0.6));
-            wy += -1.2 + bankT * 3.6 + bank * 0.5 + noise * (0.08 + bankT * 0.12);
-            tmpCol.copy(colDuneTrough).lerp(colPlayaCrack, 0.25 * (1 - bankT));
-            tmpCol.lerp(colDirtEdge, bankT * 0.7).lerp(colTerra, bankT * 0.25);
-          } else if (s.feature === 'sand_berm_chicane') {
-            // Sand berms rise on the outside of each bend of the weave
-            const phase = sandBermPhase(s);
-            const bermW = Math.max(0, phase * Math.sign(d));
-            const berm = smooth01((uFloor - 0.42) / 0.55) * bermW * 2.8;
-            wy += uFloor * uFloor * 0.3 + bank + berm + noise * 0.08;
-            tmpCol.copy(colGroove).lerp(colDuneTrough, 0.4).lerp(colDuneCrest, Math.min(1, berm / 2.8) * 0.7);
-            if (uFloor > 0.9) tmpCol.lerp(colDirtEdge, 0.3);
           } else if (s.feature === 'cliff_shelf') {
             wy += uFloor * uFloor * 0.6 + bank + noise * 0.12;
             tmpCol.copy(colGroove).lerp(colSandstone, Math.pow(uFloor, 1.2) * 0.6);
@@ -2673,38 +2641,71 @@ export class TrackBuilder {
             wy += (1 - uFloor * uFloor) * 1.1 + bank + noise * 0.1;
             tmpCol.copy(colSandstone).lerp(colDirtEdge, uFloor * 0.5);
             if (uFloor > 0.88) tmpCol.lerp(colCliffRim, 0.55);
-          } else if (s.feature === 'mogul_field') {
-            // Staggered 2D mounds (checkerboard of positive lobes)
-            const lobe = Math.sin(s.distance * 0.32) * Math.sin(d * 0.42 + 0.6);
-            const mound = Math.pow(Math.max(0, lobe), 0.85) * 1.25;
-            wy += uFloor * uFloor * 1.0 + bank + mound + noise * 0.08;
-            tmpCol.copy(colGroove).lerp(colDuneCrest, mound / 1.25 * 0.45).lerp(colDirtEdge, uFloor * 0.4);
-          } else if (s.feature === 'pressure_ridges') {
-            const phase = s.distance + d * PRESSURE_RIDGE_TAN;
-            const local = ((phase % PRESSURE_RIDGE_SPACING_M) + PRESSURE_RIDGE_SPACING_M) % PRESSURE_RIDGE_SPACING_M;
-            const ridgeT = Math.max(0, 1 - Math.abs(local - PRESSURE_RIDGE_SPACING_M * 0.5) / 3.6);
-            const ridge = ridgeT * ridgeT * (3 - 2 * ridgeT) * 1.05;
-            wy += uFloor * uFloor * 0.6 + bank + ridge;
-            tmpCol.copy(colBlackIce).lerp(colBlackIceSheen, 0.35 + ridgeT * 0.5).lerp(colDirtEdge, uFloor * 0.3);
-          } else if (s.feature === 'crevasse_field') {
-            const spanStart = s.featSpanStart ?? s.distance;
-            const spanEnd = s.featSpanEnd ?? s.distance;
-            const phase = s.distance - spanStart + d * CREVASSE_SKEW;
-            const local = ((phase % CREVASSE_SPACING_M) + CREVASSE_SPACING_M) % CREVASSE_SPACING_M;
-            const inCrack =
-              Math.abs(local - CREVASSE_SPACING_M * 0.5) < this.sliceStepM * 0.51 &&
-              s.distance - spanStart > 14 &&
-              spanEnd - s.distance > 14;
-            if (inCrack) {
-              wy -= 46;
-              tmpCol.copy(colVoidAbyss);
-              if (!crackVertex) crackVertex = new Uint8Array(rows * cols);
-              crackVertex[r * cols + c] = 1;
+          } else if (s.feature === 'split_grip_curve') {
+            // Inside half of bend: glassy black ice; outside half: high-grip dark basalt
+            const iceSide = s.featSign ?? 1;
+            const onIce = d * iceSide > 0;
+            wy += uFloor * uFloor * 0.5 + bank + (onIce ? 0 : noise * 0.16);
+            if (Math.abs(d) < 0.9) {
+              tmpCol.copy(colCliffRim);
+            } else if (onIce) {
+              const crackS = Math.abs(Math.sin(wx * 0.2 + wz * 0.12 + macroFbm * 3.5));
+              tmpCol.copy(colBlackIce).lerp(colBlackIceSheen, crackS < 0.08 ? 0.78 : 0.15 + noise * 0.05);
             } else {
-              wy += uFloor * uFloor * 0.7 + bank + noise * 0.1;
-              const nearCrack = Math.abs(local - CREVASSE_SPACING_M * 0.5) < this.sliceStepM * 1.6;
-              tmpCol.copy(colGroove).lerp(nearCrack ? colBlackIceSheen : colDirtEdge, nearCrack ? 0.45 : uFloor * 0.5);
+              tmpCol.copy(colShaleSlick).lerp(colSandstone, 0.25 + uFloor * 0.3);
             }
+          } else if (s.feature === 'thermal_stream') {
+            // Scorched basalt flat with glowing seams, bisected by a narrow weaving cooling stream
+            const streamC = getThermalStreamCenter(s.distance, halfW);
+            const distStream = Math.abs(d - streamC);
+            if (distStream <= THERMAL_STREAM_HALF_WIDTH) {
+              const edgeT = distStream / THERMAL_STREAM_HALF_WIDTH;
+              wy += -0.35 * (1 - edgeT * edgeT) + bank;
+              tmpCol.copy(colWaterBed).lerp(colWaterEdge, Math.pow(edgeT, 1.4) * 0.75);
+            } else {
+              wy += uFloor * uFloor * 0.55 + bank + noise * 0.09;
+              const seam = Math.abs(Math.sin(wx * 0.22 + Math.sin(wz * 0.14) * 2.1));
+              tmpCol.copy(colHazardLedge).lerp(colTerra, 0.2);
+              if (seam < 0.12) tmpCol.lerp(colHazardCore, 0.85 * (1 - seam / 0.12));
+            }
+          } else if (s.feature === 'wind_shear') {
+            // Walled canyon with alternating crosswind slots marked by pale streaks across the floor
+            const gust = getWindShearGust(s, 0);
+            const gustAmt = Math.min(1, Math.abs(gust) / WIND_SHEAR_PEAK_ACCEL);
+            wy += uFloor * uFloor * 0.55 + bank + noise * 0.1;
+            tmpCol.copy(colGroove).lerp(colSandstone, 0.25 + uFloor * 0.35);
+            if (gustAmt > 0.25 && Math.floor((d + s.distance * 0.25) / 5) % 2 === 0) {
+              tmpCol.lerp(colWaterfallIce, gustAmt * 0.35);
+            }
+          } else if (s.feature === 'magma_wall_bend') {
+            // Sweeping basalt bend whose inside wall is a glowing molten magma seam
+            const magmaSide = s.featSign ?? 1;
+            const distWall = halfW - d * magmaSide;
+            const glowT = smooth01(1 - distWall / 5.5);
+            wy += uFloor * uFloor * 0.45 + bank + noise * 0.08;
+            tmpCol.copy(colHazardLedge).lerp(colGroove, 0.35 + (1 - glowT) * 0.2);
+            const crackM = Math.abs(Math.sin(wx * 0.25 + wz * 0.19 + macroFbm * 2.0));
+            if (glowT > 0.02) {
+              tmpCol.lerp(colHazardCore, glowT * (crackM < 0.25 ? 0.92 : 0.45));
+            }
+          } else if (s.feature === 'chicane_apron') {
+            // Wide heavy-gravel apron crossed by a tight high-grip S-chicane racing ribbon
+            const ribbonC = chicaneApronCenter(s, 0);
+            const distRib = Math.abs(d - ribbonC);
+            const trap = getChicaneApronFactor(s, d, 0);
+            wy += uFloor * uFloor * 0.35 + bank - trap * 0.45 + noise * (0.04 + trap * 0.24);
+            tmpCol.copy(colBridgeDeck).lerp(colGroove, 0.25);
+            tmpCol.lerp(colGravel, trap * 0.88).lerp(colScreeDark, trap * 0.25 * (noise * 0.5 + 0.5));
+            if (distRib > CHICANE_APRON_RIBBON_HALF_W - 0.8 && distRib < CHICANE_APRON_RIBBON_HALF_W + 0.8) {
+              tmpCol.copy(Math.floor(s.distance / 5) % 2 === 0 ? colCliffRim : colWaterfallIce);
+            }
+          } else if (s.feature === 'catwalk_overpass') {
+            // Lower canyon floor under the elevated catwalk: rough, dark scree
+            wy += uFloor * uFloor * 1.1 + bank + noise * 0.35;
+            tmpCol.copy(colScreeDark).lerp(colDirtEdge, 0.32 + uFloor * 0.3);
+          } else if (s.feature === 'barrier_hurdle') {
+            wy += uFloor * uFloor * 0.6 + bank + noise * 0.12;
+            tmpCol.copy(colGroove).lerp(colSandstone, uFloor * 0.5);
           } else if (s.feature === 'crater_crossing') {
             const spanStart = s.featSpanStart ?? s.distance;
             const spanEnd = s.featSpanEnd ?? s.distance;
@@ -2739,33 +2740,38 @@ export class TrackBuilder {
           } else if (
             s.feature === 'compression_dip' ||
             s.feature === 'humpback_crest' ||
-            s.feature === 'step_up' ||
-            s.feature === 'terrace_hill' ||
-            s.feature === 'reverse_camber_crest' ||
-            s.feature === 'gully_dropin'
+            s.feature === 'gully_dropin' ||
+            s.feature === 'rhythm_doubles' ||
+            s.feature === 'overhang_gate'
           ) {
             wy += (s.stepOffset ?? 0) + uFloor * uFloor * 0.45 + bank;
-            if (s.stepGap) {
-              wy -= 46;
-              tmpCol.copy(colVoidAbyss);
-            } else if (s.feature === 'step_up') {
-              // Jump ramps are painted warning orange; ledge tops stay plain rock
-              const onRamp = (s.stepOffset ?? 0) + s.center.y > (this.slices[Math.max(0, r - 1)].stepOffset ?? 0) + this.slices[Math.max(0, r - 1)].center.y + 0.05;
-              tmpCol.copy(colSandstone).lerp(colGroove, 0.3);
-              if (onRamp) {
-                tmpCol.copy(colCliffRim);
-              } else if (uFloor > 0.88) {
-                tmpCol.lerp(colCliffRim, 0.35);
-              }
-            } else if (s.feature === 'reverse_camber_crest') {
-              const kerbC = uFloor > 0.84 && Math.floor(s.distance / 6) % 2 === 0;
-              tmpCol.copy(kerbC ? colHalfPipeRim : colSandstone).lerp(colGroove, 0.35).lerp(colDirtEdge, uFloor * 0.3);
-            } else if (s.feature === 'gully_dropin') {
+            if (s.feature === 'gully_dropin') {
               const depthT = Math.min(1, -(s.stepOffset ?? 0) / 8);
               tmpCol.copy(colDirtEdge).lerp(colScreeDark, depthT * 0.55).lerp(colGroove, 0.3 * (1 - depthT));
-            } else if (s.feature === 'terrace_hill') {
-              const band = (s.terraceIdx ?? 0) % 2 === 0;
-              tmpCol.copy(band ? colDuneTrough : colDuneCrest).lerp(colGroove, 0.35).lerp(colDirtEdge, uFloor * 0.4);
+            } else if (s.feature === 'rhythm_doubles') {
+              const d0 = s.featSpanStart ?? s.distance;
+              const len = Math.max(1, (s.featSpanEnd ?? s.distance) - d0);
+              const prof = rhythmDoubleProfile(s.distance - d0, len);
+              if (prof.inTrough) {
+                wy += noise * 0.32;
+                tmpCol.copy(colScreeDark).lerp(colSiltBog, 0.35).lerp(colDirtEdge, uFloor * 0.3);
+              } else if (prof.zone === 'lip') {
+                tmpCol.copy(colSandstone).lerp(colGroove, 0.25);
+                if (uFloor > 0.8) tmpCol.copy(colCliffRim);
+              } else {
+                const stripe = Math.floor(s.distance / 7) % 2 === 0;
+                tmpCol.copy(stripe && uFloor > 0.75 ? colKickerStripe : colGroove).lerp(colDirtEdge, uFloor * 0.4);
+              }
+            } else if (s.feature === 'overhang_gate') {
+              const x = s.distance - (s.featSpanStart ?? s.distance);
+              const len = Math.max(1, (s.featSpanEnd ?? s.distance) - (s.featSpanStart ?? s.distance));
+              const crestLen = Math.min(OVERHANG_CREST_MAX_LEN_M, len * 0.48);
+              if (x <= crestLen) {
+                tmpCol.copy(colSandstone).lerp(colGroove, 0.3);
+                if (uFloor > 0.82 && Math.floor(s.distance / 6) % 2 === 0) tmpCol.copy(colCliffRim);
+              } else {
+                tmpCol.copy(colGroove).lerp(colScreeDark, 0.35).lerp(colDirtEdge, uFloor * 0.35);
+              }
             } else {
               tmpCol.copy(colGroove).lerp(colDirtEdge, Math.pow(uFloor, 1.3));
             }
@@ -2970,6 +2976,21 @@ export class TrackBuilder {
             const band = 0.5 + 0.5 * Math.sin(wy * 0.35 + macroFbm * 2.1);
             tmpCol.copy(colSandstone).lerp(colWallStrata, band * 0.25).lerp(colRim, rimFrac);
           }
+          if (s.feature === 'wind_shear') {
+            // Carve visible wind-notch gaps in the windward wall wherever a gust slot blasts across
+            const gust = getWindShearGust(s, 0);
+            if (gust !== 0 && Math.sign(d) === -Math.sign(gust)) {
+              const notch = Math.min(1, Math.abs(gust) / WIND_SHEAR_PEAK_ACCEL);
+              const notchY = s.center.y + bank + 3.5 + noise * 0.8;
+              wy = lerp(wy, notchY, notch * 0.85);
+            }
+          } else if (s.feature === 'magma_wall_bend' && Math.sign(d) === (s.featSign ?? 1) && wallD <= 18) {
+            // Glowing magma fissures running along the lower face of the inside cliff wall
+            const hGlow = smooth01(1 - wallD / 16);
+            const vein = Math.abs(Math.sin(wy * 0.65 + s.distance * 0.14 + macroFbm * 2.5));
+            tmpCol.copy(colHazardLedge).lerp(colTerra, (1 - hGlow) * 0.45);
+            if (vein < 0.28) tmpCol.lerp(colHazardCore, hGlow * (1 - vein / 0.28) * 0.95);
+          }
           if (forkInnerCol) {
             // The island rises gradually as the routes separate (flat where the floors overlap)
             const rise = smooth01((s.forkGap ?? 0) / 30);
@@ -3036,10 +3057,7 @@ export class TrackBuilder {
         const n0 = Math.abs((c / lateralSteps) * 2 - 1);
         const n1 = Math.abs(((c + 1) / lateralSteps) * 2 - 1);
         const inViaductWrap = viaductRow && (n0 > 0.7525 || n1 > 0.7525);
-        const crackQuad =
-          crackVertex !== null &&
-          (crackVertex[a] === 1 || crackVertex[b] === 1 || crackVertex[d] === 1 || crackVertex[e] === 1);
-        if (!inViaductWrap && !isVoidBoundary && !crackQuad) {
+        if (!inViaductWrap && !isVoidBoundary) {
           this.insertTriIntoGrid(this.groundGrid, positions, a, d, b);
           this.insertTriIntoGrid(this.groundGrid, positions, b, d, e);
         }
@@ -3626,6 +3644,188 @@ export class TrackBuilder {
       );
       this.createInstancedMesh(portalGeo, portalMat, portalMatrices, undefined, true, true);
     }
+
+    this.buildOverhangGates();
+  }
+
+  /**
+   * Low-Overhang Gate: builds a thick sculpted dark-rock overhang spanning wall-to-wall past the
+   * entry crest, inserts its underside into `ceilingGrid`, and mounts glowing warning beacons
+   * along the front lip so players read the low vertical clearance early.
+   */
+  private buildOverhangGates(): void {
+    const pal = BIOME_PALETTES[this.biome];
+    const beaconMatrices: THREE.Matrix4[] = [];
+    let i = 0;
+    while (i < this.slices.length) {
+      if (this.slices[i].feature !== 'overhang_gate') {
+        i++;
+        continue;
+      }
+      const start = i;
+      while (i < this.slices.length && this.slices[i].feature === 'overhang_gate') i++;
+      const end = i - 1;
+      const d0 = this.slices[start].distance;
+      const len = Math.max(1, this.slices[end].distance - d0);
+      const crestLen = Math.min(OVERHANG_CREST_MAX_LEN_M, len * 0.48);
+      const gateStartDist = d0 + Math.max(8, crestLen - 4);
+      const gateEndDist = d0 + Math.min(len - 8, crestLen + 46);
+      const gStart = this.sliceIndexAtDistance(gateStartDist, start);
+      const gEnd = Math.min(end, this.sliceIndexAtDistance(gateEndDist, gStart));
+      if (gEnd - gStart < 2) continue;
+
+      const archSteps = 8;
+      const cols = archSteps + 1;
+      const rows = gEnd - gStart + 1;
+      const bottomPos = new Float32Array(rows * cols * 3);
+      const topPos = new Float32Array(rows * cols * 3);
+      const bottomCol = new Float32Array(rows * cols * 3);
+      const colDark = new THREE.Color(pal.caveDark);
+      const colInner = new THREE.Color(pal.caveInner);
+      const colRimWarn = new THREE.Color(TRACK_FEATURE_COLORS.cliffRim);
+      const tmp = new THREE.Color();
+
+      for (let r = 0; r < rows; r++) {
+        const s = this.slices[gStart + r];
+        const halfSpan = s.canyonWidth * 0.5 + 10;
+        for (let c = 0; c < cols; c++) {
+          const t = c / archSteps;
+          const u = t * 2 - 1; // -1..+1
+          const d = u * halfSpan;
+          const wx = s.center.x + s.right.x * d;
+          const wz = s.center.z + s.right.z * d;
+          const jag = (hash2D(wx * 0.16, wz * 0.16) - 0.5) * 0.9;
+          // Gently arched underside (~9.2m edges, ~9.8m center) so clearance is tight across the track
+          const archLift = (1 - u * u) * 0.65;
+          const botY = s.center.y + OVERHANG_CEILING_CLEARANCE_M + archLift + jag * 0.4;
+          const topY = s.center.y + OVERHANG_CEILING_CLEARANCE_M + 8.5 + (1 - u * u) * 2.5 + jag * 1.4;
+
+          const idx = (r * cols + c) * 3;
+          bottomPos[idx] = wx;
+          bottomPos[idx + 1] = botY;
+          bottomPos[idx + 2] = wz;
+          topPos[idx] = wx;
+          topPos[idx + 1] = topY;
+          topPos[idx + 2] = wz;
+
+          tmp.copy(colDark).lerp(colInner, 0.35 + (1 - Math.abs(u)) * 0.35);
+          if (r === 0) tmp.lerp(colRimWarn, 0.45);
+          bottomCol[idx] = tmp.r;
+          bottomCol[idx + 1] = tmp.g;
+          bottomCol[idx + 2] = tmp.b;
+        }
+      }
+
+      // Build underside mesh + insert into ceilingGrid
+      const botIndices: number[] = [];
+      for (let r = 0; r < rows - 1; r++) {
+        for (let c = 0; c < cols - 1; c++) {
+          const a = r * cols + c;
+          const b = a + 1;
+          const dIdx = (r + 1) * cols + c;
+          const e = dIdx + 1;
+          botIndices.push(a, b, dIdx, b, e, dIdx);
+          this.insertTriIntoGrid(this.ceilingGrid, bottomPos, a, b, dIdx);
+          this.insertTriIntoGrid(this.ceilingGrid, bottomPos, b, e, dIdx);
+        }
+      }
+
+      const botGeo = this.trackGeo(new THREE.BufferGeometry());
+      botGeo.setAttribute('position', new THREE.BufferAttribute(bottomPos, 3));
+      botGeo.setAttribute('color', new THREE.BufferAttribute(bottomCol, 3));
+      botGeo.setIndex(botIndices);
+      botGeo.computeVertexNormals();
+      const rockMat = this.trackMat(
+        new THREE.MeshStandardMaterial({
+          vertexColors: true,
+          roughness: 0.94,
+          metalness: 0.04,
+          flatShading: true,
+          side: THREE.DoubleSide,
+        })
+      );
+      const botMesh = new THREE.Mesh(botGeo, rockMat);
+      botMesh.matrixAutoUpdate = false;
+      this.group.add(botMesh);
+
+      // Build top slab + front/back vertical rock faces so the overhang looks thick and solid
+      const shellVerts: number[] = [];
+      const pushQuad = (
+        p0: [number, number, number],
+        p1: [number, number, number],
+        p2: [number, number, number],
+        p3: [number, number, number]
+      ): void => {
+        shellVerts.push(...p0, ...p1, ...p2, ...p1, ...p3, ...p2);
+      };
+      const readP = (arr: Float32Array, idx: number): [number, number, number] => [
+        arr[idx * 3],
+        arr[idx * 3 + 1],
+        arr[idx * 3 + 2],
+      ];
+      for (let r = 0; r < rows - 1; r++) {
+        for (let c = 0; c < cols - 1; c++) {
+          const a = r * cols + c;
+          const b = a + 1;
+          const dIdx = (r + 1) * cols + c;
+          const e = dIdx + 1;
+          pushQuad(readP(topPos, a), readP(topPos, dIdx), readP(topPos, b), readP(topPos, e));
+        }
+      }
+      for (let c = 0; c < cols - 1; c++) {
+        // Front vertical rock face (r = 0) and back face (r = rows - 1)
+        const f0 = c;
+        const f1 = c + 1;
+        pushQuad(readP(bottomPos, f0), readP(topPos, f0), readP(bottomPos, f1), readP(topPos, f1));
+        const b0 = (rows - 1) * cols + c;
+        const b1 = b0 + 1;
+        pushQuad(readP(bottomPos, b0), readP(bottomPos, b1), readP(topPos, b0), readP(topPos, b1));
+      }
+      const shellGeo = this.trackGeo(new THREE.BufferGeometry());
+      shellGeo.setAttribute('position', new THREE.Float32BufferAttribute(shellVerts, 3));
+      shellGeo.computeVertexNormals();
+      const shellMat = this.trackMat(
+        new THREE.MeshStandardMaterial({
+          color: pal.terra,
+          roughness: 0.94,
+          flatShading: true,
+          side: THREE.DoubleSide,
+        })
+      );
+      const shellMesh = new THREE.Mesh(shellGeo, shellMat);
+      shellMesh.matrixAutoUpdate = false;
+      this.group.add(shellMesh);
+
+      // Glowing orange clearance warning bars along the front bottom edge
+      const frontSlice = this.slices[gStart];
+      const yaw = Math.atan2(-frontSlice.tangent.x, -frontSlice.tangent.z);
+      const halfW = frontSlice.canyonWidth * 0.44;
+      for (const latFrac of [-0.75, -0.25, 0.25, 0.75]) {
+        const d = latFrac * halfW;
+        this.dummyObj.position.set(
+          frontSlice.center.x + frontSlice.right.x * d,
+          frontSlice.center.y + OVERHANG_CEILING_CLEARANCE_M + 0.5,
+          frontSlice.center.z + frontSlice.right.z * d
+        );
+        this.dummyObj.rotation.set(0, yaw, 0);
+        this.dummyObj.scale.set(3.2, 0.75, 0.9);
+        this.dummyObj.updateMatrix();
+        beaconMatrices.push(this.dummyObj.matrix.clone());
+      }
+    }
+
+    if (beaconMatrices.length > 0) {
+      const geo = this.trackGeo(new THREE.BoxGeometry(1, 1, 1));
+      const mat = this.trackMat(
+        new THREE.MeshStandardMaterial({
+          color: 0xf97316,
+          emissive: 0xf97316,
+          emissiveIntensity: 2.2,
+          roughness: 0.25,
+        })
+      );
+      this.createInstancedMesh(geo, mat, beaconMatrices);
+    }
   }
 
   private buildSingleCaveSpan(
@@ -3864,6 +4064,22 @@ export class TrackBuilder {
         this.dummyObj.updateMatrix();
         streakMatrices.push(this.dummyObj.matrix.clone());
         streakSpeedDirs.push(windDir * (0.85 + hash2D(i, 41) * 0.5));
+      } else if (s.feature === 'wind_shear' && i % 2 === 0) {
+        const gust = getWindShearGust(s, 0);
+        if (Math.abs(gust) > 3.5) {
+          const windDir = Math.sign(gust);
+          const lat = ((i % 10) / 10 - 0.5) * s.canyonWidth * 0.55;
+          this.dummyObj.position.set(
+            s.center.x + s.right.x * lat,
+            s.center.y + 2.8 + (i % 3) * 1.4,
+            s.center.z + s.right.z * lat
+          );
+          this.dummyObj.rotation.set(0, yaw + (windDir > 0 ? 0.15 : -0.15), 0);
+          this.dummyObj.scale.set(1.15, 1.15, 1.15);
+          this.dummyObj.updateMatrix();
+          streakMatrices.push(this.dummyObj.matrix.clone());
+          streakSpeedDirs.push(windDir * (1.1 + hash2D(i, 43) * 0.55));
+        }
       } else if (s.feature === 'rock_arch_sequence' && i % 9 === 0) {
         const archScale = (s.canyonWidth * 0.5 + 9.0) / 14;
         // Seat arch bases into canyon walls and follow banking tilt
@@ -4014,6 +4230,8 @@ export class TrackBuilder {
     this.buildPillarSlalomProps();
     this.buildHalfRockBarriers();
     this.buildWideOpenProps();
+    this.buildCatwalkOverpasses();
+    this.buildBarrierHurdles();
     this.buildDebrisFields();
   }
 
@@ -4393,20 +4611,6 @@ export class TrackBuilder {
           accept: (a, d) => Math.hypot(a, d) < R * 0.84,
           bigBoulderChance: 0.12,
         });
-      } else if (feat === 'boulder_garden') {
-        this.buildSlalomField(start, end, {
-          seed: 3,
-          rowSpacing: 38,
-          periodMin: 44,
-          periodMax: 58,
-          gap: 15,
-          boulderR: 5.0,
-          edgeMargin: 3,
-          firstRow: 40,
-          lastRowFromEnd: 40,
-          accept: () => true,
-          bigBoulderChance: 0.22,
-        });
       } else if (feat === 'island_split') {
         // Rock skirt along both cliff sides of the mesa (solid to pods in the side lanes,
         // but low enough that pods up on the mesa top pass over it)
@@ -4471,6 +4675,307 @@ export class TrackBuilder {
           this.registerObstacle({ x: pt.x, y: pt.y, z: pt.z, radius: r, height });
         }
       }
+    }
+  }
+
+  /**
+   * Over-Under Catwalk: builds a sleek narrow elevated center beam (+7.5m high, 11m wide)
+   * starting with a smooth 40m entry ramp and ending in a clean drop lip over the rougher
+   * lower canyon floor. Top deck triangles are inserted into `rampGrid`, so falling off the
+   * beam drops safely onto the lower floor instead of wrecking.
+   */
+  private buildCatwalkOverpasses(): void {
+    const rampTex = getRampDeckTextures();
+    const deckMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x334155,
+        map: rampTex.map,
+        roughnessMap: rampTex.roughnessMap,
+        bumpMap: rampTex.bumpMap,
+        bumpScale: 0.25,
+        emissive: 0x0284c7,
+        emissiveIntensity: 0.3,
+        flatShading: true,
+        roughness: 0.5,
+        side: THREE.DoubleSide,
+      })
+    );
+    const bodyMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x1e293b,
+        roughness: 0.78,
+        metalness: 0.35,
+        flatShading: true,
+        side: THREE.DoubleSide,
+      })
+    );
+    const railMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x38bdf8,
+        emissive: 0x38bdf8,
+        emissiveIntensity: 1.9,
+      })
+    );
+
+    const railMatrices: THREE.Matrix4[] = [];
+    const strutMatrices: THREE.Matrix4[] = [];
+
+    let i = 0;
+    while (i < this.slices.length) {
+      if (this.slices[i].feature !== 'catwalk_overpass') {
+        i++;
+        continue;
+      }
+      const start = i;
+      while (i < this.slices.length && this.slices[i].feature === 'catwalk_overpass') i++;
+      const end = i - 1;
+      const d0 = this.slices[start].distance;
+      const d1 = this.slices[end].distance;
+      const len = d1 - d0;
+      if (len < 90) continue;
+
+      const cStart = this.sliceIndexAtDistance(d0 + 14, start);
+      const cEnd = Math.min(end, this.sliceIndexAtDistance(d1 - 24, cStart));
+      const rows = cEnd - cStart + 1;
+      if (rows < 4) continue;
+
+      const topPos = new Float32Array(rows * 2 * 3);
+      const topUvs = new Float32Array(rows * 2 * 2);
+      const deckThick = 1.1;
+      const shellVerts: number[] = [];
+      const baseDist = this.slices[cStart].distance;
+
+      for (let r = 0; r < rows; r++) {
+        const s = this.slices[cStart + r];
+        const x = s.distance - baseDist;
+        const rampT = x < CATWALK_RAMP_LEN_M ? smooth01(x / CATWALK_RAMP_LEN_M) : 1;
+        const hOff = r === 0 ? -0.2 : lerp(-0.15, CATWALK_DECK_HEIGHT_M, rampT);
+        const hw = Math.min(CATWALK_HALF_WIDTH_M, s.canyonWidth * 0.24);
+        const bank = Math.tan(s.bankingRad) * 0.35;
+
+        for (let sideIdx = 0; sideIdx < 2; sideIdx++) {
+          const side = sideIdx === 0 ? -1 : 1;
+          const d = side * hw;
+          const wx = s.center.x + s.right.x * d;
+          const wz = s.center.z + s.right.z * d;
+          const wy = s.center.y + hOff + d * bank;
+          const vIdx = r * 2 + sideIdx;
+          topPos[vIdx * 3] = wx;
+          topPos[vIdx * 3 + 1] = wy;
+          topPos[vIdx * 3 + 2] = wz;
+          topUvs[vIdx * 2] = sideIdx * (hw * 2 / 6);
+          topUvs[vIdx * 2 + 1] = x / 6;
+        }
+      }
+
+      const topIndices: number[] = [];
+      const readTop = (idx: number, yOff = 0): [number, number, number] => [
+        topPos[idx * 3],
+        topPos[idx * 3 + 1] + yOff,
+        topPos[idx * 3 + 2],
+      ];
+      const pushQ = (
+        p0: [number, number, number],
+        p1: [number, number, number],
+        p2: [number, number, number],
+        p3: [number, number, number]
+      ): void => {
+        shellVerts.push(...p0, ...p1, ...p2, ...p1, ...p3, ...p2);
+      };
+
+      for (let r = 0; r < rows - 1; r++) {
+        const l0 = r * 2;
+        const r0 = l0 + 1;
+        const l1 = (r + 1) * 2;
+        const r1 = l1 + 1;
+
+        topIndices.push(l0, r0, l1, r0, r1, l1);
+        this.insertTriIntoGrid(this.rampGrid, topPos, l0, r0, l1);
+        this.insertTriIntoGrid(this.rampGrid, topPos, r0, r1, l1);
+
+        // Underside & side skirts
+        pushQ(readTop(l0, -deckThick), readTop(l1, -deckThick), readTop(r0, -deckThick), readTop(r1, -deckThick));
+        pushQ(readTop(l0), readTop(l1), readTop(l0, -deckThick), readTop(l1, -deckThick));
+        pushQ(readTop(r0), readTop(r0, -deckThick), readTop(r1), readTop(r1, -deckThick));
+
+        // Glowing side-rail segments along both edges of the beam
+        for (const [aIdx, bIdx] of [
+          [l0, l1],
+          [r0, r1],
+        ]) {
+          const ax = topPos[aIdx * 3], ay = topPos[aIdx * 3 + 1], az = topPos[aIdx * 3 + 2];
+          const bx = topPos[bIdx * 3], by = topPos[bIdx * 3 + 1], bz = topPos[bIdx * 3 + 2];
+          const dx = bx - ax, dy = by - ay, dz = bz - az;
+          const segLen = Math.hypot(dx, dy, dz);
+          if (segLen < 0.1) continue;
+          const yaw = Math.atan2(-dx, -dz);
+          const pitch = Math.atan2(dy, Math.hypot(dx, dz));
+          this.dummyObj.position.set((ax + bx) * 0.5, (ay + by) * 0.5 + 0.25, (az + bz) * 0.5);
+          this.dummyObj.rotation.order = 'YXZ';
+          this.dummyObj.rotation.set(pitch, yaw, 0);
+          this.dummyObj.scale.set(0.38, 0.44, segLen + 0.1);
+          this.dummyObj.updateMatrix();
+          railMatrices.push(this.dummyObj.matrix.clone());
+        }
+
+        // Cantilevered wall struts every ~40m under the flat deck (keeps lower floor unobstructed)
+        const s = this.slices[cStart + r];
+        if (s.distance - baseDist > CATWALK_RAMP_LEN_M + 8 && r % 10 === 0) {
+          const hw = Math.min(CATWALK_HALF_WIDTH_M, s.canyonWidth * 0.24);
+          const wallSpan = Math.max(4, s.canyonWidth * 0.5 - hw + 2);
+          const yaw = Math.atan2(-s.tangent.x, -s.tangent.z);
+          for (const side of [-1, 1]) {
+            const midD = side * (hw + wallSpan * 0.5);
+            this.dummyObj.position.set(
+              s.center.x + s.right.x * midD,
+              s.center.y + CATWALK_DECK_HEIGHT_M - 0.85,
+              s.center.z + s.right.z * midD
+            );
+            this.dummyObj.rotation.order = 'YXZ';
+            this.dummyObj.rotation.set(0, yaw, side * -0.14);
+            this.dummyObj.scale.set(wallSpan, 0.8, 1.4);
+            this.dummyObj.updateMatrix();
+            strutMatrices.push(this.dummyObj.matrix.clone());
+          }
+        }
+      }
+
+      // Close far drop-off lip end cap
+      const lastL = (rows - 1) * 2;
+      const lastR = lastL + 1;
+      pushQ(readTop(lastL), readTop(lastR), readTop(lastL, -deckThick), readTop(lastR, -deckThick));
+
+      const topGeo = this.trackGeo(new THREE.BufferGeometry());
+      topGeo.setAttribute('position', new THREE.BufferAttribute(topPos, 3));
+      topGeo.setAttribute('uv', new THREE.BufferAttribute(topUvs, 2));
+      topGeo.setIndex(topIndices);
+      topGeo.computeVertexNormals();
+      const topMesh = new THREE.Mesh(topGeo, deckMat);
+      topMesh.matrixAutoUpdate = false;
+      this.group.add(topMesh);
+
+      const shellGeo = this.trackGeo(new THREE.BufferGeometry());
+      shellGeo.setAttribute('position', new THREE.Float32BufferAttribute(shellVerts, 3));
+      shellGeo.computeVertexNormals();
+      const shellMesh = new THREE.Mesh(shellGeo, bodyMat);
+      shellMesh.matrixAutoUpdate = false;
+      this.group.add(shellMesh);
+    }
+
+    if (railMatrices.length > 0) {
+      const boxGeo = this.trackGeo(new THREE.BoxGeometry(1, 1, 1));
+      this.createInstancedMesh(boxGeo, railMat, railMatrices);
+    }
+    if (strutMatrices.length > 0) {
+      const strutGeo = this.trackGeo(new THREE.BoxGeometry(1, 1, 1));
+      this.createInstancedMesh(strutGeo, bodyMat, strutMatrices);
+    }
+  }
+
+  /**
+   * Barrier Hurdle: places low horizontal blast/rock walls (4.6m tall) across ~70% of the canyon,
+   * paired with a launch kicker ramp ~32m ahead so fast pods jump cleanly over the wall while a
+   * tight wall-side bypass lets slow or damaged pods steer around.
+   */
+  private buildBarrierHurdles(): void {
+    const pal = BIOME_PALETTES[this.biome];
+    const wallBodyMatrices: THREE.Matrix4[] = [];
+    const wallCapMatrices: THREE.Matrix4[] = [];
+
+    let i = 0;
+    while (i < this.slices.length) {
+      if (this.slices[i].feature !== 'barrier_hurdle') {
+        i++;
+        continue;
+      }
+      const start = i;
+      while (i < this.slices.length && this.slices[i].feature === 'barrier_hurdle') i++;
+      const end = i - 1;
+      const d0 = this.slices[start].distance;
+      const len = this.slices[end].distance - d0;
+      if (len < 110) continue;
+
+      const hurdleOffsets: number[] = [];
+      if (len < 230) {
+        hurdleOffsets.push(len * 0.62);
+      } else {
+        for (let x = 110; x <= len - 55; x += 160) {
+          hurdleOffsets.push(x);
+        }
+      }
+
+      for (let hIdx = 0; hIdx < hurdleOffsets.length; hIdx++) {
+        const hd = d0 + hurdleOffsets[hIdx];
+        const hSliceIdx = this.sliceIndexAtDistance(hd, start);
+        const hSlice = this.slices[hSliceIdx];
+        const halfW = hSlice.canyonWidth * 0.5;
+        const bypassSide = hIdx % 2 === 0 ? -1 : 1;
+        const bypassWidth = Math.min(10.5, Math.max(8.5, hSlice.canyonWidth * 0.3));
+        const dStart = bypassSide < 0 ? -halfW + bypassWidth : -halfW;
+        const dEnd = bypassSide < 0 ? halfW : halfW - bypassWidth;
+        const barrierLen = dEnd - dStart;
+        const barrierMid = (dStart + dEnd) * 0.5;
+        const yaw = Math.atan2(-hSlice.tangent.x, -hSlice.tangent.z);
+
+        // Visual wall body + orange warning cap strip
+        const midPt = this.groundPointOnSlice(hSlice, barrierMid);
+        this.dummyObj.position.set(midPt.x, midPt.y + BARRIER_HURDLE_HEIGHT_M * 0.45, midPt.z);
+        this.dummyObj.rotation.order = 'YXZ';
+        this.dummyObj.rotation.set(0, yaw, 0);
+        this.dummyObj.scale.set(barrierLen, BARRIER_HURDLE_HEIGHT_M * 0.9, 3.0);
+        this.dummyObj.updateMatrix();
+        wallBodyMatrices.push(this.dummyObj.matrix.clone());
+
+        this.dummyObj.position.set(midPt.x, midPt.y + BARRIER_HURDLE_HEIGHT_M - 0.28, midPt.z);
+        this.dummyObj.rotation.set(0, yaw, 0);
+        this.dummyObj.scale.set(barrierLen + 0.2, 0.56, 3.3);
+        this.dummyObj.updateMatrix();
+        wallCapMatrices.push(this.dummyObj.matrix.clone());
+
+        // Overlapping low circular obstacles so ground pods collide while jumping pods clear over
+        const step = 3.0;
+        const count = Math.max(2, Math.ceil(barrierLen / step));
+        for (let m = 0; m < count; m++) {
+          const dd = dStart + ((m + 0.5) / count) * barrierLen;
+          const pt = this.groundPointOnSlice(hSlice, dd);
+          this.registerObstacle({
+            x: pt.x,
+            y: pt.y,
+            z: pt.z,
+            radius: 2.0,
+            height: BARRIER_HURDLE_HEIGHT_M,
+          });
+        }
+
+        // Launch kicker ramp ~32m ahead (24m long, ends 20m before wall, 3.6m lip -> clears ~7.8m)
+        const rampSliceIdx = this.sliceIndexAtDistance(Math.max(d0 + 20, hd - 32), start);
+        const rampSlice = this.slices[rampSliceIdx];
+        const rampW = Math.min(14, barrierLen * 0.62);
+        this.addLaunchRamp(rampSlice, barrierMid, rampW, 24, 3.6);
+      }
+    }
+
+    if (wallBodyMatrices.length > 0) {
+      const boxGeo = this.trackGeo(new THREE.BoxGeometry(1, 1, 1));
+      const bodyMat = this.trackMat(
+        new THREE.MeshStandardMaterial({
+          color: pal.terra,
+          roughness: 0.88,
+          metalness: 0.12,
+          flatShading: true,
+        })
+      );
+      this.createInstancedMesh(boxGeo, bodyMat, wallBodyMatrices, undefined, true, true);
+
+      const capMat = this.trackMat(
+        new THREE.MeshStandardMaterial({
+          color: TRACK_FEATURE_COLORS.cliffRim,
+          emissive: TRACK_FEATURE_COLORS.cliffRim,
+          emissiveIntensity: 0.9,
+          roughness: 0.35,
+        })
+      );
+      this.createInstancedMesh(boxGeo, capMat, wallCapMatrices);
     }
   }
 

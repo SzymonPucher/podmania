@@ -74,20 +74,14 @@ export type TrackFeature =
   | 'sinkhole_field'
   | 'kicker_ramp'
   | 'knife_ridge'
-  | 'mogul_field'
-  | 'pressure_ridges'
   | 'compression_dip'
-  | 'step_up'
   | 'tilted_slab'
   | 'humpback_crest'
   | 'crater_crossing'
   | 'camber_twist'
-  | 'crevasse_field'
   | 'pinch_chicane'
-  | 'terrace_hill'
   | 'delta_fan'
   | 'bowl_arena'
-  | 'boulder_garden'
   | 'dune_sea'
   | 'lakebed_sweep'
   | 'island_split'
@@ -100,22 +94,34 @@ export type TrackFeature =
   | 'gap_ramp'
   /** Fast corner with a drag-heavy gravel trap on both shoulders. */
   | 'gravel_runoff'
-  /** Sunken winding dry channel between high banks (rides like a bank-to-bank slalom). */
-  | 'riverbed_meander'
   /** Ledge road around a crater rim: rock wall outside, open drop on the inside of the bend. */
   | 'rim_road'
   /** Steep, slick ice descent with fluted channels. */
   | 'frozen_waterfall'
-  /** Blind crest whose floor tilts away from the line at the top. */
-  | 'reverse_camber_crest'
   /** Steep drop-in to a narrow trench, then a long climb out. */
   | 'gully_dropin'
   /** Narrow low-grip ice span with a bottomless drop on both sides. */
   | 'ice_bridge'
   /** Two parallel narrow rock spans with a void between them, linked by crossover slabs. */
   | 'rock_bridge_pair'
-  /** Sand walls that bank each bend of a weaving chicane. */
-  | 'sand_berm_chicane';
+  /** Spaced double jumps with high-drag troughs and matched downslope catch ramps. */
+  | 'rhythm_doubles'
+  /** Narrow fast elevated center beam above a wider, rough lower canyon floor. */
+  | 'catwalk_overpass'
+  /** Low horizontal barrier wall with a launch kicker ramp to jump over it and a tight side bypass. */
+  | 'barrier_hurdle'
+  /** Sweeping corner split lengthwise: glassy black ice on the inside half, high-grip basalt outside. */
+  | 'split_grip_curve'
+  /** Hot radiating volcanic flat bisected by a narrow weaving shallow cooling stream. */
+  | 'thermal_stream'
+  /** Walled canyon with alternating wall notches and crisp left-right crosswind gusts. */
+  | 'wind_shear'
+  /** Smooth crest launching toward a low rock overhang that punishes full-speed blind arcs. */
+  | 'overhang_gate'
+  /** Sweeping canyon whose glowing magma inside wall heats the closer engine faster. */
+  | 'magma_wall_bend'
+  /** Wide heavy-gravel apron crossed by a tight high-grip S-chicane ribbon for brake-and-pivot lines. */
+  | 'chicane_apron';
 
 export type MapBiome =
   | 'desert'
