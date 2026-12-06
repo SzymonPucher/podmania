@@ -64,9 +64,67 @@ export type TrackFeature =
   | 'water_ford'
   | 'asymmetric_fork'
   | 'spiral_helix'
+  /** Elevated corkscrew viaduct banked inward: outer edge always higher than the inner edge. */
+  | 'banked_corkscrew'
   | 'double_apex'
   | 'funnel_squeeze'
-  | 'rock_arch_sequence';
+  | 'rock_arch_sequence'
+  | 'cliff_shelf'
+  | 'ice_sheet'
+  | 'kicker_ramp'
+  | 'compression_dip'
+  | 'humpback_crest'
+  | 'crater_crossing'
+  | 'pinch_chicane'
+  | 'delta_fan'
+  | 'bowl_arena'
+  | 'dune_sea'
+  | 'island_split'
+  | 'funnel_narrows'
+  | 'fork_mouth'
+  | 'kicker_rollers'
+  | 'vent_floor'
+  | 'glide_valley'
+  | 'silt_flats'
+  | 'gap_ramp'
+  /** Fast corner with a drag-heavy gravel trap on both shoulders. */
+  | 'gravel_runoff'
+  /** Ledge road around a crater rim: rock wall outside, open drop on the inside of the bend. */
+  | 'rim_road'
+  /** Steep drop-in to a narrow trench, then a long climb out. */
+  | 'gully_dropin'
+  /** Narrow low-grip ice span with a bottomless drop on both sides. */
+  | 'ice_bridge'
+  /** Two parallel narrow rock spans with a void between them, linked by crossover slabs. */
+  | 'rock_bridge_pair'
+  /** Spaced double jumps with high-drag troughs and matched downslope catch ramps. */
+  | 'rhythm_doubles'
+  /** Narrow fast elevated center beam above a wider, rough lower canyon floor. */
+  | 'catwalk_overpass'
+  /** Low horizontal barrier wall with a launch kicker ramp to jump over it and a tight side bypass. */
+  | 'barrier_hurdle'
+  /** Sweeping corner split lengthwise: glassy black ice on the inside half, high-grip basalt outside. */
+  | 'split_grip_curve'
+  /** Hot radiating volcanic flat bisected by a narrow weaving shallow cooling stream. */
+  | 'thermal_stream'
+  /** Walled canyon with alternating wall notches and crisp left-right crosswind gusts. */
+  | 'wind_shear'
+  /** Smooth crest launching toward a low rock overhang that punishes full-speed blind arcs. */
+  | 'overhang_gate'
+  /** Sweeping canyon whose glowing magma inside wall heats the closer engine faster. */
+  | 'magma_wall_bend'
+  /** Wide heavy-gravel apron crossed by a tight high-grip S-chicane ribbon for brake-and-pivot lines. */
+  | 'chicane_apron'
+  /** Expert precision jump across a chasm directly into a cliffside cave mouth (narrow speed window). */
+  | 'cave_mouth_jump'
+  /** Starlight electromagnetic conduit rail: high grip & low drag with inductive heat soak, flanked by loose regolith. */
+  | 'ion_conduit'
+  /** Open-sky pitch-dark obsidian canyon navigated by glowing starlight edge beacons and apex veins. */
+  | 'obsidian_trench'
+  /** Staggered glowing obsidian monolith ring portals (ground weaves + elevated jump-through rings). */
+  | 'ring_gates'
+  /** Scarred lunar-slate plain dotted with shallow dust-filled impact craters and raised ejecta lips. */
+  | 'lunar_craters';
 
 export type MapBiome =
   | 'desert'
@@ -86,6 +144,8 @@ export interface TrackStationDef {
   checkpoint?: boolean;
   /** Optional cap on `void_gap` span length in meters (trims trailing void slices to `landing_slope`). */
   voidGapLengthM?: number;
+  /** `cliff_shelf` only: which side of the shelf is the open drop (the other side is a rock wall). Default `'right'`. */
+  shelfOpenSide?: 'left' | 'right';
 }
 
 export interface MedalTimesMs {
@@ -106,6 +166,35 @@ export interface MapDefinition {
   isLoop?: boolean;
   stations: TrackStationDef[];
   medalsMs?: MedalTimesMs;
+  /** Split-route elements: extra routes that leave the main track and rejoin it later. */
+  forks?: TrackForkDef[];
+}
+
+/** The six split-route elements (see docs/terrain-elements-catalog.md). */
+export type ForkElementId =
+  | 'fork_switchback_kickers'
+  | 'fork_furnace_meltwater'
+  | 'fork_glide_ladder'
+  | 'fork_silt_ribbon'
+  | 'fork_twin_gaps'
+  | 'fork_cavern_shelf';
+
+/**
+ * A split-route element: the track forks at main station `fromStation`, the main stations
+ * carry on as one route, and `stations` describe the other route, which rejoins the main
+ * track at main station `toStation`. The two routes are separated by a rock island and can
+ * run a couple of hundred meters apart. Never put a checkpoint between the two stations
+ * (respawn uses the checkpoint center).
+ */
+export interface TrackForkDef {
+  id: ForkElementId;
+  fromStation: number;
+  toStation: number;
+  /** Interior stations of the branch route (the fork/merge points are taken from the main track). */
+  stations: TrackStationDef[];
+  /** Pod type each route is built for; tints the pylons at the fork mouth. */
+  mainFavors: PodModificationId;
+  branchFavors: PodModificationId;
 }
 
 export interface MapRecord {
