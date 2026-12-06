@@ -229,7 +229,7 @@ export const MAGMA_WALL_HEAT_RANGE_M = 10.0;
 
 /** Alternating Wind-Shear Slots: spacing and peak lateral gust acceleration. */
 const WIND_SHEAR_PERIOD_M = 105;
-const WIND_SHEAR_PEAK_ACCEL = 17.5;
+const WIND_SHEAR_PEAK_ACCEL = 40.0;
 
 /** Signed lateral gust acceleration (m/s^2 along `slice.right`) inside `wind_shear` slots (0 when sheltered). */
 export function getWindShearGust(slice: SampledSlice, along: number): number {
@@ -241,8 +241,8 @@ export function getWindShearGust(slice: SampledSlice, along: number): number {
   if (x < 20 || d1 - dist < 20) return 0;
   const slotIdx = Math.floor(x / WIND_SHEAR_PERIOD_M);
   const local = x - slotIdx * WIND_SHEAR_PERIOD_M;
-  if (local < 28 || local > 76) return 0;
-  const u = (local - 28) / 48;
+  if (local < 24 || local > 80) return 0;
+  const u = (local - 24) / 56;
   const dir = slotIdx % 2 === 0 ? 1 : -1;
   return dir * WIND_SHEAR_PEAK_ACCEL * Math.sin(Math.PI * u);
 }

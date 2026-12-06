@@ -733,6 +733,7 @@ export class PodPhysics {
     }
 
     // Lateral crosswind gusts (steady crosswind_zone + alternating wind_shear slots)
+    let activeWindShearIntensity = 0;
     if (currentFeature === 'crosswind_zone' && driveEnabled) {
       const gustAccel = 11.5 * (nearestSlice.windDir ?? 1);
       s.vel.x += nearestSlice.right.x * gustAccel * dt;
@@ -743,6 +744,7 @@ export class PodPhysics {
       if (gustAccel !== 0) {
         s.vel.x += nearestSlice.right.x * gustAccel * dt;
         s.vel.z += nearestSlice.right.z * gustAccel * dt;
+        activeWindShearIntensity = THREE.MathUtils.clamp(Math.abs(gustAccel) / 40.0, 0, 1);
       }
     }
 
@@ -763,6 +765,7 @@ export class PodPhysics {
 
     if (s.isGrounded) {
       let terrainDragMult = 1.0;
+      let terrainQuadDragMult = 1.0;
       let terrainGripMult = 1.0;
       if (currentFeature === 'sand_dunes') {
         terrainDragMult = 1.2;
@@ -771,8 +774,9 @@ export class PodPhysics {
         terrainDragMult = 1.28;
         terrainGripMult = 0.9;
       } else if (currentFeature === 'bridge_deck' && nearestSlice.variant === 'ice_bridge') {
-        // Ice Bridge: glassy span, low drag, little lateral grip: smooth inputs only
-        terrainDragMult = 0.85;
+        // Ice Bridge: glassy span, fast low drag (~441 km/h), little lateral grip
+        terrainDragMult = 0.8;
+        terrainQuadDragMult = 0.84;
         terrainGripMult = 0.5;
       } else if (currentFeature === 'bridge_deck' || isHelixDeck(currentFeature)) {
         terrainDragMult = 0.9;
@@ -801,8 +805,9 @@ export class PodPhysics {
           s.overheatedRight = false;
         }
       } else if (currentFeature === 'ice_sheet') {
-        // Black ice: glassy, low drag, very little lateral grip — the pod keeps sliding wide
-        terrainDragMult = 0.85;
+        // Black ice: glassy, fast (~441 km/h), very little lateral grip — the pod keeps sliding wide
+        terrainDragMult = 0.8;
+        terrainQuadDragMult = 0.84;
         terrainGripMult = 0.42;
       } else if (currentFeature === 'cliff_shelf') {
         terrainDragMult = 0.97;
@@ -818,17 +823,19 @@ export class PodPhysics {
         }
       } else if (currentFeature === 'catwalk_overpass') {
         if (s.pos.y > nearestSlice.center.y + CATWALK_DECK_HEIGHT_M * 0.55) {
-          terrainDragMult = 0.88;
+          terrainDragMult = 0.76;
+          terrainQuadDragMult = 0.78;
           terrainGripMult = 1.3;
         } else {
           terrainDragMult = 1.38;
           terrainGripMult = 0.88;
         }
       } else if (currentFeature === 'split_grip_curve') {
-        // Inside half: glassy black ice; outside half: high-grip basalt (smooth 2m seam)
+        // Inside half: glassy black ice (~441 km/h); outside half: high-grip basalt (smooth 2m seam)
         const iceSide = nearestSlice.featSign ?? 1;
         const iceBlend = THREE.MathUtils.clamp(0.5 + (sliceLatDist * iceSide) / 2.0, 0, 1);
-        terrainDragMult = THREE.MathUtils.lerp(1.08, 0.85, iceBlend);
+        terrainDragMult = THREE.MathUtils.lerp(1.08, 0.8, iceBlend);
+        terrainQuadDragMult = THREE.MathUtils.lerp(1.0, 0.84, iceBlend);
         terrainGripMult = THREE.MathUtils.lerp(1.38, 0.4, iceBlend);
       } else if (currentFeature === 'thermal_stream') {
         const streamCenter = getThermalStreamCenter(
@@ -848,7 +855,8 @@ export class PodPhysics {
             s.overheatedRight = false;
           }
         } else {
-          terrainDragMult = 0.92;
+          terrainDragMult = 0.78;
+          terrainQuadDragMult = 0.8;
           terrainGripMult = 1.05;
           const soak = 18.0 * heatRateMult * dt;
           s.heatLeft = Math.min(100, s.heatLeft + soak);
@@ -882,7 +890,7 @@ export class PodPhysics {
         terrainDragMult = THREE.MathUtils.lerp(0.94, 2.5, trap);
         terrainGripMult = THREE.MathUtils.lerp(1.25, 0.65, trap);
       } else if (currentFeature === 'ion_conduit') {
-        // High-speed metallic induction rail (low drag + laser grip, but inductive turbine heat soak)
+        // High-speed metallic induction rail (~500 km/h top speed + laser grip, inductive turbine heat soak)
         // set inside loose powdery lunar regolith (higher drag, loose drift)
         const railCenter = getIonConduitCenter(
           nearestSlice.distance,
@@ -891,7 +899,8 @@ export class PodPhysics {
         const distRail = Math.abs(sliceLatDist - railCenter);
         const edgeT = THREE.MathUtils.clamp((distRail - ION_CONDUIT_HALF_WIDTH) / 1.0, 0, 1);
         const onRail = 1 - edgeT * edgeT * (3 - 2 * edgeT);
-        terrainDragMult = THREE.MathUtils.lerp(1.22, 0.84, onRail);
+        terrainDragMult = THREE.MathUtils.lerp(1.22, 0.6, onRail);
+        terrainQuadDragMult = THREE.MathUtils.lerp(1.0, 0.68, onRail);
         terrainGripMult = THREE.MathUtils.lerp(0.72, 1.65, onRail);
         if (onRail > 0.05) {
           const soak = 12.0 * onRail * heatRateMult * dt;
@@ -899,10 +908,11 @@ export class PodPhysics {
           s.heatRight = Math.min(100, s.heatRight + soak);
         }
       } else if (currentFeature === 'obsidian_trench') {
-        terrainDragMult = 0.96;
+        terrainDragMult = 0.9;
+        terrainQuadDragMult = 0.9;
         terrainGripMult = 0.95;
       } else if (currentFeature === 'lunar_craters') {
-        // Hard-packed lunar slate ridges (fast, high grip) vs powdery impact bowls (high drag, loose)
+        // Hard-packed lunar slate ridges (~435 km/h, high grip) vs powdery impact bowls (high drag, loose)
         const along = relSliceX * nearestSlice.tangent.x + relSliceZ * nearestSlice.tangent.z;
         const crater = getLunarCraterSample(
           nearestSlice.distance + along,
@@ -911,14 +921,19 @@ export class PodPhysics {
           nearestSlice.featSpanStart ?? nearestSlice.distance,
           nearestSlice.featSpanEnd ?? nearestSlice.distance
         );
-        terrainDragMult = THREE.MathUtils.lerp(0.92, 1.65, crater.dustFactor);
+        terrainDragMult = THREE.MathUtils.lerp(0.84, 1.65, crater.dustFactor);
+        terrainQuadDragMult = THREE.MathUtils.lerp(0.84, 1.0, crater.dustFactor);
         terrainGripMult = THREE.MathUtils.lerp(1.15, 0.7, crater.dustFactor);
       } else if (isWideOpenFeature(currentFeature)) {
         // Wide-open elements: surface depends on where you are (wet vs firm channels, dune
-        // crests vs soft valleys, bowl rim)
+        // crests vs soft valleys, bowl rim). Fast lanes also lower quadratic drag (~426-435 km/h).
         const along = relSliceX * nearestSlice.tangent.x + relSliceZ * nearestSlice.tangent.z;
         const surf = getWideOpenSurface(nearestSlice, sliceLatDist, along);
         terrainDragMult = surf.drag;
+        if (surf.drag < 1.0) {
+          const fastT = THREE.MathUtils.clamp((1.0 - surf.drag) / 0.08, 0, 1);
+          terrainQuadDragMult = THREE.MathUtils.lerp(1.0, 0.82, fastT);
+        }
         terrainGripMult = surf.grip;
       } else if (currentFeature === 'silt_trench') {
         const ribbonCenter = Math.sin(nearestSlice.distance * 0.045) * nearestSlice.canyonWidth * 0.21;
@@ -978,7 +993,11 @@ export class PodPhysics {
           : 1.0;
 
       const quadDragEff =
-        (POD_CONFIG.quadDrag / perfMult) * (1 - 0.48 * s.landingBoost);
+        (POD_CONFIG.quadDrag / perfMult) *
+        terrainQuadDragMult *
+        (1 - 0.48 * s.landingBoost);
+
+      const windGripMult = THREE.MathUtils.lerp(1.0, 0.72, activeWindShearIntensity);
 
       const dragAccel =
         POD_CONFIG.linearDrag * terrainDragMult * vFwd +
@@ -989,6 +1008,7 @@ export class PodPhysics {
         (POD_CONFIG.dirtLateralGrip +
           Math.abs(Math.sin(s.roll)) * POD_CONFIG.bankCarveBonus) *
         terrainGripMult *
+        windGripMult *
         wallGripMult;
 
       vFwd += (driveAccel - dragAccel) * dt;
@@ -1126,22 +1146,23 @@ export class PodPhysics {
               s.lastLandingEvent = 'damped_landing';
             }
           } else if (rawImpactSpeed > POD_CONFIG.safeImpactSpeed) {
-            // Engines were NOT on when landing -> hard impact damage!
-            const excess = rawImpactSpeed - POD_CONFIG.safeImpactSpeed;
-            const dmg = THREE.MathUtils.clamp(
-              excess * excess * POD_CONFIG.damagePerExcessSpeedSq,
-              6,
-              55
+            // Engines were NOT on when landing -> scaled micro-hop slowdown + hull damage above 0.35s
+            const { dmg, speedRetain } = this.computeHardLandingImpact(
+              s.airTime,
+              minAirTime,
+              rawImpactSpeed
             );
-            s.hullIntegrity = Math.max(0, s.hullIntegrity - dmg);
-            s.vel.x *= 0.65;
-            s.vel.z *= 0.65;
-            s.lastLandingEvent = 'hard_impact';
-            s.lastLandingDamage = dmg;
-            if (s.hullIntegrity <= 0 && wreckCause === null) {
-              wreckCause = 'ground_impact';
-              wreckImpactSpeed = rawImpactSpeed;
-              this.wreckNormal.copy(this.tmpNormal);
+            s.vel.x *= speedRetain;
+            s.vel.z *= speedRetain;
+            if (dmg > 0) {
+              s.hullIntegrity = Math.max(0, s.hullIntegrity - dmg);
+              s.lastLandingEvent = 'hard_impact';
+              s.lastLandingDamage = dmg;
+              if (s.hullIntegrity <= 0 && wreckCause === null) {
+                wreckCause = 'ground_impact';
+                wreckImpactSpeed = rawImpactSpeed;
+                this.wreckNormal.copy(this.tmpNormal);
+              }
             }
           }
         } else if (s.coastReady && effectiveIgnitionThrust > 0) {
@@ -1185,21 +1206,22 @@ export class PodPhysics {
           s.lastLandingEvent = 'vector_boost';
           s.lastLandingBoostKmh = Math.round(addSpeedMs * 3.6);
         } else if (rawImpactSpeed > POD_CONFIG.safeImpactSpeed) {
-          const excess = rawImpactSpeed - POD_CONFIG.safeImpactSpeed;
-          const dmg = THREE.MathUtils.clamp(
-            excess * excess * POD_CONFIG.damagePerExcessSpeedSq,
-            6,
-            55
+          const { dmg, speedRetain } = this.computeHardLandingImpact(
+            s.airTime,
+            minAirTime,
+            rawImpactSpeed
           );
-          s.hullIntegrity = Math.max(0, s.hullIntegrity - dmg);
-          s.vel.x *= 0.65;
-          s.vel.z *= 0.65;
-          s.lastLandingEvent = 'hard_impact';
-          s.lastLandingDamage = dmg;
-          if (s.hullIntegrity <= 0 && wreckCause === null) {
-            wreckCause = 'ground_impact';
-            wreckImpactSpeed = rawImpactSpeed;
-            this.wreckNormal.copy(this.tmpNormal);
+          s.vel.x *= speedRetain;
+          s.vel.z *= speedRetain;
+          if (dmg > 0) {
+            s.hullIntegrity = Math.max(0, s.hullIntegrity - dmg);
+            s.lastLandingEvent = 'hard_impact';
+            s.lastLandingDamage = dmg;
+            if (s.hullIntegrity <= 0 && wreckCause === null) {
+              wreckCause = 'ground_impact';
+              wreckImpactSpeed = rawImpactSpeed;
+              this.wreckNormal.copy(this.tmpNormal);
+            }
           }
         }
 
@@ -1924,6 +1946,34 @@ export class PodPhysics {
     const zRoll = 0.35;
     vel.roll += (wRoll * wRoll * (targetRoll - off.roll) - 2 * zRoll * wRoll * vel.roll) * dt;
     off.roll = THREE.MathUtils.clamp(off.roll + vel.roll * dt, -0.32, 0.32);
+  }
+
+  /**
+   * Micro-hop hard-landing scaling:
+   * - Below 0.35s air time (too brief for coast-and-flare): 0 hull damage, scaled bump slowdown (10–19%).
+   * - 0.35s–0.60s: hull damage and speed loss smoothly ramp to full hard-impact values (up to 55% dmg, 35% slowdown).
+   */
+  private computeHardLandingImpact(
+    airTime: number,
+    minAirTime: number,
+    rawImpactSpeed: number
+  ): { dmg: number; speedRetain: number } {
+    const excess = rawImpactSpeed - POD_CONFIG.safeImpactSpeed;
+    const fullDmg = THREE.MathUtils.clamp(
+      excess * excess * POD_CONFIG.damagePerExcessSpeedSq,
+      6,
+      55
+    );
+    const dmgScale = THREE.MathUtils.clamp((airTime - 0.35) / 0.25, 0, 1);
+    const slowScale = THREE.MathUtils.clamp(
+      (airTime - minAirTime) / Math.max(0.05, 0.6 - minAirTime),
+      0,
+      1
+    );
+    return {
+      dmg: dmgScale > 0 ? fullDmg * dmgScale : 0,
+      speedRetain: THREE.MathUtils.lerp(0.9, 0.65, slowScale),
+    };
   }
 
   private resetAirSequenceTrackers(): void {
