@@ -131,6 +131,7 @@ export class HudController {
   private readonly wizardMapDiffPillEl = document.getElementById('wizard-map-diff-pill')!;
   private readonly wizardMapTitleEl = document.getElementById('wizard-map-title')!;
   private readonly diffWizardGridEl = document.getElementById('difficulty-wizard-grid')!;
+  private readonly devmapSectionEl = document.getElementById('devmap-section')!;
   private readonly devmapWizardGridEl = document.getElementById('devmap-wizard-grid')!;
   private readonly mapGridEl = document.getElementById('map-grid')!;
   private readonly pauseTeleportPanelEl = document.getElementById('pause-teleport-panel')!;
@@ -1093,7 +1094,10 @@ export class HudController {
   }
 
   private renderDevmapWizardCards(): void {
+    const devMode = new URLSearchParams(window.location.search).get('dev') === 'true';
+    this.devmapSectionEl.classList.toggle('hidden', !devMode);
     this.devmapWizardGridEl.innerHTML = '';
+    if (!devMode) return;
 
     for (const meta of BIOME_DEV_META) {
       const devMap = BIOME_DEV_MAPS.find((m) => m.biome === meta.id);
