@@ -11,6 +11,7 @@ import type { TrackBuilder } from '../world/TrackBuilder';
 import {
   CATWALK_DECK_HEIGHT_M,
   getChicaneApronFactor,
+  getCraterCrossingRadial,
   getWideOpenSurface,
   getWindShearGust,
   gravelTrapFactor,
@@ -774,10 +775,10 @@ export class PodPhysics {
         terrainDragMult = 1.28;
         terrainGripMult = 0.9;
       } else if (currentFeature === 'bridge_deck' && nearestSlice.variant === 'ice_bridge') {
-        // Ice Bridge: glassy span, fast low drag (~441 km/h), little lateral grip
+        // Ice Bridge: glassy span, fast low drag (~441 km/h), low lateral grip
         terrainDragMult = 0.8;
         terrainQuadDragMult = 0.84;
-        terrainGripMult = 0.5;
+        terrainGripMult = 0.38;
       } else if (currentFeature === 'bridge_deck' || isHelixDeck(currentFeature)) {
         terrainDragMult = 0.9;
         terrainGripMult = 1.3;
@@ -808,7 +809,7 @@ export class PodPhysics {
         // Black ice: glassy, fast (~441 km/h), very little lateral grip — the pod keeps sliding wide
         terrainDragMult = 0.8;
         terrainQuadDragMult = 0.84;
-        terrainGripMult = 0.42;
+        terrainGripMult = 0.35;
       } else if (currentFeature === 'cliff_shelf') {
         terrainDragMult = 0.97;
         terrainGripMult = 1.1;
@@ -868,15 +869,16 @@ export class PodPhysics {
         terrainGripMult = 1.08;
         const magmaSide = nearestSlice.featSign ?? 1;
         const distWall = nearestSlice.canyonWidth * 0.5 - sliceLatDist * magmaSide;
-        if (distWall < MAGMA_WALL_HEAT_RANGE_M) {
-          const uProx = THREE.MathUtils.clamp(1 - distWall / MAGMA_WALL_HEAT_RANGE_M, 0, 1);
-          const prox = uProx * uProx * (3 - 2 * uProx);
-          // Heat the turbine closer to the glowing magma wall fast enough to threaten overheat
+        const clearFromWall = Math.max(0, distWall - POD_CONFIG.wallCollisionRadius);
+        if (clearFromWall < MAGMA_WALL_HEAT_RANGE_M) {
+          const uProx = THREE.MathUtils.clamp(1 - clearFromWall / MAGMA_WALL_HEAT_RANGE_M, 0, 1);
+          const prox = Math.sqrt(uProx);
+          // Heat the turbine closer to the glowing magma wall fiercely enough to threaten overheat across the inner lane
           const rightTowardWall =
             this.tmpRight.x * (nearestSlice.right.x * magmaSide) +
             this.tmpRight.z * (nearestSlice.right.z * magmaSide);
-          const nearHeat = 48.0 * prox * heatRateMult * dt;
-          const farHeat = 16.0 * prox * heatRateMult * dt;
+          const nearHeat = 55.0 * prox * heatRateMult * dt;
+          const farHeat = 18.0 * prox * heatRateMult * dt;
           if (rightTowardWall >= 0) {
             s.heatRight = Math.min(100, s.heatRight + nearHeat);
             s.heatLeft = Math.min(100, s.heatLeft + farHeat);
@@ -884,6 +886,19 @@ export class PodPhysics {
             s.heatLeft = Math.min(100, s.heatLeft + nearHeat);
             s.heatRight = Math.min(100, s.heatRight + farHeat);
           }
+        }
+      } else if (currentFeature === 'crater_crossing') {
+        // Heavy rough scree inside the center crater bowl punishes reckless straight-lining at all speeds,
+        // while clean flat outer bypass lanes stay fast and grippy
+        const along = relSliceX * nearestSlice.tangent.x + relSliceZ * nearestSlice.tangent.z;
+        const rr = getCraterCrossingRadial(nearestSlice, along, sliceLatDist);
+        if (rr < 1.05) {
+          const inBowl = 1 - THREE.MathUtils.clamp((rr - 0.85) / 0.2, 0, 1);
+          terrainDragMult = THREE.MathUtils.lerp(1.0, 1.85, inBowl);
+          terrainGripMult = THREE.MathUtils.lerp(1.0, 0.75, inBowl);
+        } else {
+          terrainDragMult = 0.94;
+          terrainGripMult = 1.12;
         }
       } else if (currentFeature === 'chicane_apron') {
         const along = relSliceX * nearestSlice.tangent.x + relSliceZ * nearestSlice.tangent.z;
@@ -911,7 +926,7 @@ export class PodPhysics {
       } else if (currentFeature === 'obsidian_trench') {
         terrainDragMult = 0.9;
         terrainQuadDragMult = 0.9;
-        terrainGripMult = 0.95;
+        terrainGripMult = 0.78;
       } else if (currentFeature === 'lunar_craters') {
         // Hard-packed lunar slate ridges (~435 km/h, high grip) vs powdery impact bowls (high drag, loose)
         const along = relSliceX * nearestSlice.tangent.x + relSliceZ * nearestSlice.tangent.z;

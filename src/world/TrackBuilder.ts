@@ -227,7 +227,18 @@ const CATWALK_RAMP_LEN_M = 115;
 const BARRIER_HURDLE_HEIGHT_M = 4.6;
 
 /** Magma Wall Bend: heat radiation reach inward from the glowing inside canyon wall. */
-export const MAGMA_WALL_HEAT_RANGE_M = 10.0;
+export const MAGMA_WALL_HEAT_RANGE_M = 13.5;
+
+/** Crater Crossing: shared crater bowl radius & normalized radial distance helper for mesh + physics. */
+export function getCraterCrossingRadial(slice: SampledSlice, along: number, lateral: number): number {
+  const spanStart = slice.featSpanStart ?? slice.distance;
+  const spanEnd = slice.featSpanEnd ?? slice.distance;
+  const halfW = slice.canyonWidth * 0.5;
+  const mid = (spanStart + spanEnd) * 0.5;
+  const radius = Math.max(12, Math.min(22, halfW * 0.62, (spanEnd - spanStart) * 0.5 - 4));
+  const a = slice.distance + along - mid;
+  return Math.hypot(a, lateral) / radius;
+}
 
 /** Alternating Wind-Shear Slots: spacing and peak lateral gust acceleration. */
 const WIND_SHEAR_PERIOD_M = 105;
@@ -371,7 +382,7 @@ export function isWideOpenFeature(f: TrackFeature): f is WideOpenFeature {
   );
 }
 
-/** Bowl Arena: clear hard-packed rim lane between the elongated oval bowl and the arena wall. */
+/** Bowl Arena: clear hard-packed banked rim lane between the elongated oval bowl and the arena wall. */
 const BOWL_RIM_LANE_M = 28;
 const BOWL_DEPTH_M = 7;
 export function bowlArenaRadius(spanLen: number): number {
@@ -379,7 +390,7 @@ export function bowlArenaRadius(spanLen: number): number {
 }
 function bowlArenaSemiAxes(spanLen: number): { rx: number; rz: number } {
   const r = bowlArenaRadius(spanLen);
-  return { rx: Math.min(spanLen * 0.32, r * 1.12), rz: r * 0.82 };
+  return { rx: Math.min(spanLen * 0.26, r * 0.92), rz: Math.min(38, Math.max(24, spanLen * 0.115)) };
 }
 
 /** Delta Fan: 5 low banks split the floor into 6 channels; firm/wet channels swap every segment. */
@@ -531,9 +542,13 @@ export function sampleWideFloor(slice: SampledSlice, dist: number, d: number, ha
       if (rr < 1) {
         const k = 1 - rr * rr;
         h -= BOWL_DEPTH_M * k * k;
+      } else {
+        // Gentle inward banking along the outer rim lane so pods hold it flat-out at 380+ km/h
+        const rimT = smooth01((rr - 1.0) / 0.65);
+        h += rimT * 1.4 * fade;
       }
       const lip = Math.exp(-Math.pow(((rr - 1) * avgR) / 5, 2));
-      h += lip * 0.55;
+      h += lip * 0.45;
       out.h = h;
       if (rr < 0.97) {
         out.tone = WideTone.Bowl;
@@ -543,7 +558,7 @@ export function sampleWideFloor(slice: SampledSlice, dist: number, d: number, ha
         out.tone = WideTone.Rim;
         out.shade = lip;
         out.drag = 0.94;
-        out.grip = 1.18;
+        out.grip = 1.48;
       }
       break;
     }
@@ -4436,6 +4451,31 @@ export class TrackBuilder {
         const wz = s.center.z + s.right.z * d;
         this.registerObstacle({ x: wx, y: s.center.y, z: wz, radius: 3.1, height: 12 });
       }
+    }
+
+    // Crater Crossing: central meteoric rebound spire inside each crater bowl so reckless 380+ km/h
+    // straight-lining can't cheese over the bowl, while marked outer bypass lanes stay 100% clear.
+    for (let k = 0; k < this.slices.length; ) {
+      if (this.slices[k].feature !== 'crater_crossing') {
+        k++;
+        continue;
+      }
+      const start = k;
+      while (k < this.slices.length && this.slices[k].feature === 'crater_crossing') k++;
+      const end = k - 1;
+      const midDist = (this.slices[start].distance + this.slices[end].distance) * 0.5;
+      const midSlice = this.slices[this.sliceIndexAtDistance(midDist, start)];
+      const basePt = this.groundPointOnSlice(midSlice, 0);
+      const spireH = 14.5;
+      const spireR = 5.5;
+      this.pushBoulder(basePt, spireR, spireH, start * 13 + 7, pal.terra);
+      this.registerObstacle({
+        x: basePt.x,
+        y: basePt.y,
+        z: basePt.z,
+        radius: spireR,
+        height: spireH,
+      });
     }
 
     if (pylonBaseMatrices.length > 0) {
