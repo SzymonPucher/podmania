@@ -142,6 +142,8 @@ export interface TrackStationDef {
   bankingDeg: number;
   feature?: TrackFeature;
   checkpoint?: boolean;
+  /** Optional custom name for the checkpoint (used on devmaps to name checkpoints after the upcoming terrain). */
+  checkpointName?: string;
   /** Optional cap on `void_gap` span length in meters (trims trailing void slices to `landing_slope`). */
   voidGapLengthM?: number;
   /** `cliff_shelf` only: which side of the shelf is the open drop (the other side is a rock wall). Default `'right'`. */

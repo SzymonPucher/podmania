@@ -9,6 +9,7 @@ import type {
   TrackStationDef,
 } from '../types';
 import { getModificationById } from '../pod/PodConfig';
+import { getTerrainLabel } from '../maps/dev/terrainCatalog';
 import {
   ASYM_FORK_DIVIDER_X,
   BIOME_PALETTES,
@@ -612,6 +613,7 @@ export interface CheckpointMarkerData {
   canyonWidth: number;
   distance: number;
   isFinish: boolean;
+  name?: string;
 }
 
 export type WallCollisionMode =
@@ -1129,6 +1131,24 @@ export class TrackBuilder {
       if (along <= maxAlong) return true;
     }
     return false;
+  }
+
+  /** Returns the active TrackFeature (or variant) at the given world position. */
+  public getTerrainAt(x: number, y: number, z: number): TrackFeature {
+    let bestBuilder: TrackBuilder = this;
+    let bestIdx = this.findNearestSliceIndex(x, z, y);
+    let bestD2 = this.lastNearestD2;
+    for (let i = 0; i < this.branches.length; i++) {
+      const b = this.branches[i];
+      const idx = b.findNearestSliceIndex(x, z, y);
+      if (b.lastNearestD2 < bestD2) {
+        bestD2 = b.lastNearestD2;
+        bestBuilder = b;
+        bestIdx = idx;
+      }
+    }
+    const s = bestBuilder.slices[bestIdx];
+    return s ? (s.variant ?? s.feature) : 'normal';
   }
 
   public sampleGround(x: number, y: number, z: number): GroundSample {
@@ -2272,6 +2292,16 @@ export class TrackBuilder {
       const u = idx / (stations.length - 1);
       const pos = curve.getPointAt(u);
       const tangent = curve.getTangentAt(u).normalize();
+      let cpName = st.checkpointName;
+      if (!cpName) {
+        for (let k = idx + 1; k < stations.length; k++) {
+          const f = stations[k].feature;
+          if (f && f !== 'normal') {
+            cpName = getTerrainLabel(f);
+            break;
+          }
+        }
+      }
       this.checkpoints.push({
         index: cpIdx++,
         position: pos,
@@ -2279,6 +2309,7 @@ export class TrackBuilder {
         canyonWidth: st.canyonWidth,
         distance: u * totalLen,
         isFinish: false,
+        name: cpName,
       });
     });
 

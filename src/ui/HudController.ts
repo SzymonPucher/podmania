@@ -14,6 +14,7 @@ import {
   TOUCH_SLIDER_ZERO_FRAC,
 } from '../core/InputManager';
 import { DIFFICULTY_TIERS, getMapById, MAP_REGISTRY } from '../maps/mapRegistry';
+import { BIOME_DEV_MAPS, BIOME_DEV_META } from '../maps/dev/terrainCatalog';
 import {
   getHullPerformanceScale,
   getModificationById,
@@ -70,6 +71,7 @@ export interface HudActions {
   onResume: () => void;
   onRestart: () => void;
   onRespawn: () => void;
+  onTeleportCheckpoint: (gateIndex: number) => void;
   onBackToMenu: () => void;
   onToggleFullscreen: () => void;
   onOpenHowToPlay: () => void;
@@ -129,7 +131,11 @@ export class HudController {
   private readonly wizardMapDiffPillEl = document.getElementById('wizard-map-diff-pill')!;
   private readonly wizardMapTitleEl = document.getElementById('wizard-map-title')!;
   private readonly diffWizardGridEl = document.getElementById('difficulty-wizard-grid')!;
+  private readonly devmapWizardGridEl = document.getElementById('devmap-wizard-grid')!;
   private readonly mapGridEl = document.getElementById('map-grid')!;
+  private readonly pauseTeleportPanelEl = document.getElementById('pause-teleport-panel')!;
+  private readonly pauseTeleportSelectEl = document.getElementById('pause-teleport-select') as HTMLSelectElement;
+  private readonly devTerrainEl = document.getElementById('hud-dev-terrain')!;
 
   private readonly hudSpaceHintEl = document.getElementById('hud-space-hint')!;
   private readonly hudSpaceActionEl = document.getElementById('hud-space-action')!;
@@ -265,6 +271,12 @@ export class HudController {
     document.getElementById('btn-hud-pause')?.addEventListener('click', () => this.actions.onPause());
     document.getElementById('btn-hud-toggle')?.addEventListener('click', () => this.toggleMinimalHud());
     document.getElementById('btn-pause-hud')?.addEventListener('click', () => this.toggleMinimalHud());
+    document.getElementById('btn-pause-teleport')?.addEventListener('click', () => {
+      const idx = Number(this.pauseTeleportSelectEl.value);
+      if (!Number.isNaN(idx)) {
+        this.actions.onTeleportCheckpoint(idx);
+      }
+    });
     document.getElementById('btn-hud-fullscreen')?.addEventListener('click', () => this.actions.onToggleFullscreen());
     document.getElementById('btn-pause-fullscreen')?.addEventListener('click', () => this.actions.onToggleFullscreen());
     document.getElementById('btn-menu-fullscreen')?.addEventListener('click', () => this.actions.onToggleFullscreen());
@@ -1076,6 +1088,73 @@ export class HudController {
 
       this.diffWizardGridEl.appendChild(card);
     }
+
+    this.renderDevmapWizardCards();
+  }
+
+  private renderDevmapWizardCards(): void {
+    this.devmapWizardGridEl.innerHTML = '';
+
+    for (const meta of BIOME_DEV_META) {
+      const devMap = BIOME_DEV_MAPS.find((m) => m.biome === meta.id);
+      if (!devMap) continue;
+      const cpCount = devMap.stations.filter((s) => s.checkpoint).length;
+
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = 'difficulty-card';
+      card.style.setProperty('--tier-color', meta.color);
+      card.innerHTML = `
+        <div>
+          <div class="map-badges-row">
+            <span class="map-pill" style="border-color: ${meta.color}; color: ${meta.color};">Devmap</span>
+            <span class="map-pill">${cpCount} Checkpoints</span>
+          </div>
+          <h3>${meta.label}</h3>
+          <p>${meta.subtitle}</p>
+        </div>
+        <div class="difficulty-card-meta">
+          <span>${devMap.subtitle}</span>
+          <strong>Launch →</strong>
+        </div>
+      `;
+
+      card.addEventListener('click', () => {
+        this.actions.onSelectMap(devMap.id);
+      });
+
+      this.devmapWizardGridEl.appendChild(card);
+    }
+  }
+
+  public setDevTeleportOptions(
+    checkpoints: { index: number; name: string }[],
+    visible: boolean
+  ): void {
+    this.pauseTeleportPanelEl.classList.toggle('hidden', !visible);
+    this.pauseTeleportSelectEl.innerHTML = '';
+    if (!visible) return;
+
+    const startOpt = document.createElement('option');
+    startOpt.value = '-1';
+    startOpt.textContent = 'Start';
+    this.pauseTeleportSelectEl.appendChild(startOpt);
+
+    for (const cp of checkpoints) {
+      const opt = document.createElement('option');
+      opt.value = String(cp.index);
+      opt.textContent = `${cp.index + 1}. ${cp.name}`;
+      this.pauseTeleportSelectEl.appendChild(opt);
+    }
+  }
+
+  public setDevTerrainLabel(label: string | null): void {
+    if (!label) {
+      this.devTerrainEl.classList.add('hidden');
+      return;
+    }
+    this.devTerrainEl.textContent = label;
+    this.devTerrainEl.classList.remove('hidden');
   }
 
   private renderFilteredMapGrid(storage: StorageManager): void {

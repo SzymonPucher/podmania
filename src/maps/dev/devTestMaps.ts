@@ -1,4 +1,5 @@
 import type { MapDefinition, TrackFeature, TrackForkDef, TrackStationDef } from '../../types';
+import { BIOME_DEV_MAPS } from './terrainCatalog';
 
 /**
  * Developer-only test maps. They are NOT part of MAP_REGISTRY, so they never appear in
@@ -623,6 +624,7 @@ export const DEV_STARLIGHT_ELEMENTS: MapDefinition = {
 };
 
 export const DEV_TEST_MAPS: MapDefinition[] = [
+  ...BIOME_DEV_MAPS,
   DEV_NEW_ELEMENTS,
   DEV_ELEMENT_PROVING_GROUNDS,
   DEV_TERRAIN_GAUNTLET,

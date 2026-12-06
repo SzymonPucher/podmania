@@ -1262,6 +1262,40 @@
         font-variant-numeric: tabular-nums;
       }
 
+      .devmap-section {
+        margin-top: 22px;
+        padding-top: 16px;
+        border-top: 1px solid rgba(255, 255, 255, 0.08);
+      }
+
+      .pause-teleport-row {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        margin-top: 8px;
+      }
+
+      .pause-teleport-row .lb-select {
+        flex: 1;
+        min-width: 0;
+      }
+
+      .hud-dev-terrain {
+        margin-top: 6px;
+        padding: 6px 12px;
+        border-radius: 8px;
+        background: rgba(9, 14, 26, 0.78);
+        border: 1px solid rgba(129, 140, 248, 0.45);
+        color: #e0e7ff;
+        font-size: 12px;
+        font-weight: 700;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        text-align: right;
+        backdrop-filter: blur(8px);
+        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+      }
+
       .menu-header-row {
         display: flex;
         justify-content: space-between;
@@ -4766,6 +4800,7 @@
               </div>
             </div>
             <div id="hud-fps" class="hud-fps-badge">-- FPS</div>
+            <div id="hud-dev-terrain" class="hud-dev-terrain hidden">Normal Canyon</div>
           </div>
 
           <div class="panel hud-right-box hidden">
@@ -5085,6 +5120,12 @@
               <span class="menu-section-title">Step 2 — Choose Map Difficulty</span>
             </div>
             <div class="difficulty-wizard-grid" id="difficulty-wizard-grid"></div>
+            <div class="devmap-section" id="devmap-section">
+              <div class="menu-section-header">
+                <span class="menu-section-title">Devmaps — Biome Terrain Showcases</span>
+              </div>
+              <div class="difficulty-wizard-grid" id="devmap-wizard-grid"></div>
+            </div>
           </div>
 
           <!-- Wizard Step 3: Choose Map -->
@@ -5168,6 +5209,13 @@
                 <input class="audio-range" id="slider-pause-music" type="range" min="0" max="100" step="1" value="50" />
                 <span class="audio-lock-hint hidden" id="music-lock-pause">🔒 Log in with Google to unlock race music</span>
               </label>
+            </div>
+          </div>
+          <div class="audio-settings-panel hidden" id="pause-teleport-panel" style="margin-top: 0; margin-bottom: 14px;">
+            <span class="menu-section-title">Devmap Checkpoint Teleport</span>
+            <div class="pause-teleport-row">
+              <select class="lb-select" id="pause-teleport-select" aria-label="Select checkpoint to teleport to"></select>
+              <button type="button" class="btn btn-primary" id="btn-pause-teleport">Teleport</button>
             </div>
           </div>
           <div class="pause-actions">

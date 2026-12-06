@@ -24,6 +24,7 @@ export class CheckpointSystem {
   private currentLap = 1;
   private splitsMs: number[] = [];
   private lastSnapshot: CheckpointSnapshot;
+  private startPose: { pos: THREE.Vector3; yaw: number };
   private prevPodPos = new THREE.Vector3();
 
   constructor(
@@ -38,8 +39,10 @@ export class CheckpointSystem {
 
     const start = track.startSlice;
     const startYaw = Math.atan2(-start.tangent.x, -start.tangent.z);
+    const startPos = new THREE.Vector3(start.center.x, start.center.y + 1.85, start.center.z);
+    this.startPose = { pos: startPos.clone(), yaw: startYaw };
     this.lastSnapshot = {
-      pos: new THREE.Vector3(start.center.x, start.center.y + 1.85, start.center.z),
+      pos: startPos,
       yaw: startYaw,
       pitch: 0,
       modTankSec: 0,
@@ -152,6 +155,40 @@ export class CheckpointSystem {
 
   public getSplits(): number[] {
     return this.splitsMs;
+  }
+
+  public getCheckpoints(): { index: number; name: string; isFinish: boolean }[] {
+    return this.gates.map((g, i) => ({
+      index: i,
+      name: g.name ?? (g.isFinish ? 'Finish' : `Checkpoint ${g.index}`),
+      isFinish: g.isFinish,
+    }));
+  }
+
+  public teleportTo(gateIndex: number, modTankSec = 0): CheckpointSnapshot | null {
+    if (gateIndex === -1) {
+      this.nextCpIndex = 0;
+      this.lastSnapshot = {
+        pos: this.startPose.pos.clone(),
+        yaw: this.startPose.yaw,
+        pitch: 0,
+        modTankSec,
+      };
+      this.prevPodPos.copy(this.lastSnapshot.pos);
+      return this.getSnapshot();
+    }
+    const cp = this.gates[gateIndex];
+    if (!cp) return null;
+    const yaw = Math.atan2(-cp.tangent.x, -cp.tangent.z);
+    this.lastSnapshot = {
+      pos: new THREE.Vector3(cp.position.x, cp.position.y + 1.9, cp.position.z),
+      yaw,
+      pitch: 0,
+      modTankSec,
+    };
+    this.nextCpIndex = Math.min(gateIndex + 1, this.gates.length - 1);
+    this.prevPodPos.copy(this.lastSnapshot.pos);
+    return this.getSnapshot();
   }
 
   public syncPrevPos(podPos: THREE.Vector3): void {

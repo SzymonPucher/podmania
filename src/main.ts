@@ -26,6 +26,7 @@ import { computeStarsAndScore } from './core/Scoring';
 import { StorageManager } from './core/StorageManager';
 import { getMapById } from './maps/mapRegistry';
 import { getDevTestMap } from './maps/dev/devTestMaps';
+import { getTerrainLabel } from './maps/dev/terrainCatalog';
 import { FIXED_DT, WRECK_ANIM_DURATION_SEC } from './pod/PodConfig';
 import { PodDisassembly } from './pod/PodDisassembly';
 import { PodMeshBuilder } from './pod/PodMeshBuilder';
@@ -93,6 +94,7 @@ class PodManiaApp {
   private keyBindings: KeyBindings = cloneDefaultKeyBindings();
   private track: TrackBuilder | null = null;
   private checkpoints: CheckpointSystem | null = null;
+  private isDevMap = false;
 
   private raceState: RaceState = 'MENU';
   private lastFinishedRun: {
@@ -219,10 +221,11 @@ class PodManiaApp {
       onResume: () => this.resumeRace(),
       onRestart: () => this.startCountdown(),
       onRespawn: () => this.respawnAtCheckpoint(),
+      onTeleportCheckpoint: (gateIndex) => this.teleportToCheckpoint(gateIndex),
       onBackToMenu: () =>
         this.showMenu(
           this.raceState === 'FINISHED' || this.raceState === 'PAUSED'
-            ? 'map'
+            ? (this.isDevMap ? 'difficulty' : 'map')
             : 'home'
         ),
       onToggleFullscreen: () => this.fullscreen.toggle(),
@@ -335,6 +338,7 @@ class PodManiaApp {
     }
 
     this.activeMap = getDevTestMap(mapId) ?? getMapById(mapId);
+    this.isDevMap = Boolean(getDevTestMap(mapId));
     const biome = this.activeMap.biome ?? 'desert';
     this.env.setBiome(biome);
     this.podVfx.setBiomeDustColor(biome);
@@ -345,6 +349,11 @@ class PodManiaApp {
       Boolean(this.activeMap.isLoop),
       biome
     );
+    this.hud.setDevTeleportOptions(
+      this.checkpoints.getCheckpoints().filter((c) => !c.isFinish),
+      this.isDevMap
+    );
+    this.hud.setDevTerrainLabel(this.isDevMap ? 'Normal Canyon' : null);
 
     this.scene.add(this.track.group);
     this.scene.add(this.checkpoints.group);
@@ -512,6 +521,24 @@ class PodManiaApp {
     this.raceState = 'RACING';
     this.hud.setState('RACING');
     this.fullscreen.setWakeLockActive(true);
+  }
+
+  private teleportToCheckpoint(gateIndex: number): void {
+    if (!this.checkpoints || !this.isDevMap) return;
+    const snap = this.checkpoints.teleportTo(gateIndex, this.physics.state.modTankSec);
+    if (!snap) return;
+    this.disassembly.reassemble(this.podMesh, this.selectedMod);
+    this.podVfx.clearAll();
+    this.physics.resetToPose(snap.pos, snap.yaw, snap.pitch, snap.modTankSec);
+    this.checkpoints.syncPrevPos(snap.pos);
+    this.podMesh.update(this.physics.state, 0.016, this.elapsedTime);
+    this.chaseCam.snapToPod(this.physics.state);
+    this.wreckTimerSec = 0;
+    this.accumulator = 0;
+    this.raceState = 'RACING';
+    this.hud.setState('RACING');
+    this.fullscreen.setWakeLockActive(true);
+    this.audio.resumeRaceMusic();
   }
 
   private syncAuthUi(options?: {
@@ -1262,6 +1289,10 @@ class PodManiaApp {
           this.checkpoints.totalLaps
         );
         this.hud.updateTouchControls(this.input.getTouchState(), st);
+        if (this.isDevMap && this.track) {
+          const terrain = this.track.getTerrainAt(st.pos.x, st.pos.y, st.pos.z);
+          this.hud.setDevTerrainLabel(getTerrainLabel(terrain));
+        }
       }
     } else if (this.raceState === 'WRECKING' && this.track) {
       const st = this.physics.state;
