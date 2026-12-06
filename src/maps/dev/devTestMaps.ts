@@ -142,50 +142,51 @@ export const DEV_WIDE_OPEN: MapDefinition = {
     { pos: [0, 0, 20], canyonWidth: 32, wallHeight: 26, bankingDeg: 0, feature: 'normal' },
     { pos: [0, 0, -80], canyonWidth: 34, wallHeight: 26, bankingDeg: 0, feature: 'normal' },
 
-    // Delta Fan: fans out into six braided channels, firm and wet
+    // Delta Fan: fans out into six braided channels, firm and wet (smooth 200m exit taper)
     { pos: [0, 0, -180], canyonWidth: 80, wallHeight: 18, bankingDeg: 0, feature: 'delta_fan' },
     { pos: [10, -1, -290], canyonWidth: 150, wallHeight: 16, bankingDeg: 0, feature: 'delta_fan' },
     { pos: [20, -2, -410], canyonWidth: 170, wallHeight: 16, bankingDeg: 0, feature: 'delta_fan' },
     { pos: [20, -3, -530], canyonWidth: 170, wallHeight: 16, bankingDeg: 0, feature: 'delta_fan' },
     { pos: [10, -4, -640], canyonWidth: 120, wallHeight: 18, bankingDeg: 0, feature: 'delta_fan' },
-    { pos: [0, -4, -740], canyonWidth: 36, wallHeight: 24, bankingDeg: 0, feature: 'normal', checkpoint: true },
+    { pos: [5, -4, -740], canyonWidth: 74, wallHeight: 22, bankingDeg: 0, feature: 'normal' },
+    { pos: [0, -4, -840], canyonWidth: 38, wallHeight: 24, bankingDeg: 0, feature: 'normal', checkpoint: true },
 
-    // Bowl Arena: round arena, boulder slalom through the bowl or the clear rim lane around it
-    { pos: [0, -4, -820], canyonWidth: 44, wallHeight: 24, bankingDeg: 0, feature: 'normal' },
-    { pos: [0, -4, -900], canyonWidth: 60, wallHeight: 22, bankingDeg: 0, feature: 'bowl_arena' },
+    // Bowl Arena: elongated oval arena, boulder slalom through the bowl or flat-out rim lane around it
+    { pos: [0, -4, -920], canyonWidth: 44, wallHeight: 24, bankingDeg: 0, feature: 'normal' },
     { pos: [0, -4, -1000], canyonWidth: 60, wallHeight: 22, bankingDeg: 0, feature: 'bowl_arena' },
     { pos: [0, -4, -1100], canyonWidth: 60, wallHeight: 22, bankingDeg: 0, feature: 'bowl_arena' },
     { pos: [0, -4, -1200], canyonWidth: 60, wallHeight: 22, bankingDeg: 0, feature: 'bowl_arena' },
-    { pos: [0, -4, -1280], canyonWidth: 44, wallHeight: 24, bankingDeg: 0, feature: 'normal' },
-    { pos: [0, -4, -1360], canyonWidth: 38, wallHeight: 24, bankingDeg: 0, feature: 'normal', checkpoint: true },
+    { pos: [0, -4, -1300], canyonWidth: 60, wallHeight: 22, bankingDeg: 0, feature: 'bowl_arena' },
+    { pos: [0, -4, -1380], canyonWidth: 44, wallHeight: 24, bankingDeg: 0, feature: 'normal' },
+    { pos: [0, -4, -1460], canyonWidth: 38, wallHeight: 24, bankingDeg: 0, feature: 'normal', checkpoint: true },
 
     // Dune Sea: snaking firm crests, soft sand valleys
-    { pos: [0, -4, -1460], canyonWidth: 130, wallHeight: 16, bankingDeg: 0, feature: 'dune_sea' },
-    { pos: [10, -3, -1600], canyonWidth: 160, wallHeight: 14, bankingDeg: 0, feature: 'dune_sea' },
-    { pos: [10, -2, -1740], canyonWidth: 160, wallHeight: 14, bankingDeg: 0, feature: 'dune_sea' },
-    { pos: [0, -2, -1880], canyonWidth: 160, wallHeight: 14, bankingDeg: 0, feature: 'dune_sea' },
-    { pos: [0, -2, -2000], canyonWidth: 120, wallHeight: 16, bankingDeg: 0, feature: 'dune_sea' },
-    { pos: [0, -2, -2100], canyonWidth: 36, wallHeight: 24, bankingDeg: 0, feature: 'normal', checkpoint: true },
+    { pos: [0, -4, -1560], canyonWidth: 130, wallHeight: 16, bankingDeg: 0, feature: 'dune_sea' },
+    { pos: [10, -3, -1700], canyonWidth: 160, wallHeight: 14, bankingDeg: 0, feature: 'dune_sea' },
+    { pos: [10, -2, -1840], canyonWidth: 160, wallHeight: 14, bankingDeg: 0, feature: 'dune_sea' },
+    { pos: [0, -2, -1980], canyonWidth: 160, wallHeight: 14, bankingDeg: 0, feature: 'dune_sea' },
+    { pos: [0, -2, -2100], canyonWidth: 120, wallHeight: 16, bankingDeg: 0, feature: 'dune_sea' },
+    { pos: [0, -2, -2200], canyonWidth: 36, wallHeight: 24, bankingDeg: 0, feature: 'normal', checkpoint: true },
 
     // Island Split: central mesa, go either side or ride up the ramp and jump off the back
-    { pos: [0, -2, -2220], canyonWidth: 100, wallHeight: 18, bankingDeg: 0, feature: 'island_split' },
-    { pos: [0, -2, -2340], canyonWidth: 160, wallHeight: 16, bankingDeg: 0, feature: 'island_split' },
-    { pos: [0, -2, -2460], canyonWidth: 160, wallHeight: 16, bankingDeg: 0, feature: 'island_split' },
-    { pos: [0, -2, -2580], canyonWidth: 100, wallHeight: 18, bankingDeg: 0, feature: 'island_split' },
-    { pos: [0, -2, -2690], canyonWidth: 38, wallHeight: 24, bankingDeg: 0, feature: 'normal', checkpoint: true },
+    { pos: [0, -2, -2320], canyonWidth: 100, wallHeight: 18, bankingDeg: 0, feature: 'island_split' },
+    { pos: [0, -2, -2440], canyonWidth: 160, wallHeight: 16, bankingDeg: 0, feature: 'island_split' },
+    { pos: [0, -2, -2560], canyonWidth: 160, wallHeight: 16, bankingDeg: 0, feature: 'island_split' },
+    { pos: [0, -2, -2680], canyonWidth: 100, wallHeight: 18, bankingDeg: 0, feature: 'island_split' },
+    { pos: [0, -2, -2790], canyonWidth: 38, wallHeight: 24, bankingDeg: 0, feature: 'normal', checkpoint: true },
 
     // Funnel Narrows: wide approach squeezing into a stone gate
-    { pos: [0, -2, -2780], canyonWidth: 60, wallHeight: 22, bankingDeg: 0, feature: 'normal' },
-    { pos: [0, -2, -2880], canyonWidth: 170, wallHeight: 18, bankingDeg: 0, feature: 'funnel_narrows' },
-    { pos: [0, -2, -3020], canyonWidth: 170, wallHeight: 18, bankingDeg: 0, feature: 'funnel_narrows' },
-    { pos: [0, -2, -3160], canyonWidth: 170, wallHeight: 20, bankingDeg: 0, feature: 'funnel_narrows' },
-    { pos: [0, -2, -3280], canyonWidth: 170, wallHeight: 22, bankingDeg: 0, feature: 'funnel_narrows' },
-    { pos: [0, -2, -3380], canyonWidth: 24, wallHeight: 26, bankingDeg: 0, feature: 'normal', checkpoint: true },
-    { pos: [0, -2, -3480], canyonWidth: 30, wallHeight: 26, bankingDeg: 0, feature: 'normal' },
+    { pos: [0, -2, -2880], canyonWidth: 60, wallHeight: 22, bankingDeg: 0, feature: 'normal' },
+    { pos: [0, -2, -2980], canyonWidth: 170, wallHeight: 18, bankingDeg: 0, feature: 'funnel_narrows' },
+    { pos: [0, -2, -3120], canyonWidth: 170, wallHeight: 18, bankingDeg: 0, feature: 'funnel_narrows' },
+    { pos: [0, -2, -3260], canyonWidth: 170, wallHeight: 20, bankingDeg: 0, feature: 'funnel_narrows' },
+    { pos: [0, -2, -3380], canyonWidth: 170, wallHeight: 22, bankingDeg: 0, feature: 'funnel_narrows' },
+    { pos: [0, -2, -3480], canyonWidth: 24, wallHeight: 26, bankingDeg: 0, feature: 'normal', checkpoint: true },
+    { pos: [0, -2, -3580], canyonWidth: 30, wallHeight: 26, bankingDeg: 0, feature: 'normal' },
 
     // Finish
-    { pos: [0, -2, -3580], canyonWidth: 30, wallHeight: 28, bankingDeg: 0, feature: 'finish_basin' },
-    { pos: [0, -2, -3680], canyonWidth: 32, wallHeight: 28, bankingDeg: 0, feature: 'finish_basin' },
+    { pos: [0, -2, -3680], canyonWidth: 30, wallHeight: 28, bankingDeg: 0, feature: 'finish_basin' },
+    { pos: [0, -2, -3780], canyonWidth: 32, wallHeight: 28, bankingDeg: 0, feature: 'finish_basin' },
   ],
 };
 
@@ -398,33 +399,33 @@ function buildSplitRoutesTrack(): { stations: TrackStationDef[]; forks: TrackFor
   );
   add(st(0, -30, -5930, 28, 'fork_mouth', { checkpoint: true }));
 
-  // 6. Cavern / Cliffside Shelf Fork: left = dark stalactite cavern shortcut (cooled),
-  // right = longer open-air cliffside shelf with kicker rollers (stock)
+  // 6. Cavern / Cliffside Shelf Fork: left = dark geothermal stalactite cavern shortcut (cooled),
+  // right = slightly longer sunlit cliffside shelf with kicker rollers (stock chains landing boosts)
   fork(
     'fork_cavern_shelf',
     'cooled',
     'none',
-    st(0, -30, -6030, 28, 'fork_mouth'),
+    st(0, -30, -6040, 28, 'fork_mouth'),
     [
-      st(-25, -30, -6110, 28, 'fork_mouth'),
-      st(-50, -30, -6210, 26, 'cave'),
-      st(-60, -30, -6330, 24, 'stalactite_corridor', { bankingDeg: 6 }),
-      st(-45, -30, -6460, 24, 'stalactite_corridor', { bankingDeg: -8 }),
-      st(-62, -30, -6590, 24, 'stalactite_corridor', { bankingDeg: 8 }),
-      st(-55, -30, -6720, 26, 'cave'),
-      st(-45, -30, -6850, 26, 'cave'),
-      st(-25, -30, -6980, 28, 'fork_mouth'),
+      st(-25, -30, -6120, 28, 'fork_mouth'),
+      st(-55, -30, -6220, 26, 'cave'),
+      st(-95, -30, -6340, 24, 'stalactite_corridor', { bankingDeg: 10 }),
+      st(-65, -30, -6470, 26, 'vent_floor'),
+      st(-95, -30, -6600, 26, 'vent_floor'),
+      st(-70, -30, -6730, 26, 'vent_floor'),
+      st(-50, -30, -6860, 24, 'stalactite_corridor', { bankingDeg: -8 }),
+      st(-25, -30, -6990, 28, 'fork_mouth'),
     ],
-    st(0, -30, -7080, 28, 'fork_mouth'),
+    st(0, -30, -7090, 28, 'fork_mouth'),
     [
-      st(25, -30, -6110, 28, 'fork_mouth'),
-      st(110, -30, -6190, 25, 'cliff_shelf', { wallHeight: 44, bankingDeg: 5, shelfOpenSide: 'right' }),
-      st(210, -30, -6310, 24, 'cliff_shelf', { wallHeight: 44, bankingDeg: 6, shelfOpenSide: 'right' }),
-      st(260, -30, -6450, 30, 'kicker_rollers'),
-      st(265, -30, -6610, 30, 'kicker_rollers'),
-      st(230, -30, -6770, 30, 'kicker_rollers'),
-      st(140, -30, -6910, 24, 'cliff_shelf', { wallHeight: 44, bankingDeg: 6, shelfOpenSide: 'right' }),
-      st(30, -30, -7000, 28, 'fork_mouth'),
+      st(25, -30, -6120, 28, 'fork_mouth'),
+      st(85, -30, -6210, 26, 'cliff_shelf', { wallHeight: 44, bankingDeg: 5, shelfOpenSide: 'right' }),
+      st(140, -30, -6330, 30, 'kicker_rollers'),
+      st(155, -30, -6470, 32, 'kicker_rollers'),
+      st(155, -30, -6620, 32, 'kicker_rollers'),
+      st(140, -30, -6770, 30, 'kicker_rollers'),
+      st(85, -30, -6900, 26, 'cliff_shelf', { wallHeight: 44, bankingDeg: 5, shelfOpenSide: 'right' }),
+      st(28, -30, -7000, 28, 'fork_mouth'),
     ]
   );
   add(
@@ -494,7 +495,7 @@ export const DEV_NEW_ELEMENTS: MapDefinition = {
     'Developer test track with nine technique elements: Gravel Trap Runoff, Magma Wall Bend, Gully Drop-In, Split-Grip Curve, Chicane Apron, Scorched Thermal Stream, Rim Road, Ice Bridge and Rock Bridge Pair. Checkpoints sit between the elements.',
   playable: false,
   difficulty: 'hard',
-  biome: 'glacier',
+  biome: 'volcanic',
   stations: [
     { pos: [0, 0, 20], canyonWidth: 28, wallHeight: 26, bankingDeg: 0, feature: 'normal' },
     { pos: [0, 0, -80], canyonWidth: 28, wallHeight: 26, bankingDeg: 0, feature: 'normal' },
@@ -599,25 +600,25 @@ export const DEV_STARLIGHT_ELEMENTS: MapDefinition = {
     { pos: [275, 0, -1080], canyonWidth: 27, wallHeight: 38, bankingDeg: 5, feature: 'obsidian_trench' },
     { pos: [300, 0, -1180], canyonWidth: 32, wallHeight: 30, bankingDeg: 0, feature: 'normal', checkpoint: true },
 
-    // 3. Monolith Ring Gates: obsidian wall monoliths with staggered glowing rings (ground & elevated jump)
+    // 3. Monolith Ring Gates: obsidian wall monoliths with staggered glowing rings (ground, elevated jump + 200m runout, ground)
     { pos: [300, 0, -1290], canyonWidth: 40, wallHeight: 30, bankingDeg: 0, feature: 'ring_gates' },
-    { pos: [300, 0, -1410], canyonWidth: 40, wallHeight: 30, bankingDeg: 0, feature: 'ring_gates' },
-    { pos: [300, 0, -1530], canyonWidth: 40, wallHeight: 30, bankingDeg: 0, feature: 'ring_gates' },
-    { pos: [300, 0, -1650], canyonWidth: 40, wallHeight: 30, bankingDeg: 0, feature: 'ring_gates' },
-    { pos: [300, 0, -1770], canyonWidth: 40, wallHeight: 30, bankingDeg: 0, feature: 'ring_gates' },
-    { pos: [300, 0, -1870], canyonWidth: 44, wallHeight: 28, bankingDeg: 0, feature: 'normal', checkpoint: true },
+    { pos: [300, 0, -1425], canyonWidth: 40, wallHeight: 30, bankingDeg: 0, feature: 'ring_gates' },
+    { pos: [300, 0, -1560], canyonWidth: 40, wallHeight: 30, bankingDeg: 0, feature: 'ring_gates' },
+    { pos: [300, 0, -1695], canyonWidth: 40, wallHeight: 30, bankingDeg: 0, feature: 'ring_gates' },
+    { pos: [300, 0, -1830], canyonWidth: 40, wallHeight: 30, bankingDeg: 0, feature: 'ring_gates' },
+    { pos: [300, 0, -1930], canyonWidth: 44, wallHeight: 28, bankingDeg: 0, feature: 'normal', checkpoint: true },
 
     // 4. Lunar Crater Ridges: wide impact-scarred plain with dusty crater bowls and fast slate rims
-    { pos: [300, 0, -1990], canyonWidth: 62, wallHeight: 28, bankingDeg: 0, feature: 'lunar_craters' },
-    { pos: [300, 0, -2110], canyonWidth: 62, wallHeight: 28, bankingDeg: 0, feature: 'lunar_craters' },
-    { pos: [300, 0, -2230], canyonWidth: 62, wallHeight: 28, bankingDeg: 0, feature: 'lunar_craters' },
-    { pos: [300, 0, -2350], canyonWidth: 62, wallHeight: 28, bankingDeg: 0, feature: 'lunar_craters' },
-    { pos: [300, 0, -2470], canyonWidth: 62, wallHeight: 28, bankingDeg: 0, feature: 'lunar_craters' },
-    { pos: [300, 0, -2580], canyonWidth: 32, wallHeight: 28, bankingDeg: 0, feature: 'normal', checkpoint: true },
+    { pos: [300, 0, -2050], canyonWidth: 62, wallHeight: 28, bankingDeg: 0, feature: 'lunar_craters' },
+    { pos: [300, 0, -2170], canyonWidth: 62, wallHeight: 28, bankingDeg: 0, feature: 'lunar_craters' },
+    { pos: [300, 0, -2290], canyonWidth: 62, wallHeight: 28, bankingDeg: 0, feature: 'lunar_craters' },
+    { pos: [300, 0, -2410], canyonWidth: 62, wallHeight: 28, bankingDeg: 0, feature: 'lunar_craters' },
+    { pos: [300, 0, -2530], canyonWidth: 62, wallHeight: 28, bankingDeg: 0, feature: 'lunar_craters' },
+    { pos: [300, 0, -2640], canyonWidth: 32, wallHeight: 28, bankingDeg: 0, feature: 'normal', checkpoint: true },
 
     // Finish
-    { pos: [300, 0, -2690], canyonWidth: 30, wallHeight: 28, bankingDeg: 0, feature: 'finish_basin' },
-    { pos: [300, 0, -2800], canyonWidth: 32, wallHeight: 28, bankingDeg: 0, feature: 'finish_basin' },
+    { pos: [300, 0, -2750], canyonWidth: 30, wallHeight: 28, bankingDeg: 0, feature: 'finish_basin' },
+    { pos: [300, 0, -2860], canyonWidth: 32, wallHeight: 28, bankingDeg: 0, feature: 'finish_basin' },
   ],
 };
 

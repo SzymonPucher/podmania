@@ -177,10 +177,11 @@ function oneSideOpenSign(s: SampledSlice): number {
 const KICKER_LIP_LENGTH_M = 24;
 const KICKER_LIP_HEIGHT_M = 4.2;
 
-/** Motocross Rhythm Doubles: spaced double jumps with high-drag troughs and downslope catch ramps. */
+/** Motocross Rhythm Doubles: spaced double jumps with high-drag troughs and smooth catch mounds. */
 const RHYTHM_DOUBLE_UNIT_M = 125;
-const RHYTHM_DOUBLE_LIP_H_M = 1.6;
-const RHYTHM_DOUBLE_TROUGH_D_M = 2.2;
+const RHYTHM_DOUBLE_LIP_H_M = 1.35;
+const RHYTHM_DOUBLE_TROUGH_D_M = 0.95;
+const RHYTHM_DOUBLE_CATCH_H_M = 0.95;
 
 function rhythmDoubleProfile(x: number, len: number): { h: number; inTrough: boolean; zone: 'lip' | 'trough' | 'catch' } {
   const units = Math.max(1, Math.round(len / RHYTHM_DOUBLE_UNIT_M));
@@ -195,15 +196,16 @@ function rhythmDoubleProfile(x: number, len: number): { h: number; inTrough: boo
     const u = (p - 0.2) / 0.1;
     return { h: lerp(RHYTHM_DOUBLE_LIP_H_M, -RHYTHM_DOUBLE_TROUGH_D_M, smooth01(u)), inTrough: u > 0.35, zone: 'trough' };
   }
-  if (p < 0.62) {
+  if (p < 0.56) {
     return { h: -RHYTHM_DOUBLE_TROUGH_D_M, inTrough: true, zone: 'trough' };
   }
-  if (p < 0.77) {
-    const u = (p - 0.62) / 0.15;
-    return { h: lerp(-RHYTHM_DOUBLE_TROUGH_D_M, RHYTHM_DOUBLE_LIP_H_M, smooth01(u)), inTrough: u < 0.4, zone: 'catch' };
+  if (p < 0.8) {
+    // Gentle long catch-ramp face so casing short drops into draggy trough without an upslope wall slam
+    const u = (p - 0.56) / 0.24;
+    return { h: lerp(-RHYTHM_DOUBLE_TROUGH_D_M, RHYTHM_DOUBLE_CATCH_H_M, smooth01(u)), inTrough: u < 0.45, zone: 'catch' };
   }
-  const u = (p - 0.77) / 0.23;
-  return { h: RHYTHM_DOUBLE_LIP_H_M * (1 - smooth01(u)), inTrough: false, zone: 'catch' };
+  const u = (p - 0.8) / 0.2;
+  return { h: RHYTHM_DOUBLE_CATCH_H_M * (1 - smooth01(u)), inTrough: false, zone: 'catch' };
 }
 
 /** True when a pod on `rhythm_doubles` is down in a rough, high-drag trough between doubles. */
@@ -216,10 +218,10 @@ export function isRhythmDoubleTrough(slice: SampledSlice, along: number): boolea
   return rhythmDoubleProfile(x, len).inTrough;
 }
 
-/** Over-Under Catwalk: elevated center beam height and half-width above the lower canyon floor. */
-export const CATWALK_DECK_HEIGHT_M = 7.5;
+/** Over-Under Catwalk: elevated center beam height, half-width, and long gentle on-ramp so pods glide onto it at 400 km/h. */
+export const CATWALK_DECK_HEIGHT_M = 6.0;
 export const CATWALK_HALF_WIDTH_M = 5.5;
-const CATWALK_RAMP_LEN_M = 40;
+const CATWALK_RAMP_LEN_M = 115;
 
 /** Barrier Hurdle: low horizontal obstacle wall height (jumpable via kicker ramp). */
 const BARRIER_HURDLE_HEIGHT_M = 4.6;
@@ -263,10 +265,10 @@ const CAVE_JUMP_LIP_H_M = 4.5;
 const CAVE_JUMP_GAP_LEN_M = 90;
 const CAVE_JUMP_MOUTH_H_M = 8.4;
 
-/** Low-Overhang Gate: crest length and ceiling clearance above track floor. */
-const OVERHANG_CREST_MAX_LEN_M = 90;
-const OVERHANG_CREST_H_M = 3.8;
-const OVERHANG_CEILING_CLEARANCE_M = 9.2;
+/** Low-Overhang Gate: crest length, peak height, and tight ceiling clearance (slams launches > 300 km/h). */
+const OVERHANG_CREST_MAX_LEN_M = 84;
+const OVERHANG_CREST_H_M = 3.9;
+const OVERHANG_CEILING_CLEARANCE_M = 7.9;
 
 /** Chicane with Gravel Escape Apron: S-ribbon wave period and firm half-width. */
 const CHICANE_APRON_PERIOD_M = 170;
@@ -309,15 +311,15 @@ export function gravelTrapFactor(latFrac: number): number {
 }
 
 /**
- * Rock Bridge Pair: every 220m segment starts with a 58m merged deck (lane swaps are free), then
- * the void opens between two narrow spans. Most segments then break one span for 72m (too long to
- * skim even at 396 km/h, so switching to the intact span is mandatory); orange stripes telegraph
- * the broken span starting near the beginning of the merged deck (~122m of advance warning).
+ * Rock Bridge Pair: every 250m segment starts with a 90m merged deck (~0.85s at 396 km/h so lane
+ * swaps are fair), then the void opens between two narrow spans. Most segments then break one span
+ * for 72m (too long to skim even at 396 km/h); orange stripes telegraph the broken span starting
+ * near the beginning of the merged deck (~150m of advance warning).
  */
-const ROCK_PAIR_SEG_M = 220;
-const ROCK_PAIR_MERGED_M = 58;
-const ROCK_PAIR_HOLE_START_M = 130;
-const ROCK_PAIR_HOLE_END_M = 202;
+const ROCK_PAIR_SEG_M = 250;
+const ROCK_PAIR_MERGED_M = 90;
+const ROCK_PAIR_HOLE_START_M = 158;
+const ROCK_PAIR_HOLE_END_M = 230;
 const ROCK_PAIR_WARN_START_M = 8;
 
 function rockPairState(slice: SampledSlice, d: number, halfW: number): { missing: boolean; warn: boolean } {
@@ -369,11 +371,15 @@ export function isWideOpenFeature(f: TrackFeature): f is WideOpenFeature {
   );
 }
 
-/** Bowl Arena: clear hard-packed rim lane between the bowl edge and the arena wall. */
-const BOWL_RIM_LANE_M = 24;
+/** Bowl Arena: clear hard-packed rim lane between the elongated oval bowl and the arena wall. */
+const BOWL_RIM_LANE_M = 28;
 const BOWL_DEPTH_M = 7;
 export function bowlArenaRadius(spanLen: number): number {
-  return Math.max(30, Math.min(96, spanLen * 0.5 - 26));
+  return Math.max(30, Math.min(84, spanLen * 0.34));
+}
+function bowlArenaSemiAxes(spanLen: number): { rx: number; rz: number } {
+  const r = bowlArenaRadius(spanLen);
+  return { rx: Math.min(spanLen * 0.32, r * 1.12), rz: r * 0.82 };
 }
 
 /** Delta Fan: 5 low banks split the floor into 6 channels; firm/wet channels swap every segment. */
@@ -517,16 +523,17 @@ export function sampleWideFloor(slice: SampledSlice, dist: number, d: number, ha
       break;
     }
     case 'bowl_arena': {
-      const R = bowlArenaRadius(len);
+      const { rx, rz } = bowlArenaSemiAxes(len);
       const a = x - len * 0.5;
-      const rr = Math.hypot(a, d) / R;
-      let h = u * u * 1.2;
+      const rr = Math.hypot(a / rx, d / rz);
+      const avgR = (rx + rz) * 0.5;
+      let h = u * u * 1.0;
       if (rr < 1) {
         const k = 1 - rr * rr;
         h -= BOWL_DEPTH_M * k * k;
       }
-      const lip = Math.exp(-Math.pow(((rr - 1) * R) / 5, 2));
-      h += lip * 0.7;
+      const lip = Math.exp(-Math.pow(((rr - 1) * avgR) / 5, 2));
+      h += lip * 0.55;
       out.h = h;
       if (rr < 0.97) {
         out.tone = WideTone.Bowl;
@@ -536,7 +543,7 @@ export function sampleWideFloor(slice: SampledSlice, dist: number, d: number, ha
         out.tone = WideTone.Rim;
         out.shade = lip;
         out.drag = 0.94;
-        out.grip = 1.12;
+        out.grip = 1.18;
       }
       break;
     }
@@ -1995,15 +2002,22 @@ export class TrackBuilder {
             // Smooth V-gully: zero slope at both rims, tight curved bottom 12m down
             sl.stepOffset = -12 * Math.pow(Math.sin(Math.PI * p), 3);
           } else if (feat === 'humpback_crest') {
-            // Rounded blind crest, 5m high
-            sl.stepOffset = 2.5 * (1 - Math.cos(2 * Math.PI * p));
+            // Compact rounded blind crest (5.6m high over <= 110m) so fast pods genuinely break light
+            const crestSpan = Math.min(110, len);
+            const crestStart = (len - crestSpan) * 0.5;
+            if (x >= crestStart && x <= crestStart + crestSpan) {
+              const u = (x - crestStart) / crestSpan;
+              sl.stepOffset = 2.8 * (1 - Math.cos(2 * Math.PI * u));
+            } else {
+              sl.stepOffset = 0;
+            }
           } else if (feat === 'pinch_chicane') {
-            // Walls bulge in from alternate sides every 80m down to a 14m gap (forcing a real flick)
-            const period = 80;
+            // Walls bulge in from alternate sides every 110m down to a 16m gap (crisp left-right flick)
+            const period = 110;
             const local = x % period;
             const bump = Math.pow(Math.max(0, Math.sin((Math.PI * local) / period)), 2);
-            const edgeFade = smooth01(Math.min(x, len - x) / 12);
-            const maxBulge = Math.max(0, sl.canyonWidth - 14);
+            const edgeFade = smooth01(Math.min(x, len - x) / 14);
+            const maxBulge = Math.max(0, sl.canyonWidth - 16);
             const bulge = maxBulge * bump * edgeFade;
             const side = Math.floor(x / period) % 2 === 0 ? 1 : -1;
             // Narrow the corridor and shift its center away from the bulging wall,
@@ -2060,18 +2074,20 @@ export class TrackBuilder {
         const d0 = this.slices[start].distance;
         const d1 = this.slices[end].distance;
         const len = Math.max(1, d1 - d0);
-        const bowlR = bowlArenaRadius(len);
+        const { rz: bowlRz } = bowlArenaSemiAxes(len);
         for (let k = start; k <= end; k++) {
           const sl = this.slices[k];
           const x = sl.distance - d0;
           sl.featSpanStart = d0;
           sl.featSpanEnd = d1;
           if (feat === 'bowl_arena') {
-            // Round arena: the walls bulge out around the bowl, leaving a clear rim lane
+            // Smoothly flared oval arena (zero entry/exit wall angle) so the outer rim lane is flat-out
             const a = x - len * 0.5;
-            const outer = bowlR + BOWL_RIM_LANE_M;
-            const arenaHalf = a * a < outer * outer ? Math.sqrt(outer * outer - a * a) : 0;
-            sl.canyonWidth = Math.max(sl.canyonWidth, arenaHalf * 2);
+            const uBell = Math.min(1, Math.abs(a) / Math.max(1, len * 0.5));
+            const flare = 0.5 * (1 + Math.cos(Math.PI * uBell));
+            const baseHalf = sl.canyonWidth * 0.5;
+            const peakHalf = Math.max(baseHalf, bowlRz + BOWL_RIM_LANE_M);
+            sl.canyonWidth = lerp(baseHalf, peakHalf, flare) * 2;
           } else if (feat === 'funnel_narrows') {
             sl.canyonWidth = funnelWidth(sl.canyonWidth, x / len);
           }
@@ -2734,22 +2750,33 @@ export class TrackBuilder {
               tmpCol.copy(guideStripe ? colKickerStripe : colGroove).lerp(colDirtEdge, uFloor * 0.45);
             }
           } else if (s.feature === 'crater_crossing') {
+            // Central impact crater with punishing exit kicker rim, flanked by clean flat bypass lanes
             const spanStart = s.featSpanStart ?? s.distance;
             const spanEnd = s.featSpanEnd ?? s.distance;
             const mid = (spanStart + spanEnd) * 0.5;
-            const radius = Math.max(12, Math.min(34, (spanEnd - spanStart) * 0.5 - 4));
+            const radius = Math.max(12, Math.min(22, halfW * 0.62, (spanEnd - spanStart) * 0.5 - 4));
             const a = s.distance - mid;
             const rr = Math.hypot(a, d) / radius;
             let craterY = 0;
             if (rr < 1) {
               craterY = -8 * (1 - rr * rr) * (1 - rr * rr * 0.35);
             }
-            // Raised rim ring, much taller on the exit (far) side so it works as a kicker
-            const rimBand = Math.exp(-Math.pow((rr - 1) * radius / 7.0, 2));
+            // Raised rim ring, much taller on the exit (far) side to punish reckless center driving,
+            // fading cleanly to 0 before the outer bypass lanes (|d| > radius + 6)
+            const rimBand = Math.exp(-Math.pow(((rr - 1) * radius) / 5.5, 2));
             const exitBias = smooth01((a / radius + 0.2) / 0.9);
-            craterY += rimBand * (0.6 + exitBias * 1.4);
-            wy += craterY + bank + noise * 0.15;
-            tmpCol.copy(colGroove).lerp(colScreeDark, rr < 1 ? (1 - rr) * 0.6 : 0).lerp(colCliffRim, rimBand * 0.35);
+            const laneFade = 1 - smooth01((Math.abs(d) - (radius + 2.5)) / 4.5);
+            craterY += rimBand * (0.6 + exitBias * 1.4) * laneFade;
+            wy += craterY + bank + noise * (0.06 + laneFade * 0.1);
+            if (Math.abs(d) > radius + 5.5) {
+              // Clean outer bypass lane: crisp dark slate with subtle edge guide line
+              tmpCol.copy(colShaleSlick).lerp(colGroove, 0.35);
+              if (Math.abs(d) < radius + 7.2 && Math.floor(s.distance / 7) % 2 === 0) {
+                tmpCol.lerp(colKickerStripe, 0.55);
+              }
+            } else {
+              tmpCol.copy(colGroove).lerp(colScreeDark, rr < 1 ? (1 - rr) * 0.6 : 0).lerp(colCliffRim, rimBand * 0.45);
+            }
           } else if (s.feature === 'pinch_chicane') {
             // Flat floor right up to the bulging walls, so the bulge never acts as a ramp
             wy += uFloor * uFloor * 0.3 + bank + noise * 0.1;
@@ -2942,9 +2969,14 @@ export class TrackBuilder {
             }
           } else if (wallD <= 24) {
             const wFrac = wallD / 24;
-            const strata = Math.floor(wFrac * 4.5) * 0.11 + wFrac * 0.89;
-            const cliffSculpt = macroFbm * (3.8 * wFrac) + noise * 1.6;
-            const canyonY = 1.4 + bank + strata * s.wallHeight + cliffSculpt;
+            // Pinch chicane bulges rise vertically from the floor edge so scraping never ramps pods airborne
+            const wallProfile =
+              s.feature === 'pinch_chicane'
+                ? Math.min(1, Math.pow(wFrac, 0.28))
+                : Math.floor(wFrac * 4.5) * 0.11 + wFrac * 0.89;
+            const cliffSculpt =
+              s.feature === 'pinch_chicane' ? noise * 0.5 : macroFbm * (3.8 * wFrac) + noise * 1.6;
+            const canyonY = 1.4 + bank + wallProfile * s.wallHeight + cliffSculpt;
             const curbY =
               bank +
               (wallFrac <= 0.45
@@ -3906,8 +3938,8 @@ export class TrackBuilder {
       const d0 = this.slices[start].distance;
       const len = Math.max(1, this.slices[end].distance - d0);
       const crestLen = Math.min(OVERHANG_CREST_MAX_LEN_M, len * 0.48);
-      const gateStartDist = d0 + Math.max(8, crestLen - 4);
-      const gateEndDist = d0 + Math.min(len - 8, crestLen + 46);
+      const gateStartDist = d0 + Math.max(8, crestLen - 8);
+      const gateEndDist = d0 + Math.min(len - 8, crestLen + 42);
       const gStart = this.sliceIndexAtDistance(gateStartDist, start);
       const gEnd = Math.min(end, this.sliceIndexAtDistance(gateEndDist, gStart));
       if (gEnd - gStart < 2) continue;
@@ -3933,9 +3965,9 @@ export class TrackBuilder {
           const wx = s.center.x + s.right.x * d;
           const wz = s.center.z + s.right.z * d;
           const jag = (hash2D(wx * 0.16, wz * 0.16) - 0.5) * 0.9;
-          // Gently arched underside (~9.2m edges, ~9.8m center) so clearance is tight across the track
-          const archLift = (1 - u * u) * 0.65;
-          const botY = s.center.y + OVERHANG_CEILING_CLEARANCE_M + archLift + jag * 0.4;
+          // Tight low underside (~6.2m edges, ~6.5m center) so grounded pods glide cleanly while >300 km/h launches slam
+          const archLift = (1 - u * u) * 0.35;
+          const botY = s.center.y + OVERHANG_CEILING_CLEARANCE_M + archLift + jag * 0.25;
           const topY = s.center.y + OVERHANG_CEILING_CLEARANCE_M + 8.5 + (1 - u * u) * 2.5 + jag * 1.4;
 
           const idx = (r * cols + c) * 3;
@@ -4857,7 +4889,7 @@ export class TrackBuilder {
       const len = Math.max(1, this.slices[end].distance - d0);
 
       if (feat === 'bowl_arena') {
-        const R = bowlArenaRadius(len);
+        const { rx, rz } = bowlArenaSemiAxes(len);
         this.buildSlalomField(start, end, {
           seed: 7,
           rowSpacing: 34,
@@ -4866,9 +4898,9 @@ export class TrackBuilder {
           gap: 15,
           boulderR: 5.5,
           edgeMargin: 4,
-          firstRow: len * 0.5 - R * 0.8,
-          lastRowFromEnd: len * 0.5 - R * 0.8,
-          accept: (a, d) => Math.hypot(a, d) < R * 0.84,
+          firstRow: len * 0.5 - rx * 0.82,
+          lastRowFromEnd: len * 0.5 - rx * 0.82,
+          accept: (a, d) => Math.hypot(a / rx, d / rz) < 0.84,
           bigBoulderChance: 0.12,
         });
       } else if (feat === 'island_split') {
@@ -5005,10 +5037,11 @@ export class TrackBuilder {
       const shellVerts: number[] = [];
       const baseDist = this.slices[cStart].distance;
 
+      const rampLen = Math.min(CATWALK_RAMP_LEN_M, Math.max(60, len * 0.42));
       for (let r = 0; r < rows; r++) {
         const s = this.slices[cStart + r];
         const x = s.distance - baseDist;
-        const rampT = x < CATWALK_RAMP_LEN_M ? smooth01(x / CATWALK_RAMP_LEN_M) : 1;
+        const rampT = x < rampLen ? smooth01(x / rampLen) : 1;
         const hOff = r === 0 ? -0.2 : lerp(-0.15, CATWALK_DECK_HEIGHT_M, rampT);
         const hw = Math.min(CATWALK_HALF_WIDTH_M, s.canyonWidth * 0.24);
         const bank = Math.tan(s.bankingRad) * 0.35;
@@ -5080,7 +5113,7 @@ export class TrackBuilder {
 
         // Cantilevered wall struts every ~40m under the flat deck (keeps lower floor unobstructed)
         const s = this.slices[cStart + r];
-        if (s.distance - baseDist > CATWALK_RAMP_LEN_M + 8 && r % 10 === 0) {
+        if (s.distance - baseDist > rampLen + 8 && r % 10 === 0) {
           const hw = Math.min(CATWALK_HALF_WIDTH_M, s.canyonWidth * 0.24);
           const wallSpan = Math.max(4, s.canyonWidth * 0.5 - hw + 2);
           const yaw = Math.atan2(-s.tangent.x, -s.tangent.z);
@@ -5253,7 +5286,7 @@ export class TrackBuilder {
 
     const GATE_OPEN_HALF_W = 6.5;
     const MONOLITH_HEIGHT_M = 18.0;
-    const ELEVATED_SILL_H_M = 4.2;
+    const ELEVATED_SILL_H_M = 3.6;
     const BYPASS_SLIT_W = 8.5;
 
     let i = 0;
@@ -5273,8 +5306,14 @@ export class TrackBuilder {
       if (len < 195) {
         gateOffsets.push(len * 0.55);
       } else {
-        for (let x = 75; x <= len - 55; x += 115) {
+        // Space ground gates 115m apart, but leave 220m of landing & alignment runout after an elevated jump ring
+        let x = 75;
+        let idx = 0;
+        while (x <= len - 55) {
           gateOffsets.push(x);
+          const isElevated = idx % 3 === 1;
+          x += isElevated ? 220 : 115;
+          idx++;
         }
       }
 
@@ -5386,20 +5425,20 @@ export class TrackBuilder {
             });
           }
 
-          // Floating glowing ring centered at +8.6m (clear jump arc passes cleanly through y ~7.5-8.5m)
-          this.dummyObj.position.set(gatePt.x, gatePt.y + 8.6, gatePt.z);
+          // Floating glowing ring centered at +7.8m (clear jump arc passes cleanly through y ~6.6-7.6m)
+          this.dummyObj.position.set(gatePt.x, gatePt.y + 7.8, gatePt.z);
           this.dummyObj.rotation.order = 'YXZ';
           this.dummyObj.rotation.set(0, yaw, 0);
           this.dummyObj.scale.set(1, 1, 1);
           this.dummyObj.updateMatrix();
           elevatedRingMatrices.push(this.dummyObj.matrix.clone());
 
-          addGateCeiling(gSlice, openLeft, openRight, gatePt.y + 13.6);
+          addGateCeiling(gSlice, openLeft, openRight, gatePt.y + 12.8);
 
-          // Launch kicker ramp ~32m ahead (24m long, 3.6m lip) aimed straight through the floating ring
-          const rampSliceIdx = this.sliceIndexAtDistance(Math.max(d0 + 18, gd - 32), start);
+          // Launch kicker ramp ~30m ahead (22m long, 2.7m lip) aimed straight through the floating ring
+          const rampSliceIdx = this.sliceIndexAtDistance(Math.max(d0 + 18, gd - 30), start);
           const rampSlice = this.slices[rampSliceIdx];
-          this.addLaunchRamp(rampSlice, centerD, 13.5, 24, 3.6);
+          this.addLaunchRamp(rampSlice, centerD, 13.5, 22, 2.7);
         } else {
           // Ground gate: solid flanking obsidian monoliths on both sides of the 13m glowing ring
           addWallSpan(gSlice, -halfW - 1.5, openLeft, yaw);

@@ -827,8 +827,8 @@ export class PodPhysics {
           terrainQuadDragMult = 0.78;
           terrainGripMult = 1.3;
         } else {
-          terrainDragMult = 1.38;
-          terrainGripMult = 0.88;
+          terrainDragMult = 1.68;
+          terrainGripMult = 0.85;
         }
       } else if (currentFeature === 'split_grip_curve') {
         // Inside half: glassy black ice (~441 km/h); outside half: high-grip basalt (smooth 2m seam)
@@ -843,9 +843,9 @@ export class PodPhysics {
           nearestSlice.canyonWidth * 0.5
         );
         if (Math.abs(sliceLatDist - streamCenter) <= THERMAL_STREAM_HALF_WIDTH) {
-          terrainDragMult = 1.28;
-          terrainGripMult = 0.88;
-          const coolDelta = 32.0 * coolRateMult * dt;
+          terrainDragMult = 1.72;
+          terrainGripMult = 0.85;
+          const coolDelta = 36.0 * coolRateMult * dt;
           s.heatLeft = Math.max(0, s.heatLeft - coolDelta);
           s.heatRight = Math.max(0, s.heatRight - coolDelta);
           if (s.overheatedLeft && s.heatLeft <= POD_CONFIG.overheatRecoverThreshold) {
@@ -855,10 +855,11 @@ export class PodPhysics {
             s.overheatedRight = false;
           }
         } else {
-          terrainDragMult = 0.78;
-          terrainQuadDragMult = 0.8;
-          terrainGripMult = 1.05;
-          const soak = 18.0 * heatRateMult * dt;
+          // Big speed payoff (~482 km/h) for enduring the scorching basalt heat
+          terrainDragMult = 0.68;
+          terrainQuadDragMult = 0.72;
+          terrainGripMult = 1.1;
+          const soak = 20.0 * heatRateMult * dt;
           s.heatLeft = Math.min(100, s.heatLeft + soak);
           s.heatRight = Math.min(100, s.heatRight + soak);
         }
@@ -870,12 +871,12 @@ export class PodPhysics {
         if (distWall < MAGMA_WALL_HEAT_RANGE_M) {
           const uProx = THREE.MathUtils.clamp(1 - distWall / MAGMA_WALL_HEAT_RANGE_M, 0, 1);
           const prox = uProx * uProx * (3 - 2 * uProx);
-          // Heat the turbine closer to the glowing magma wall much faster than the outer one
+          // Heat the turbine closer to the glowing magma wall fast enough to threaten overheat
           const rightTowardWall =
             this.tmpRight.x * (nearestSlice.right.x * magmaSide) +
             this.tmpRight.z * (nearestSlice.right.z * magmaSide);
-          const nearHeat = 26.0 * prox * heatRateMult * dt;
-          const farHeat = 9.0 * prox * heatRateMult * dt;
+          const nearHeat = 48.0 * prox * heatRateMult * dt;
+          const farHeat = 16.0 * prox * heatRateMult * dt;
           if (rightTowardWall >= 0) {
             s.heatRight = Math.min(100, s.heatRight + nearHeat);
             s.heatLeft = Math.min(100, s.heatLeft + farHeat);
@@ -890,8 +891,8 @@ export class PodPhysics {
         terrainDragMult = THREE.MathUtils.lerp(0.94, 2.5, trap);
         terrainGripMult = THREE.MathUtils.lerp(1.25, 0.65, trap);
       } else if (currentFeature === 'ion_conduit') {
-        // High-speed metallic induction rail (~500 km/h top speed + laser grip, inductive turbine heat soak)
-        // set inside loose powdery lunar regolith (higher drag, loose drift)
+        // High-speed metallic induction rail (~500 km/h + laser grip, serious inductive heat soak)
+        // set inside loose powdery lunar regolith (high drag, loose drift)
         const railCenter = getIonConduitCenter(
           nearestSlice.distance,
           nearestSlice.canyonWidth * 0.5
@@ -899,11 +900,11 @@ export class PodPhysics {
         const distRail = Math.abs(sliceLatDist - railCenter);
         const edgeT = THREE.MathUtils.clamp((distRail - ION_CONDUIT_HALF_WIDTH) / 1.0, 0, 1);
         const onRail = 1 - edgeT * edgeT * (3 - 2 * edgeT);
-        terrainDragMult = THREE.MathUtils.lerp(1.22, 0.6, onRail);
+        terrainDragMult = THREE.MathUtils.lerp(1.45, 0.6, onRail);
         terrainQuadDragMult = THREE.MathUtils.lerp(1.0, 0.68, onRail);
-        terrainGripMult = THREE.MathUtils.lerp(0.72, 1.65, onRail);
+        terrainGripMult = THREE.MathUtils.lerp(0.7, 1.65, onRail);
         if (onRail > 0.05) {
-          const soak = 12.0 * onRail * heatRateMult * dt;
+          const soak = 22.0 * onRail * heatRateMult * dt;
           s.heatLeft = Math.min(100, s.heatLeft + soak);
           s.heatRight = Math.min(100, s.heatRight + soak);
         }
@@ -1286,6 +1287,31 @@ export class PodPhysics {
           if (portalCeilY !== null && s.pos.y > portalCeilY - 1.15) {
             slammedIntoCaveBrow = true;
           }
+        }
+      }
+    }
+
+    // Low-Overhang Gate: launching blind off the crest into the overhang brow slams the pod down hard
+    if (driveEnabled && !slammedIntoCliffWall && !slammedIntoCaveBrow && currentFeature === 'overhang_gate') {
+      const overhangCeilY = track.sampleCeiling(s.pos.x, s.pos.z);
+      if (
+        overhangCeilY !== null &&
+        s.pos.y + POD_CONFIG.wallCollisionRadius > overhangCeilY + 0.15 &&
+        this.wallBounceCooldown <= 0
+      ) {
+        const dmg = 35;
+        s.hullIntegrity = Math.max(0, s.hullIntegrity - dmg);
+        s.pos.y = overhangCeilY - POD_CONFIG.wallCollisionRadius;
+        s.vel.x *= 0.45;
+        s.vel.z *= 0.45;
+        s.vel.y = Math.min(s.vel.y, -7.5);
+        this.wallBounceCooldown = 0.45;
+        s.lastLandingEvent = 'hard_impact';
+        s.lastLandingDamage = dmg;
+        if (s.hullIntegrity <= 0 && wreckCause === null) {
+          wreckCause = 'wall_impact';
+          wreckImpactSpeed = this.preStepVel.length();
+          this.wreckNormal.set(0, -1, 0);
         }
       }
     }
