@@ -14,10 +14,13 @@ import {
   BIOME_PALETTES,
   getBiomeGroundTextures,
   getFloatingRockTextures,
+  getIonConduitCenter,
+  getLunarCraterSample,
   getRampDeckTextures,
   getSiltRibbonCenter,
   getThermalStreamCenter,
   HAZARD_CORE_U,
+  ION_CONDUIT_HALF_WIDTH,
   SILT_RIBBON_HALF_WIDTH,
   THERMAL_STREAM_HALF_WIDTH,
   TRACK_FEATURE_COLORS,
@@ -1959,7 +1962,11 @@ export class TrackBuilder {
         feat === 'wind_shear' ||
         feat === 'magma_wall_bend' ||
         feat === 'chicane_apron' ||
-        feat === 'cave_mouth_jump'
+        feat === 'cave_mouth_jump' ||
+        feat === 'ion_conduit' ||
+        feat === 'obsidian_trench' ||
+        feat === 'ring_gates' ||
+        feat === 'lunar_craters'
       ) {
         const start = i;
         while (i < this.slices.length && this.slices[i].feature === feat) i++;
@@ -2239,8 +2246,15 @@ export class TrackBuilder {
   }
 
   private buildTerrainMesh(): void {
-    // Wide-open elements need a finer lateral grid; every other map keeps the original 32 steps
-    const lateralSteps = this.slices.some((sl) => isWideOpenFeature(sl.feature)) ? 96 : 32;
+    // Wide-open and fine-detail starlight elements need a finer lateral grid; every other map keeps 32 steps
+    const lateralSteps = this.slices.some(
+      (sl) =>
+        isWideOpenFeature(sl.feature) ||
+        sl.feature === 'lunar_craters' ||
+        sl.feature === 'ion_conduit'
+    )
+      ? 96
+      : 32;
     const cols = lateralSteps + 1;
     const rows = this.slices.length;
 
@@ -2281,6 +2295,8 @@ export class TrackBuilder {
     const colKickerStripe = new THREE.Color(TRACK_FEATURE_COLORS.kickerStripe);
     const colWaterfallIce = new THREE.Color(0xcfeaf7);
     const colGravel = new THREE.Color(0x8a8378);
+    const colIonCore = new THREE.Color(0x38bdf8);
+    const colStarlightVein = new THREE.Color(0x818cf8);
     const tmpCol = new THREE.Color();
 
     const viaductBlend = new Float32Array(rows);
@@ -2409,6 +2425,7 @@ export class TrackBuilder {
 
         let wy = s.center.y;
         let aoFactor = 1.0;
+        let skipObsidianDarken = false;
 
         if (absD <= halfW) {
           const uFloor = absD / halfW;
@@ -2642,6 +2659,58 @@ export class TrackBuilder {
           } else if (s.feature === 'barrier_hurdle') {
             wy += uFloor * uFloor * 0.6 + bank + noise * 0.12;
             tmpCol.copy(colGroove).lerp(colSandstone, uFloor * 0.5);
+          } else if (s.feature === 'ion_conduit') {
+            // Recessed metallic induction rail winding down a loose powdery lunar regolith bed
+            const railCenter = getIonConduitCenter(s.distance, halfW);
+            const distRail = Math.abs(d - railCenter);
+            if (distRail <= ION_CONDUIT_HALF_WIDTH) {
+              wy += -0.22 + bank;
+              const isEdge = distRail > ION_CONDUIT_HALF_WIDTH - 0.72;
+              const isCorePulse = distRail < 1.15 && Math.floor(s.distance / 6) % 2 === 0;
+              if (isEdge) {
+                tmpCol.copy(colStarlightVein).lerp(colIonCore, 0.45);
+              } else if (isCorePulse) {
+                tmpCol.copy(colIonCore).lerp(colWaterfallIce, 0.25);
+              } else {
+                tmpCol.copy(colBridgeDeck).lerp(colBlackIce, 0.35);
+              }
+            } else {
+              wy += uFloor * uFloor * 0.65 + bank + noise * 0.16;
+              tmpCol.copy(colScreeDark).lerp(colDirtEdge, 0.28 + uFloor * 0.35);
+            }
+          } else if (s.feature === 'obsidian_trench') {
+            // Pitch-dark glossy obsidian canyon floor with luminous indigo edge-vein markers
+            wy += uFloor * uFloor * 0.55 + bank + noise * 0.06;
+            const edgeVein = uFloor > 0.88 && Math.floor(s.distance / 7) % 2 === 0;
+            if (edgeVein) {
+              tmpCol.copy(colStarlightVein).lerp(colIonCore, 0.35);
+              skipObsidianDarken = true;
+            } else {
+              tmpCol.copy(colBlackIce).lerp(colShaleSlick, 0.35 + uFloor * 0.25);
+            }
+          } else if (s.feature === 'ring_gates') {
+            // Clean dark lunar slate floor with crisp lane guide ticks toward the monolith gates
+            wy += uFloor * uFloor * 0.42 + bank + noise * 0.08;
+            const laneLine = Math.abs(d) < 0.7 && Math.floor(s.distance / 10) % 2 === 0;
+            tmpCol.copy(colGroove).lerp(colShaleSlick, 0.35 + uFloor * 0.25);
+            if (laneLine) tmpCol.lerp(colStarlightVein, 0.55);
+          } else if (s.feature === 'lunar_craters') {
+            // Impact-scarred plain: shallow powdery bowls, hard-packed ejecta rims, smooth slate ridges
+            const crater = getLunarCraterSample(
+              s.distance,
+              d,
+              halfW,
+              s.featSpanStart ?? s.distance,
+              s.featSpanEnd ?? s.distance
+            );
+            wy += crater.height + uFloor * uFloor * 0.45 + bank + noise * (0.06 + crater.dustFactor * 0.14);
+            tmpCol.copy(colShaleSlick).lerp(colGroove, 0.35);
+            if (crater.dustFactor > 0.01) {
+              tmpCol.lerp(colScreeDark, crater.dustFactor * 0.72).lerp(colGravel, crater.dustFactor * 0.22);
+            }
+            if (crater.rimFactor > 0.01) {
+              tmpCol.lerp(colSandstone, crater.rimFactor * 0.55).lerp(colWaterfallIce, crater.rimFactor * 0.25);
+            }
           } else if (s.feature === 'cave_mouth_jump') {
             if (s.caveJumpPhase === 'gap') {
               wy -= 4.0;
@@ -2947,7 +3016,11 @@ export class TrackBuilder {
         uvs[uvIdx] = d / 16;
         uvs[uvIdx + 1] = s.distance / 16;
 
-        if (
+        if (s.feature === 'obsidian_trench') {
+          if (!skipObsidianDarken) {
+            tmpCol.multiplyScalar(0.24 * aoFactor);
+          }
+        } else if (
           s.feature === 'cave' ||
           s.feature === 'stalactite_corridor' ||
           s.caveJumpPhase === 'cave'
@@ -4310,6 +4383,21 @@ export class TrackBuilder {
             pylonCapMatrices
           );
         }
+      } else if (s.feature === 'obsidian_trench' && i % 5 === 0) {
+        // Luminous starlight edge beacons guiding sightlines through pitch-black obsidian bends
+        const halfW = s.canyonWidth * 0.5 - 0.5;
+        const tanBank = Math.tan(s.bankingRad);
+        for (const side of [-1, 1]) {
+          this.pushPylonInstance(
+            s.center.x + s.right.x * side * halfW,
+            s.center.y + side * halfW * tanBank,
+            s.center.z + s.right.z * side * halfW,
+            3.0,
+            yaw,
+            pylonBaseMatrices,
+            pylonCapMatrices
+          );
+        }
       } else if (s.feature === 'asymmetric_fork' && i % 3 === 0) {
         const d = -3.5;
         const wx = s.center.x + s.right.x * d;
@@ -4403,6 +4491,7 @@ export class TrackBuilder {
     this.buildWideOpenProps();
     this.buildCatwalkOverpasses();
     this.buildBarrierHurdles();
+    this.buildRingGates();
     this.buildDebrisFields();
   }
 
@@ -5147,6 +5236,262 @@ export class TrackBuilder {
         })
       );
       this.createInstancedMesh(boxGeo, capMat, wallCapMatrices);
+    }
+  }
+
+  /**
+   * Monolith Ring Gates (Starlight signature): sequences of towering obsidian wall monoliths
+   * framing a single 13m glowing ring portal per gate. Alternates Left (ground), Center-Elevated
+   * (with launch kicker ramp + 4.2m sill + narrow slow-pod wall bypass), and Right (ground).
+   */
+  private buildRingGates(): void {
+    const monolithMatrices: THREE.Matrix4[] = [];
+    const trimMatrices: THREE.Matrix4[] = [];
+    const sillMatrices: THREE.Matrix4[] = [];
+    const groundRingMatrices: THREE.Matrix4[] = [];
+    const elevatedRingMatrices: THREE.Matrix4[] = [];
+
+    const GATE_OPEN_HALF_W = 6.5;
+    const MONOLITH_HEIGHT_M = 18.0;
+    const ELEVATED_SILL_H_M = 4.2;
+    const BYPASS_SLIT_W = 8.5;
+
+    let i = 0;
+    while (i < this.slices.length) {
+      if (this.slices[i].feature !== 'ring_gates') {
+        i++;
+        continue;
+      }
+      const start = i;
+      while (i < this.slices.length && this.slices[i].feature === 'ring_gates') i++;
+      const end = i - 1;
+      const d0 = this.slices[start].distance;
+      const len = this.slices[end].distance - d0;
+      if (len < 130) continue;
+
+      const gateOffsets: number[] = [];
+      if (len < 195) {
+        gateOffsets.push(len * 0.55);
+      } else {
+        for (let x = 75; x <= len - 55; x += 115) {
+          gateOffsets.push(x);
+        }
+      }
+
+      const addWallSpan = (
+        gSlice: SampledSlice,
+        dStart: number,
+        dEnd: number,
+        yaw: number
+      ): void => {
+        const spanW = dEnd - dStart;
+        if (spanW < 2.2) return;
+        const midD = (dStart + dEnd) * 0.5;
+        const midPt = this.groundPointOnSlice(gSlice, midD);
+        this.dummyObj.position.set(midPt.x, midPt.y + MONOLITH_HEIGHT_M * 0.5 - 0.5, midPt.z);
+        this.dummyObj.rotation.order = 'YXZ';
+        this.dummyObj.rotation.set(0, yaw, 0);
+        this.dummyObj.scale.set(spanW, MONOLITH_HEIGHT_M, 3.4);
+        this.dummyObj.updateMatrix();
+        monolithMatrices.push(this.dummyObj.matrix.clone());
+
+        // Overlapping tall circular obstacles along the obsidian monolith wall
+        const step = 2.8;
+        const count = Math.max(1, Math.ceil(spanW / step));
+        for (let m = 0; m < count; m++) {
+          const dd = dStart + ((m + 0.5) / count) * spanW;
+          const pt = this.groundPointOnSlice(gSlice, dd);
+          this.registerObstacle({
+            x: pt.x,
+            y: pt.y,
+            z: pt.z,
+            radius: 2.0,
+            height: MONOLITH_HEIGHT_M,
+          });
+        }
+      };
+
+      const addGateCeiling = (
+        gSlice: SampledSlice,
+        openLeft: number,
+        openRight: number,
+        ceilY: number
+      ): void => {
+        const fwd = new THREE.Vector3(gSlice.tangent.x, 0, gSlice.tangent.z).normalize();
+        const rgt = gSlice.right;
+        const hl = 1.9;
+        const l0x = gSlice.center.x + rgt.x * openLeft - fwd.x * hl;
+        const l0z = gSlice.center.z + rgt.z * openLeft - fwd.z * hl;
+        const r0x = gSlice.center.x + rgt.x * openRight - fwd.x * hl;
+        const r0z = gSlice.center.z + rgt.z * openRight - fwd.z * hl;
+        const l1x = gSlice.center.x + rgt.x * openLeft + fwd.x * hl;
+        const l1z = gSlice.center.z + rgt.z * openLeft + fwd.z * hl;
+        const r1x = gSlice.center.x + rgt.x * openRight + fwd.x * hl;
+        const r1z = gSlice.center.z + rgt.z * openRight + fwd.z * hl;
+        const verts = new Float32Array([
+          l0x, ceilY, l0z,
+          r0x, ceilY, r0z,
+          l1x, ceilY, l1z,
+          r1x, ceilY, r1z,
+        ]);
+        this.insertTriIntoGrid(this.ceilingGrid, verts, 0, 1, 2);
+        this.insertTriIntoGrid(this.ceilingGrid, verts, 1, 3, 2);
+      };
+
+      for (let gIdx = 0; gIdx < gateOffsets.length; gIdx++) {
+        const gd = d0 + gateOffsets[gIdx];
+        const gSliceIdx = this.sliceIndexAtDistance(gd, start);
+        const gSlice = this.slices[gSliceIdx];
+        const halfW = gSlice.canyonWidth * 0.5;
+        const yaw = Math.atan2(-gSlice.tangent.x, -gSlice.tangent.z);
+
+        const slot = gIdx % 3; // 0 = Left ground, 1 = Center elevated, 2 = Right ground
+        const elevated = slot === 1;
+        const maxShift = Math.max(0, halfW - GATE_OPEN_HALF_W - 2.5);
+        const centerD =
+          slot === 0
+            ? -Math.min(halfW * 0.28, maxShift)
+            : slot === 2
+              ? Math.min(halfW * 0.28, maxShift)
+              : 0;
+        const openLeft = centerD - GATE_OPEN_HALF_W;
+        const openRight = centerD + GATE_OPEN_HALF_W;
+        const gatePt = this.groundPointOnSlice(gSlice, centerD);
+
+        if (elevated) {
+          // Flanking monoliths leaving a narrow far-right ground bypass slit so slow pods never soft-lock
+          addWallSpan(gSlice, -halfW - 1.5, openLeft, yaw);
+          const rightWallEnd = Math.max(openRight, halfW - BYPASS_SLIT_W);
+          addWallSpan(gSlice, openRight, rightWallEnd, yaw);
+
+          // Low 4.2m obsidian sill bar across the elevated ring opening (jumpable via the launch ramp)
+          const sillW = openRight - openLeft;
+          this.dummyObj.position.set(gatePt.x, gatePt.y + ELEVATED_SILL_H_M * 0.48, gatePt.z);
+          this.dummyObj.rotation.order = 'YXZ';
+          this.dummyObj.rotation.set(0, yaw, 0);
+          this.dummyObj.scale.set(sillW + 0.6, ELEVATED_SILL_H_M * 0.96, 3.0);
+          this.dummyObj.updateMatrix();
+          sillMatrices.push(this.dummyObj.matrix.clone());
+
+          const sillSteps = Math.max(3, Math.ceil(sillW / 2.8));
+          for (let m = 0; m < sillSteps; m++) {
+            const dd = openLeft + ((m + 0.5) / sillSteps) * sillW;
+            const pt = this.groundPointOnSlice(gSlice, dd);
+            this.registerObstacle({
+              x: pt.x,
+              y: pt.y,
+              z: pt.z,
+              radius: 1.9,
+              height: ELEVATED_SILL_H_M,
+            });
+          }
+
+          // Floating glowing ring centered at +8.6m (clear jump arc passes cleanly through y ~7.5-8.5m)
+          this.dummyObj.position.set(gatePt.x, gatePt.y + 8.6, gatePt.z);
+          this.dummyObj.rotation.order = 'YXZ';
+          this.dummyObj.rotation.set(0, yaw, 0);
+          this.dummyObj.scale.set(1, 1, 1);
+          this.dummyObj.updateMatrix();
+          elevatedRingMatrices.push(this.dummyObj.matrix.clone());
+
+          addGateCeiling(gSlice, openLeft, openRight, gatePt.y + 13.6);
+
+          // Launch kicker ramp ~32m ahead (24m long, 3.6m lip) aimed straight through the floating ring
+          const rampSliceIdx = this.sliceIndexAtDistance(Math.max(d0 + 18, gd - 32), start);
+          const rampSlice = this.slices[rampSliceIdx];
+          this.addLaunchRamp(rampSlice, centerD, 13.5, 24, 3.6);
+        } else {
+          // Ground gate: solid flanking obsidian monoliths on both sides of the 13m glowing ring
+          addWallSpan(gSlice, -halfW - 1.5, openLeft, yaw);
+          addWallSpan(gSlice, openRight, halfW + 1.5, yaw);
+
+          this.dummyObj.position.set(gatePt.x, gatePt.y + 6.3, gatePt.z);
+          this.dummyObj.rotation.order = 'YXZ';
+          this.dummyObj.rotation.set(0, yaw, 0);
+          this.dummyObj.scale.set(1, 1, 1);
+          this.dummyObj.updateMatrix();
+          groundRingMatrices.push(this.dummyObj.matrix.clone());
+
+          addGateCeiling(gSlice, openLeft, openRight, gatePt.y + 12.2);
+        }
+
+        // Glowing vertical guide strips framing the inner faces of the gate portal
+        for (const edgeD of [openLeft, openRight]) {
+          const ePt = this.groundPointOnSlice(gSlice, edgeD);
+          this.dummyObj.position.set(ePt.x, ePt.y + MONOLITH_HEIGHT_M * 0.48, ePt.z);
+          this.dummyObj.rotation.order = 'YXZ';
+          this.dummyObj.rotation.set(0, yaw, 0);
+          this.dummyObj.scale.set(0.45, MONOLITH_HEIGHT_M * 0.94, 3.65);
+          this.dummyObj.updateMatrix();
+          trimMatrices.push(this.dummyObj.matrix.clone());
+        }
+      }
+    }
+
+    if (monolithMatrices.length > 0) {
+      const boxGeo = this.trackGeo(new THREE.BoxGeometry(1, 1, 1));
+      const monolithMat = this.trackMat(
+        new THREE.MeshStandardMaterial({
+          color: 0x161b2e,
+          roughness: 0.42,
+          metalness: 0.35,
+          flatShading: true,
+        })
+      );
+      this.createInstancedMesh(boxGeo, monolithMat, monolithMatrices, undefined, true, true);
+
+      if (sillMatrices.length > 0) {
+        const sillMat = this.trackMat(
+          new THREE.MeshStandardMaterial({
+            color: 0x1e243b,
+            emissive: 0x4338ca,
+            emissiveIntensity: 0.45,
+            roughness: 0.38,
+            metalness: 0.45,
+          })
+        );
+        this.createInstancedMesh(boxGeo, sillMat, sillMatrices, undefined, true, true);
+      }
+
+      if (trimMatrices.length > 0) {
+        const trimMat = this.trackMat(
+          new THREE.MeshStandardMaterial({
+            color: 0x818cf8,
+            emissive: 0x818cf8,
+            emissiveIntensity: 1.5,
+            roughness: 0.25,
+          })
+        );
+        this.createInstancedMesh(boxGeo, trimMat, trimMatrices);
+      }
+    }
+
+    if (groundRingMatrices.length > 0) {
+      const groundRingGeo = this.trackGeo(new THREE.TorusGeometry(7.35, 0.82, 10, 28));
+      const groundRingMat = this.trackMat(
+        new THREE.MeshStandardMaterial({
+          color: 0x818cf8,
+          emissive: 0x6366f1,
+          emissiveIntensity: 1.85,
+          roughness: 0.22,
+          metalness: 0.4,
+        })
+      );
+      this.createInstancedMesh(groundRingGeo, groundRingMat, groundRingMatrices);
+    }
+
+    if (elevatedRingMatrices.length > 0) {
+      const elevatedRingGeo = this.trackGeo(new THREE.TorusGeometry(6.35, 0.85, 10, 28));
+      const elevatedRingMat = this.trackMat(
+        new THREE.MeshStandardMaterial({
+          color: 0x38bdf8,
+          emissive: 0x38bdf8,
+          emissiveIntensity: 2.1,
+          roughness: 0.2,
+          metalness: 0.45,
+        })
+      );
+      this.createInstancedMesh(elevatedRingGeo, elevatedRingMat, elevatedRingMatrices);
     }
   }
 

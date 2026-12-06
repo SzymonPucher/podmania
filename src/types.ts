@@ -116,7 +116,15 @@ export type TrackFeature =
   /** Wide heavy-gravel apron crossed by a tight high-grip S-chicane ribbon for brake-and-pivot lines. */
   | 'chicane_apron'
   /** Expert precision jump across a chasm directly into a cliffside cave mouth (narrow speed window). */
-  | 'cave_mouth_jump';
+  | 'cave_mouth_jump'
+  /** Starlight electromagnetic conduit rail: high grip & low drag with inductive heat soak, flanked by loose regolith. */
+  | 'ion_conduit'
+  /** Open-sky pitch-dark obsidian canyon navigated by glowing starlight edge beacons and apex veins. */
+  | 'obsidian_trench'
+  /** Staggered glowing obsidian monolith ring portals (ground weaves + elevated jump-through rings). */
+  | 'ring_gates'
+  /** Scarred lunar-slate plain dotted with shallow dust-filled impact craters and raised ejecta lips. */
+  | 'lunar_craters';
 
 export type MapBiome =
   | 'desert'

@@ -4,9 +4,11 @@ import {
   ASYM_FORK_DIVIDER_X,
   computeSurfaceBaseColor,
   getBiomeSurfaceIrradiance,
+  getIonConduitCenter,
   getSiltRibbonCenter,
   getThermalStreamCenter,
   HAZARD_CORE_U,
+  ION_CONDUIT_HALF_WIDTH,
   SILT_RIBBON_HALF_WIDTH,
   THERMAL_STREAM_HALF_WIDTH,
   type SurfaceSampleContext,
@@ -129,6 +131,19 @@ export function computeSurfaceDebrisProfile(
 
     case 'catwalk_overpass':
       return makeSurfaceDebrisProfile(0.55 * biomeBase, 0.88);
+
+    case 'ion_conduit': {
+      const railC = getIonConduitCenter(distance, halfW);
+      return Math.abs(lateralOffset - railC) <= ION_CONDUIT_HALF_WIDTH
+        ? { dustMultiplier: 0, scaleMultiplier: 0, waterSpray: false }
+        : makeSurfaceDebrisProfile(1.25 * Math.max(0.75, biomeBase), 1.06);
+    }
+
+    case 'obsidian_trench':
+      return makeSurfaceDebrisProfile(0.35 * biomeBase, 0.8);
+
+    case 'lunar_craters':
+      return makeSurfaceDebrisProfile(1.1 * Math.max(0.75, biomeBase), 1.05);
 
     case 'double_apex':
     case 'funnel_squeeze':

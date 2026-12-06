@@ -20,7 +20,13 @@ import {
   isWideOpenFeature,
   MAGMA_WALL_HEAT_RANGE_M,
 } from '../world/TrackBuilder';
-import { getThermalStreamCenter, THERMAL_STREAM_HALF_WIDTH } from '../world/BiomeTextures';
+import {
+  getIonConduitCenter,
+  getLunarCraterSample,
+  getThermalStreamCenter,
+  ION_CONDUIT_HALF_WIDTH,
+  THERMAL_STREAM_HALF_WIDTH,
+} from '../world/BiomeTextures';
 import { getHullPerformanceScale, getModificationById, POD_CONFIG } from './PodConfig';
 
 export interface PhysicsStateSnapshot {
@@ -875,6 +881,38 @@ export class PodPhysics {
         const trap = getChicaneApronFactor(nearestSlice, sliceLatDist, along);
         terrainDragMult = THREE.MathUtils.lerp(0.94, 2.5, trap);
         terrainGripMult = THREE.MathUtils.lerp(1.25, 0.65, trap);
+      } else if (currentFeature === 'ion_conduit') {
+        // High-speed metallic induction rail (low drag + laser grip, but inductive turbine heat soak)
+        // set inside loose powdery lunar regolith (higher drag, loose drift)
+        const railCenter = getIonConduitCenter(
+          nearestSlice.distance,
+          nearestSlice.canyonWidth * 0.5
+        );
+        const distRail = Math.abs(sliceLatDist - railCenter);
+        const edgeT = THREE.MathUtils.clamp((distRail - ION_CONDUIT_HALF_WIDTH) / 1.0, 0, 1);
+        const onRail = 1 - edgeT * edgeT * (3 - 2 * edgeT);
+        terrainDragMult = THREE.MathUtils.lerp(1.22, 0.84, onRail);
+        terrainGripMult = THREE.MathUtils.lerp(0.72, 1.65, onRail);
+        if (onRail > 0.05) {
+          const soak = 12.0 * onRail * heatRateMult * dt;
+          s.heatLeft = Math.min(100, s.heatLeft + soak);
+          s.heatRight = Math.min(100, s.heatRight + soak);
+        }
+      } else if (currentFeature === 'obsidian_trench') {
+        terrainDragMult = 0.96;
+        terrainGripMult = 0.95;
+      } else if (currentFeature === 'lunar_craters') {
+        // Hard-packed lunar slate ridges (fast, high grip) vs powdery impact bowls (high drag, loose)
+        const along = relSliceX * nearestSlice.tangent.x + relSliceZ * nearestSlice.tangent.z;
+        const crater = getLunarCraterSample(
+          nearestSlice.distance + along,
+          sliceLatDist,
+          nearestSlice.canyonWidth * 0.5,
+          nearestSlice.featSpanStart ?? nearestSlice.distance,
+          nearestSlice.featSpanEnd ?? nearestSlice.distance
+        );
+        terrainDragMult = THREE.MathUtils.lerp(0.92, 1.65, crater.dustFactor);
+        terrainGripMult = THREE.MathUtils.lerp(1.15, 0.7, crater.dustFactor);
       } else if (isWideOpenFeature(currentFeature)) {
         // Wide-open elements: surface depends on where you are (wet vs firm channels, dune
         // crests vs soft valleys, bowl rim)

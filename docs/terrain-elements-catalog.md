@@ -1,6 +1,6 @@
 # Terrain & Track Element Catalog
 
-A catalog of the 35 terrain features and layout elements used across the 25 playable maps in Podmania, plus 34 newer elements (14 terrain/track, 5 wide-track, 6 split-route forks, 9 technique elements) and 6 fork-only floor types that only the developer test tracks use so far, based on [mapRegistry.ts](../src/maps/mapRegistry.ts), [TrackBuilder.ts](../src/world/TrackBuilder.ts), and [PodPhysics.ts](../src/pod/PodPhysics.ts).
+A catalog of the 35 terrain features and layout elements used across the 25 playable maps in Podmania, plus 38 newer elements (14 terrain/track, 5 wide-track, 6 split-route forks, 9 technique elements, 4 Starlight signature elements) and 6 fork-only floor types that only the developer test tracks use so far, based on [mapRegistry.ts](../src/maps/mapRegistry.ts), [TrackBuilder.ts](../src/world/TrackBuilder.ts), and [PodPhysics.ts](../src/pod/PodPhysics.ts).
 
 ## Maps Reference (Categorized by Difficulty)
 
@@ -91,6 +91,7 @@ These elements are available for **new** maps only. None of the 25 maps above us
 - `?devmap=dev_split_routes`: the 6 split-route forks below
 - `?devmap=dev_corkscrew`: Banked Corkscrew, plus a drop from the entry viaduct onto the corkscrew exit below
 - `?devmap=dev_new_elements`: the 9 technique elements below
+- `?devmap=dev_starlight_elements`: the 4 Starlight signature elements below (Ion Conduit Rail, Midnight Obsidian Trench, Monolith Ring Gates, Lunar Crater Ridges)
 
 Runs on these tracks never save records or submit times to the leaderboards.
 
@@ -164,3 +165,14 @@ Nine elements picked because each one asks for a different riding technique than
 | **Rock Bridge Pair** (`rock_bridge_pair`) | Two parallel narrow rock spans. Each `220m` segment starts with a merged `58m` deck where you can change spans freely; then a void opens between the spans. In most segments one span is broken for `72m` (impossible to skim even at full speed). That span carries orange warning stripes from `8m` into the merged deck (`~122m` advance warning), so you switch to the intact span in time. Being over the center void or on the broken span wrecks the pod. | Use `26–30m` width and spans of `660m+` (3+ segments). The first and last `30m` stay merged. No checkpoint inside. |
 
 Implementation note: Rim Road, Ice Bridge and Rock Bridge Pair reuse the geometry, wall and fall-off rules of Cliffside Shelf, the bridge deck and the crumbling bridge. Their slices keep that base `feature`, and the new id is kept in `SampledSlice.variant` for the places where they differ (tilt, surface, colours).
+
+### Starlight signature elements
+
+Four grounded, physics-native elements designed around the `starlight` biome (midnight lunar slate, industrial ion conduits, obsidian monoliths). Try them on `?devmap=dev_starlight_elements`. None of the 25 maps use them.
+
+| Element | Description | How to use in a map |
+| :--- | :--- | :--- |
+| **Ion Conduit Rail** (`ion_conduit`) | Recessed metallic induction channel (`6.4m` wide) winding smoothly down a loose powdery lunar regolith bed. Staying on the rail grants low drag (`0.84×`) and laser-sharp lateral grip (`1.65×`), at the cost of steady inductive turbine heat soak (`+12%/s`). Drifting off onto the moon dust loses speed (`1.22×` drag, `0.72×` grip) but cools down safely. | Use `32–36m` width on sweeping curves or straights over `400–600m`. |
+| **Midnight Obsidian Trench** (`obsidian_trench`) | Pitch-dark glossy obsidian canyon (`0.24×` darkened rock and walls, drag `0.96×`, grip `0.95×`) where terrain silhouettes vanish and sightlines are read strictly from glowing starlight-indigo floor edge veins and spaced beacon pylons. | Use `24–28m` width with tall walls (`36–44m`) through technical S-bends or tightening curves over `350–500m`. |
+| **Monolith Ring Gates** (`ring_gates`) | Sequences of towering dark obsidian wall monoliths every `115m` framing a single `13m` glowing ring portal with overhead ceiling clearance. Alternates Left (ground), Center-Elevated (floating cyan ring at `+8.6m` over a `4.2m` sill, paired with a launch kicker ramp `32m` ahead plus an `8.5m` far-side slow-pod bypass slit), and Right (ground). | Use `38–42m` width on straights or gentle curves over `360–520m` (3–4 gates). |
+| **Lunar Crater Ridges** (`lunar_craters`) | Wide impact-scarred lunar plain (`60m+`) dotted with staggered rows of shallow craters (`-3.4m` powdery bowls with `1.65×` drag and `0.70×` loose grip) ringed by raised `+1.45m` hard-packed ejecta rims and smooth lunar slate ridges (`0.92×` drag, `1.15×` grip). Lets drivers surf the hard rims or hop straight over dusty bowls. | Use `56–68m` width over `400–600m`. Automatically triggers the 96-step lateral terrain grid. |

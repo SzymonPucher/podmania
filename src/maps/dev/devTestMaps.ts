@@ -570,6 +570,57 @@ export const DEV_NEW_ELEMENTS: MapDefinition = {
   ],
 };
 
+export const DEV_STARLIGHT_ELEMENTS: MapDefinition = {
+  id: 'dev_starlight_elements',
+  name: 'Starlight Elements',
+  subtitle: 'Dev • 4 starlight signature elements',
+  description:
+    'Developer test track showcasing the four Starlight signature elements: Ion Conduit Rail, Midnight Obsidian Trench, Monolith Ring Gates (with elevated jump-through ring), and Lunar Crater Ridges.',
+  playable: false,
+  difficulty: 'hard',
+  biome: 'starlight',
+  stations: [
+    { pos: [0, 0, 20], canyonWidth: 28, wallHeight: 28, bankingDeg: 0, feature: 'normal' },
+    { pos: [0, 0, -80], canyonWidth: 30, wallHeight: 28, bankingDeg: 0, feature: 'normal' },
+
+    // 1. Ion Conduit Rail: winding recessed metallic induction rail in loose lunar regolith
+    { pos: [0, 0, -180], canyonWidth: 34, wallHeight: 28, bankingDeg: 0, feature: 'ion_conduit' },
+    { pos: [20, 0, -280], canyonWidth: 34, wallHeight: 28, bankingDeg: 4, feature: 'ion_conduit' },
+    { pos: [65, 0, -375], canyonWidth: 34, wallHeight: 28, bankingDeg: 5, feature: 'ion_conduit' },
+    { pos: [125, 0, -460], canyonWidth: 34, wallHeight: 28, bankingDeg: 4, feature: 'ion_conduit' },
+    { pos: [185, 0, -545], canyonWidth: 34, wallHeight: 28, bankingDeg: 0, feature: 'ion_conduit' },
+    { pos: [235, 0, -630], canyonWidth: 28, wallHeight: 32, bankingDeg: 0, feature: 'normal', checkpoint: true },
+
+    // 2. Midnight Obsidian Trench: pitch-dark canyon S-bends guided by luminous edge veins & beacons
+    { pos: [270, 0, -725], canyonWidth: 27, wallHeight: 38, bankingDeg: -7, feature: 'obsidian_trench' },
+    { pos: [235, 0, -820], canyonWidth: 26, wallHeight: 40, bankingDeg: -10, feature: 'obsidian_trench' },
+    { pos: [180, 0, -905], canyonWidth: 26, wallHeight: 40, bankingDeg: 8, feature: 'obsidian_trench' },
+    { pos: [215, 0, -995], canyonWidth: 26, wallHeight: 40, bankingDeg: 10, feature: 'obsidian_trench' },
+    { pos: [275, 0, -1080], canyonWidth: 27, wallHeight: 38, bankingDeg: 5, feature: 'obsidian_trench' },
+    { pos: [300, 0, -1180], canyonWidth: 32, wallHeight: 30, bankingDeg: 0, feature: 'normal', checkpoint: true },
+
+    // 3. Monolith Ring Gates: obsidian wall monoliths with staggered glowing rings (ground & elevated jump)
+    { pos: [300, 0, -1290], canyonWidth: 40, wallHeight: 30, bankingDeg: 0, feature: 'ring_gates' },
+    { pos: [300, 0, -1410], canyonWidth: 40, wallHeight: 30, bankingDeg: 0, feature: 'ring_gates' },
+    { pos: [300, 0, -1530], canyonWidth: 40, wallHeight: 30, bankingDeg: 0, feature: 'ring_gates' },
+    { pos: [300, 0, -1650], canyonWidth: 40, wallHeight: 30, bankingDeg: 0, feature: 'ring_gates' },
+    { pos: [300, 0, -1770], canyonWidth: 40, wallHeight: 30, bankingDeg: 0, feature: 'ring_gates' },
+    { pos: [300, 0, -1870], canyonWidth: 44, wallHeight: 28, bankingDeg: 0, feature: 'normal', checkpoint: true },
+
+    // 4. Lunar Crater Ridges: wide impact-scarred plain with dusty crater bowls and fast slate rims
+    { pos: [300, 0, -1990], canyonWidth: 62, wallHeight: 28, bankingDeg: 0, feature: 'lunar_craters' },
+    { pos: [300, 0, -2110], canyonWidth: 62, wallHeight: 28, bankingDeg: 0, feature: 'lunar_craters' },
+    { pos: [300, 0, -2230], canyonWidth: 62, wallHeight: 28, bankingDeg: 0, feature: 'lunar_craters' },
+    { pos: [300, 0, -2350], canyonWidth: 62, wallHeight: 28, bankingDeg: 0, feature: 'lunar_craters' },
+    { pos: [300, 0, -2470], canyonWidth: 62, wallHeight: 28, bankingDeg: 0, feature: 'lunar_craters' },
+    { pos: [300, 0, -2580], canyonWidth: 32, wallHeight: 28, bankingDeg: 0, feature: 'normal', checkpoint: true },
+
+    // Finish
+    { pos: [300, 0, -2690], canyonWidth: 30, wallHeight: 28, bankingDeg: 0, feature: 'finish_basin' },
+    { pos: [300, 0, -2800], canyonWidth: 32, wallHeight: 28, bankingDeg: 0, feature: 'finish_basin' },
+  ],
+};
+
 export const DEV_TEST_MAPS: MapDefinition[] = [
   DEV_NEW_ELEMENTS,
   DEV_ELEMENT_PROVING_GROUNDS,
@@ -577,6 +628,7 @@ export const DEV_TEST_MAPS: MapDefinition[] = [
   DEV_WIDE_OPEN,
   DEV_SPLIT_ROUTES,
   DEV_CORKSCREW,
+  DEV_STARLIGHT_ELEMENTS,
 ];
 
 export function getDevTestMap(id: string | null | undefined): MapDefinition | null {
