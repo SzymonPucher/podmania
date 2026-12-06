@@ -26,7 +26,7 @@ import { computeStarsAndScore } from './core/Scoring';
 import { StorageManager } from './core/StorageManager';
 import { getMapById } from './maps/mapRegistry';
 import { getDevTestMap } from './maps/dev/devTestMaps';
-import { getTerrainLabel } from './maps/dev/terrainCatalog';
+import { findDevMapForFeature, getTerrainLabel } from './maps/dev/terrainCatalog';
 import { FIXED_DT, WRECK_ANIM_DURATION_SEC } from './pod/PodConfig';
 import { PodDisassembly } from './pod/PodDisassembly';
 import { PodMeshBuilder } from './pod/PodMeshBuilder';
@@ -95,6 +95,7 @@ class PodManiaApp {
   private track: TrackBuilder | null = null;
   private checkpoints: CheckpointSystem | null = null;
   private isDevMap = false;
+  private initialDevFeat: string | null = null;
 
   private raceState: RaceState = 'MENU';
   private lastFinishedRun: {
@@ -215,7 +216,10 @@ class PodManiaApp {
     });
 
     this.hud = new HudController({
-      onSelectMap: (mapId) => this.loadAndStartMap(mapId),
+      onSelectMap: (mapId) => {
+        this.initialDevFeat = null;
+        this.loadAndStartMap(mapId);
+      },
       onSelectModification: (modId) => this.selectModification(modId),
       onPause: () => this.handleEscape(),
       onResume: () => this.resumeRace(),
@@ -291,9 +295,14 @@ class PodManiaApp {
 
     this.showMenu();
 
-    // Developer-only test maps (not in the map menu): open with ?devmap=<id>
-    const devMap = getDevTestMap(new URLSearchParams(window.location.search).get('devmap'));
+    // Developer-only biome test maps: open with ?devmap=<id|biome> and/or ?devfeat=<feature>
+    const urlParams = new URLSearchParams(window.location.search);
+    const devfeatParam = urlParams.get('devfeat');
+    const devMap =
+      getDevTestMap(urlParams.get('devmap')) ??
+      findDevMapForFeature(devfeatParam);
     if (devMap) {
+      this.initialDevFeat = devfeatParam;
       this.loadAndStartMap(devMap.id);
     }
 
@@ -464,6 +473,15 @@ class PodManiaApp {
     );
     this.physics.resetToPose(startPos, startYaw, 0);
     this.checkpoints.reset(startPos, startYaw, this.physics.state.modTankSec);
+    if (this.isDevMap && this.initialDevFeat) {
+      const cpIdx = this.checkpoints.findCheckpointIndexForFeature(this.initialDevFeat);
+      if (cpIdx !== null) {
+        const snap = this.checkpoints.teleportTo(cpIdx, this.physics.state.modTankSec);
+        if (snap) {
+          this.physics.resetToPose(snap.pos, snap.yaw, snap.pitch, snap.modTankSec);
+        }
+      }
+    }
     this.chaseCam.snapToPod(this.physics.state);
     this.podMesh.update(this.physics.state, 0.016, 0);
   }

@@ -1,5 +1,5 @@
 ﻿import * as THREE from 'three';
-import type { MapBiome } from '../types';
+import type { MapBiome, TrackFeature } from '../types';
 import { BIOME_PALETTES, getStoneGateTextures } from './BiomeTextures';
 import type { CheckpointMarkerData, TrackBuilder } from './TrackBuilder';
 
@@ -157,12 +157,31 @@ export class CheckpointSystem {
     return this.splitsMs;
   }
 
-  public getCheckpoints(): { index: number; name: string; isFinish: boolean }[] {
+  public getCheckpoints(): { index: number; name: string; feature?: TrackFeature; isFinish: boolean }[] {
     return this.gates.map((g, i) => ({
       index: i,
       name: g.name ?? (g.isFinish ? 'Finish' : `Checkpoint ${g.index}`),
+      feature: g.feature,
       isFinish: g.isFinish,
     }));
+  }
+
+  public findCheckpointIndexForFeature(featParam: string | null | undefined): number | null {
+    if (!featParam) return null;
+    const norm = featParam.trim().toLowerCase();
+    if (!norm) return null;
+    for (let i = 0; i < this.gates.length; i++) {
+      const g = this.gates[i];
+      if (g.isFinish) continue;
+      if (g.feature?.toLowerCase() === norm) return i;
+      if (g.name) {
+        const nameLower = g.name.toLowerCase();
+        if (nameLower === norm || nameLower.replace(/[\s-]+/g, '_') === norm) {
+          return i;
+        }
+      }
+    }
+    return null;
   }
 
   public teleportTo(gateIndex: number, modTankSec = 0): CheckpointSnapshot | null {

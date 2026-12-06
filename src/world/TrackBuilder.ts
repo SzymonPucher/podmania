@@ -614,6 +614,7 @@ export interface CheckpointMarkerData {
   distance: number;
   isFinish: boolean;
   name?: string;
+  feature?: TrackFeature;
 }
 
 export type WallCollisionMode =
@@ -2293,13 +2294,15 @@ export class TrackBuilder {
       const pos = curve.getPointAt(u);
       const tangent = curve.getTangentAt(u).normalize();
       let cpName = st.checkpointName;
-      if (!cpName) {
-        for (let k = idx + 1; k < stations.length; k++) {
-          const f = stations[k].feature;
-          if (f && f !== 'normal') {
+      let cpFeature: TrackFeature | undefined;
+      for (let k = idx + 1; k < stations.length; k++) {
+        const f = stations[k].feature;
+        if (f && f !== 'normal') {
+          cpFeature = f;
+          if (!cpName) {
             cpName = getTerrainLabel(f);
-            break;
           }
+          break;
         }
       }
       this.checkpoints.push({
@@ -2310,6 +2313,7 @@ export class TrackBuilder {
         distance: u * totalLen,
         isFinish: false,
         name: cpName,
+        feature: cpFeature,
       });
     });
 

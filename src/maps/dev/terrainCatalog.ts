@@ -580,3 +580,23 @@ export function buildBiomeDevMap(meta: BiomeDevMeta): MapDefinition {
 }
 
 export const BIOME_DEV_MAPS: MapDefinition[] = BIOME_DEV_META.map(buildBiomeDevMap);
+
+/** Finds the first biome devmap that contains the given terrain feature id or label. */
+export function findDevMapForFeature(featParam: string | null | undefined): MapDefinition | null {
+  if (!featParam) return null;
+  const norm = featParam.trim().toLowerCase();
+  if (!norm) return null;
+  for (const meta of BIOME_DEV_META) {
+    const features = getBiomeTerrainFeatures(meta.id);
+    const match = features.some(
+      (f) =>
+        f.toLowerCase() === norm ||
+        getTerrainLabel(f).toLowerCase() === norm ||
+        getTerrainLabel(f).toLowerCase().replace(/[\s-]+/g, '_') === norm
+    );
+    if (match) {
+      return BIOME_DEV_MAPS.find((m) => m.biome === meta.id) ?? null;
+    }
+  }
+  return null;
+}
