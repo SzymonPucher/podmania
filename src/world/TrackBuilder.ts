@@ -12,12 +12,18 @@ import { getModificationById } from '../pod/PodConfig';
 import {
   ASYM_FORK_DIVIDER_X,
   BIOME_PALETTES,
+  getBiomeGravelColor,
   getBiomeGroundTextures,
+  getBlackIceTextures,
   getFloatingRockTextures,
+  getGravelTrapTextures,
   getIonConduitCenter,
   getLunarCraterSample,
+  getObsidianGlassTextures,
+  getRacingRibbonTextures,
   getRampDeckTextures,
   getSiltRibbonCenter,
+  getStoneGateTextures,
   getThermalStreamCenter,
   HAZARD_CORE_U,
   ION_CONDUIT_HALF_WIDTH,
@@ -945,6 +951,7 @@ export class TrackBuilder {
    */
   private buildForkChasmFloor(): void {
     const positions: number[] = [];
+    const uvs: number[] = [];
     for (const branch of this.branches) {
       const pts: { a: THREE.Vector3; b: THREE.Vector3 }[] = [];
       let minY = Infinity;
@@ -971,24 +978,37 @@ export class TrackBuilder {
       }
       if (pts.length < 2) continue;
       const y = minY - 46;
+      const pushV = (p: THREE.Vector3): void => {
+        positions.push(p.x, y, p.z);
+        uvs.push(p.x / 20, p.z / 20);
+      };
       for (let k = 0; k < pts.length - 1; k += 1) {
         const p0 = pts[k];
         const p1 = pts[k + 1];
-        positions.push(
-          p0.a.x, y, p0.a.z, p1.a.x, y, p1.a.z, p0.b.x, y, p0.b.z,
-          p0.b.x, y, p0.b.z, p1.a.x, y, p1.a.z, p1.b.x, y, p1.b.z
-        );
+        pushV(p0.a);
+        pushV(p1.a);
+        pushV(p0.b);
+        pushV(p0.b);
+        pushV(p1.a);
+        pushV(p1.b);
       }
     }
     if (positions.length === 0) return;
     const geo = this.trackGeo(new THREE.BufferGeometry());
     geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
     geo.computeVertexNormals();
     const pal = BIOME_PALETTES[this.biome];
+    const rockTex = getFloatingRockTextures();
     const mat = this.trackMat(
       new THREE.MeshStandardMaterial({
-        color: new THREE.Color(pal.terra).multiplyScalar(0.45),
-        roughness: 1,
+        color: new THREE.Color(pal.caveDark).lerp(new THREE.Color(pal.terra), 0.35),
+        map: rockTex.map,
+        roughnessMap: rockTex.roughnessMap,
+        bumpMap: rockTex.bumpMap,
+        bumpScale: 0.55,
+        roughness: 0.95,
+        metalness: 0.05,
         side: THREE.DoubleSide,
       })
     );
@@ -2323,11 +2343,8 @@ export class TrackBuilder {
     const colVoidAbyss = new THREE.Color(TRACK_FEATURE_COLORS.voidAbyss);
     const colBlackIce = new THREE.Color(TRACK_FEATURE_COLORS.blackIce);
     const colBlackIceSheen = new THREE.Color(TRACK_FEATURE_COLORS.blackIceSheen);
-    const colKickerStripe = new THREE.Color(TRACK_FEATURE_COLORS.kickerStripe);
-    const colWaterfallIce = new THREE.Color(0xcfeaf7);
-    const colGravel = new THREE.Color(0x8a8378);
-    const colIonCore = new THREE.Color(0x38bdf8);
-    const colStarlightVein = new THREE.Color(0x818cf8);
+    const colBiomeGravel = new THREE.Color(getBiomeGravelColor(this.biome));
+    const colIceCurb = new THREE.Color(0x6da6cc);
     const tmpCol = new THREE.Color();
 
     const viaductBlend = new Float32Array(rows);
@@ -2456,7 +2473,6 @@ export class TrackBuilder {
 
         let wy = s.center.y;
         let aoFactor = 1.0;
-        let skipObsidianDarken = false;
 
         if (absD <= halfW) {
           const uFloor = absD / halfW;
@@ -2480,10 +2496,8 @@ export class TrackBuilder {
           } else if (s.feature === 'bridge_deck') {
             wy += bank;
             if (s.variant === 'ice_bridge') {
-              // Ice Bridge: glassy blue-black span with pale edges
-              const crackI = Math.abs(Math.sin(wx * 0.23 + wz * 0.14 + macroFbm * 3.0));
-              tmpCol.copy(colBlackIce).lerp(colBlackIceSheen, crackI < 0.08 ? 0.8 : 0.2 + noise * 0.05);
-              if (uFloor > 0.84) tmpCol.copy(colBlackIceSheen).lerp(colWaterfallIce, 0.35);
+              // Underlying deck color beneath the glossy black-ice overlay
+              tmpCol.copy(colBlackIce).lerp(colIceCurb, Math.pow(uFloor, 2.2) * 0.45);
             } else {
               tmpCol.copy(uFloor > 0.84 ? colBridgeEdge : colBridgeDeck);
             }
@@ -2535,9 +2549,10 @@ export class TrackBuilder {
               tmpCol.copy(colVoidAbyss);
             } else {
               wy += bank + noise * 0.06;
-              tmpCol.copy(colBridgeDeck).lerp(colSandstone, 0.3);
-              if (Math.abs(d) < halfW * 0.24 + 1.0 || uFloor > 0.9) tmpCol.copy(colBridgeEdge);
-              if (pair.warn && uFloor > 0.5 && Math.floor(s.distance / 6) % 2 === 0) tmpCol.copy(colCliffRim);
+              tmpCol.copy(colBridgeDeck).lerp(colSandstone, 0.35);
+              if (Math.abs(d) < halfW * 0.22 || uFloor > 0.92) {
+                tmpCol.lerp(colRim, 0.35);
+              }
             }
           } else if (s.feature === 'crumbling_bridge') {
             const chunkIdx = Math.floor(s.distance / 14);
@@ -2610,79 +2625,58 @@ export class TrackBuilder {
             // Racing lane in the middle; both shoulders are a slightly sunken, rough gravel trap
             const trap = gravelTrapFactor(uFloor);
             wy += uFloor * uFloor * 0.5 + bank - trap * 0.45 + noise * (0.05 + trap * 0.22);
-            tmpCol.copy(colGroove).lerp(colSandstone, 0.3);
-            tmpCol.lerp(colGravel, trap * 0.85).lerp(colScreeDark, trap * 0.25 * (noise * 0.5 + 0.5));
-            if (uFloor > 0.5 && uFloor < 0.58 && Math.floor(s.distance / 5) % 2 === 0) tmpCol.copy(colCliffRim);
+            tmpCol.copy(colGroove).lerp(colSandstone, 0.22);
+            tmpCol.lerp(colBiomeGravel, trap * 0.88).lerp(colTerra, trap * 0.16 * (noise * 0.5 + 0.5));
           } else if (s.feature === 'cliff_shelf') {
             wy += uFloor * uFloor * 0.6 + bank + noise * 0.12;
-            tmpCol.copy(colGroove).lerp(colSandstone, Math.pow(uFloor, 1.2) * 0.6);
-            const onOpenSide = Math.sign(d) === oneSideOpenSign(s);
-            if (onOpenSide && uFloor > 0.86 && Math.floor(s.distance / 6) % 2 === 0) {
-              tmpCol.copy(colCliffRim);
-            }
+            tmpCol.copy(colGroove).lerp(colSandstone, Math.pow(uFloor, 1.2) * 0.58);
           } else if (s.feature === 'ice_sheet') {
             wy += uFloor * uFloor * 0.5 + bank;
-            const crack = Math.abs(Math.sin(wx * 0.19 + wz * 0.11 + macroFbm * 4.0));
-            tmpCol.copy(colBlackIce).lerp(colBlackIceSheen, crack < 0.07 ? 0.75 : 0.12 + noise * 0.06);
-            if (uFloor > 0.86) tmpCol.lerp(colDirtEdge, (uFloor - 0.86) / 0.14);
+            tmpCol.copy(colBlackIce).lerp(colBlackIceSheen, 0.12);
+            if (uFloor > 0.84) tmpCol.lerp(colDirtEdge, smooth01((uFloor - 0.84) / 0.16));
           } else if (s.feature === 'split_grip_curve') {
             // Inside half of bend: glassy black ice; outside half: high-grip dark basalt
             const iceSide = s.featSign ?? 1;
             const onIce = d * iceSide > 0;
             wy += uFloor * uFloor * 0.5 + bank + (onIce ? 0 : noise * 0.16);
-            if (Math.abs(d) < 0.9) {
-              tmpCol.copy(colCliffRim);
-            } else if (onIce) {
-              const crackS = Math.abs(Math.sin(wx * 0.2 + wz * 0.12 + macroFbm * 3.5));
-              tmpCol.copy(colBlackIce).lerp(colBlackIceSheen, crackS < 0.08 ? 0.78 : 0.15 + noise * 0.05);
+            if (onIce) {
+              tmpCol.copy(colBlackIce).lerp(colBlackIceSheen, 0.12);
+              if (uFloor > 0.86) tmpCol.lerp(colDirtEdge, smooth01((uFloor - 0.86) / 0.14));
             } else {
-              tmpCol.copy(colShaleSlick).lerp(colSandstone, 0.25 + uFloor * 0.3);
+              tmpCol.copy(colGroove).lerp(colHazardLedge, 0.38).lerp(colTerra, uFloor * 0.28);
             }
           } else if (s.feature === 'thermal_stream') {
-            // Scorched basalt flat with glowing seams, bisected by a narrow weaving cooling stream
+            // Scorched dark volcanic basalt bisected by a smooth wet riverbed (animated water & magma overlays sit on top)
             const streamC = getThermalStreamCenter(s.distance, halfW);
             const distStream = Math.abs(d - streamC);
+            const bankBlend = smooth01((distStream - THERMAL_STREAM_HALF_WIDTH) / 2.2);
             if (distStream <= THERMAL_STREAM_HALF_WIDTH) {
               const edgeT = distStream / THERMAL_STREAM_HALF_WIDTH;
               wy += -0.35 * (1 - edgeT * edgeT) + bank;
-              tmpCol.copy(colWaterBed).lerp(colWaterEdge, Math.pow(edgeT, 1.4) * 0.75);
+              tmpCol.copy(colWaterBed).multiplyScalar(0.55).lerp(colHazardLedge, Math.pow(edgeT, 1.5) * 0.65);
             } else {
               wy += uFloor * uFloor * 0.55 + bank + noise * 0.09;
-              const seam = Math.abs(Math.sin(wx * 0.22 + Math.sin(wz * 0.14) * 2.1));
-              tmpCol.copy(colHazardLedge).lerp(colTerra, 0.2);
-              if (seam < 0.12) tmpCol.lerp(colHazardCore, 0.85 * (1 - seam / 0.12));
+              tmpCol.copy(colHazardLedge).lerp(colTerra, 0.18 + bankBlend * 0.1);
             }
           } else if (s.feature === 'wind_shear') {
-            // Walled canyon with alternating crosswind slots marked by pale streaks across the floor
+            // Walled canyon with alternating crosswind slots (subtle wind-scoured dust tone + animated wind streaks)
             const gust = getWindShearGust(s, 0);
             const gustAmt = Math.min(1, Math.abs(gust) / WIND_SHEAR_PEAK_ACCEL);
             wy += uFloor * uFloor * 0.55 + bank + noise * 0.1;
-            tmpCol.copy(colGroove).lerp(colSandstone, 0.25 + uFloor * 0.35);
-            if (gustAmt > 0.25 && Math.floor((d + s.distance * 0.25) / 5) % 2 === 0) {
-              tmpCol.lerp(colWaterfallIce, gustAmt * 0.35);
-            }
+            tmpCol.copy(colGroove).lerp(colSandstone, 0.22 + uFloor * 0.35).lerp(colRim, gustAmt * 0.14);
           } else if (s.feature === 'magma_wall_bend') {
-            // Sweeping basalt bend whose inside wall is a glowing molten magma seam
+            // Sweeping dark basalt bend (animated glowing magma fissure overlay hugs the inside floor & cliff wall)
             const magmaSide = s.featSign ?? 1;
             const distWall = halfW - d * magmaSide;
-            const glowT = smooth01(1 - distWall / 5.5);
+            const charT = smooth01(1 - distWall / 7.0);
             wy += uFloor * uFloor * 0.45 + bank + noise * 0.08;
-            tmpCol.copy(colHazardLedge).lerp(colGroove, 0.35 + (1 - glowT) * 0.2);
-            const crackM = Math.abs(Math.sin(wx * 0.25 + wz * 0.19 + macroFbm * 2.0));
-            if (glowT > 0.02) {
-              tmpCol.lerp(colHazardCore, glowT * (crackM < 0.25 ? 0.92 : 0.45));
-            }
+            tmpCol.copy(colGroove).lerp(colHazardLedge, 0.42 + charT * 0.45);
           } else if (s.feature === 'chicane_apron') {
-            // Wide heavy-gravel apron crossed by a tight high-grip S-chicane racing ribbon
-            const ribbonC = chicaneApronCenter(s, 0);
-            const distRib = Math.abs(d - ribbonC);
+            // Wide biome-harmonized heavy-gravel apron crossed by a firm high-grip S-chicane racing ribbon
             const trap = getChicaneApronFactor(s, d, 0);
             wy += uFloor * uFloor * 0.35 + bank - trap * 0.45 + noise * (0.04 + trap * 0.24);
-            tmpCol.copy(colBridgeDeck).lerp(colGroove, 0.25);
-            tmpCol.lerp(colGravel, trap * 0.88).lerp(colScreeDark, trap * 0.25 * (noise * 0.5 + 0.5));
-            if (distRib > CHICANE_APRON_RIBBON_HALF_W - 0.8 && distRib < CHICANE_APRON_RIBBON_HALF_W + 0.8) {
-              tmpCol.copy(Math.floor(s.distance / 5) % 2 === 0 ? colCliffRim : colWaterfallIce);
-            }
+            tmpCol.copy(colGroove).lerp(colHazardLedge, 0.3);
+            tmpCol.lerp(colBiomeGravel, trap * 0.92).lerp(colTerra, trap * 0.16 * (noise * 0.5 + 0.5));
           } else if (s.feature === 'catwalk_overpass') {
             // Lower canyon floor under the elevated catwalk: rough, dark scree
             wy += uFloor * uFloor * 1.1 + bank + noise * 0.35;
@@ -2691,40 +2685,24 @@ export class TrackBuilder {
             wy += uFloor * uFloor * 0.6 + bank + noise * 0.12;
             tmpCol.copy(colGroove).lerp(colSandstone, uFloor * 0.5);
           } else if (s.feature === 'ion_conduit') {
-            // Recessed metallic induction rail winding down a loose powdery lunar regolith bed
+            // Recessed metallic induction rail (3D metallic conduit & energy core sit on top) in powdery lunar regolith
             const railCenter = getIonConduitCenter(s.distance, halfW);
             const distRail = Math.abs(d - railCenter);
             if (distRail <= ION_CONDUIT_HALF_WIDTH) {
               wy += -0.22 + bank;
-              const isEdge = distRail > ION_CONDUIT_HALF_WIDTH - 0.72;
-              const isCorePulse = distRail < 1.15 && Math.floor(s.distance / 6) % 2 === 0;
-              if (isEdge) {
-                tmpCol.copy(colStarlightVein).lerp(colIonCore, 0.45);
-              } else if (isCorePulse) {
-                tmpCol.copy(colIonCore).lerp(colWaterfallIce, 0.25);
-              } else {
-                tmpCol.copy(colBridgeDeck).lerp(colBlackIce, 0.35);
-              }
+              tmpCol.copy(colBridgeDeck).multiplyScalar(0.55);
             } else {
               wy += uFloor * uFloor * 0.65 + bank + noise * 0.16;
-              tmpCol.copy(colScreeDark).lerp(colDirtEdge, 0.28 + uFloor * 0.35);
+              tmpCol.copy(colGroove).lerp(colBiomeGravel, 0.52).lerp(colDirtEdge, uFloor * 0.35);
             }
           } else if (s.feature === 'obsidian_trench') {
-            // Pitch-dark glossy obsidian canyon floor with luminous indigo edge-vein markers
+            // Sleek dark volcanic-glass canyon floor (glossy obsidian surface & glowing edge strips sit on top)
             wy += uFloor * uFloor * 0.55 + bank + noise * 0.06;
-            const edgeVein = uFloor > 0.88 && Math.floor(s.distance / 7) % 2 === 0;
-            if (edgeVein) {
-              tmpCol.copy(colStarlightVein).lerp(colIonCore, 0.35);
-              skipObsidianDarken = true;
-            } else {
-              tmpCol.copy(colBlackIce).lerp(colShaleSlick, 0.35 + uFloor * 0.25);
-            }
+            tmpCol.copy(colTerra).lerp(colBlackIce, 0.35);
           } else if (s.feature === 'ring_gates') {
-            // Clean dark lunar slate floor with crisp lane guide ticks toward the monolith gates
+            // Clean dark lunar slate floor (crisp inlaid gate guide ticks are placed with the monoliths)
             wy += uFloor * uFloor * 0.42 + bank + noise * 0.08;
-            const laneLine = Math.abs(d) < 0.7 && Math.floor(s.distance / 10) % 2 === 0;
-            tmpCol.copy(colGroove).lerp(colShaleSlick, 0.35 + uFloor * 0.25);
-            if (laneLine) tmpCol.lerp(colStarlightVein, 0.55);
+            tmpCol.copy(colGroove).lerp(colShaleSlick, 0.32 + uFloor * 0.22);
           } else if (s.feature === 'lunar_craters') {
             // Impact-scarred plain: shallow powdery bowls, hard-packed ejecta rims, smooth slate ridges
             const crater = getLunarCraterSample(
@@ -2735,12 +2713,12 @@ export class TrackBuilder {
               s.featSpanEnd ?? s.distance
             );
             wy += crater.height + uFloor * uFloor * 0.45 + bank + noise * (0.06 + crater.dustFactor * 0.14);
-            tmpCol.copy(colShaleSlick).lerp(colGroove, 0.35);
+            tmpCol.copy(colGroove).lerp(colShaleSlick, 0.32);
             if (crater.dustFactor > 0.01) {
-              tmpCol.lerp(colScreeDark, crater.dustFactor * 0.72).lerp(colGravel, crater.dustFactor * 0.22);
+              tmpCol.lerp(colTerra, crater.dustFactor * 0.55).lerp(colBiomeGravel, crater.dustFactor * 0.38);
             }
             if (crater.rimFactor > 0.01) {
-              tmpCol.lerp(colSandstone, crater.rimFactor * 0.55).lerp(colWaterfallIce, crater.rimFactor * 0.25);
+              tmpCol.lerp(colRim, crater.rimFactor * 0.62);
             }
           } else if (s.feature === 'cave_mouth_jump') {
             if (s.caveJumpPhase === 'gap') {
@@ -2750,19 +2728,13 @@ export class TrackBuilder {
               const x = s.distance - (s.featSpanStart ?? s.distance);
               const onRamp = x >= CAVE_JUMP_RAMP_START_M;
               wy += (s.stepOffset ?? 0) + uFloor * uFloor * 0.4 + bank;
-              if (onRamp) {
-                tmpCol.copy(colSandstone).lerp(colGroove, 0.25);
-                if (uFloor > 0.78) tmpCol.copy(colCliffRim);
-              } else {
-                const warnBand = uFloor > 0.76 && Math.floor(s.distance / 5) % 2 === 0;
-                tmpCol.copy(warnBand ? colCliffRim : colGroove).lerp(colDirtEdge, uFloor * 0.4);
-              }
+              tmpCol
+                .copy(onRamp ? colSandstone : colGroove)
+                .lerp(colDirtEdge, uFloor * 0.42);
             } else {
-              // Inside landing cavern: flat floor with subtle glowing guide strips near the mouth
-              const intoCave = s.distance - (s.caveJumpMouthDist ?? s.distance);
+              // Inside landing cavern: clean flat cavern floor
               wy += uFloor * uFloor * 0.45 + bank + noise * 0.08;
-              const guideStripe = intoCave < 50 && uFloor > 0.76 && Math.floor(s.distance / 6) % 2 === 0;
-              tmpCol.copy(guideStripe ? colKickerStripe : colGroove).lerp(colDirtEdge, uFloor * 0.45);
+              tmpCol.copy(colGroove).lerp(colDirtEdge, uFloor * 0.45);
             }
           } else if (s.feature === 'crater_crossing') {
             // Central impact crater with punishing exit kicker rim, flanked by clean flat bypass lanes
@@ -2784,19 +2756,18 @@ export class TrackBuilder {
             craterY += rimBand * (0.6 + exitBias * 1.4) * laneFade;
             wy += craterY + bank + noise * (0.06 + laneFade * 0.1);
             if (Math.abs(d) > radius + 5.5) {
-              // Clean outer bypass lane: crisp dark slate with subtle edge guide line
-              tmpCol.copy(colShaleSlick).lerp(colGroove, 0.35);
-              if (Math.abs(d) < radius + 7.2 && Math.floor(s.distance / 7) % 2 === 0) {
-                tmpCol.lerp(colKickerStripe, 0.55);
-              }
+              // Clean outer bypass lane: smooth firm biome slate
+              tmpCol.copy(colGroove).lerp(colSandstone, 0.28);
             } else {
-              tmpCol.copy(colGroove).lerp(colScreeDark, rr < 1 ? (1 - rr) * 0.6 : 0).lerp(colCliffRim, rimBand * 0.45);
+              tmpCol
+                .copy(colGroove)
+                .lerp(colScreeDark, rr < 1 ? (1 - rr) * 0.65 : 0)
+                .lerp(colRim, rimBand * 0.42);
             }
           } else if (s.feature === 'pinch_chicane') {
             // Flat floor right up to the bulging walls, so the bulge never acts as a ramp
             wy += uFloor * uFloor * 0.3 + bank + noise * 0.1;
             tmpCol.copy(colGroove).lerp(colDirtEdge, Math.pow(uFloor, 1.3));
-            if (uFloor > 0.88) tmpCol.lerp(colCliffRim, 0.4);
           } else if (
             s.feature === 'compression_dip' ||
             s.feature === 'humpback_crest' ||
@@ -2814,21 +2785,18 @@ export class TrackBuilder {
               const prof = rhythmDoubleProfile(s.distance - d0, len);
               if (prof.inTrough) {
                 wy += noise * 0.32;
-                tmpCol.copy(colScreeDark).lerp(colSiltBog, 0.35).lerp(colDirtEdge, uFloor * 0.3);
+                tmpCol.copy(colScreeDark).lerp(colTerra, 0.32).lerp(colDirtEdge, uFloor * 0.25);
               } else if (prof.zone === 'lip') {
-                tmpCol.copy(colSandstone).lerp(colGroove, 0.25);
-                if (uFloor > 0.8) tmpCol.copy(colCliffRim);
+                tmpCol.copy(colSandstone).lerp(colRim, 0.24).lerp(colGroove, uFloor * 0.25);
               } else {
-                const stripe = Math.floor(s.distance / 7) % 2 === 0;
-                tmpCol.copy(stripe && uFloor > 0.75 ? colKickerStripe : colGroove).lerp(colDirtEdge, uFloor * 0.4);
+                tmpCol.copy(colGroove).lerp(colDirtEdge, uFloor * 0.45);
               }
             } else if (s.feature === 'overhang_gate') {
               const x = s.distance - (s.featSpanStart ?? s.distance);
               const len = Math.max(1, (s.featSpanEnd ?? s.distance) - (s.featSpanStart ?? s.distance));
               const crestLen = Math.min(OVERHANG_CREST_MAX_LEN_M, len * 0.48);
               if (x <= crestLen) {
-                tmpCol.copy(colSandstone).lerp(colGroove, 0.3);
-                if (uFloor > 0.82 && Math.floor(s.distance / 6) % 2 === 0) tmpCol.copy(colCliffRim);
+                tmpCol.copy(colSandstone).lerp(colGroove, 0.32);
               } else {
                 tmpCol.copy(colGroove).lerp(colScreeDark, 0.35).lerp(colDirtEdge, uFloor * 0.35);
               }
@@ -2840,13 +2808,13 @@ export class TrackBuilder {
             wy += wf.h + bank + noise * 0.08;
             switch (wf.tone) {
               case WideTone.Bank:
-                tmpCol.copy(colDirtEdge).lerp(colDuneCrest, wf.shade * 0.5);
+                tmpCol.copy(colDirtEdge).lerp(colRim, wf.shade * 0.35);
                 break;
               case WideTone.WetChannel:
-                tmpCol.copy(colSiltBog).lerp(colWaterBed, 0.22 * (1 - wf.shade)).lerp(colGroove, 0.15);
+                tmpCol.copy(colSiltBog).multiplyScalar(0.72).lerp(colWaterBed, 0.28 * (1 - wf.shade));
                 break;
               case WideTone.FirmChannel:
-                tmpCol.copy(colSandstone).lerp(colDuneCrest, 0.35 * (1 - wf.shade));
+                tmpCol.copy(colSandstone).lerp(colRim, 0.38 * (1 - wf.shade));
                 break;
               case WideTone.Dune:
                 tmpCol.copy(colDuneTrough).lerp(colDuneCrest, smooth01((wf.shade - 0.25) / 0.6));
@@ -2855,8 +2823,7 @@ export class TrackBuilder {
                 tmpCol.copy(colScreeDark).lerp(colGroove, 0.35 + wf.shade * 0.45);
                 break;
               case WideTone.Rim:
-                tmpCol.copy(colSandstone).lerp(colGroove, 0.2);
-                if (wf.shade > 0.5 && Math.floor((s.distance + d) / 7) % 2 === 0) tmpCol.lerp(colCliffRim, 0.6);
+                tmpCol.copy(colSandstone).lerp(colRim, 0.28 * wf.shade);
                 break;
               case WideTone.IslandTop:
                 tmpCol.copy(colSandstone).lerp(colTerra, 0.25);
@@ -2865,7 +2832,7 @@ export class TrackBuilder {
                 tmpCol.copy(colTerra).lerp(colWallStrata, 0.4);
                 break;
               case WideTone.Chevron:
-                tmpCol.copy(colCliffRim).lerp(colGroove, 0.25);
+                tmpCol.copy(colRim).lerp(colSandstone, 0.35);
                 break;
               default:
                 tmpCol.copy(colGroove).lerp(colDirtEdge, Math.pow(uFloor, 1.3));
@@ -2880,7 +2847,6 @@ export class TrackBuilder {
             const len = (s.featSpanEnd ?? s.distance) - (s.featSpanStart ?? s.distance);
             const isRamp = gapRampHeight(x, len) > 0.02;
             tmpCol.copy(isRamp ? colSandstone : colGroove).lerp(colDirtEdge, uFloor * 0.4);
-            if (isRamp && uFloor > 0.8) tmpCol.copy(colKickerStripe);
           } else if (s.feature === 'kicker_rollers' || s.feature === 'glide_valley') {
             wy += (s.stepOffset ?? 0) + uFloor * uFloor * 0.45 + bank;
             const x = s.distance - (s.featSpanStart ?? s.distance);
@@ -2889,38 +2855,34 @@ export class TrackBuilder {
               s.feature === 'kicker_rollers'
                 ? kickerRollerHeight(x, len) > 0.05
                 : x <= GLIDE_LIP_LEN_M;
-            const deckX = x - glideDeckStart(len);
-            const isMarker = s.feature === 'glide_valley' && deckX >= -60 && (deckX + 60) % 20 < 4;
             if (isLip) {
-              tmpCol.copy(colSandstone).lerp(colGroove, 0.3);
-              if (uFloor > 0.8) tmpCol.copy(colKickerStripe);
+              tmpCol.copy(colSandstone).lerp(colRim, 0.2).lerp(colGroove, uFloor * 0.25);
             } else if (isGlideValleyFloor(s)) {
               // Rough boulder-strewn valley floor
               wy += noise * 0.5;
               tmpCol.copy(colScreeDark).lerp(colDirtEdge, 0.3 + noise * 0.2);
             } else {
-              tmpCol.copy(isMarker ? colKickerStripe : colGroove).lerp(colDirtEdge, uFloor * 0.4);
+              tmpCol.copy(colGroove).lerp(colDirtEdge, uFloor * 0.45);
             }
           } else if (s.feature === 'vent_floor') {
-            // Volcanic vent flats: dark basalt crusted over glowing heat seams
+            // Volcanic vent flats: dark scorched basalt (animated glowing magma fissure overlay sits on top)
             wy += uFloor * uFloor * 0.6 + bank + noise * 0.08;
-            const seam = Math.abs(Math.sin(wx * 0.21 + Math.sin(wz * 0.13) * 2.2));
-            tmpCol.copy(colHazardLedge).lerp(colTerra, 0.18);
-            if (seam < 0.12) tmpCol.lerp(colHazardCore, 0.85 * (1 - seam / 0.12));
+            tmpCol.copy(colHazardLedge).lerp(colTerra, 0.24 + (macroFbm * 0.5 + 0.5) * 0.14);
           } else if (s.feature === 'silt_flats') {
-            // Whole floor is deep silt
+            // Deep organic bog-silt plain with damp dark silt pools & firmer crust ripples
             wy += -0.35 + uFloor * uFloor * 0.8 + bank + noise * 0.14;
-            tmpCol.copy(colSiltBog).lerp(colDirtEdge, 0.12 + uFloor * 0.2);
+            const poolT = smooth01(0.5 + macroFbm * 0.85);
+            tmpCol
+              .copy(colSiltBog)
+              .lerp(colTerra, 0.22 * (1 - poolT))
+              .lerp(colDirtEdge, 0.1 + uFloor * 0.24 + poolT * 0.12);
           } else if (s.feature === 'kicker_ramp') {
             wy += (s.stepOffset ?? 0) + uFloor * uFloor * 0.45 + bank;
             const x = s.kickerX ?? 0;
-            const landX = x - KICKER_LIP_LENGTH_M;
-            const isMarker = landX >= 18 && landX % 20 < 4.5;
             if (x <= KICKER_LIP_LENGTH_M) {
-              tmpCol.copy(colSandstone).lerp(colGroove, 0.3);
-              if (uFloor > 0.82) tmpCol.copy(colCliffRim);
+              tmpCol.copy(colSandstone).lerp(colRim, 0.22).lerp(colGroove, uFloor * 0.22);
             } else {
-              tmpCol.copy(isMarker ? colKickerStripe : colGroove).lerp(colDirtEdge, uFloor * 0.4);
+              tmpCol.copy(colGroove).lerp(colDirtEdge, uFloor * 0.45);
             }
           } else {
             const trough = uFloor * uFloor * 1.4;
@@ -2967,13 +2929,14 @@ export class TrackBuilder {
               tmpCol.copy(colVoidAbyss);
             } else if (isViaductDeck) {
               const curbH = s.feature === 'bridge_deck' ? 0.45 : 1.8;
+              const isIceBridge = s.variant === 'ice_bridge';
               if (wallFrac <= 0.45) {
                 wy += bank + (wallFrac / 0.45) * curbH;
-                tmpCol.copy(colBridgeEdge);
+                tmpCol.copy(isIceBridge ? colIceCurb : colBridgeEdge);
               } else {
                 const wrapT = (wallFrac - 0.45) / 0.55;
                 wy += bank + curbH - wrapT * 4.0;
-                tmpCol.copy(colBridgeDeck).multiplyScalar(0.55);
+                tmpCol.copy(isIceBridge ? colBlackIce : colBridgeDeck).multiplyScalar(0.55);
               }
             } else if (wallD <= 3.5) {
               wy += bank + (wallD / 3.5) * 1.8;
@@ -3030,11 +2993,9 @@ export class TrackBuilder {
               wy = lerp(wy, notchY, notch * 0.85);
             }
           } else if (s.feature === 'magma_wall_bend' && Math.sign(d) === (s.featSign ?? 1) && wallD <= 18) {
-            // Glowing magma fissures running along the lower face of the inside cliff wall
+            // Dark scorched basalt lower cliff face (animated molten fissure overlay drapes over this face)
             const hGlow = smooth01(1 - wallD / 16);
-            const vein = Math.abs(Math.sin(wy * 0.65 + s.distance * 0.14 + macroFbm * 2.5));
-            tmpCol.copy(colHazardLedge).lerp(colTerra, (1 - hGlow) * 0.45);
-            if (vein < 0.28) tmpCol.lerp(colHazardCore, hGlow * (1 - vein / 0.28) * 0.95);
+            tmpCol.lerp(colHazardLedge, hGlow * 0.72);
           }
           if (forkInnerCol) {
             // The island rises gradually as the routes separate (flat where the floors overlap)
@@ -3064,9 +3025,7 @@ export class TrackBuilder {
         uvs[uvIdx + 1] = s.distance / 16;
 
         if (s.feature === 'obsidian_trench') {
-          if (!skipObsidianDarken) {
-            tmpCol.multiplyScalar(0.24 * aoFactor);
-          }
+          tmpCol.multiplyScalar(0.32 * aoFactor);
         } else if (
           s.feature === 'cave' ||
           s.feature === 'stalactite_corridor' ||
@@ -3829,57 +3788,131 @@ export class TrackBuilder {
       roofMesh.matrixAutoUpdate = false;
       this.group.add(roofMesh);
 
-      // Towering sheer rock cliff brow rising +36m ABOVE the cave portal arch
+      // Towering sculpted stratified cliff brow rising +36m ABOVE the cave portal arch,
+      // embedded wide into both canyon walls so it reads as natural mountain rock.
       const frontSlice = this.slices[cStart];
-      const browCols = archSteps + 1;
-      const browTopY = frontSlice.center.y + CAVE_JUMP_MOUTH_H_M + 36;
-      const browDepth = 18;
+      const groundTex = getBiomeGroundTextures(this.biome);
+      const colTerra = new THREE.Color(pal.terra);
+      const colWallStrata = new THREE.Color(pal.wallStrataTint);
+      const colSandstone = new THREE.Color(pal.sandstone);
+      const colRim = new THREE.Color(pal.rim);
+      const strataCol = new THREE.Color();
+
+      const browStepsH = 14;
+      const browStepsV = 6;
+      const browHalfW = frontSlice.canyonWidth * 0.5 + 28;
+      const mouthHalfSpan = frontSlice.canyonWidth * 0.5 + 8;
+      const browTopBaseY = frontSlice.center.y + CAVE_JUMP_MOUTH_H_M + 36;
+      const browDepth = 26;
       const fwdX = frontSlice.tangent.x;
       const fwdZ = frontSlice.tangent.z;
-      const cliffVerts: number[] = [];
-      const pushQ = (
-        p0: [number, number, number],
-        p1: [number, number, number],
-        p2: [number, number, number],
-        p3: [number, number, number]
-      ): void => {
-        cliffVerts.push(...p0, ...p1, ...p2, ...p1, ...p3, ...p2);
-      };
-      for (let c = 0; c < browCols - 1; c++) {
-        const ax = positions[c * 3], ay = positions[c * 3 + 1], az = positions[c * 3 + 2];
-        const bx = positions[(c + 1) * 3], by = positions[(c + 1) * 3 + 1], bz = positions[(c + 1) * 3 + 2];
-        const jagA = (hash2D(ax * 0.09, az * 0.09) - 0.5) * 4.5;
-        const jagB = (hash2D(bx * 0.09, bz * 0.09) - 0.5) * 4.5;
-        pushQ(
-          [ax, ay, az],
-          [bx, by, bz],
-          [ax, browTopY + jagA, az],
-          [bx, browTopY + jagB, bz]
-        );
-        pushQ(
-          [ax, browTopY + jagA, az],
-          [bx, browTopY + jagB, bz],
-          [ax + fwdX * browDepth, browTopY + jagA + 3, az + fwdZ * browDepth],
-          [bx + fwdX * browDepth, browTopY + jagB + 3, bz + fwdZ * browDepth]
-        );
+      const cliffPos: number[] = [];
+      const cliffUvs: number[] = [];
+      const cliffCols: number[] = [];
+      const cliffIdx: number[] = [];
+
+      const browGridCols = browStepsH + 1;
+      const browGridRows = browStepsV + 2; // 0..browStepsV = vertical cliff face, last row = top plateau back edge
+      for (let vr = 0; vr < browGridRows; vr++) {
+        const isTopBack = vr === browGridRows - 1;
+        const vFrac = isTopBack ? 1 : vr / browStepsV;
+        for (let hc = 0; hc < browGridCols; hc++) {
+          const u = (hc / browStepsH) * 2 - 1; // -1..+1
+          const d = u * browHalfW;
+          // Arch underside profile where |d| <= mouthHalfSpan, dropping down to bury cleanly in canyon walls outside
+          let baseY: number;
+          if (Math.abs(d) <= mouthHalfSpan) {
+            const cosA = THREE.MathUtils.clamp(d / mouthHalfSpan, -1, 1);
+            const sinA = Math.sqrt(Math.max(0, 1 - cosA * cosA));
+            baseY = frontSlice.center.y + Math.pow(sinA, 0.55) * CAVE_JUMP_MOUTH_H_M + 0.9;
+          } else {
+            const wallOut = Math.min(1, (Math.abs(d) - mouthHalfSpan) / 20);
+            baseY = frontSlice.center.y + lerp(0.9, -4.0, wallOut);
+          }
+          const wx0 = frontSlice.center.x + frontSlice.right.x * d;
+          const wz0 = frontSlice.center.z + frontSlice.right.z * d;
+          const macro = fbm2D(wx0 * 0.028, wz0 * 0.028);
+          const ridgeDrop = Math.pow(Math.abs(u), 2.4) * 6.5;
+          const topY = browTopBaseY - ridgeDrop + macro * 6.5 + (hash2D(wx0 * 0.09, wz0 * 0.09) - 0.5) * 4.0;
+          const wy = lerp(baseY, topY, vFrac) + (isTopBack ? 2.5 : 0);
+
+          // Sculpted rock relief along cliff face (0 at portal lip so beacons sit flush)
+          const reliefFade = smooth01(vFrac / 0.25) * (isTopBack ? 0 : 1);
+          const cragFwd =
+            (isTopBack ? browDepth : 0) +
+            reliefFade * (fbm2D(d * 0.06, wy * 0.06) * 4.5 + (hash2D(d * 0.15, wy * 0.15) - 0.5) * 1.8);
+          const wx = wx0 + fwdX * cragFwd;
+          const wz = wz0 + fwdZ * cragFwd;
+
+          cliffPos.push(wx, wy, wz);
+          cliffUvs.push(d / 16, (isTopBack ? wy + browDepth : wy) / 16);
+
+          const band = 0.5 + 0.5 * Math.sin(wy * 0.42 + macro * 2.6);
+          strataCol
+            .copy(colTerra)
+            .lerp(colWallStrata, band * 0.55)
+            .lerp(colSandstone, Math.min(1, vFrac * 1.25))
+            .lerp(colRim, Math.max(0, vFrac - 0.65) * 1.4);
+          if (vr === 0 && Math.abs(d) <= mouthHalfSpan) {
+            strataCol.lerp(colDark, 0.55);
+          }
+          cliffCols.push(strataCol.r, strataCol.g, strataCol.b);
+        }
       }
+
+      for (let vr = 0; vr < browGridRows - 1; vr++) {
+        for (let hc = 0; hc < browGridCols - 1; hc++) {
+          const a = vr * browGridCols + hc;
+          const b = a + 1;
+          const dIdx = (vr + 1) * browGridCols + hc;
+          const e = dIdx + 1;
+          cliffIdx.push(a, b, dIdx, b, e, dIdx);
+        }
+      }
+
       const cliffGeo = this.trackGeo(new THREE.BufferGeometry());
-      cliffGeo.setAttribute('position', new THREE.Float32BufferAttribute(cliffVerts, 3));
+      cliffGeo.setAttribute('position', new THREE.Float32BufferAttribute(cliffPos, 3));
+      cliffGeo.setAttribute('uv', new THREE.Float32BufferAttribute(cliffUvs, 2));
+      cliffGeo.setAttribute('color', new THREE.Float32BufferAttribute(cliffCols, 3));
+      cliffGeo.setIndex(cliffIdx);
       cliffGeo.computeVertexNormals();
       const cliffMat = this.trackMat(
         new THREE.MeshStandardMaterial({
-          color: pal.terra,
-          roughness: 0.94,
-          flatShading: true,
+          vertexColors: true,
+          map: groundTex.map,
+          roughnessMap: groundTex.roughnessMap,
+          bumpMap: groundTex.bumpMap,
+          bumpScale: pal.bumpScale,
+          roughness: pal.roughness,
+          metalness: pal.metalness,
+          flatShading: false,
           side: THREE.DoubleSide,
         })
       );
       const cliffMesh = new THREE.Mesh(cliffGeo, cliffMat);
+      cliffMesh.receiveShadow = true;
       cliffMesh.matrixAutoUpdate = false;
       this.group.add(cliffMesh);
 
-      // Glowing amber warning beacons framing the top arch of the cave mouth
+      // Rugged framing rock boulders flanking the cave mouth (consistent with regular caves)
       const yaw = Math.atan2(-frontSlice.tangent.x, -frontSlice.tangent.z);
+      for (const side of [-1, 1]) {
+        const dB = side * (frontSlice.canyonWidth * 0.5 + 4.8);
+        this.pushRockInstance(
+          side > 0 ? 0 : 1,
+          new THREE.Vector3(
+            frontSlice.center.x + frontSlice.right.x * dB,
+            frontSlice.center.y + 4.8,
+            frontSlice.center.z + frontSlice.right.z * dB
+          ),
+          new THREE.Euler(0.12, yaw + side * 0.45, -side * 0.22),
+          new THREE.Vector3(5.2, 7.6, 4.6),
+          pal.caveDark,
+          0.03
+        );
+      }
+
+      // Glowing amber warning beacons framing the top arch of the cave mouth
       const halfSpan = frontSlice.canyonWidth * 0.5 + 8;
       for (const t of [0.22, 0.36, 0.5, 0.64, 0.78]) {
         const angle = t * Math.PI;
@@ -3892,7 +3925,7 @@ export class TrackBuilder {
         );
         this.dummyObj.rotation.order = 'YXZ';
         this.dummyObj.rotation.set(0, yaw, (t - 0.5) * 0.5);
-        this.dummyObj.scale.set(2.8, 0.75, 0.9);
+        this.dummyObj.scale.set(2.6, 0.65, 0.85);
         this.dummyObj.updateMatrix();
         beaconMatrices.push(this.dummyObj.matrix.clone());
       }
@@ -4033,67 +4066,188 @@ export class TrackBuilder {
       botMesh.matrixAutoUpdate = false;
       this.group.add(botMesh);
 
-      // Build top slab + front/back vertical rock faces so the overhang looks thick and solid
-      const shellVerts: number[] = [];
-      const pushQuad = (
-        p0: [number, number, number],
-        p1: [number, number, number],
-        p2: [number, number, number],
-        p3: [number, number, number]
+      // Build sculpted stratified rock arch shell (front/back craggy faces + top ridge)
+      // extending wide into both canyon walls so it looks naturally carved into the gorge.
+      const groundTex = getBiomeGroundTextures(this.biome);
+      const colTerra = new THREE.Color(pal.terra);
+      const colWallStrata = new THREE.Color(pal.wallStrataTint);
+      const colSandstone = new THREE.Color(pal.sandstone);
+      const colRim = new THREE.Color(pal.rim);
+      const strataCol = new THREE.Color();
+
+      const shellHSteps = 12;
+      const shellVSteps = 4;
+      const shellCols = shellHSteps + 1;
+      const shellPos: number[] = [];
+      const shellUvs: number[] = [];
+      const shellCol: number[] = [];
+      const shellIdx: number[] = [];
+
+      const pushStrataVert = (
+        wx: number,
+        wy: number,
+        wz: number,
+        uCoord: number,
+        vCoord: number,
+        heightFrac: number,
+        edgeDarken = 0
       ): void => {
-        shellVerts.push(...p0, ...p1, ...p2, ...p1, ...p3, ...p2);
+        shellPos.push(wx, wy, wz);
+        shellUvs.push(uCoord, vCoord);
+        const macro = fbm2D(wx * 0.03, wz * 0.03);
+        const band = 0.5 + 0.5 * Math.sin(wy * 0.42 + macro * 2.6);
+        strataCol
+          .copy(colTerra)
+          .lerp(colWallStrata, band * 0.55)
+          .lerp(colSandstone, Math.min(1, heightFrac * 1.15))
+          .lerp(colRim, Math.max(0, heightFrac - 0.55) * 1.1);
+        if (edgeDarken > 0) strataCol.lerp(colDark, edgeDarken);
+        shellCol.push(strataCol.r, strataCol.g, strataCol.b);
       };
-      const readP = (arr: Float32Array, idx: number): [number, number, number] => [
-        arr[idx * 3],
-        arr[idx * 3 + 1],
-        arr[idx * 3 + 2],
-      ];
-      for (let r = 0; r < rows - 1; r++) {
-        for (let c = 0; c < cols - 1; c++) {
-          const a = r * cols + c;
-          const b = a + 1;
-          const dIdx = (r + 1) * cols + c;
-          const e = dIdx + 1;
-          pushQuad(readP(topPos, a), readP(topPos, dIdx), readP(topPos, b), readP(topPos, e));
+
+      // Top sculpted rock bridge surface across [gStart..gEnd]
+      const topBase = shellPos.length / 3;
+      const frontSlice = this.slices[gStart];
+      const backSlice = this.slices[gEnd];
+      for (let r = 0; r < rows; r++) {
+        const s = this.slices[gStart + r];
+        const wideHalfSpan = s.canyonWidth * 0.5 + 24;
+        for (let c = 0; c < shellCols; c++) {
+          const u = (c / shellHSteps) * 2 - 1;
+          const d = u * wideHalfSpan;
+          const wx = s.center.x + s.right.x * d;
+          const wz = s.center.z + s.right.z * d;
+          const macro = fbm2D(wx * 0.035, wz * 0.035);
+          const jag = (hash2D(wx * 0.14, wz * 0.14) - 0.5) * 1.6;
+          // Higher natural rock shoulders merging into canyon walls, rugged dome over span
+          const shoulderLift = Math.pow(Math.abs(u), 1.8) * 6.5;
+          const archDome = (1 - u * u) * 2.4;
+          const wy = s.center.y + OVERHANG_CEILING_CLEARANCE_M + 8.5 + archDome + shoulderLift + macro * 3.8 + jag;
+          pushStrataVert(wx, wy, wz, d / 16, s.distance / 16, 0.78 + Math.abs(u) * 0.22);
         }
       }
-      for (let c = 0; c < cols - 1; c++) {
-        // Front vertical rock face (r = 0) and back face (r = rows - 1)
-        const f0 = c;
-        const f1 = c + 1;
-        pushQuad(readP(bottomPos, f0), readP(topPos, f0), readP(bottomPos, f1), readP(topPos, f1));
-        const b0 = (rows - 1) * cols + c;
-        const b1 = b0 + 1;
-        pushQuad(readP(bottomPos, b0), readP(bottomPos, b1), readP(topPos, b0), readP(topPos, b1));
+      for (let r = 0; r < rows - 1; r++) {
+        for (let c = 0; c < shellHSteps; c++) {
+          const a = topBase + r * shellCols + c;
+          const b = a + 1;
+          const dIdx = topBase + (r + 1) * shellCols + c;
+          const e = dIdx + 1;
+          shellIdx.push(a, dIdx, b, b, dIdx, e);
+        }
       }
+
+      // Sculpted stratified front & back vertical rock faces
+      const appendFace = (slice: SampledSlice, isFront: boolean): void => {
+        const faceBase = shellPos.length / 3;
+        const wideHalfSpan = slice.canyonWidth * 0.5 + 24;
+        const innerSpan = slice.canyonWidth * 0.5 + 8;
+        const dirSign = isFront ? -1 : 1;
+        for (let v = 0; v <= shellVSteps; v++) {
+          const vf = v / shellVSteps;
+          for (let c = 0; c < shellCols; c++) {
+            const u = (c / shellHSteps) * 2 - 1;
+            const d = u * wideHalfSpan;
+            const wx0 = slice.center.x + slice.right.x * d;
+            const wz0 = slice.center.z + slice.right.z * d;
+            const macro = fbm2D(wx0 * 0.035, wz0 * 0.035);
+            const uClamped = THREE.MathUtils.clamp(d / innerSpan, -1, 1);
+            const botArch =
+              Math.abs(d) <= innerSpan
+                ? (1 - uClamped * uClamped) * 0.35
+                : -Math.min(7.5, (Math.abs(d) - innerSpan) * 0.55);
+            const botY = slice.center.y + OVERHANG_CEILING_CLEARANCE_M + botArch;
+            const shoulderLift = Math.pow(Math.abs(u), 1.8) * 6.5;
+            const archDome = (1 - u * u) * 2.4;
+            const topY =
+              slice.center.y +
+              OVERHANG_CEILING_CLEARANCE_M +
+              8.5 +
+              archDome +
+              shoulderLift +
+              macro * 3.8 +
+              (hash2D(wx0 * 0.14, wz0 * 0.14) - 0.5) * 1.6;
+            const wy = lerp(botY, topY, vf);
+            const relief =
+              smooth01(vf / 0.3) *
+              (1 - smooth01((vf - 0.78) / 0.22)) *
+              (fbm2D(d * 0.08, wy * 0.08) * 3.2 + (hash2D(d * 0.19, wy * 0.19) - 0.5) * 1.2);
+            const wx = wx0 + slice.tangent.x * dirSign * relief;
+            const wz = wz0 + slice.tangent.z * dirSign * relief;
+            pushStrataVert(wx, wy, wz, d / 16, wy / 16, vf, v === 0 ? 0.55 : 0);
+          }
+        }
+        for (let v = 0; v < shellVSteps; v++) {
+          for (let c = 0; c < shellHSteps; c++) {
+            const a = faceBase + v * shellCols + c;
+            const b = a + 1;
+            const dIdx = faceBase + (v + 1) * shellCols + c;
+            const e = dIdx + 1;
+            if (isFront) {
+              shellIdx.push(a, dIdx, b, b, dIdx, e);
+            } else {
+              shellIdx.push(a, b, dIdx, b, e, dIdx);
+            }
+          }
+        }
+      };
+      appendFace(frontSlice, true);
+      appendFace(backSlice, false);
+
       const shellGeo = this.trackGeo(new THREE.BufferGeometry());
-      shellGeo.setAttribute('position', new THREE.Float32BufferAttribute(shellVerts, 3));
+      shellGeo.setAttribute('position', new THREE.Float32BufferAttribute(shellPos, 3));
+      shellGeo.setAttribute('uv', new THREE.Float32BufferAttribute(shellUvs, 2));
+      shellGeo.setAttribute('color', new THREE.Float32BufferAttribute(shellCol, 3));
+      shellGeo.setIndex(shellIdx);
       shellGeo.computeVertexNormals();
       const shellMat = this.trackMat(
         new THREE.MeshStandardMaterial({
-          color: pal.terra,
-          roughness: 0.94,
-          flatShading: true,
+          vertexColors: true,
+          map: groundTex.map,
+          roughnessMap: groundTex.roughnessMap,
+          bumpMap: groundTex.bumpMap,
+          bumpScale: pal.bumpScale,
+          roughness: pal.roughness,
+          metalness: pal.metalness,
+          flatShading: false,
           side: THREE.DoubleSide,
         })
       );
       const shellMesh = new THREE.Mesh(shellGeo, shellMat);
+      shellMesh.receiveShadow = true;
       shellMesh.matrixAutoUpdate = false;
       this.group.add(shellMesh);
 
-      // Glowing orange clearance warning bars along the front bottom edge
-      const frontSlice = this.slices[gStart];
+      // Dark steel clearance gantry housing + glowing amber warning lamps along the front lip
       const yaw = Math.atan2(-frontSlice.tangent.x, -frontSlice.tangent.z);
-      const halfW = frontSlice.canyonWidth * 0.44;
+      const halfW = frontSlice.canyonWidth * 0.46;
+      const gantryGeo = this.trackGeo(new THREE.BoxGeometry(halfW * 2.05, 0.85, 1.05));
+      const gantryMat = this.trackMat(
+        new THREE.MeshStandardMaterial({
+          color: 0x334155,
+          roughness: 0.45,
+          metalness: 0.65,
+        })
+      );
+      const gantry = new THREE.Mesh(gantryGeo, gantryMat);
+      gantry.position.set(
+        frontSlice.center.x,
+        frontSlice.center.y + OVERHANG_CEILING_CLEARANCE_M + 0.55,
+        frontSlice.center.z
+      );
+      gantry.rotation.y = yaw;
+      gantry.matrixAutoUpdate = false;
+      gantry.updateMatrix();
+      this.group.add(gantry);
+
       for (const latFrac of [-0.75, -0.25, 0.25, 0.75]) {
         const d = latFrac * halfW;
         this.dummyObj.position.set(
-          frontSlice.center.x + frontSlice.right.x * d,
-          frontSlice.center.y + OVERHANG_CEILING_CLEARANCE_M + 0.5,
-          frontSlice.center.z + frontSlice.right.z * d
+          frontSlice.center.x + frontSlice.right.x * d - frontSlice.tangent.x * 0.22,
+          frontSlice.center.y + OVERHANG_CEILING_CLEARANCE_M + 0.52,
+          frontSlice.center.z + frontSlice.right.z * d - frontSlice.tangent.z * 0.22
         );
         this.dummyObj.rotation.set(0, yaw, 0);
-        this.dummyObj.scale.set(3.2, 0.75, 0.9);
+        this.dummyObj.scale.set(2.8, 0.46, 0.78);
         this.dummyObj.updateMatrix();
         beaconMatrices.push(this.dummyObj.matrix.clone());
       }
@@ -4558,6 +4712,7 @@ export class TrackBuilder {
     }
 
     this.buildAnimatedWaterAndHazardRibbons();
+    this.buildMaterialSurfaceOverlays();
     this.buildPillarSlalomProps();
     this.buildHalfRockBarriers();
     this.buildWideOpenProps();
@@ -4721,6 +4876,1323 @@ export class TrackBuilder {
     const mesh = new THREE.Mesh(geo, mat);
     mesh.matrixAutoUpdate = false;
     this.group.add(mesh);
+  }
+
+  /**
+   * Builds high-fidelity conforming PBR surface overlays, animated shaders, and crisp
+   * lane/kerb markers for material-distinct terrain features so they never rely on coarse
+   * per-vertex coloring on the base canyon grid.
+   */
+  private buildMaterialSurfaceOverlays(): void {
+    this.buildBlackIceOverlays();
+    this.buildThermalAndMagmaOverlays();
+    this.buildIonConduitOverlays();
+    this.buildGravelAndChicaneOverlays();
+    this.buildObsidianTrenchOverlays();
+    this.buildDeltaWaterAndTrackMarkers();
+  }
+
+  private createOverlayBuilder(): {
+    positions: number[];
+    uvs: number[];
+    colors: number[];
+    indices: number[];
+  } {
+    return { positions: [], uvs: [], colors: [], indices: [] };
+  }
+
+  /**
+   * Appends a terrain-conforming quad strip across slices `[startIdx..endIdx]` into `out`,
+   * sampling exact ground height via `sampleGround` and encoding per-vertex RGBA colors
+   * (alpha used for seamless edge/span feathering via Three.js `USE_COLOR_ALPHA`).
+   */
+  private appendConformingStrip(
+    out: { positions: number[]; uvs: number[]; colors: number[]; indices: number[] },
+    startIdx: number,
+    endIdx: number,
+    latSteps: number,
+    sampleRow: (
+      s: SampledSlice,
+      rowIdx: number,
+      rowCount: number
+    ) => {
+      dLeft: number;
+      dRight: number;
+      lift?: number;
+      uvMode?: 'world' | 'normalized';
+      uvScale?: number;
+      spanAlpha?: number;
+      edgeFeatherLeft?: number;
+      edgeFeatherRight?: number;
+    } | null,
+    sampleVert?: (
+      s: SampledSlice,
+      d: number,
+      u: number,
+      rowIdx: number,
+      baseAlpha: number,
+      colOut: THREE.Color
+    ) => number
+  ): void {
+    const rowCount = endIdx - startIdx + 1;
+    if (rowCount < 2) return;
+    const cols = latSteps + 1;
+    const colScratch = new THREE.Color(1, 1, 1);
+
+    let prevRowBase = -1;
+    for (let r = 0; r < rowCount; r++) {
+      const s = this.slices[startIdx + r];
+      const spec = sampleRow(s, r, rowCount);
+      if (!spec || Math.abs(spec.dRight - spec.dLeft) < 0.05) {
+        prevRowBase = -1;
+        continue;
+      }
+
+      const lift = spec.lift ?? 0.07;
+      const uvMode = spec.uvMode ?? 'world';
+      const uvScale = spec.uvScale ?? 14;
+      const spanAlpha = spec.spanAlpha ?? 1;
+      const featherL = spec.edgeFeatherLeft ?? 0;
+      const featherR = spec.edgeFeatherRight ?? 0;
+      const dMin = Math.min(spec.dLeft, spec.dRight);
+      const dMax = Math.max(spec.dLeft, spec.dRight);
+
+      const curRowBase = out.positions.length / 3;
+      for (let c = 0; c < cols; c++) {
+        const u = c / latSteps;
+        const d = lerp(dMin, dMax, u);
+        const wx = s.center.x + s.right.x * d;
+        const wz = s.center.z + s.right.z * d;
+        const ground = this.sampleGround(wx, s.center.y + 20, wz);
+        const fallbackY = s.center.y + d * Math.tan(s.bankingRad);
+        const wy = (Number.isFinite(ground.groundY) ? ground.groundY : fallbackY) + lift;
+
+        out.positions.push(wx, wy, wz);
+        if (uvMode === 'normalized') {
+          out.uvs.push(u, s.distance);
+        } else {
+          out.uvs.push(d / uvScale, s.distance / uvScale);
+        }
+
+        let alpha = spanAlpha;
+        if (featherL > 0 && u < featherL) {
+          alpha *= smooth01(u / featherL);
+        }
+        if (featherR > 0 && 1 - u < featherR) {
+          alpha *= smooth01((1 - u) / featherR);
+        }
+
+        colScratch.setRGB(1, 1, 1);
+        if (sampleVert) {
+          alpha = sampleVert(s, d, u, r, alpha, colScratch);
+        }
+        out.colors.push(colScratch.r, colScratch.g, colScratch.b, alpha);
+      }
+
+      if (prevRowBase >= 0) {
+        for (let c = 0; c < latSteps; c++) {
+          const a = prevRowBase + c;
+          const b = a + 1;
+          const dIdx = curRowBase + c;
+          const e = dIdx + 1;
+          out.indices.push(a, b, dIdx, b, e, dIdx);
+        }
+      }
+      prevRowBase = curRowBase;
+    }
+  }
+
+  private finalizeOverlayMesh(
+    out: { positions: number[]; uvs: number[]; colors: number[]; indices: number[] },
+    mat: THREE.Material,
+    receiveShadow = true,
+    renderOrder = 1
+  ): THREE.Mesh | null {
+    if (out.indices.length === 0) return null;
+    const geo = this.trackGeo(new THREE.BufferGeometry());
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(out.positions, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(out.uvs, 2));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(out.colors, 4));
+    geo.setIndex(out.indices);
+    geo.computeVertexNormals();
+    geo.computeBoundingBox();
+    geo.computeBoundingSphere();
+
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.receiveShadow = receiveShadow;
+    mesh.castShadow = false;
+    mesh.renderOrder = renderOrder;
+    mesh.matrixAutoUpdate = false;
+    this.group.add(mesh);
+    return mesh;
+  }
+
+  /** Collects contiguous slice spans matching `predicate`. */
+  private collectFeatureSpans(predicate: (s: SampledSlice) => boolean): Array<[number, number]> {
+    const spans: Array<[number, number]> = [];
+    let i = 0;
+    while (i < this.slices.length) {
+      if (!predicate(this.slices[i])) {
+        i++;
+        continue;
+      }
+      const start = i;
+      while (i < this.slices.length && predicate(this.slices[i])) i++;
+      const end = i - 1;
+      if (end > start) spans.push([start, end]);
+    }
+    return spans;
+  }
+
+  /** Crisp repeating motorsport kerb shader (alternating weathered biome-accent & light stone blocks). */
+  private createPaintedKerbMaterial(accentHex: number, lightHex: number, periodM = 6.0): THREE.ShaderMaterial {
+    return this.trackMat(
+      new THREE.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        fog: true,
+        polygonOffset: true,
+        polygonOffsetFactor: -3,
+        polygonOffsetUnits: -6,
+        uniforms: {
+          ...THREE.UniformsLib.fog,
+          uAccent: { value: new THREE.Color(accentHex) },
+          uLight: { value: new THREE.Color(lightHex) },
+          uPeriod: { value: periodM },
+        },
+        vertexShader: `
+          #include <fog_pars_vertex>
+          attribute vec4 color;
+          varying vec2 vUv;
+          varying vec4 vCol;
+          void main() {
+            vUv = uv;
+            vCol = color;
+            vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+            gl_Position = projectionMatrix * mvPosition;
+            #include <fog_vertex>
+          }
+        `,
+        fragmentShader: `
+          #include <fog_pars_fragment>
+          uniform vec3 uAccent;
+          uniform vec3 uLight;
+          uniform float uPeriod;
+          varying vec2 vUv;
+          varying vec4 vCol;
+          void main() {
+            float phase = fract(vUv.y / uPeriod);
+            float stripe = smoothstep(0.47, 0.50, phase) * (1.0 - smoothstep(0.97, 1.0, phase));
+            vec3 base = mix(uAccent, uLight, stripe);
+            // Subtle beveled kerb ribs and edge shading
+            float across = abs(vUv.x * 2.0 - 1.0);
+            float bevel = 1.0 - 0.18 * smoothstep(0.55, 1.0, across);
+            float grit = 0.94 + 0.06 * sin(vUv.y * 5.2 + vUv.x * 19.0);
+            float edgeAlpha = (1.0 - smoothstep(0.84, 1.0, across)) * vCol.a;
+            gl_FragColor = vec4(base * bevel * grit * vCol.rgb * 0.86, edgeAlpha * 0.88);
+            #include <fog_fragment>
+          }
+        `,
+      })
+    );
+  }
+
+  /** Animated glowing volcanic magma fissure shader (matches older hazard_pit aesthetic, with fog). */
+  private createMagmaFissureMaterial(isWall = false): THREE.ShaderMaterial {
+    const isAcid = this.biome === 'badlands' || this.biome === 'starlight';
+    const coreColor = isAcid ? 0xa3e635 : 0xff5a1f;
+    const hotColor = isAcid ? 0xd9f99d : 0xfbbf24;
+    const crustColor = isAcid ? 0x1a2e05 : 0x1c0b08;
+    const mat = this.trackMat(
+      new THREE.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        fog: true,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+        polygonOffsetUnits: -4,
+        uniforms: {
+          ...THREE.UniformsLib.fog,
+          uTime: { value: 0 },
+          uCoreColor: { value: new THREE.Color(coreColor) },
+          uHotColor: { value: new THREE.Color(hotColor) },
+          uCrustColor: { value: new THREE.Color(crustColor) },
+          uWallMode: { value: isWall ? 1.0 : 0.0 },
+        },
+        vertexShader: `
+          #include <fog_pars_vertex>
+          attribute vec4 color;
+          varying vec2 vUv;
+          varying vec4 vCol;
+          void main() {
+            vUv = uv;
+            vCol = color;
+            vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+            gl_Position = projectionMatrix * mvPosition;
+            #include <fog_vertex>
+          }
+        `,
+        fragmentShader: `
+          #include <fog_pars_fragment>
+          uniform float uTime;
+          uniform vec3 uCoreColor;
+          uniform vec3 uHotColor;
+          uniform vec3 uCrustColor;
+          uniform float uWallMode;
+          varying vec2 vUv;
+          varying vec4 vCol;
+
+          float hash21(vec2 p) {
+            p = fract(p * vec2(123.34, 456.21));
+            p += dot(p, p + 45.32);
+            return fract(p.x * p.y);
+          }
+
+          float noise2(vec2 p) {
+            vec2 i = floor(p);
+            vec2 f = fract(p);
+            f = f * f * (3.0 - 2.0 * f);
+            return mix(
+              mix(hash21(i), hash21(i + vec2(1.0, 0.0)), f.x),
+              mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), f.x),
+              f.y
+            );
+          }
+
+          void main() {
+            vec2 p = vUv * (uWallMode > 0.5 ? vec2(2.8, 1.9) : vec2(2.2, 2.2));
+            float warp = noise2(p * 1.4 + vec2(0.0, uTime * 0.06)) * 1.85;
+            float ridgeA = 1.0 - abs(sin(p.x * 2.4 + warp * 2.4 + sin(p.y * 1.7)));
+            float ridgeB = 1.0 - abs(sin(p.y * 2.1 - warp * 2.2 + cos(p.x * 1.9)));
+            float crackA = pow(max(0.0, ridgeA), 7.5);
+            float crackB = pow(max(0.0, ridgeB), 8.5);
+            float cracks = clamp(max(crackA, crackB) + crackA * crackB * 0.75, 0.0, 1.0);
+            float pulse = 0.84 + 0.16 * sin(uTime * 2.1 + p.y * 1.3 + warp * 3.0);
+
+            float halo = smoothstep(0.10, 0.52, cracks);
+            float hotCore = smoothstep(0.58, 0.94, cracks);
+            vec3 col = mix(uCrustColor, uCoreColor * 1.45 * pulse, halo);
+            col = mix(col, uHotColor * 1.85 * pulse, hotCore);
+
+            // Subtle dark charred rock crust around glowing magma fissures
+            float alpha = clamp(halo * 0.95 + 0.22 * smoothstep(0.03, 0.25, cracks), 0.0, 0.96) * vCol.a;
+            gl_FragColor = vec4(col, alpha);
+            #include <fog_fragment>
+          }
+        `,
+      })
+    );
+    this.animatedShaderMaterials.push(mat);
+    return mat;
+  }
+
+  /**
+   * Glassy Black Ice overlays (`ice_sheet`, `split_grip_curve` inside half, `ice_bridge`),
+   * plus high-grip dressed outer basalt & crisp center seam on `split_grip_curve`.
+   */
+  private buildBlackIceOverlays(): void {
+    const iceOut = this.createOverlayBuilder();
+    const basaltOut = this.createOverlayBuilder();
+    const seamOut = this.createOverlayBuilder();
+    const pal = BIOME_PALETTES[this.biome];
+
+    // 1. Full Black Ice Sheets
+    for (const [start, end] of this.collectFeatureSpans((s) => s.feature === 'ice_sheet')) {
+      this.appendConformingStrip(iceOut, start, end, 10, (s, r, rows) => {
+        const halfW = s.canyonWidth * 0.5;
+        const spanFade = Math.min(smooth01(r / 2.5), smooth01((rows - 1 - r) / 2.5));
+        return {
+          dLeft: -halfW * 0.95,
+          dRight: halfW * 0.95,
+          lift: 0.07,
+          uvScale: 13,
+          spanAlpha: spanFade,
+          edgeFeatherLeft: 0.12,
+          edgeFeatherRight: 0.12,
+        };
+      });
+    }
+
+    // 2. Ice Bridge spans (crisp full-deck glassy ice)
+    for (const [start, end] of this.collectFeatureSpans((s) => s.variant === 'ice_bridge')) {
+      this.appendConformingStrip(iceOut, start, end, 6, (s, r, rows) => {
+        const halfW = s.canyonWidth * 0.5;
+        const spanFade = Math.min(smooth01(r / 1.5), smooth01((rows - 1 - r) / 1.5));
+        return {
+          dLeft: -halfW * 0.96,
+          dRight: halfW * 0.96,
+          lift: 0.07,
+          uvScale: 11,
+          spanAlpha: spanFade,
+          edgeFeatherLeft: 0.04,
+          edgeFeatherRight: 0.04,
+        };
+      });
+    }
+
+    // 3. Split-Grip Curve: glassy ice inside half + dark high-grip basalt outside half + crisp divider
+    for (const [start, end] of this.collectFeatureSpans((s) => s.feature === 'split_grip_curve')) {
+      const iceSide = this.slices[start].featSign ?? 1;
+      this.appendConformingStrip(iceOut, start, end, 6, (s, r, rows) => {
+        const halfW = s.canyonWidth * 0.5;
+        const spanFade = Math.min(smooth01(r / 2.5), smooth01((rows - 1 - r) / 2.5));
+        return {
+          dLeft: iceSide > 0 ? 0.1 : -halfW * 0.95,
+          dRight: iceSide > 0 ? halfW * 0.95 : -0.1,
+          lift: 0.08,
+          uvScale: 12,
+          spanAlpha: spanFade,
+          edgeFeatherLeft: iceSide > 0 ? 0.02 : 0.14,
+          edgeFeatherRight: iceSide > 0 ? 0.14 : 0.02,
+        };
+      });
+
+      this.appendConformingStrip(basaltOut, start, end, 6, (s, r, rows) => {
+        const halfW = s.canyonWidth * 0.5;
+        const spanFade = Math.min(smooth01(r / 2.5), smooth01((rows - 1 - r) / 2.5));
+        return {
+          dLeft: iceSide > 0 ? -halfW * 0.95 : 0.1,
+          dRight: iceSide > 0 ? -0.1 : halfW * 0.95,
+          lift: 0.07,
+          uvScale: 9,
+          spanAlpha: spanFade,
+          edgeFeatherLeft: iceSide > 0 ? 0.14 : 0.02,
+          edgeFeatherRight: iceSide > 0 ? 0.02 : 0.14,
+        };
+      });
+
+      this.appendConformingStrip(seamOut, start, end, 2, (_s, r, rows) => {
+        const spanFade = Math.min(smooth01(r / 2.0), smooth01((rows - 1 - r) / 2.0));
+        return {
+          dLeft: -0.42,
+          dRight: 0.42,
+          lift: 0.12,
+          uvMode: 'normalized',
+          spanAlpha: spanFade,
+        };
+      });
+    }
+
+    if (iceOut.indices.length > 0) {
+      const iceTex = getBlackIceTextures();
+      const iceMat = this.trackMat(
+        new THREE.MeshStandardMaterial({
+          color: 0x3b7aa8,
+          vertexColors: true,
+          map: iceTex.map,
+          roughnessMap: iceTex.roughnessMap,
+          bumpMap: iceTex.bumpMap,
+          bumpScale: 0.2,
+          roughness: 0.34,
+          metalness: 0.28,
+          envMapIntensity: 1.55,
+          transparent: true,
+          depthWrite: false,
+          polygonOffset: true,
+          polygonOffsetFactor: -2,
+          polygonOffsetUnits: -4,
+        })
+      );
+      this.finalizeOverlayMesh(iceOut, iceMat, true, 1);
+    }
+
+    if (basaltOut.indices.length > 0) {
+      const ribTex = getRacingRibbonTextures();
+      const basaltColor = new THREE.Color(pal.groove).lerp(new THREE.Color(TRACK_FEATURE_COLORS.hazardLedge), 0.45);
+      const basaltMat = this.trackMat(
+        new THREE.MeshStandardMaterial({
+          color: basaltColor,
+          vertexColors: true,
+          map: ribTex.map,
+          roughnessMap: ribTex.roughnessMap,
+          bumpMap: ribTex.bumpMap,
+          bumpScale: 0.36,
+          roughness: 0.72,
+          metalness: 0.1,
+          transparent: true,
+          depthWrite: false,
+          polygonOffset: true,
+          polygonOffsetFactor: -2,
+          polygonOffsetUnits: -4,
+        })
+      );
+      this.finalizeOverlayMesh(basaltOut, basaltMat, true, 1);
+    }
+
+    if (seamOut.indices.length > 0) {
+      const seamLight = new THREE.Color(pal.rim).lerp(new THREE.Color(0xcbd5e1), 0.45);
+      const seamMat = this.createPaintedKerbMaterial(pal.accentEmissive, seamLight.getHex(), 8.0);
+      this.finalizeOverlayMesh(seamOut, seamMat, false, 2);
+    }
+  }
+
+  /**
+   * Animated cooling stream ribbon & glowing volcanic magma fissure overlays for
+   * `thermal_stream`, `vent_floor`, and `magma_wall_bend`.
+   */
+  private buildThermalAndMagmaOverlays(): void {
+    const streamOut = this.createOverlayBuilder();
+    const magmaFloorOut = this.createOverlayBuilder();
+
+    // 1. Thermal Stream: meandering animated water ribbon + flanking glowing magma crust
+    for (const [start, end] of this.collectFeatureSpans((s) => s.feature === 'thermal_stream')) {
+      this.appendConformingStrip(streamOut, start, end, 6, (s, r, rows) => {
+        const halfW = s.canyonWidth * 0.5;
+        const streamC = getThermalStreamCenter(s.distance, halfW);
+        const spanFade = Math.min(smooth01(r / 2.5), smooth01((rows - 1 - r) / 2.5));
+        return {
+          dLeft: streamC - THERMAL_STREAM_HALF_WIDTH - 0.35,
+          dRight: streamC + THERMAL_STREAM_HALF_WIDTH + 0.35,
+          lift: 0.14,
+          uvMode: 'normalized',
+          spanAlpha: spanFade,
+        };
+      });
+
+      for (const side of [-1, 1] as const) {
+        this.appendConformingStrip(magmaFloorOut, start, end, 5, (s, r, rows) => {
+          const halfW = s.canyonWidth * 0.5;
+          const streamC = getThermalStreamCenter(s.distance, halfW);
+          const spanFade = Math.min(smooth01(r / 3.0), smooth01((rows - 1 - r) / 3.0));
+          const dLeft = side < 0 ? -halfW * 0.94 : streamC + THERMAL_STREAM_HALF_WIDTH + 0.8;
+          const dRight = side < 0 ? streamC - THERMAL_STREAM_HALF_WIDTH - 0.8 : halfW * 0.94;
+          if (dRight - dLeft < 1.5) return null;
+          return {
+            dLeft,
+            dRight,
+            lift: 0.08,
+            uvScale: 12,
+            spanAlpha: spanFade,
+            edgeFeatherLeft: 0.18,
+            edgeFeatherRight: 0.18,
+          };
+        });
+      }
+    }
+
+    // 2. Vent Floor: glowing magma fissure flats
+    for (const [start, end] of this.collectFeatureSpans((s) => s.feature === 'vent_floor')) {
+      this.appendConformingStrip(magmaFloorOut, start, end, 8, (s, r, rows) => {
+        const halfW = s.canyonWidth * 0.5;
+        const spanFade = Math.min(smooth01(r / 3.0), smooth01((rows - 1 - r) / 3.0));
+        return {
+          dLeft: -halfW * 0.92,
+          dRight: halfW * 0.92,
+          lift: 0.08,
+          uvScale: 12,
+          spanAlpha: spanFade,
+          edgeFeatherLeft: 0.14,
+          edgeFeatherRight: 0.14,
+        };
+      });
+    }
+
+    if (streamOut.indices.length > 0) {
+      const streamMat = this.trackMat(
+        new THREE.ShaderMaterial({
+          transparent: true,
+          depthWrite: false,
+          fog: true,
+          polygonOffset: true,
+          polygonOffsetFactor: -3,
+          polygonOffsetUnits: -6,
+          uniforms: {
+            ...THREE.UniformsLib.fog,
+            uTime: { value: 0 },
+            uDeepColor: { value: new THREE.Color(0x0284c7) },
+            uShallowColor: { value: new THREE.Color(0x67e8f9) },
+          },
+          vertexShader: `
+            #include <fog_pars_vertex>
+            attribute vec4 color;
+            varying vec2 vUv;
+            varying vec4 vCol;
+            void main() {
+              vUv = uv;
+              vCol = color;
+              vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+              gl_Position = projectionMatrix * mvPosition;
+              #include <fog_vertex>
+            }
+          `,
+          fragmentShader: `
+            #include <fog_pars_fragment>
+            uniform float uTime;
+            uniform vec3 uDeepColor;
+            uniform vec3 uShallowColor;
+            varying vec2 vUv;
+            varying vec4 vCol;
+            void main() {
+              float edge = abs(vUv.x * 2.0 - 1.0);
+              float w1 = sin(vUv.y * 0.42 - uTime * 3.8 + sin(vUv.x * 9.0 + vUv.y * 0.14) * 1.4);
+              float w2 = cos(vUv.y * 0.86 - uTime * 5.1 - cos(vUv.x * 13.0 - vUv.y * 0.22) * 1.1);
+              float w3 = sin((vUv.y * 1.65 + vUv.x * 11.0) - uTime * 6.4);
+              float ripple = 0.5 + 0.22 * w1 + 0.18 * w2 + 0.10 * w3;
+              float crest = smoothstep(0.54, 0.94, ripple);
+              float foam = smoothstep(0.70, 0.96, edge) * (0.58 + 0.42 * (0.5 + 0.5 * w1));
+              vec3 col = mix(uDeepColor, uShallowColor, crest * 0.36 + foam * 0.78);
+              float alpha = mix(0.62, 0.88, foam + crest * 0.18) * (1.0 - smoothstep(0.86, 1.0, edge)) * vCol.a;
+              gl_FragColor = vec4(col, alpha);
+              #include <fog_fragment>
+            }
+          `,
+        })
+      );
+      this.animatedShaderMaterials.push(streamMat);
+      this.finalizeOverlayMesh(streamOut, streamMat, false, 2);
+    }
+
+    if (magmaFloorOut.indices.length > 0) {
+      this.finalizeOverlayMesh(magmaFloorOut, this.createMagmaFissureMaterial(false), false, 1);
+    }
+
+    // 3. Magma Wall Bend: glowing molten fissures draping the inside floor margin and lower cliff wall
+    const magmaWallOut = this.createOverlayBuilder();
+    for (const [start, end] of this.collectFeatureSpans((s) => s.feature === 'magma_wall_bend')) {
+      const magmaSide = this.slices[start].featSign ?? 1;
+      const latSteps = 8;
+      const cols = latSteps + 1;
+      const rows = end - start + 1;
+      const baseVert = magmaWallOut.positions.length / 3;
+
+      for (let r = 0; r < rows; r++) {
+        const s = this.slices[start + r];
+        const halfW = s.canyonWidth * 0.5;
+        const spanFade = Math.min(smooth01(r / 3.0), smooth01((rows - 1 - r) / 3.0));
+        for (let c = 0; c < cols; c++) {
+          const u = c / latSteps; // 0 = 5m into floor, 0.35 = wall crease, 1.0 = 13m up cliff wall
+          const wallOff = lerp(-5.2, 12.5, u);
+          const d = magmaSide * (halfW + wallOff);
+          const wx = s.center.x + s.right.x * d;
+          const wz = s.center.z + s.right.z * d;
+          const g = this.sampleGround(wx, s.center.y + 38, wz);
+          const wy = (Number.isFinite(g.groundY) ? g.groundY : s.center.y) + 0.14;
+          // Push slightly inward along canyon floor/wall normal so fissures hug steep cliff faces cleanly
+          const pushIn = wallOff > 0 ? -magmaSide * 0.35 * smooth01(wallOff / 4.0) : 0;
+
+          magmaWallOut.positions.push(wx + s.right.x * pushIn, wy, wz + s.right.z * pushIn);
+          magmaWallOut.uvs.push(u * 2.2, s.distance / 11);
+          const edgeFade = smooth01(u / 0.25) * (1 - smooth01((u - 0.68) / 0.32));
+          magmaWallOut.colors.push(1, 1, 1, spanFade * edgeFade);
+        }
+      }
+
+      for (let r = 0; r < rows - 1; r++) {
+        for (let c = 0; c < latSteps; c++) {
+          const a = baseVert + r * cols + c;
+          const b = a + 1;
+          const dIdx = baseVert + (r + 1) * cols + c;
+          const e = dIdx + 1;
+          if (magmaSide > 0) {
+            magmaWallOut.indices.push(a, b, dIdx, b, e, dIdx);
+          } else {
+            magmaWallOut.indices.push(a, dIdx, b, b, dIdx, e);
+          }
+        }
+      }
+    }
+
+    if (magmaWallOut.indices.length > 0) {
+      const wallMat = this.createMagmaFissureMaterial(true);
+      wallMat.side = THREE.DoubleSide;
+      this.finalizeOverlayMesh(magmaWallOut, wallMat, false, 2);
+    }
+  }
+
+  /**
+   * Industrial 3D recessed metallic induction conduit rail for `ion_conduit`:
+   * textured dark titanium deck + sleek glowing side guide rails + animated cyan energy core.
+   */
+  private buildIonConduitOverlays(): void {
+    const deckOut = this.createOverlayBuilder();
+    const coreOut = this.createOverlayBuilder();
+    const railMatrices: THREE.Matrix4[] = [];
+
+    for (const [start, end] of this.collectFeatureSpans((s) => s.feature === 'ion_conduit')) {
+      this.appendConformingStrip(deckOut, start, end, 4, (s, r, rows) => {
+        const halfW = s.canyonWidth * 0.5;
+        const railC = getIonConduitCenter(s.distance, halfW);
+        const spanFade = Math.min(smooth01(r / 2.0), smooth01((rows - 1 - r) / 2.0));
+        return {
+          dLeft: railC - ION_CONDUIT_HALF_WIDTH,
+          dRight: railC + ION_CONDUIT_HALF_WIDTH,
+          lift: 0.08,
+          uvScale: 6,
+          spanAlpha: spanFade,
+        };
+      });
+
+      this.appendConformingStrip(coreOut, start, end, 2, (s, r, rows) => {
+        const halfW = s.canyonWidth * 0.5;
+        const railC = getIonConduitCenter(s.distance, halfW);
+        const spanFade = Math.min(smooth01(r / 2.0), smooth01((rows - 1 - r) / 2.0));
+        return {
+          dLeft: railC - 1.35,
+          dRight: railC + 1.35,
+          lift: 0.13,
+          uvMode: 'normalized',
+          spanAlpha: spanFade,
+        };
+      });
+
+      // Sleek continuous glowing side rails flanking the recessed conduit deck
+      for (let i = start; i < end; i++) {
+        const s0 = this.slices[i];
+        const s1 = this.slices[i + 1];
+        const c0 = getIonConduitCenter(s0.distance, s0.canyonWidth * 0.5);
+        const c1 = getIonConduitCenter(s1.distance, s1.canyonWidth * 0.5);
+        for (const side of [-1, 1] as const) {
+          const p0 = this.groundPointOnSlice(s0, c0 + side * (ION_CONDUIT_HALF_WIDTH - 0.12));
+          const p1 = this.groundPointOnSlice(s1, c1 + side * (ION_CONDUIT_HALF_WIDTH - 0.12));
+          const dx = p1.x - p0.x;
+          const dy = p1.y - p0.y;
+          const dz = p1.z - p0.z;
+          const segLen = Math.hypot(dx, dy, dz);
+          if (segLen < 0.1) continue;
+          const yaw = Math.atan2(-dx, -dz);
+          const pitch = Math.atan2(dy, Math.hypot(dx, dz));
+          this.dummyObj.position.set((p0.x + p1.x) * 0.5, (p0.y + p1.y) * 0.5 + 0.18, (p0.z + p1.z) * 0.5);
+          this.dummyObj.rotation.order = 'YXZ';
+          this.dummyObj.rotation.set(pitch, yaw, 0);
+          this.dummyObj.scale.set(0.32, 0.24, segLen + 0.12);
+          this.dummyObj.updateMatrix();
+          railMatrices.push(this.dummyObj.matrix.clone());
+        }
+      }
+    }
+
+    if (deckOut.indices.length > 0) {
+      const rampTex = getRampDeckTextures();
+      const deckMat = this.trackMat(
+        new THREE.MeshStandardMaterial({
+          color: 0x2a3652,
+          vertexColors: true,
+          map: rampTex.map,
+          roughnessMap: rampTex.roughnessMap,
+          bumpMap: rampTex.bumpMap,
+          bumpScale: 0.26,
+          emissive: 0x1e3a8a,
+          emissiveIntensity: 0.22,
+          roughness: 0.38,
+          metalness: 0.62,
+          transparent: true,
+          depthWrite: false,
+          polygonOffset: true,
+          polygonOffsetFactor: -2,
+          polygonOffsetUnits: -4,
+        })
+      );
+      this.finalizeOverlayMesh(deckOut, deckMat, true, 1);
+    }
+
+    if (coreOut.indices.length > 0) {
+      const coreMat = this.trackMat(
+        new THREE.ShaderMaterial({
+          transparent: true,
+          depthWrite: false,
+          fog: true,
+          polygonOffset: true,
+          polygonOffsetFactor: -3,
+          polygonOffsetUnits: -6,
+          uniforms: {
+            ...THREE.UniformsLib.fog,
+            uTime: { value: 0 },
+            uCoreColor: { value: new THREE.Color(0x38bdf8) },
+            uAccentColor: { value: new THREE.Color(0x818cf8) },
+          },
+          vertexShader: `
+            #include <fog_pars_vertex>
+            attribute vec4 color;
+            varying vec2 vUv;
+            varying vec4 vCol;
+            void main() {
+              vUv = uv;
+              vCol = color;
+              vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+              gl_Position = projectionMatrix * mvPosition;
+              #include <fog_vertex>
+            }
+          `,
+          fragmentShader: `
+            #include <fog_pars_fragment>
+            uniform float uTime;
+            uniform vec3 uCoreColor;
+            uniform vec3 uAccentColor;
+            varying vec2 vUv;
+            varying vec4 vCol;
+            void main() {
+              float x = abs(vUv.x * 2.0 - 1.0);
+              // Crisp forward-sweeping chevron induction pulses along the conduit center
+              float chevPhase = fract((vUv.y - x * 2.1) * 0.14 - uTime * 1.15);
+              float chev = smoothstep(0.04, 0.14, chevPhase) * (1.0 - smoothstep(0.20, 0.34, chevPhase));
+              float wingMask = 1.0 - smoothstep(0.55, 0.88, x);
+              float spine = exp(-x * x * 12.0);
+              vec3 col = mix(uAccentColor, uCoreColor * 1.7, spine * 0.55 + chev * 0.72);
+              float alpha = (spine * 0.38 + chev * wingMask * 0.78) * vCol.a;
+              gl_FragColor = vec4(col, alpha);
+              #include <fog_fragment>
+            }
+          `,
+        })
+      );
+      this.animatedShaderMaterials.push(coreMat);
+      this.finalizeOverlayMesh(coreOut, coreMat, false, 2);
+    }
+
+    if (railMatrices.length > 0) {
+      const railGeo = this.trackGeo(new THREE.BoxGeometry(1, 1, 1));
+      const railMat = this.trackMat(
+        new THREE.MeshStandardMaterial({
+          color: 0x818cf8,
+          emissive: 0x6366f1,
+          emissiveIntensity: 1.55,
+          roughness: 0.24,
+          metalness: 0.45,
+        })
+      );
+      this.createInstancedMesh(railGeo, railMat, railMatrices);
+    }
+  }
+
+  /**
+   * Biome-harmonized coarse pebbled gravel overlays, smooth firm S-chicane racing ribbon,
+   * and razor-sharp repeating rumble kerbs for `gravel_runoff` and `chicane_apron`.
+   */
+  private buildGravelAndChicaneOverlays(): void {
+    const gravelOut = this.createOverlayBuilder();
+    const ribbonOut = this.createOverlayBuilder();
+    const kerbOut = this.createOverlayBuilder();
+    const pal = BIOME_PALETTES[this.biome];
+
+    // 1. Gravel Trap Runoff: pebbled gravel shoulders + crisp boundary rumble kerbs
+    for (const [start, end] of this.collectFeatureSpans((s) => s.feature === 'gravel_runoff')) {
+      for (const side of [-1, 1] as const) {
+        this.appendConformingStrip(gravelOut, start, end, 4, (s, r, rows) => {
+          const halfW = s.canyonWidth * 0.5;
+          const spanFade = Math.min(smooth01(r / 2.5), smooth01((rows - 1 - r) / 2.5));
+          return {
+            dLeft: side < 0 ? -halfW * 0.98 : halfW * 0.54,
+            dRight: side < 0 ? -halfW * 0.54 : halfW * 0.98,
+            lift: 0.1,
+            uvScale: 10,
+            spanAlpha: spanFade,
+            edgeFeatherLeft: side < 0 ? 0.14 : 0.08,
+            edgeFeatherRight: side < 0 ? 0.08 : 0.14,
+          };
+        });
+
+        this.appendConformingStrip(kerbOut, start, end, 2, (s, r, rows) => {
+          const halfW = s.canyonWidth * 0.5;
+          const kerbC = side * halfW * 0.54;
+          const spanFade = Math.min(smooth01(r / 2.0), smooth01((rows - 1 - r) / 2.0));
+          return {
+            dLeft: kerbC - 0.65,
+            dRight: kerbC + 0.65,
+            lift: 0.16,
+            uvMode: 'normalized',
+            spanAlpha: spanFade,
+          };
+        });
+      }
+    }
+
+    // 2. Chicane Apron: full pebbled gravel apron + smooth firm S-ribbon + crisp edge kerbs
+    for (const [start, end] of this.collectFeatureSpans((s) => s.feature === 'chicane_apron')) {
+      this.appendConformingStrip(gravelOut, start, end, 14, (s, r, rows) => {
+        const halfW = s.canyonWidth * 0.5;
+        const spanFade = Math.min(smooth01(r / 2.5), smooth01((rows - 1 - r) / 2.5));
+        return {
+          dLeft: -halfW * 0.97,
+          dRight: halfW * 0.97,
+          lift: 0.11,
+          uvScale: 10,
+          spanAlpha: spanFade,
+          edgeFeatherLeft: 0.08,
+          edgeFeatherRight: 0.08,
+        };
+      });
+
+      this.appendConformingStrip(ribbonOut, start, end, 8, (s, r, rows) => {
+        const ribC = chicaneApronCenter(s, 0);
+        const spanFade = Math.min(smooth01(r / 2.5), smooth01((rows - 1 - r) / 2.5));
+        return {
+          dLeft: ribC - CHICANE_APRON_RIBBON_HALF_W,
+          dRight: ribC + CHICANE_APRON_RIBBON_HALF_W,
+          lift: 0.15,
+          uvScale: 9,
+          spanAlpha: spanFade,
+          edgeFeatherLeft: 0.04,
+          edgeFeatherRight: 0.04,
+        };
+      });
+
+      for (const side of [-1, 1] as const) {
+        this.appendConformingStrip(kerbOut, start, end, 2, (s, r, rows) => {
+          const ribC = chicaneApronCenter(s, 0);
+          const kerbC = ribC + side * (CHICANE_APRON_RIBBON_HALF_W + 0.35);
+          const spanFade = Math.min(smooth01(r / 2.0), smooth01((rows - 1 - r) / 2.0));
+          return {
+            dLeft: kerbC - 0.58,
+            dRight: kerbC + 0.58,
+            lift: 0.19,
+            uvMode: 'normalized',
+            spanAlpha: spanFade,
+          };
+        });
+      }
+    }
+
+    if (gravelOut.indices.length > 0) {
+      const gravelTex = getGravelTrapTextures();
+      const gravelMat = this.trackMat(
+        new THREE.MeshStandardMaterial({
+          color: getBiomeGravelColor(this.biome),
+          vertexColors: true,
+          map: gravelTex.map,
+          roughnessMap: gravelTex.roughnessMap,
+          bumpMap: gravelTex.bumpMap,
+          bumpScale: 0.62,
+          roughness: 0.96,
+          metalness: 0.03,
+          transparent: true,
+          depthWrite: false,
+          polygonOffset: true,
+          polygonOffsetFactor: -1,
+          polygonOffsetUnits: -2,
+        })
+      );
+      this.finalizeOverlayMesh(gravelOut, gravelMat, true, 1);
+    }
+
+    if (ribbonOut.indices.length > 0) {
+      const ribTex = getRacingRibbonTextures();
+      const ribColor = new THREE.Color(pal.groove).lerp(new THREE.Color(TRACK_FEATURE_COLORS.bridgeDeck), 0.38);
+      const ribMat = this.trackMat(
+        new THREE.MeshStandardMaterial({
+          color: ribColor,
+          vertexColors: true,
+          map: ribTex.map,
+          roughnessMap: ribTex.roughnessMap,
+          bumpMap: ribTex.bumpMap,
+          bumpScale: 0.32,
+          roughness: 0.66,
+          metalness: 0.14,
+          transparent: true,
+          depthWrite: false,
+          polygonOffset: true,
+          polygonOffsetFactor: -2,
+          polygonOffsetUnits: -4,
+        })
+      );
+      this.finalizeOverlayMesh(ribbonOut, ribMat, true, 2);
+    }
+
+    if (kerbOut.indices.length > 0) {
+      const kerbAccent = new THREE.Color(TRACK_FEATURE_COLORS.cliffRim).lerp(new THREE.Color(pal.sandstone), 0.22);
+      const kerbLight = new THREE.Color(pal.rim).lerp(new THREE.Color(0xe2e8f0), 0.55);
+      const kerbMat = this.createPaintedKerbMaterial(kerbAccent.getHex(), kerbLight.getHex(), 6.5);
+      this.finalizeOverlayMesh(kerbOut, kerbMat, false, 3);
+    }
+  }
+
+  /**
+   * Glossy volcanic-glass obsidian floor & crisp continuous luminous starlight edge strips
+   * for `obsidian_trench`.
+   */
+  private buildObsidianTrenchOverlays(): void {
+    const floorOut = this.createOverlayBuilder();
+    const edgeOut = this.createOverlayBuilder();
+
+    for (const [start, end] of this.collectFeatureSpans((s) => s.feature === 'obsidian_trench')) {
+      this.appendConformingStrip(floorOut, start, end, 8, (s, r, rows) => {
+        const halfW = s.canyonWidth * 0.5;
+        const spanFade = Math.min(smooth01(r / 2.5), smooth01((rows - 1 - r) / 2.5));
+        return {
+          dLeft: -halfW * 0.94,
+          dRight: halfW * 0.94,
+          lift: 0.07,
+          uvScale: 13,
+          spanAlpha: spanFade,
+          edgeFeatherLeft: 0.1,
+          edgeFeatherRight: 0.1,
+        };
+      });
+
+      for (const side of [-1, 1] as const) {
+        this.appendConformingStrip(edgeOut, start, end, 2, (s, r, rows) => {
+          const halfW = s.canyonWidth * 0.5;
+          const edgeC = side * (halfW - 0.65);
+          const spanFade = Math.min(smooth01(r / 2.0), smooth01((rows - 1 - r) / 2.0));
+          return {
+            dLeft: edgeC - 0.34,
+            dRight: edgeC + 0.34,
+            lift: 0.12,
+            uvMode: 'normalized',
+            spanAlpha: spanFade,
+          };
+        });
+      }
+    }
+
+    if (floorOut.indices.length > 0) {
+      const obsTex = getObsidianGlassTextures();
+      const obsMat = this.trackMat(
+        new THREE.MeshStandardMaterial({
+          color: 0x161c32,
+          vertexColors: true,
+          map: obsTex.map,
+          roughnessMap: obsTex.roughnessMap,
+          bumpMap: obsTex.bumpMap,
+          bumpScale: 0.25,
+          roughness: 0.28,
+          metalness: 0.38,
+          envMapIntensity: 1.6,
+          transparent: true,
+          depthWrite: false,
+          polygonOffset: true,
+          polygonOffsetFactor: -2,
+          polygonOffsetUnits: -4,
+        })
+      );
+      this.finalizeOverlayMesh(floorOut, obsMat, true, 1);
+    }
+
+    if (edgeOut.indices.length > 0) {
+      const edgeMat = this.trackMat(
+        new THREE.ShaderMaterial({
+          transparent: true,
+          depthWrite: false,
+          fog: true,
+          polygonOffset: true,
+          polygonOffsetFactor: -3,
+          polygonOffsetUnits: -6,
+          uniforms: {
+            ...THREE.UniformsLib.fog,
+            uTime: { value: 0 },
+            uColorA: { value: new THREE.Color(0x818cf8) },
+            uColorB: { value: new THREE.Color(0x38bdf8) },
+          },
+          vertexShader: `
+            #include <fog_pars_vertex>
+            attribute vec4 color;
+            varying vec2 vUv;
+            varying vec4 vCol;
+            void main() {
+              vUv = uv;
+              vCol = color;
+              vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+              gl_Position = projectionMatrix * mvPosition;
+              #include <fog_vertex>
+            }
+          `,
+          fragmentShader: `
+            #include <fog_pars_fragment>
+            uniform float uTime;
+            uniform vec3 uColorA;
+            uniform vec3 uColorB;
+            varying vec2 vUv;
+            varying vec4 vCol;
+            void main() {
+              float across = abs(vUv.x * 2.0 - 1.0);
+              float core = exp(-across * across * 4.5);
+              float dash = 0.55 + 0.45 * sin(vUv.y * 0.42 - uTime * 3.0);
+              vec3 col = mix(uColorA, uColorB, 0.35 + 0.35 * dash) * (1.25 + 0.35 * dash);
+              gl_FragColor = vec4(col, core * 0.92 * vCol.a);
+              #include <fog_fragment>
+            }
+          `,
+        })
+      );
+      this.animatedShaderMaterials.push(edgeMat);
+      this.finalizeOverlayMesh(edgeOut, edgeMat, false, 2);
+    }
+  }
+
+  /**
+   * Shimmering shallow water ribbons in `delta_fan` wet channels + crisp inlaid track
+   * markers / hazard kerbs replacing aliased per-vertex stripes across newer elements.
+   */
+  private buildDeltaWaterAndTrackMarkers(): void {
+    const pal = BIOME_PALETTES[this.biome];
+
+    // 1. Delta Fan wet-channel shallow water ribbons
+    const deltaWaterOut = this.createOverlayBuilder();
+    for (const [start, end] of this.collectFeatureSpans((s) => s.feature === 'delta_fan')) {
+      const d0 = this.slices[start].featSpanStart ?? this.slices[start].distance;
+      const d1 = this.slices[start].featSpanEnd ?? this.slices[end].distance;
+      const len = Math.max(1, d1 - d0);
+
+      for (let ch = 0; ch <= DELTA_BANKS; ch++) {
+        this.appendConformingStrip(deltaWaterOut, start, end, 4, (s) => {
+          const halfW = s.canyonWidth * 0.5;
+          const x = Math.min(len, Math.max(0, s.distance - d0));
+          const spanFade = smooth01(Math.min(x, len - x) / 36);
+          if (spanFade < 0.02) return null;
+          const seg = Math.floor(x / DELTA_SURFACE_SEG_M);
+          const firmA = Math.floor(hash2D(seg * 3 + 1, 5) * (DELTA_BANKS + 1));
+          const firmB = (firmA + 2 + Math.floor(hash2D(seg * 5 + 2, 9) * 3)) % (DELTA_BANKS + 1);
+          if (ch === firmA || ch === firmB) return null;
+
+          const segLocal = x - seg * DELTA_SURFACE_SEG_M;
+          const segFade = Math.min(smooth01(segLocal / 14), smooth01((DELTA_SURFACE_SEG_M - segLocal) / 14));
+          const dLeft = ch === 0 ? -halfW * 0.92 : deltaBankPos(ch, halfW, x) + 2.2;
+          const dRight = ch === DELTA_BANKS ? halfW * 0.92 : deltaBankPos(ch + 1, halfW, x) - 2.2;
+          if (dRight - dLeft < 3.0) return null;
+          return {
+            dLeft,
+            dRight,
+            lift: 0.14,
+            uvMode: 'normalized',
+            spanAlpha: spanFade * segFade,
+          };
+        });
+      }
+    }
+
+    if (deltaWaterOut.indices.length > 0) {
+      const deepHex = this.biome === 'desert' ? 0x0f6e7d : 0x0e7490;
+      const shallowHex = this.biome === 'desert' ? 0x5eead4 : 0x67e8f9;
+      const deltaMat = this.trackMat(
+        new THREE.ShaderMaterial({
+          transparent: true,
+          depthWrite: false,
+          fog: true,
+          polygonOffset: true,
+          polygonOffsetFactor: -2,
+          polygonOffsetUnits: -4,
+          uniforms: {
+            ...THREE.UniformsLib.fog,
+            uTime: { value: 0 },
+            uDeepColor: { value: new THREE.Color(deepHex) },
+            uShallowColor: { value: new THREE.Color(shallowHex) },
+          },
+          vertexShader: `
+            #include <fog_pars_vertex>
+            attribute vec4 color;
+            varying vec2 vUv;
+            varying vec4 vCol;
+            void main() {
+              vUv = uv;
+              vCol = color;
+              vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+              gl_Position = projectionMatrix * mvPosition;
+              #include <fog_vertex>
+            }
+          `,
+          fragmentShader: `
+            #include <fog_pars_fragment>
+            uniform float uTime;
+            uniform vec3 uDeepColor;
+            uniform vec3 uShallowColor;
+            varying vec2 vUv;
+            varying vec4 vCol;
+            void main() {
+              float edge = abs(vUv.x * 2.0 - 1.0);
+              float w1 = sin(vUv.y * 0.34 - uTime * 2.6 + sin(vUv.x * 7.5 + vUv.y * 0.09) * 1.4);
+              float w2 = cos(vUv.y * 0.68 - uTime * 3.7 - cos(vUv.x * 11.0 - vUv.y * 0.15) * 1.2);
+              float w3 = sin((vUv.y * 1.35 + vUv.x * 9.0) - uTime * 4.9);
+              float ripple = 0.5 + 0.22 * w1 + 0.18 * w2 + 0.10 * w3;
+              float crest = smoothstep(0.55, 0.94, ripple);
+              float bankFoam = smoothstep(0.68, 0.96, edge) * (0.52 + 0.42 * (0.5 + 0.5 * w1));
+              vec3 col = mix(uDeepColor, uShallowColor, crest * 0.34 + bankFoam * 0.58);
+              float alpha = mix(0.52, 0.76, bankFoam + crest * 0.16) * (1.0 - smoothstep(0.84, 1.0, edge)) * vCol.a;
+              gl_FragColor = vec4(col, alpha);
+              #include <fog_fragment>
+            }
+          `,
+        })
+      );
+      this.animatedShaderMaterials.push(deltaMat);
+      this.finalizeOverlayMesh(deltaWaterOut, deltaMat, false, 1);
+    }
+
+    // 2. Crisp hazard kerb strips for cliff_shelf / rim_road open edges & rock_bridge_pair warnings
+    const hazardKerbOut = this.createOverlayBuilder();
+    for (const [start, end] of this.collectFeatureSpans((s) => oneSideOpenSign(s) !== 0)) {
+      const sign = oneSideOpenSign(this.slices[start]);
+      this.appendConformingStrip(hazardKerbOut, start, end, 2, (s, r, rows) => {
+        const halfW = s.canyonWidth * 0.5;
+        const edgeC = sign * (halfW - 0.55);
+        const spanFade = Math.min(smooth01(r / 1.5), smooth01((rows - 1 - r) / 1.5));
+        return {
+          dLeft: edgeC - 0.55,
+          dRight: edgeC + 0.55,
+          lift: 0.11,
+          uvMode: 'normalized',
+          spanAlpha: spanFade,
+        };
+      });
+    }
+
+    for (const [start, end] of this.collectFeatureSpans((s) => s.variant === 'rock_bridge_pair')) {
+      for (const side of [-1, 1] as const) {
+        this.appendConformingStrip(hazardKerbOut, start, end, 2, (s) => {
+          const halfW = s.canyonWidth * 0.5;
+          const sampleD = side * halfW * 0.62;
+          const pair = rockPairState(s, sampleD, halfW);
+          if (!pair.warn) return null;
+          return {
+            dLeft: sampleD - halfW * 0.24,
+            dRight: sampleD + halfW * 0.24,
+            lift: 0.12,
+            uvMode: 'normalized',
+            spanAlpha: 0.92,
+          };
+        });
+      }
+    }
+
+    if (hazardKerbOut.indices.length > 0) {
+      const warnAccent = new THREE.Color(TRACK_FEATURE_COLORS.cliffRim).getHex();
+      const warnDark = new THREE.Color(pal.terra).multiplyScalar(0.55).getHex();
+      this.finalizeOverlayMesh(hazardKerbOut, this.createPaintedKerbMaterial(warnAccent, warnDark, 7.0), false, 2);
+    }
+
+    // 3. Crisp transverse distance bars & takeoff-lip accent strips (replacing blurry vertex stripes)
+    const accentBarMatrices: THREE.Matrix4[] = [];
+    const lipBarMatrices: THREE.Matrix4[] = [];
+
+    const pushFloorBar = (
+      s: SampledSlice,
+      centerD: number,
+      width: number,
+      length: number,
+      out: THREE.Matrix4[]
+    ): void => {
+      const pt = this.groundPointOnSlice(s, centerD);
+      const yaw = Math.atan2(-s.tangent.x, -s.tangent.z);
+      const horizLen = Math.hypot(s.tangent.x, s.tangent.z) || 1;
+      const pitch = Math.atan2(s.tangent.y, horizLen);
+      this.dummyObj.position.set(pt.x, pt.y + 0.12, pt.z);
+      this.dummyObj.rotation.order = 'YXZ';
+      this.dummyObj.rotation.set(pitch, yaw, -s.bankingRad);
+      this.dummyObj.scale.set(width, 0.1, length);
+      this.dummyObj.updateMatrix();
+      out.push(this.dummyObj.matrix.clone());
+    };
+
+    for (let i = 1; i < this.slices.length - 1; i++) {
+      const s = this.slices[i];
+      const prev = this.slices[i - 1];
+      const halfW = s.canyonWidth * 0.5;
+
+      if (s.feature === 'kicker_ramp') {
+        const x = s.kickerX ?? 0;
+        const prevX = prev.feature === 'kicker_ramp' ? (prev.kickerX ?? -1) : -1;
+        if (x >= KICKER_LIP_LENGTH_M && prevX < KICKER_LIP_LENGTH_M) {
+          pushFloorBar(s, 0, halfW * 1.38, 1.15, lipBarMatrices);
+        }
+        const landX = x - KICKER_LIP_LENGTH_M;
+        const prevLandX = prevX - KICKER_LIP_LENGTH_M;
+        if (landX >= 20 && Math.floor(landX / 20) !== Math.floor(Math.max(0, prevLandX) / 20)) {
+          pushFloorBar(s, 0, halfW * 1.34, 0.72, accentBarMatrices);
+        }
+      } else if (s.feature === 'glide_valley') {
+        const d0 = s.featSpanStart ?? s.distance;
+        const len = Math.max(1, (s.featSpanEnd ?? s.distance) - d0);
+        const x = s.distance - d0;
+        const prevX = prev.feature === 'glide_valley' ? prev.distance - d0 : -1;
+        if (x >= GLIDE_LIP_LEN_M && prevX < GLIDE_LIP_LEN_M) {
+          pushFloorBar(s, 0, halfW * 1.38, 1.15, lipBarMatrices);
+        }
+        const deckX = x - glideDeckStart(len);
+        const prevDeckX = prevX - glideDeckStart(len);
+        if (deckX >= 0 && Math.floor(deckX / 20) !== Math.floor(Math.max(-1, prevDeckX) / 20)) {
+          pushFloorBar(s, 0, halfW * 1.34, 0.72, accentBarMatrices);
+        }
+      } else if (s.feature === 'rhythm_doubles') {
+        const d0 = s.featSpanStart ?? s.distance;
+        const len = Math.max(1, (s.featSpanEnd ?? s.distance) - d0);
+        const curZ = rhythmDoubleProfile(s.distance - d0, len).zone;
+        const prevZ =
+          prev.feature === 'rhythm_doubles' ? rhythmDoubleProfile(prev.distance - d0, len).zone : 'catch';
+        if (prevZ === 'lip' && curZ !== 'lip') {
+          pushFloorBar(prev, 0, halfW * 1.36, 1.0, lipBarMatrices);
+        }
+      } else if (s.feature === 'kicker_rollers') {
+        const d0 = s.featSpanStart ?? s.distance;
+        const len = Math.max(1, (s.featSpanEnd ?? s.distance) - d0);
+        const curH = kickerRollerHeight(s.distance - d0, len);
+        const prevH = prev.feature === 'kicker_rollers' ? kickerRollerHeight(prev.distance - d0, len) : 0;
+        if (prevH > KICKER_ROLLER_LIP_H_M * 0.78 && curH < prevH) {
+          pushFloorBar(prev, 0, halfW * 1.36, 1.0, lipBarMatrices);
+        }
+      } else if (s.feature === 'gap_ramp') {
+        const d0 = s.featSpanStart ?? s.distance;
+        const len = Math.max(1, (s.featSpanEnd ?? s.distance) - d0);
+        const curH = gapRampHeight(s.distance - d0, len);
+        const nextS = this.slices[i + 1];
+        if (curH > 0.2 && nextS.feature !== 'gap_ramp') {
+          pushFloorBar(s, 0, halfW * 1.38, 1.15, lipBarMatrices);
+        }
+      } else if (s.feature === 'cave_mouth_jump') {
+        if (s.caveJumpPhase === 'ramp' && this.slices[i + 1].caveJumpPhase === 'gap') {
+          pushFloorBar(s, 0, halfW * 1.4, 1.15, lipBarMatrices);
+        }
+      } else if (s.feature === 'ring_gates' && i % 4 === 0) {
+        pushFloorBar(s, 0, 0.55, 3.2, accentBarMatrices);
+      }
+    }
+
+    // Crater Crossing bypass-lane inner border guide lines
+    const bypassOut = this.createOverlayBuilder();
+    for (const [start, end] of this.collectFeatureSpans((s) => s.feature === 'crater_crossing')) {
+      const spanStart = this.slices[start].featSpanStart ?? this.slices[start].distance;
+      const spanEnd = this.slices[start].featSpanEnd ?? this.slices[end].distance;
+      for (const side of [-1, 1] as const) {
+        this.appendConformingStrip(bypassOut, start, end, 2, (s, r, rows) => {
+          const halfW = s.canyonWidth * 0.5;
+          const radius = Math.max(12, Math.min(22, halfW * 0.62, (spanEnd - spanStart) * 0.5 - 4));
+          const lineD = side * (radius + 5.8);
+          if (Math.abs(lineD) > halfW - 1.5) return null;
+          const spanFade = Math.min(smooth01(r / 2.5), smooth01((rows - 1 - r) / 2.5));
+          return {
+            dLeft: lineD - 0.32,
+            dRight: lineD + 0.32,
+            lift: 0.11,
+            uvMode: 'normalized',
+            spanAlpha: spanFade,
+          };
+        });
+      }
+    }
+
+    if (bypassOut.indices.length > 0) {
+      this.finalizeOverlayMesh(
+        bypassOut,
+        this.createPaintedKerbMaterial(pal.accentEmissive, pal.rim, 9.0),
+        false,
+        2
+      );
+    }
+
+    if (accentBarMatrices.length > 0) {
+      const barGeo = this.trackGeo(new THREE.BoxGeometry(1, 1, 1));
+      const barMat = this.trackMat(
+        new THREE.MeshStandardMaterial({
+          color: pal.accentEmissive,
+          emissive: pal.accentEmissive,
+          emissiveIntensity: 0.95,
+          roughness: 0.32,
+          metalness: 0.35,
+        })
+      );
+      this.createInstancedMesh(barGeo, barMat, accentBarMatrices);
+    }
+
+    if (lipBarMatrices.length > 0) {
+      const lipGeo = this.trackGeo(new THREE.BoxGeometry(1, 1, 1));
+      const lipMat = this.trackMat(
+        new THREE.MeshStandardMaterial({
+          color: TRACK_FEATURE_COLORS.cliffRim,
+          emissive: TRACK_FEATURE_COLORS.cliffRim,
+          emissiveIntensity: 1.05,
+          roughness: 0.32,
+          metalness: 0.3,
+        })
+      );
+      this.createInstancedMesh(lipGeo, lipMat, lipBarMatrices);
+    }
   }
 
   private createSculptedArchGeometry(radius: number, tube: number): THREE.BufferGeometry {
@@ -5213,6 +6685,7 @@ export class TrackBuilder {
   private buildBarrierHurdles(): void {
     const pal = BIOME_PALETTES[this.biome];
     const wallBodyMatrices: THREE.Matrix4[] = [];
+    const wallSteelMatrices: THREE.Matrix4[] = [];
     const wallCapMatrices: THREE.Matrix4[] = [];
 
     let i = 0;
@@ -5250,18 +6723,41 @@ export class TrackBuilder {
         const barrierMid = (dStart + dEnd) * 0.5;
         const yaw = Math.atan2(-hSlice.tangent.x, -hSlice.tangent.z);
 
-        // Visual wall body + orange warning cap strip
+        // Fortified carved-stone masonry blast wall (segmented blocks for crisp tiling UVs)
+        const blockCount = Math.max(2, Math.round(barrierLen / 6.5));
+        const blockW = barrierLen / blockCount;
+        for (let b = 0; b < blockCount; b++) {
+          const bd = dStart + (b + 0.5) * blockW;
+          const bPt = this.groundPointOnSlice(hSlice, bd);
+          this.dummyObj.position.set(bPt.x, bPt.y + BARRIER_HURDLE_HEIGHT_M * 0.44, bPt.z);
+          this.dummyObj.rotation.order = 'YXZ';
+          this.dummyObj.rotation.set(0, yaw, 0);
+          this.dummyObj.scale.set(blockW - 0.16, BARRIER_HURDLE_HEIGHT_M * 0.88, 2.95);
+          this.dummyObj.updateMatrix();
+          wallBodyMatrices.push(this.dummyObj.matrix.clone());
+        }
+
+        // Dark brushed-steel coping rail & end buttress pilasters
         const midPt = this.groundPointOnSlice(hSlice, barrierMid);
-        this.dummyObj.position.set(midPt.x, midPt.y + BARRIER_HURDLE_HEIGHT_M * 0.45, midPt.z);
+        this.dummyObj.position.set(midPt.x, midPt.y + BARRIER_HURDLE_HEIGHT_M - 0.42, midPt.z);
         this.dummyObj.rotation.order = 'YXZ';
         this.dummyObj.rotation.set(0, yaw, 0);
-        this.dummyObj.scale.set(barrierLen, BARRIER_HURDLE_HEIGHT_M * 0.9, 3.0);
+        this.dummyObj.scale.set(barrierLen + 0.35, 0.5, 3.25);
         this.dummyObj.updateMatrix();
-        wallBodyMatrices.push(this.dummyObj.matrix.clone());
+        wallSteelMatrices.push(this.dummyObj.matrix.clone());
 
-        this.dummyObj.position.set(midPt.x, midPt.y + BARRIER_HURDLE_HEIGHT_M - 0.28, midPt.z);
+        const openEndD = bypassSide < 0 ? dStart : dEnd;
+        const pilPt = this.groundPointOnSlice(hSlice, openEndD);
+        this.dummyObj.position.set(pilPt.x, pilPt.y + BARRIER_HURDLE_HEIGHT_M * 0.52, pilPt.z);
         this.dummyObj.rotation.set(0, yaw, 0);
-        this.dummyObj.scale.set(barrierLen + 0.2, 0.56, 3.3);
+        this.dummyObj.scale.set(1.15, BARRIER_HURDLE_HEIGHT_M * 1.04, 3.55);
+        this.dummyObj.updateMatrix();
+        wallSteelMatrices.push(this.dummyObj.matrix.clone());
+
+        // Sleek inlaid amber clearance light rail along the upper bevel
+        this.dummyObj.position.set(midPt.x, midPt.y + BARRIER_HURDLE_HEIGHT_M - 0.14, midPt.z);
+        this.dummyObj.rotation.set(0, yaw, 0);
+        this.dummyObj.scale.set(barrierLen - 0.4, 0.24, 3.36);
         this.dummyObj.updateMatrix();
         wallCapMatrices.push(this.dummyObj.matrix.clone());
 
@@ -5290,22 +6786,36 @@ export class TrackBuilder {
 
     if (wallBodyMatrices.length > 0) {
       const boxGeo = this.trackGeo(new THREE.BoxGeometry(1, 1, 1));
+      const stoneTex = getStoneGateTextures();
+      const bodyColor = new THREE.Color(pal.sandstone).lerp(new THREE.Color(pal.terra), 0.45);
       const bodyMat = this.trackMat(
         new THREE.MeshStandardMaterial({
-          color: pal.terra,
-          roughness: 0.88,
-          metalness: 0.12,
-          flatShading: true,
+          color: bodyColor,
+          map: stoneTex.map,
+          roughnessMap: stoneTex.roughnessMap,
+          bumpMap: stoneTex.bumpMap,
+          bumpScale: 0.4,
+          roughness: 0.9,
+          metalness: 0.08,
         })
       );
       this.createInstancedMesh(boxGeo, bodyMat, wallBodyMatrices, undefined, true, true);
+
+      const steelMat = this.trackMat(
+        new THREE.MeshStandardMaterial({
+          color: 0x334155,
+          roughness: 0.44,
+          metalness: 0.65,
+        })
+      );
+      this.createInstancedMesh(boxGeo, steelMat, wallSteelMatrices, undefined, true, true);
 
       const capMat = this.trackMat(
         new THREE.MeshStandardMaterial({
           color: TRACK_FEATURE_COLORS.cliffRim,
           emissive: TRACK_FEATURE_COLORS.cliffRim,
-          emissiveIntensity: 0.9,
-          roughness: 0.35,
+          emissiveIntensity: 1.35,
+          roughness: 0.25,
         })
       );
       this.createInstancedMesh(boxGeo, capMat, wallCapMatrices);
@@ -5313,12 +6823,13 @@ export class TrackBuilder {
   }
 
   /**
-   * Monolith Ring Gates (Starlight signature): sequences of towering obsidian wall monoliths
+   * Monolith Ring Gates (Starlight signature): sequences of towering carved obsidian monoliths
    * framing a single 13m glowing ring portal per gate. Alternates Left (ground), Center-Elevated
    * (with launch kicker ramp + 4.2m sill + narrow slow-pod wall bypass), and Right (ground).
    */
   private buildRingGates(): void {
     const monolithMatrices: THREE.Matrix4[] = [];
+    const corniceMatrices: THREE.Matrix4[] = [];
     const trimMatrices: THREE.Matrix4[] = [];
     const sillMatrices: THREE.Matrix4[] = [];
     const groundRingMatrices: THREE.Matrix4[] = [];
@@ -5365,14 +6876,27 @@ export class TrackBuilder {
       ): void => {
         const spanW = dEnd - dStart;
         if (spanW < 2.2) return;
-        const midD = (dStart + dEnd) * 0.5;
-        const midPt = this.groundPointOnSlice(gSlice, midD);
-        this.dummyObj.position.set(midPt.x, midPt.y + MONOLITH_HEIGHT_M * 0.5 - 0.5, midPt.z);
-        this.dummyObj.rotation.order = 'YXZ';
-        this.dummyObj.rotation.set(0, yaw, 0);
-        this.dummyObj.scale.set(spanW, MONOLITH_HEIGHT_M, 3.4);
-        this.dummyObj.updateMatrix();
-        monolithMatrices.push(this.dummyObj.matrix.clone());
+        // Split wide monolith spans into architectural stone blocks with stepped crown caps & ribs
+        const segCount = Math.max(1, Math.round(spanW / 8.5));
+        const segW = spanW / segCount;
+        for (let b = 0; b < segCount; b++) {
+          const bd = dStart + (b + 0.5) * segW;
+          const bPt = this.groundPointOnSlice(gSlice, bd);
+          const stepH = MONOLITH_HEIGHT_M + (b % 2 === 0 ? 0.6 : -0.4);
+          this.dummyObj.position.set(bPt.x, bPt.y + stepH * 0.5 - 0.5, bPt.z);
+          this.dummyObj.rotation.order = 'YXZ';
+          this.dummyObj.rotation.set(0, yaw, 0);
+          this.dummyObj.scale.set(segW - 0.14, stepH, 3.5);
+          this.dummyObj.updateMatrix();
+          monolithMatrices.push(this.dummyObj.matrix.clone());
+
+          // Stepped metallic cornice cap + base plinth
+          this.dummyObj.position.set(bPt.x, bPt.y + stepH - 0.25, bPt.z);
+          this.dummyObj.rotation.set(0, yaw, 0);
+          this.dummyObj.scale.set(segW + 0.25, 0.85, 4.15);
+          this.dummyObj.updateMatrix();
+          corniceMatrices.push(this.dummyObj.matrix.clone());
+        }
 
         // Overlapping tall circular obstacles along the obsidian monolith wall
         const step = 2.8;
@@ -5439,16 +6963,16 @@ export class TrackBuilder {
 
         if (elevated) {
           // Flanking monoliths leaving a narrow far-right ground bypass slit so slow pods never soft-lock
-          addWallSpan(gSlice, -halfW - 1.5, openLeft, yaw);
+          addWallSpan(gSlice, -halfW - 3.5, openLeft, yaw);
           const rightWallEnd = Math.max(openRight, halfW - BYPASS_SLIT_W);
           addWallSpan(gSlice, openRight, rightWallEnd, yaw);
 
-          // Low 4.2m obsidian sill bar across the elevated ring opening (jumpable via the launch ramp)
+          // Low 3.6m carved obsidian sill bar across the elevated ring opening
           const sillW = openRight - openLeft;
           this.dummyObj.position.set(gatePt.x, gatePt.y + ELEVATED_SILL_H_M * 0.48, gatePt.z);
           this.dummyObj.rotation.order = 'YXZ';
           this.dummyObj.rotation.set(0, yaw, 0);
-          this.dummyObj.scale.set(sillW + 0.6, ELEVATED_SILL_H_M * 0.96, 3.0);
+          this.dummyObj.scale.set(sillW + 0.6, ELEVATED_SILL_H_M * 0.96, 3.2);
           this.dummyObj.updateMatrix();
           sillMatrices.push(this.dummyObj.matrix.clone());
 
@@ -5465,7 +6989,7 @@ export class TrackBuilder {
             });
           }
 
-          // Floating glowing ring centered at +7.8m (clear jump arc passes cleanly through y ~6.6-7.6m)
+          // Floating glowing ring centered at +7.8m
           this.dummyObj.position.set(gatePt.x, gatePt.y + 7.8, gatePt.z);
           this.dummyObj.rotation.order = 'YXZ';
           this.dummyObj.rotation.set(0, yaw, 0);
@@ -5481,8 +7005,8 @@ export class TrackBuilder {
           this.addLaunchRamp(rampSlice, centerD, 13.5, 22, 2.7);
         } else {
           // Ground gate: solid flanking obsidian monoliths on both sides of the 13m glowing ring
-          addWallSpan(gSlice, -halfW - 1.5, openLeft, yaw);
-          addWallSpan(gSlice, openRight, halfW + 1.5, yaw);
+          addWallSpan(gSlice, -halfW - 3.5, openLeft, yaw);
+          addWallSpan(gSlice, openRight, halfW + 3.5, yaw);
 
           this.dummyObj.position.set(gatePt.x, gatePt.y + 6.3, gatePt.z);
           this.dummyObj.rotation.order = 'YXZ';
@@ -5494,38 +7018,81 @@ export class TrackBuilder {
           addGateCeiling(gSlice, openLeft, openRight, gatePt.y + 12.2);
         }
 
-        // Glowing vertical guide strips framing the inner faces of the gate portal
+        // Architectural portal columns + recessed glowing starlight guide strips framing the opening
         for (const edgeD of [openLeft, openRight]) {
           const ePt = this.groundPointOnSlice(gSlice, edgeD);
-          this.dummyObj.position.set(ePt.x, ePt.y + MONOLITH_HEIGHT_M * 0.48, ePt.z);
+          // Dark metallic portal jamb column
+          this.dummyObj.position.set(ePt.x, ePt.y + MONOLITH_HEIGHT_M * 0.5, ePt.z);
           this.dummyObj.rotation.order = 'YXZ';
           this.dummyObj.rotation.set(0, yaw, 0);
-          this.dummyObj.scale.set(0.45, MONOLITH_HEIGHT_M * 0.94, 3.65);
+          this.dummyObj.scale.set(1.25, MONOLITH_HEIGHT_M + 0.6, 4.3);
+          this.dummyObj.updateMatrix();
+          corniceMatrices.push(this.dummyObj.matrix.clone());
+
+          // Sleek thin glowing energy conduit strip recessed on the inner jamb face
+          const inward = edgeD === openLeft ? 0.62 : -0.62;
+          this.dummyObj.position.set(
+            ePt.x + gSlice.right.x * inward,
+            ePt.y + MONOLITH_HEIGHT_M * 0.48,
+            ePt.z + gSlice.right.z * inward
+          );
+          this.dummyObj.rotation.order = 'YXZ';
+          this.dummyObj.rotation.set(0, yaw, 0);
+          this.dummyObj.scale.set(0.22, MONOLITH_HEIGHT_M * 0.9, 1.15);
           this.dummyObj.updateMatrix();
           trimMatrices.push(this.dummyObj.matrix.clone());
         }
+
+        // Upper architectural lintel beam bridging the top of the portal opening above the ring
+        this.dummyObj.position.set(gatePt.x, gatePt.y + MONOLITH_HEIGHT_M - 1.2, gatePt.z);
+        this.dummyObj.rotation.order = 'YXZ';
+        this.dummyObj.rotation.set(0, yaw, 0);
+        this.dummyObj.scale.set(GATE_OPEN_HALF_W * 2 + 2.4, 2.6, 3.8);
+        this.dummyObj.updateMatrix();
+        monolithMatrices.push(this.dummyObj.matrix.clone());
       }
     }
 
     if (monolithMatrices.length > 0) {
       const boxGeo = this.trackGeo(new THREE.BoxGeometry(1, 1, 1));
+      const stoneTex = getStoneGateTextures();
       const monolithMat = this.trackMat(
         new THREE.MeshStandardMaterial({
-          color: 0x161b2e,
-          roughness: 0.42,
-          metalness: 0.35,
-          flatShading: true,
+          color: 0x242c47,
+          map: stoneTex.map,
+          roughnessMap: stoneTex.roughnessMap,
+          bumpMap: stoneTex.bumpMap,
+          bumpScale: 0.42,
+          roughness: 0.54,
+          metalness: 0.34,
         })
       );
       this.createInstancedMesh(boxGeo, monolithMat, monolithMatrices, undefined, true, true);
 
+      if (corniceMatrices.length > 0) {
+        const corniceMat = this.trackMat(
+          new THREE.MeshStandardMaterial({
+            color: 0x161d33,
+            map: stoneTex.map,
+            bumpMap: stoneTex.bumpMap,
+            bumpScale: 0.25,
+            roughness: 0.36,
+            metalness: 0.58,
+          })
+        );
+        this.createInstancedMesh(boxGeo, corniceMat, corniceMatrices, undefined, true, true);
+      }
+
       if (sillMatrices.length > 0) {
         const sillMat = this.trackMat(
           new THREE.MeshStandardMaterial({
-            color: 0x1e243b,
-            emissive: 0x4338ca,
-            emissiveIntensity: 0.45,
-            roughness: 0.38,
+            color: 0x222944,
+            map: stoneTex.map,
+            bumpMap: stoneTex.bumpMap,
+            bumpScale: 0.35,
+            emissive: 0x3730a3,
+            emissiveIntensity: 0.38,
+            roughness: 0.42,
             metalness: 0.45,
           })
         );
@@ -5546,7 +7113,7 @@ export class TrackBuilder {
     }
 
     if (groundRingMatrices.length > 0) {
-      const groundRingGeo = this.trackGeo(new THREE.TorusGeometry(7.35, 0.82, 10, 28));
+      const groundRingGeo = this.trackGeo(new THREE.TorusGeometry(6.85, 0.58, 12, 32));
       const groundRingMat = this.trackMat(
         new THREE.MeshStandardMaterial({
           color: 0x818cf8,
@@ -5560,7 +7127,7 @@ export class TrackBuilder {
     }
 
     if (elevatedRingMatrices.length > 0) {
-      const elevatedRingGeo = this.trackGeo(new THREE.TorusGeometry(6.35, 0.85, 10, 28));
+      const elevatedRingGeo = this.trackGeo(new THREE.TorusGeometry(6.0, 0.62, 12, 32));
       const elevatedRingMat = this.trackMat(
         new THREE.MeshStandardMaterial({
           color: 0x38bdf8,
