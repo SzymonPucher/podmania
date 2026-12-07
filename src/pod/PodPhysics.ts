@@ -919,15 +919,28 @@ export class PodPhysics {
         terrainGripMult = THREE.MathUtils.lerp(1.15, 0.7, crater.dustFactor);
       } else if (isWideOpenFeature(currentFeature)) {
         // Wide-open elements: surface depends on where you are (wet vs firm channels, dune
-        // crests vs soft valleys, bowl rim). Fast lanes also lower quadratic drag (~426-435 km/h).
+        // crests vs soft valleys, bowl rim). Fast lanes also lower quadratic drag (~426-455 km/h).
         const along = relSliceX * nearestSlice.tangent.x + relSliceZ * nearestSlice.tangent.z;
         const surf = getWideOpenSurface(nearestSlice, sliceLatDist, along);
         terrainDragMult = surf.drag;
-        if (surf.drag < 1.0) {
+        if (surf.quadDrag !== undefined) {
+          terrainQuadDragMult = surf.quadDrag;
+        } else if (surf.drag < 1.0) {
           const fastT = THREE.MathUtils.clamp((1.0 - surf.drag) / 0.08, 0, 1);
           terrainQuadDragMult = THREE.MathUtils.lerp(1.0, 0.82, fastT);
         }
         terrainGripMult = surf.grip;
+        if (surf.coolRate > 0) {
+          const coolDelta = surf.coolRate * coolRateMult * dt;
+          s.heatLeft = Math.max(0, s.heatLeft - coolDelta);
+          s.heatRight = Math.max(0, s.heatRight - coolDelta);
+          if (s.overheatedLeft && s.heatLeft <= POD_CONFIG.overheatRecoverThreshold) {
+            s.overheatedLeft = false;
+          }
+          if (s.overheatedRight && s.heatRight <= POD_CONFIG.overheatRecoverThreshold) {
+            s.overheatedRight = false;
+          }
+        }
       } else if (currentFeature === 'silt_trench') {
         const ribbonCenter = Math.sin(nearestSlice.distance * 0.045) * nearestSlice.canyonWidth * 0.21;
         if (Math.abs(sliceLatDist - ribbonCenter) > 5.0) {

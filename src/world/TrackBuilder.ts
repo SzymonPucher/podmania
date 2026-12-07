@@ -369,7 +369,11 @@ export interface WideFloorSample {
   /** 0..1 shade within the tone (dune crest, bank height, crack line...). */
   shade: number;
   drag: number;
+  /** Optional quadratic drag multiplier override (defaults to fast-lane scaling when drag < 1). */
+  quadDrag?: number;
   grip: number;
+  /** Optional passive engine cooling rate in %/s. */
+  coolRate?: number;
 }
 
 function deltaBankPos(k: number, halfW: number, x: number): number {
@@ -452,8 +456,10 @@ export function sampleWideFloor(slice: SampledSlice, dist: number, d: number, ha
       } else {
         out.tone = firm ? WideTone.FirmChannel : WideTone.WetChannel;
         out.shade = smooth01(nearest / 7);
-        out.drag = firm ? 0.93 : 1.75;
+        out.drag = firm ? 0.8 : 1.75;
+        if (firm) out.quadDrag = 0.78;
         out.grip = firm ? 1.05 : 0.78;
+        out.coolRate = firm ? 0 : 5.0;
       }
       break;
     }
@@ -525,11 +531,15 @@ export function sampleWideFloor(slice: SampledSlice, dist: number, d: number, ha
   return out;
 }
 
-/** Surface drag/grip multipliers for a pod on a wide-open element (1/1 elsewhere). */
-export function getWideOpenSurface(slice: SampledSlice, lateral: number, along: number): { drag: number; grip: number } {
-  if (!isWideOpenFeature(slice.feature)) return { drag: 1, grip: 1 };
+/** Surface drag/grip/cooling multipliers for a pod on a wide-open element (1/1/0 elsewhere). */
+export function getWideOpenSurface(
+  slice: SampledSlice,
+  lateral: number,
+  along: number
+): { drag: number; quadDrag?: number; grip: number; coolRate: number } {
+  if (!isWideOpenFeature(slice.feature)) return { drag: 1, grip: 1, coolRate: 0 };
   const s = sampleWideFloor(slice, slice.distance + along, lateral, slice.canyonWidth * 0.5);
-  return { drag: s.drag, grip: s.grip };
+  return { drag: s.drag, quadDrag: s.quadDrag, grip: s.grip, coolRate: s.coolRate ?? 0 };
 }
 
 /** Funnel Narrows corridor width at fraction `p` of the span. */
