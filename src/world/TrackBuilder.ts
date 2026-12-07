@@ -2991,7 +2991,10 @@ export class TrackBuilder {
             }
           } else if (wallD <= 24) {
             const wFrac = wallD / 24;
-            // Pinch chicane, walled chicane, and precision narrows rise steeply right at the track edges
+            const isMagmaWallSide =
+              s.feature === 'magma_wall_bend' && Math.sign(d) === (s.featSign ?? 1);
+            // Pinch chicane, walled chicane, and precision narrows rise steeply right at the track edges;
+            // magma wall uses a smooth continuous slope so the molten lava face drapes with zero clipping.
             const wallProfile =
               s.feature === 'chicane_apron'
                 ? Math.min(1, wallD / 3.2)
@@ -2999,11 +3002,15 @@ export class TrackBuilder {
                   ? Math.min(1, wallD / 4.5)
                   : s.feature === 'pinch_chicane'
                     ? Math.min(1, Math.pow(wFrac, 0.28))
-                    : Math.floor(wFrac * 4.5) * 0.11 + wFrac * 0.89;
+                    : isMagmaWallSide
+                      ? wFrac
+                      : Math.floor(wFrac * 4.5) * 0.11 + wFrac * 0.89;
             const cliffSculpt =
               s.feature === 'pinch_chicane' || s.feature === 'chicane_apron'
                 ? noise * 0.45
-                : macroFbm * (3.8 * wFrac) + noise * 1.6;
+                : isMagmaWallSide
+                  ? macroFbm * (1.8 * wFrac) + noise * 0.45
+                  : macroFbm * (3.8 * wFrac) + noise * 1.6;
             const canyonY = 1.4 + bank + wallProfile * s.wallHeight + cliffSculpt;
             const curbY =
               bank +
@@ -4467,8 +4474,9 @@ export class TrackBuilder {
     const pylonBaseMatrices: THREE.Matrix4[] = [];
     const pylonCapMatrices: THREE.Matrix4[] = [];
     const archMatrices: THREE.Matrix4[] = [];
-    const streakMatrices: THREE.Matrix4[] = [];
-    const streakSpeedDirs: number[] = [];
+    const windDustOrigins: number[] = [];
+    const windDustDirs: number[] = [];
+    const windDustParams: number[] = [];
 
     for (let i = 4; i < this.slices.length - 4; i++) {
       const s = this.slices[i];
@@ -4533,18 +4541,37 @@ export class TrackBuilder {
           );
         }
       } else if (s.feature === 'crosswind_zone') {
+        // Subtle low-altitude biome dust puffs blowing cleanly in one direction (like engine dust)
         const windDir = s.windDir ?? 1;
-        const lat = ((i % 9) / 9 - 0.5) * s.canyonWidth * 0.72;
-        this.dummyObj.position.set(
-          s.center.x + s.right.x * lat,
-          s.center.y + 2.2 + (i % 4) * 1.3,
-          s.center.z + s.right.z * lat
-        );
-        this.dummyObj.rotation.set(0, yaw + (windDir > 0 ? 0.16 : -0.16), 0);
-        this.dummyObj.scale.set(1.5, 1.25, 1.25);
-        this.dummyObj.updateMatrix();
-        streakMatrices.push(this.dummyObj.matrix.clone());
-        streakSpeedDirs.push(windDir * (1.9 + hash2D(i, 41) * 0.8));
+        const wxDir = s.right.x * windDir + s.tangent.x * 0.05;
+        const wzDir = s.right.z * windDir + s.tangent.z * 0.05;
+        const dirLen = Math.hypot(wxDir, wzDir) || 1;
+        const ndx = wxDir / dirLen;
+        const ndz = wzDir / dirLen;
+        const travelSpan = s.canyonWidth * 1.18 + 6.0;
+        const tanBank = Math.tan(s.bankingRad);
+
+        for (let p = 0; p < 3; p++) {
+          const seedA = hash2D(i * 3 + p, 41);
+          const seedB = hash2D(i * 5 + p * 7, 73);
+          const seedC = hash2D(i * 11 + p * 3, 19);
+          const alongJit = (seedA - 0.5) * this.sliceStepM;
+          const latJit = (seedB - 0.5) * 5.0;
+          const hOff = 0.65 + seedC * 2.85;
+          windDustOrigins.push(
+            s.center.x + s.tangent.x * alongJit + s.right.x * latJit,
+            s.center.y + latJit * tanBank + hOff,
+            s.center.z + s.tangent.z * alongJit + s.right.z * latJit
+          );
+          windDustDirs.push(ndx, 0.03 + seedA * 0.05, ndz);
+          // x: cycle speed (Hz), y: phase offset [0..1], z: travel span (m), w: base puff radius (m)
+          windDustParams.push(
+            0.72 + seedB * 0.42,
+            hash2D(i * 17 + p * 29, 97),
+            travelSpan * (0.85 + seedC * 0.3),
+            1.05 + seedA * 1.3
+          );
+        }
       } else if (s.feature === 'rock_arch_sequence' && i % 9 === 0) {
         const archScale = (s.canyonWidth * 0.5 + 9.0) / 14;
         // Seat arch bases into canyon walls and follow banking tilt
@@ -4699,42 +4726,108 @@ export class TrackBuilder {
       this.createInstancedMesh(archGeo, archMat, archMatrices, undefined, true, true);
     }
 
-    if (streakMatrices.length > 0) {
-      const streakGeo = this.trackGeo(new THREE.BoxGeometry(7.5, 0.16, 0.25));
-      const dirAttr = new THREE.InstancedBufferAttribute(new Float32Array(streakSpeedDirs), 1);
-      streakGeo.setAttribute('aSpeedDir', dirAttr);
-      const streakMat = this.trackMat(
+    if (windDustOrigins.length > 0) {
+      const count = windDustOrigins.length / 3;
+      const basePlane = new THREE.PlaneGeometry(2, 2);
+      const dustGeo = this.trackGeo(new THREE.InstancedBufferGeometry());
+      dustGeo.index = basePlane.index;
+      dustGeo.attributes.position = basePlane.attributes.position;
+      dustGeo.instanceCount = count;
+      basePlane.dispose();
+
+      dustGeo.setAttribute('aOrigin', new THREE.InstancedBufferAttribute(new Float32Array(windDustOrigins), 3));
+      dustGeo.setAttribute('aWindDir', new THREE.InstancedBufferAttribute(new Float32Array(windDustDirs), 3));
+      dustGeo.setAttribute('aParams', new THREE.InstancedBufferAttribute(new Float32Array(windDustParams), 4));
+
+      const dustColor = new THREE.Color(pal.sandstone).lerp(new THREE.Color(pal.rim), 0.45);
+      if (this.biome === 'glacier' || this.biome === 'skyway') {
+        dustColor.lerp(new THREE.Color(0xe2e8f0), 0.55);
+      }
+
+      const dustMat = this.trackMat(
         new THREE.ShaderMaterial({
           transparent: true,
           depthWrite: false,
+          fog: true,
+          blending: THREE.NormalBlending,
           uniforms: {
+            ...THREE.UniformsLib.fog,
             uTime: { value: 0 },
-            uColor: { value: new THREE.Color(0xe0f2fe) },
+            uColor: { value: dustColor },
+            uOpacity: { value: 0.22 },
           },
           vertexShader: `
-            attribute float aSpeedDir;
+            #include <fog_pars_vertex>
+            attribute vec3 aOrigin;
+            attribute vec3 aWindDir;
+            attribute vec4 aParams;
             uniform float uTime;
-            varying float vFade;
+            varying vec2 vLocal;
+            varying float vScreenY;
+            varying float vAlpha;
+
             void main() {
-              float phase = fract(uTime * 0.95 * abs(aSpeedDir) + float(gl_InstanceID) * 0.23);
-              float shift = (phase - 0.5) * 18.0 * sign(aSpeedDir);
-              vFade = sin(phase * 3.14159265);
-              vec3 pos = position + vec3(shift, 0.0, 0.0);
-              vec4 worldPos = instanceMatrix * vec4(pos, 1.0);
-              gl_Position = projectionMatrix * viewMatrix * worldPos;
+              float phase = fract(uTime * aParams.x + aParams.y);
+              float travel = (phase - 0.5) * aParams.z;
+              float lift = sin(phase * 3.14159265) * 0.4 + phase * 0.35;
+              vec3 worldCenter = aOrigin + aWindDir * travel + vec3(0.0, lift, 0.0);
+
+              float radius = aParams.w * mix(0.65, 1.38, phase);
+              float rotDir = aParams.y > 0.5 ? 1.0 : -1.0;
+              float angle = aParams.y * 6.2831853 + phase * 1.45 * rotDir;
+              float c = cos(angle);
+              float s = sin(angle);
+              vec2 rotPos = vec2(
+                position.x * c - position.y * s,
+                position.x * s + position.y * c
+              );
+
+              vec4 mvPosition = modelViewMatrix * vec4(worldCenter, 1.0);
+              float camDist = max(0.0, -mvPosition.z);
+              mvPosition.xy += rotPos * radius;
+
+              float lifeFade = pow(max(0.0, sin(phase * 3.14159265)), 1.3);
+              float nearFade = smoothstep(2.8, 9.5, camDist);
+              float farFade = 1.0 - smoothstep(140.0, 260.0, camDist);
+
+              vLocal = position.xy;
+              vScreenY = rotPos.y;
+              vAlpha = lifeFade * nearFade * farFade;
+              gl_Position = projectionMatrix * mvPosition;
+              #include <fog_vertex>
             }
           `,
           fragmentShader: `
+            #include <fog_pars_fragment>
             uniform vec3 uColor;
-            varying float vFade;
+            uniform float uOpacity;
+            varying vec2 vLocal;
+            varying float vScreenY;
+            varying float vAlpha;
+
             void main() {
-              gl_FragColor = vec4(uColor, vFade * 0.62);
+              vec2 p = vLocal;
+              float lobe = 0.13 * sin(p.x * 3.8 + p.y * 2.9) * cos(p.y * 4.1 - p.x * 3.3)
+                         + 0.06 * sin(p.x * 7.8 - p.y * 6.4);
+              float dist = length(p) + lobe;
+              if (dist >= 0.98) discard;
+              float softCloud = smoothstep(0.98, 0.30, dist);
+              softCloud = pow(softCloud, 1.35);
+              float wisp = 0.80 + 0.20 * (0.5 + 0.5 * sin(p.x * 5.2 + p.y * 3.6) * cos(p.y * 5.5 - p.x * 3.9));
+              float alpha = softCloud * wisp * vAlpha * uOpacity;
+              if (alpha <= 0.002) discard;
+              float shade = mix(0.90, 1.12, vScreenY * 0.5 + 0.5);
+              gl_FragColor = vec4(uColor * shade, alpha);
+              #include <fog_fragment>
             }
           `,
         })
       );
-      this.animatedShaderMaterials.push(streakMat);
-      this.createInstancedMesh(streakGeo, streakMat, streakMatrices);
+      this.animatedShaderMaterials.push(dustMat);
+      const dustMesh = new THREE.Mesh(dustGeo, dustMat);
+      dustMesh.frustumCulled = false;
+      dustMesh.matrixAutoUpdate = false;
+      this.group.add(dustMesh);
     }
 
     this.buildAnimatedWaterAndHazardRibbons();
@@ -5471,11 +5564,13 @@ export class TrackBuilder {
       this.finalizeOverlayMesh(magmaFloorOut, this.createMagmaFissureMaterial(false), false, 1);
     }
 
-    // 3. Magma Wall Bend: full molten magma cliff face matching the middle section of hazard_pit
+    // 3. Magma Wall Bend: rich, clip-free molten lava cliff face matching hazard_pit's swirling magma
+    //    plus soft warm molten bounce-glow along the adjacent basalt floor edge.
     const magmaWallOut = this.createOverlayBuilder();
+    const magmaFloorGlowOut = this.createOverlayBuilder();
     for (const [start, end] of this.collectFeatureSpans((s) => s.feature === 'magma_wall_bend')) {
       const magmaSide = this.slices[start].featSign ?? 1;
-      const latSteps = 12;
+      const latSteps = 22;
       const cols = latSteps + 1;
       const rows = end - start + 1;
       const baseVert = magmaWallOut.positions.length / 3;
@@ -5486,19 +5581,23 @@ export class TrackBuilder {
         const spanFade = Math.min(smooth01(r / 2.5), smooth01((rows - 1 - r) / 2.5));
         for (let c = 0; c < cols; c++) {
           const u = c / latSteps; // 0 = wall base crease, 1.0 = upper cliff rim
-          const wallOff = lerp(-0.4, 22.0, u);
+          const wallOff = lerp(-0.35, 22.5, u);
           const d = magmaSide * (halfW + wallOff);
           const wx = s.center.x + s.right.x * d;
           const wz = s.center.z + s.right.z * d;
-          const g = this.sampleGround(wx, s.center.y + 42, wz);
-          const wy = (Number.isFinite(g.groundY) ? g.groundY : s.center.y) + 0.16;
-          // Offset slightly inward along the canyon wall face so the molten sheet never z-fights
-          const pushIn = -magmaSide * 0.32 * smooth01((wallOff + 0.4) / 2.5);
+          const g = this.sampleGround(wx, s.center.y + 44, wz);
+          const baseY = Number.isFinite(g.groundY) ? g.groundY : s.center.y;
+          // Push cleanly outward along the true terrain surface normal so cliff triangles never clip through
+          const liftScale = 0.44;
+          const pushIn = -magmaSide * 0.16 * smooth01((wallOff + 0.35) / 2.5);
+          const px = wx + g.normal.x * liftScale + s.right.x * pushIn;
+          const py = baseY + g.normal.y * liftScale;
+          const pz = wz + g.normal.z * liftScale + s.right.z * pushIn;
 
-          magmaWallOut.positions.push(wx + s.right.x * pushIn, wy, wz + s.right.z * pushIn);
-          // Exact same UV mapping as hazard_pit (0..1 across width, s.distance along track)
+          magmaWallOut.positions.push(px, py, pz);
+          // Same UV convention as hazard_pit (0..1 across width/height, s.distance along track)
           magmaWallOut.uvs.push(u, s.distance);
-          const edgeFade = smooth01(u / 0.08) * (1 - smooth01((u - 0.88) / 0.12));
+          const edgeFade = smooth01(u / 0.06) * (1 - smooth01((u - 0.88) / 0.12));
           magmaWallOut.colors.push(1, 1, 1, spanFade * edgeFade);
         }
       }
@@ -5516,6 +5615,21 @@ export class TrackBuilder {
           }
         }
       }
+
+      // Soft warm bounce-light glow along the floor beside the blazing magma wall
+      this.appendConformingStrip(magmaFloorGlowOut, start, end, 4, (s, r, totalRows) => {
+        const halfW = s.canyonWidth * 0.5;
+        const spanFade = Math.min(smooth01(r / 3.0), smooth01((totalRows - 1 - r) / 3.0));
+        return {
+          dLeft: magmaSide > 0 ? halfW - 4.2 : -halfW - 0.3,
+          dRight: magmaSide > 0 ? halfW + 0.3 : -halfW + 4.2,
+          lift: 0.12,
+          uvMode: 'normalized',
+          spanAlpha: spanFade,
+          edgeFeatherLeft: magmaSide > 0 ? 0.92 : 0.05,
+          edgeFeatherRight: magmaSide > 0 ? 0.05 : 0.92,
+        };
+      });
     }
 
     if (magmaWallOut.indices.length > 0) {
@@ -5526,13 +5640,15 @@ export class TrackBuilder {
           fog: true,
           side: THREE.DoubleSide,
           polygonOffset: true,
-          polygonOffsetFactor: -2,
-          polygonOffsetUnits: -4,
+          polygonOffsetFactor: -4,
+          polygonOffsetUnits: -8,
           uniforms: {
             ...THREE.UniformsLib.fog,
             uTime: { value: 0 },
+            uCrustColor: { value: new THREE.Color(0x1f0a07) },
+            uCrimsonColor: { value: new THREE.Color(0xc2270f) },
             uCoreColor: { value: new THREE.Color(0xff5a1f) },
-            uCrustColor: { value: new THREE.Color(0x2a0f0a) },
+            uHotColor: { value: new THREE.Color(0xfde047) },
           },
           vertexShader: `
             #include <fog_pars_vertex>
@@ -5550,15 +5666,52 @@ export class TrackBuilder {
           fragmentShader: `
             #include <fog_pars_fragment>
             uniform float uTime;
-            uniform vec3 uCoreColor;
             uniform vec3 uCrustColor;
+            uniform vec3 uCrimsonColor;
+            uniform vec3 uCoreColor;
+            uniform vec3 uHotColor;
             varying vec2 vUv;
             varying vec4 vCol;
+
+            float hash21(vec2 p) {
+              p = fract(p * vec2(127.1, 311.7));
+              p += dot(p, p + 34.5);
+              return fract(p.x * p.y);
+            }
+
+            float noise2(vec2 p) {
+              vec2 i = floor(p);
+              vec2 f = fract(p);
+              f = f * f * (3.0 - 2.0 * f);
+              return mix(
+                mix(hash21(i), hash21(i + vec2(1.0, 0.0)), f.x),
+                mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), f.x),
+                f.y
+              );
+            }
+
             void main() {
               float edge = abs(vUv.x * 2.0 - 1.0);
-              float swirl = sin(vUv.y * 0.35 - uTime * 1.8 + sin(vUv.x * 7.0 + uTime * 0.9));
-              float veins = smoothstep(-0.15, 0.55, swirl + 0.45 * cos(vUv.y * 0.68 + vUv.x * 9.0 + uTime * 1.4));
-              vec3 col = mix(uCrustColor, uCoreColor * 1.55, veins * (1.0 - edge * 0.45));
+              // Core swirling magma pattern matching hazard_pit, plus downward gravity cascades along cliff height (vUv.x)
+              float flowX = vUv.x + uTime * 0.055;
+              float swirl = sin(vUv.y * 0.35 - uTime * 1.65 + sin(flowX * 7.0 + uTime * 0.85));
+              float veins = smoothstep(-0.18, 0.56, swirl + 0.46 * cos(vUv.y * 0.68 + flowX * 9.0 + uTime * 1.35));
+
+              // Secondary downward-dripping lava streams & rocky volcanic crust grain
+              float grain = noise2(vec2(vUv.x * 11.0 + uTime * 0.25, vUv.y * 0.55));
+              float fineGrain = noise2(vec2(vUv.x * 24.0 + uTime * 0.45, vUv.y * 1.35));
+              float drip = sin(vUv.y * 0.95 + grain * 3.2) * 0.5 + 0.5;
+              float cascade = smoothstep(0.62, 0.94, drip) * (0.45 + 0.55 * sin(vUv.x * 12.0 + uTime * 2.8 + vUv.y * 0.25) * 0.5 + 0.25);
+
+              float heat = clamp(veins * (1.0 - edge * 0.35) + cascade * 0.32 + (grain - 0.5) * 0.18, 0.0, 1.0);
+              float pulse = 0.92 + 0.10 * sin(uTime * 2.4 + vUv.y * 0.4 + grain * 4.0);
+
+              // Rich 4-stage thermal palette: textured basalt crust -> crimson -> hazard_pit molten orange -> incandescent yellow core
+              vec3 crust = uCrustColor * (0.72 + 0.55 * fineGrain);
+              vec3 col = mix(crust, uCrimsonColor * 1.15, smoothstep(0.14, 0.42, heat));
+              col = mix(col, uCoreColor * 1.55 * pulse, smoothstep(0.38, 0.72, heat));
+              col = mix(col, uHotColor * 1.80 * pulse, smoothstep(0.76, 0.97, heat));
+
               gl_FragColor = vec4(col, vCol.a);
               #include <fog_fragment>
             }
@@ -5567,6 +5720,52 @@ export class TrackBuilder {
       );
       this.animatedShaderMaterials.push(wallMat);
       this.finalizeOverlayMesh(magmaWallOut, wallMat, false, 2);
+    }
+
+    if (magmaFloorGlowOut.indices.length > 0) {
+      const glowMat = this.trackMat(
+        new THREE.ShaderMaterial({
+          transparent: true,
+          depthWrite: false,
+          fog: true,
+          blending: THREE.AdditiveBlending,
+          polygonOffset: true,
+          polygonOffsetFactor: -3,
+          polygonOffsetUnits: -6,
+          uniforms: {
+            ...THREE.UniformsLib.fog,
+            uTime: { value: 0 },
+            uGlowColor: { value: new THREE.Color(0xff5a1f) },
+          },
+          vertexShader: `
+            #include <fog_pars_vertex>
+            attribute vec4 color;
+            varying vec2 vUv;
+            varying vec4 vCol;
+            void main() {
+              vUv = uv;
+              vCol = color;
+              vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+              gl_Position = projectionMatrix * mvPosition;
+              #include <fog_vertex>
+            }
+          `,
+          fragmentShader: `
+            #include <fog_pars_fragment>
+            uniform float uTime;
+            uniform vec3 uGlowColor;
+            varying vec2 vUv;
+            varying vec4 vCol;
+            void main() {
+              float flicker = 0.82 + 0.18 * sin(uTime * 2.6 + vUv.y * 0.45);
+              gl_FragColor = vec4(uGlowColor * flicker, vCol.a * 0.36);
+              #include <fog_fragment>
+            }
+          `,
+        })
+      );
+      this.animatedShaderMaterials.push(glowMat);
+      this.finalizeOverlayMesh(magmaFloorGlowOut, glowMat, false, 3);
     }
   }
 
