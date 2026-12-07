@@ -2131,20 +2131,26 @@ export class TrackBuilder {
           }
         }
         if (feat === 'precision_gate') {
-          // Right after the slim section ends, open smoothly straight into the next normal canyon/section width
+          // Right after the slim section ends, open smoothly straight into the next section's width
+          // without ever clamping sections further down the track.
           const slimW = PRECISION_GATE_OPEN_HALF_W * 2;
+          let minIdx = end + 1;
           let nextW = 30;
           let minSeen = Infinity;
-          for (let k = end + 1; k < this.slices.length && this.slices[k].distance - d1 <= 85; k++) {
-            minSeen = Math.min(minSeen, this.slices[k].canyonWidth);
+          for (let k = end + 1; k < this.slices.length && this.slices[k].distance - d1 <= 90; k++) {
+            if (this.slices[k].canyonWidth < minSeen) {
+              minSeen = this.slices[k].canyonWidth;
+              minIdx = k;
+            }
           }
           if (Number.isFinite(minSeen)) nextW = minSeen;
+          const openSpanM = 18;
           for (let k = end + 1; k < this.slices.length; k++) {
             const sl = this.slices[k];
             const after = sl.distance - d1;
-            if (after > 70 && sl.canyonWidth <= nextW + 0.5) break;
-            const tOpen = smooth01(after / 18);
-            const targetW = lerp(slimW, nextW, tOpen);
+            if (k > minIdx && after > openSpanM) break;
+            const tOpen = smooth01(after / openSpanM);
+            const targetW = k <= minIdx ? lerp(slimW, nextW, tOpen) : lerp(slimW, sl.canyonWidth, tOpen);
             sl.canyonWidth = Math.min(sl.canyonWidth, targetW);
           }
         }
