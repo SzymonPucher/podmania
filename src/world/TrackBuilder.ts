@@ -3,7 +3,6 @@ import type {
   GroundSample,
   MapBiome,
   MapDefinition,
-  PodModificationId,
   TrackFeature,
   TrackForkDef,
   TrackStationDef,
@@ -713,6 +712,8 @@ export class TrackBuilder {
   public killPlaneY = -Infinity;
   /** Squared distance metric of the last findNearestSliceIndex() call. */
   private lastNearestD2 = 0;
+  /** Parent main track when this TrackBuilder represents a split-route fork branch. */
+  private readonly parentTrack: TrackBuilder | null = null;
 
   private readonly groundGrid = new Map<number, Tri2D[]>();
   private readonly ceilingGrid = new Map<number, Tri2D[]>();
@@ -737,53 +738,139 @@ export class TrackBuilder {
   /**
    * @param branchOf set only when building the second route of a split-route fork: the slices
    *   are built here, and the parent track finishes the meshes once both routes exist.
+   * @param branchGuides optional prev/next main-track positions so a branch's Catmull-Rom tangents
+   *   leave and rejoin the main track smoothly without corner kinks at the fork mouth/merge.
    */
-  constructor(map: MapDefinition, branchOf?: TrackBuilder) {
+  constructor(
+    map: MapDefinition,
+    branchOf?: TrackBuilder,
+    branchGuides?: {
+      prevPos?: [number, number, number];
+      nextPos?: [number, number, number];
+    }
+  ) {
     this.biome = map.biome ?? 'desert';
     this.isLoop = Boolean(map.isLoop);
-    const curvePoints = map.stations.map((s) => new THREE.Vector3(...s.pos));
+    this.parentTrack = branchOf ?? null;
+
+    const hasPrevGuide = !this.isLoop && Boolean(branchGuides?.prevPos);
+    const hasNextGuide = !this.isLoop && Boolean(branchGuides?.nextPos);
+    const curvePoints: THREE.Vector3[] = [];
+    if (hasPrevGuide && branchGuides?.prevPos) {
+      curvePoints.push(new THREE.Vector3(...branchGuides.prevPos));
+    }
+    for (const s of map.stations) {
+      curvePoints.push(new THREE.Vector3(...s.pos));
+    }
+    if (hasNextGuide && branchGuides?.nextPos) {
+      curvePoints.push(new THREE.Vector3(...branchGuides.nextPos));
+    }
+
     const curve = new THREE.CatmullRomCurve3(curvePoints, this.isLoop, 'catmullrom', 0.35);
     // High arc-length LUT resolution so feature & checkpoint alignment stays sub-meter accurate on long tracks
-    curve.arcLengthDivisions = Math.max(400, map.stations.length * 12);
+    curve.arcLengthDivisions = Math.max(400, curvePoints.length * 12);
 
-    const approxLen = curve.getLength();
-    const stepM = approxLen > 6000 ? 4.8 : 4.0;
-    const numSlices = Math.max(120, Math.round(approxLen / stepM));
-    this.totalLength = approxLen;
-    this.sliceStepM = approxLen / numSlices;
+    let approxLen: number;
+    let numSlices: number;
 
-    // Sample spline slices
-    for (let i = 0; i <= numSlices; i++) {
-      const u = i / numSlices;
-      const uSample = this.isLoop && i === numSlices ? 0 : u;
-      const center = curve.getPointAt(uSample);
-      const tangent = curve.getTangentAt(uSample).normalize();
-      const horizTan = new THREE.Vector3(tangent.x, 0, tangent.z).normalize();
-      const right = new THREE.Vector3(-horizTan.z, 0, horizTan.x).normalize();
+    if (hasPrevGuide || hasNextGuide) {
+      // Sample strictly over [tStart, tEnd] (from `fromStation` to `toStation`) while inheriting
+      // smooth incoming/outgoing tangents from the guide points.
+      const totalSegs = curvePoints.length - 1;
+      const tStart = hasPrevGuide ? 1 / totalSegs : 0;
+      const tEnd = hasNextGuide ? (totalSegs - 1) / totalSegs : 1;
+      const lutSteps = Math.max(400, map.stations.length * 40);
+      const cumLen = new Float64Array(lutSteps + 1);
+      const prevPt = curve.getPoint(tStart);
+      const curPt = new THREE.Vector3();
+      for (let k = 1; k <= lutSteps; k++) {
+        const t = tStart + ((tEnd - tStart) * k) / lutSteps;
+        curve.getPoint(t, curPt);
+        cumLen[k] = cumLen[k - 1] + curPt.distanceTo(prevPt);
+        prevPt.copy(curPt);
+      }
+      approxLen = Math.max(1, cumLen[lutSteps]);
+      const stepM = approxLen > 6000 ? 4.8 : 4.0;
+      numSlices = Math.max(120, Math.round(approxLen / stepM));
+      this.totalLength = approxLen;
+      this.sliceStepM = approxLen / numSlices;
 
-      // Map arc-length fraction uSample back to uniform spline parameter tCurve so station features
-      // never drift off their intended geometry on tracks with variable station spacing (e.g. Starlight).
-      const tCurve = curve.getUtoTmapping(uSample, uSample * approxLen);
-      const stationProps = this.interpolateStationProps(map.stations, tCurve);
+      let lutCursor = 0;
+      for (let i = 0; i <= numSlices; i++) {
+        const u = i / numSlices;
+        const targetDist = u * approxLen;
+        while (lutCursor < lutSteps - 1 && cumLen[lutCursor + 1] < targetDist) {
+          lutCursor++;
+        }
+        const segD = Math.max(1e-6, cumLen[lutCursor + 1] - cumLen[lutCursor]);
+        const frac = THREE.MathUtils.clamp((targetDist - cumLen[lutCursor]) / segD, 0, 1);
+        const tLocal = (lutCursor + frac) / lutSteps;
+        const tCurve = tStart + (tEnd - tStart) * tLocal;
+        const center = curve.getPoint(tCurve);
+        const tangent = curve.getTangent(tCurve).normalize();
+        const horizTan = new THREE.Vector3(tangent.x, 0, tangent.z).normalize();
+        const right = new THREE.Vector3(-horizTan.z, 0, horizTan.x).normalize();
+        const stationProps = this.interpolateStationProps(map.stations, tLocal);
 
-      this.slices.push({
-        distance: u * approxLen,
-        center,
-        tangent,
-        right,
-        canyonWidth: stationProps.canyonWidth,
-        wallHeight: stationProps.wallHeight,
-        bankingRad: THREE.MathUtils.degToRad(stationProps.bankingDeg),
-        feature: FEATURE_ALIASES[stationProps.feature] ?? stationProps.feature,
-        ...(FEATURE_ALIASES[stationProps.feature] ? { variant: stationProps.feature } : {}),
-        voidGapLengthM: stationProps.voidGapLengthM,
-        ...(stationProps.windDir !== undefined ? { windDir: stationProps.windDir } : {}),
-        ...(stationProps.entryOffsetFrac !== undefined ? { entryOffsetFrac: stationProps.entryOffsetFrac } : {}),
-        ...(stationProps.exitOffsetFrac !== undefined ? { exitOffsetFrac: stationProps.exitOffsetFrac } : {}),
-        ...(stationProps.feature === 'cliff_shelf'
-          ? { shelfOpenSign: stationProps.shelfOpenSide === 'left' ? -1 : 1 }
-          : {}),
-      });
+        this.slices.push({
+          distance: targetDist,
+          center,
+          tangent,
+          right,
+          canyonWidth: stationProps.canyonWidth,
+          wallHeight: stationProps.wallHeight,
+          bankingRad: THREE.MathUtils.degToRad(stationProps.bankingDeg),
+          feature: FEATURE_ALIASES[stationProps.feature] ?? stationProps.feature,
+          ...(FEATURE_ALIASES[stationProps.feature] ? { variant: stationProps.feature } : {}),
+          voidGapLengthM: stationProps.voidGapLengthM,
+          ...(stationProps.windDir !== undefined ? { windDir: stationProps.windDir } : {}),
+          ...(stationProps.entryOffsetFrac !== undefined ? { entryOffsetFrac: stationProps.entryOffsetFrac } : {}),
+          ...(stationProps.exitOffsetFrac !== undefined ? { exitOffsetFrac: stationProps.exitOffsetFrac } : {}),
+          ...(stationProps.feature === 'cliff_shelf'
+            ? { shelfOpenSign: stationProps.shelfOpenSide === 'left' ? -1 : 1 }
+            : {}),
+        });
+      }
+    } else {
+      approxLen = curve.getLength();
+      const stepM = approxLen > 6000 ? 4.8 : 4.0;
+      numSlices = Math.max(120, Math.round(approxLen / stepM));
+      this.totalLength = approxLen;
+      this.sliceStepM = approxLen / numSlices;
+
+      // Sample spline slices
+      for (let i = 0; i <= numSlices; i++) {
+        const u = i / numSlices;
+        const uSample = this.isLoop && i === numSlices ? 0 : u;
+        const center = curve.getPointAt(uSample);
+        const tangent = curve.getTangentAt(uSample).normalize();
+        const horizTan = new THREE.Vector3(tangent.x, 0, tangent.z).normalize();
+        const right = new THREE.Vector3(-horizTan.z, 0, horizTan.x).normalize();
+
+        // Map arc-length fraction uSample back to uniform spline parameter tCurve so station features
+        // never drift off their intended geometry on tracks with variable station spacing (e.g. Starlight).
+        const tCurve = curve.getUtoTmapping(uSample, uSample * approxLen);
+        const stationProps = this.interpolateStationProps(map.stations, tCurve);
+
+        this.slices.push({
+          distance: u * approxLen,
+          center,
+          tangent,
+          right,
+          canyonWidth: stationProps.canyonWidth,
+          wallHeight: stationProps.wallHeight,
+          bankingRad: THREE.MathUtils.degToRad(stationProps.bankingDeg),
+          feature: FEATURE_ALIASES[stationProps.feature] ?? stationProps.feature,
+          ...(FEATURE_ALIASES[stationProps.feature] ? { variant: stationProps.feature } : {}),
+          voidGapLengthM: stationProps.voidGapLengthM,
+          ...(stationProps.windDir !== undefined ? { windDir: stationProps.windDir } : {}),
+          ...(stationProps.entryOffsetFrac !== undefined ? { entryOffsetFrac: stationProps.entryOffsetFrac } : {}),
+          ...(stationProps.exitOffsetFrac !== undefined ? { exitOffsetFrac: stationProps.exitOffsetFrac } : {}),
+          ...(stationProps.feature === 'cliff_shelf'
+            ? { shelfOpenSign: stationProps.shelfOpenSide === 'left' ? -1 : 1 }
+            : {}),
+        });
+      }
     }
 
     this.computeFeatureProfiles();
@@ -815,6 +902,9 @@ export class TrackBuilder {
     for (const fork of forks) {
       const from = map.stations[fork.fromStation];
       const to = map.stations[fork.toStation];
+      const prevStation = fork.fromStation > 0 ? map.stations[fork.fromStation - 1] : undefined;
+      const nextStation =
+        fork.toStation + 1 < map.stations.length ? map.stations[fork.toStation + 1] : undefined;
       const stations: TrackStationDef[] = [
         { ...from, feature: 'fork_mouth', checkpoint: false },
         ...fork.stations.map((st) => ({ ...st, checkpoint: false })),
@@ -822,20 +912,23 @@ export class TrackBuilder {
       ];
       const branch = new TrackBuilder(
         { ...map, isLoop: false, laps: undefined, forks: undefined, stations },
-        this
+        this,
+        { prevPos: prevStation?.pos, nextPos: nextStation?.pos }
       );
       branch.forkDef = fork;
       this.branches.push(branch);
 
       // Which side of the main track the branch runs on (seen from the main track)
       const mid = branch.slices[Math.floor(branch.slices.length / 2)];
-      const mainNear = this.slices[this.findNearestSliceIndex(mid.center.x, mid.center.z)];
+      const mainNear = this.slices[this.findNearestSliceIndex(mid.center.x, mid.center.z, mid.center.y)];
       const branchSide =
         Math.sign(
           (mid.center.x - mainNear.center.x) * mainNear.right.x +
             (mid.center.z - mainNear.center.z) * mainNear.right.z
         ) || 1;
-      this.markForkPartner(branch, branchSide);
+      const fromSlice = this.slices[this.findNearestSliceIndex(from.pos[0], from.pos[2], from.pos[1])];
+      const toSlice = this.slices[this.findNearestSliceIndex(to.pos[0], to.pos[2], to.pos[1])];
+      this.markForkPartner(branch, branchSide, fromSlice.distance - 55, toSlice.distance + 55);
       branch.markForkPartner(this, -branchSide);
     }
     this.computeForkReach();
@@ -851,9 +944,16 @@ export class TrackBuilder {
    * the two floors, so the walls between the routes form one rock island instead of two
    * canyon walls cutting through each other's floor.
    */
-  private markForkPartner(other: TrackBuilder, defaultSign: number): void {
+  private markForkPartner(
+    other: TrackBuilder,
+    defaultSign: number,
+    distMin?: number,
+    distMax?: number
+  ): void {
     const os = other.slices;
+    const isBranch = this.parentTrack !== null;
     for (const s of this.slices) {
+      if (distMin !== undefined && (s.distance < distMin || s.distance > distMax!)) continue;
       let best = 0;
       let bestD2 = Infinity;
       for (let k = 0; k < os.length; k++) {
@@ -867,19 +967,18 @@ export class TrackBuilder {
       }
       const o = os[best];
       const along = (s.center.x - o.center.x) * o.tangent.x + (s.center.z - o.center.z) * o.tangent.z;
-      if ((best === 0 && along < -0.5) || (best === os.length - 1 && along > 0.5)) continue;
+      // On main track, allow a generous 35m buffer before the split and after the merge so
+      // approaching/departing walls open smoothly into the Y-junction without overhanging the branch.
+      if (!isBranch && ((best === 0 && along < -35) || (best === os.length - 1 && along > 35))) {
+        continue;
+      }
       const lat = (o.center.x - s.center.x) * s.right.x + (o.center.z - s.center.z) * s.right.z;
       const dist = Math.sqrt(bestD2);
-      const overlapping = dist < (s.canyonWidth + o.canyonWidth) * 0.5;
-      // Only where the other route runs beside this one (not ahead of or behind it)
-      if (!overlapping && Math.abs(lat) > 2 && Math.abs(lat) < dist * 0.7) continue;
-      const gap = overlapping
-        ? Math.min(0, Math.abs(lat) - (s.canyonWidth + o.canyonWidth) * 0.5)
-        : Math.abs(lat) - (s.canyonWidth + o.canyonWidth) * 0.5;
+      const gap = dist - (s.canyonWidth + o.canyonWidth) * 0.5;
       if (gap > FORK_MAX_GAP_M) continue;
       if (s.forkGap === undefined || gap < s.forkGap) {
         s.forkGap = gap;
-        s.forkInnerSign = Math.abs(lat) > 2 ? Math.sign(lat) : defaultSign;
+        s.forkInnerSign = Math.abs(lat) > 3.0 ? Math.sign(lat) : defaultSign;
         s.forkPartner = other;
       }
     }
@@ -887,30 +986,36 @@ export class TrackBuilder {
 
   /**
    * How far each island-side wall reaches: to the middle of the island so the two routes'
-   * rock tops meet, but never over another stretch of the same route (e.g. switchbacks).
+   * rock tops meet, but never over the partner route's drivable floor or another stretch of
+   * the same route (e.g. switchbacks).
    */
   private computeForkReach(): void {
+    const rawReach = new Float32Array(this.slices.length);
     for (let i = 0; i < this.slices.length; i++) {
       const s = this.slices[i];
       if (s.forkInnerSign === undefined || !s.forkPartner) continue;
       const partner = s.forkPartner;
       const halfW = s.canyonWidth * 0.5;
-      if ((s.forkGap ?? 0) <= 0) {
+      if ((s.forkGap ?? 0) <= 0.5) {
         s.forkReach = 0;
+        rawReach[i] = 0;
         continue;
       }
-      // March out from the floor edge until we'd reach the other route's floor (walls from
-      // both sides then overlap into one ridge) or another stretch of this same route.
       let reach = 0;
-      for (let r = 2; r <= FORK_MAX_GAP_M; r += 2) {
+      for (let r = 1; r <= FORK_MAX_GAP_M; r += 1) {
         const px = s.center.x + s.right.x * s.forkInnerSign * (halfW + r);
         const pz = s.center.z + s.right.z * s.forkInnerSign * (halfW + r);
-        const pj = partner.findNearestSliceIndex(px, pz);
+        const pj = partner.findNearestSliceIndex(px, pz, s.center.y);
         const ps = partner.slices[pj];
-        const lat = Math.abs((px - ps.center.x) * ps.right.x + (pz - ps.center.z) * ps.right.z);
-        if (lat < ps.canyonWidth * 0.5 + 6) break;
+        const dx = px - ps.center.x;
+        const dz = pz - ps.center.z;
+        const alongP = dx * ps.tangent.x + dz * ps.tangent.z;
+        const latP = Math.abs(dx * ps.right.x + dz * ps.right.z);
+        const distP = Math.hypot(dx, dz);
+        const clearP = Math.abs(alongP) <= 10 ? latP - ps.canyonWidth * 0.5 : distP - ps.canyonWidth * 0.5;
+        if (clearP < 4.0) break;
         if (r > FORK_WALL_REACH_M) {
-          const j = this.findNearestSliceIndex(px, pz);
+          const j = this.findNearestSliceIndex(px, pz, s.center.y);
           if (Math.abs(j - i) > 12) {
             const o = this.slices[j];
             if (Math.hypot(o.center.x - px, o.center.z - pz) - o.canyonWidth * 0.5 < 40) break;
@@ -918,8 +1023,62 @@ export class TrackBuilder {
         }
         reach = r;
       }
+      rawReach[i] = reach;
       s.forkReach = reach;
     }
+
+    // Smooth island-side wall reach over neighboring separated slices so the rock wedge prow tapers cleanly
+    for (let i = 0; i < this.slices.length; i++) {
+      const s = this.slices[i];
+      if (s.forkInnerSign === undefined || (s.forkGap ?? 0) <= 0.5) continue;
+      let sum = 0;
+      let cnt = 0;
+      for (let k = Math.max(0, i - 2); k <= Math.min(this.slices.length - 1, i + 2); k++) {
+        if (this.slices[k].forkInnerSign !== undefined) {
+          sum += rawReach[k];
+          cnt++;
+        }
+      }
+      if (cnt > 0) {
+        s.forkReach = Math.min(rawReach[i], sum / cnt);
+      }
+    }
+  }
+
+  /**
+   * Computes lateral clearance from a world-space point (wx, wy, wz) to a partner route's drivable
+   * floor corridor, or null if the point is longitudinally past the partner's open endpoints.
+   */
+  private getPartnerFloorClearance(
+    wx: number,
+    wy: number,
+    wz: number,
+    partner: TrackBuilder
+  ): { clearance: number; floorY: number; halfW: number; lat: number } | null {
+    const pj = partner.findNearestSliceIndex(wx, wz, wy);
+    const ps = partner.slices[pj];
+    const dx = wx - ps.center.x;
+    const dz = wz - ps.center.z;
+    const along = dx * ps.tangent.x + dz * ps.tangent.z;
+    if (Math.abs(along) > Math.max(9, this.sliceStepM * 2.2)) return null;
+    const dLat = dx * ps.right.x + dz * ps.right.z;
+    const lat = Math.abs(dLat);
+    const halfW = ps.canyonWidth * 0.5;
+    const floorY = ps.center.y + dLat * Math.tan(ps.bankingRad) + (ps.stepOffset ?? 0);
+    return { clearance: lat - halfW, floorY, halfW, lat };
+  }
+
+  /** True if (x, y, z) sits inside (or within `margin` meters of) any fork partner's drivable floor. */
+  private isPointInsidePartnerFloor(x: number, y: number, z: number, margin: number): boolean {
+    if (this.parentTrack) {
+      const info = this.getPartnerFloorClearance(x, y, z, this.parentTrack);
+      return Boolean(info && info.clearance < margin);
+    }
+    for (let i = 0; i < this.branches.length; i++) {
+      const info = this.getPartnerFloorClearance(x, y, z, this.branches[i]);
+      if (info && info.clearance < margin) return true;
+    }
+    return false;
   }
 
   /**
@@ -992,74 +1151,405 @@ export class TrackBuilder {
     this.group.add(new THREE.Mesh(geo, mat));
   }
 
-  /** Pylons at each fork mouth, tinted in the accent colour of the pod each route is built for. */
+  /**
+   * Custom visual framing for split-route fork entrances and exits:
+   * - Color-tinted outer-wall approach & divergence pylons (tinted in each route's pod-mod color)
+   *   that NEVER enter the partner route's drivable track.
+   * - Inner rock-island prow pylons placed ONLY once the routes have cleanly separated (walking
+   *   forward along the island wedge, never backward through the fork mouth).
+   * - Hero glowing splitter totem on the leading rock prow between the two diverging lanes.
+   * - Painted glowing outer-edge route guide strips along each fork entrance mouth.
+   * - Clean outer-wall merge-guide pylons framing every fork exit.
+   */
   private buildForkPylons(): void {
     const groups = new Map<string, THREE.Matrix4[]>();
     const caps = new Map<string, THREE.Matrix4[]>();
-    const place = (route: SampledSlice[], favors: PodModificationId, fromEnd: boolean): void => {
-      // First slice (from the fork mouth) where this route's floor has left the other one
-      const n = route.length;
-      let startIdx = -1;
-      for (let j = 0; j < n; j++) {
-        const s = route[fromEnd ? n - 1 - j : j];
-        if (s.forkGap !== undefined && s.forkGap > 2) {
-          startIdx = fromEnd ? n - 1 - j : j;
-          break;
-        }
-      }
-      if (startIdx < 0) return;
-      const color = getModificationById(favors).accentColor;
+    const splitterBaseMats: THREE.Matrix4[] = [];
+    const splitterChevronMats: THREE.Matrix4[] = [];
+
+    const ensureColorGroup = (color: string): { baseOut: THREE.Matrix4[]; capOut: THREE.Matrix4[] } => {
       if (!groups.has(color)) {
         groups.set(color, []);
         caps.set(color, []);
       }
-      const baseOut = groups.get(color)!;
-      const capOut = caps.get(color)!;
-      // Pylons on both edges, running back toward the mouth over ~60m
-      for (let j = 0; j < 6; j++) {
-        const idx = fromEnd ? startIdx + j * 4 : startIdx - j * 4;
-        if (idx < 0 || idx >= n) break;
-        const s = route[idx];
-        const yaw = Math.atan2(s.tangent.x, s.tangent.z);
-        for (const side of [-1, 1]) {
-          const off = side * (s.canyonWidth * 0.5 - 1.2);
-          const x = s.center.x + s.right.x * off;
-          const z = s.center.z + s.right.z * off;
-          const g = this.sampleGround(x, s.center.y + 6, z);
-          this.pushPylonInstance(x, g.groundY, z, 4.2, yaw, baseOut, capOut);
-        }
-      }
+      return { baseOut: groups.get(color)!, capOut: caps.get(color)! };
     };
-    for (const branch of this.branches) {
-      const fork = branch.forkDef!;
-      const mainSpan = this.slices.filter((s) => s.forkGap !== undefined);
-      // Main route slices of this fork: the ones whose nearest neighbour route is this branch
-      const mainRoute = mainSpan.filter((s) => {
-        const bi = branch.findNearestSliceIndex(s.center.x, s.center.z);
-        const b = branch.slices[bi];
-        return Math.hypot(b.center.x - s.center.x, b.center.z - s.center.z) <
-          (s.forkGap ?? 0) + s.canyonWidth + b.canyonWidth + 4;
-      });
-      place(mainRoute, fork.mainFavors, false);
-      place(branch.slices, fork.branchFavors, false);
-    }
-    if (groups.size === 0) return;
-    const baseGeo = this.trackGeo(new THREE.CylinderGeometry(0.3, 0.46, 1, 6));
-    const capGeo = this.trackGeo(new THREE.BoxGeometry(0.9, 0.9, 0.9));
-    const baseMat = this.trackMat(
-      new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.4, metalness: 0.65 })
-    );
-    for (const [color, mats] of groups) {
-      this.createInstancedMesh(baseGeo, baseMat, mats);
-      const capMat = this.trackMat(
-        new THREE.MeshStandardMaterial({
-          color,
-          emissive: color,
-          emissiveIntensity: 1.8,
-          roughness: 0.25,
+
+    const isClearOfTrack = (
+      route: TrackBuilder,
+      x: number,
+      y: number,
+      z: number,
+      margin: number
+    ): boolean => {
+      const info = this.getPartnerFloorClearance(x, y, z, route);
+      return !(info && info.clearance < margin);
+    };
+
+    const tryPushForkPylon = (
+      x: number,
+      y: number,
+      z: number,
+      height: number,
+      yaw: number,
+      color: string,
+      partner: TrackBuilder,
+      partnerMargin: number
+    ): void => {
+      if (!isClearOfTrack(partner, x, y, z, partnerMargin)) return;
+      const { baseOut, capOut } = ensureColorGroup(color);
+      const g = this.sampleGround(x, y + 8, z);
+      this.pushPylonInstance(x, g.groundY, z, height, yaw, baseOut, capOut);
+    };
+
+    const buildMouthGuideStrip = (
+      route: TrackBuilder,
+      startIdx: number,
+      endIdx: number,
+      outerSide: number,
+      colorHex: string,
+      partner: TrackBuilder
+    ): void => {
+      const a = Math.max(1, startIdx);
+      const b = Math.min(route.slices.length - 2, endIdx);
+      if (b - a < 2) return;
+      const stripPos: number[] = [];
+      const stripCol: number[] = [];
+      const stripIdx: number[] = [];
+      const c = new THREE.Color(colorHex);
+      const stripW = 1.45;
+      let vCount = 0;
+      for (let i = a; i <= b; i++) {
+        const s = route.slices[i];
+        const halfW = s.canyonWidth * 0.5;
+        const dOuter = outerSide * (halfW - 0.55);
+        const dInner = outerSide * (halfW - 0.55 - stripW);
+        const cx = s.center.x + s.right.x * ((dOuter + dInner) * 0.5);
+        const cz = s.center.z + s.right.z * ((dOuter + dInner) * 0.5);
+        // Never draw guide strips across the partner's drivable track
+        if (!isClearOfTrack(partner, cx, s.center.y, cz, 0.2)) continue;
+        const tFade = Math.min(smooth01((i - a) / 3), smooth01((b - i) / 3));
+        const d0 = Math.min(dInner, dOuter);
+        const d1 = Math.max(dInner, dOuter);
+        for (const d of [d0, d1]) {
+          const x = s.center.x + s.right.x * d;
+          const z = s.center.z + s.right.z * d;
+          const g = this.sampleGround(x, s.center.y + 6, z);
+          stripPos.push(x, g.groundY + 0.14, z);
+          stripCol.push(c.r * tFade, c.g * tFade, c.b * tFade);
+        }
+        if (vCount >= 2) {
+          stripIdx.push(vCount - 2, vCount - 1, vCount, vCount - 1, vCount + 1, vCount);
+        }
+        vCount += 2;
+      }
+      if (stripIdx.length === 0) return;
+      const geo = this.trackGeo(new THREE.BufferGeometry());
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(stripPos, 3));
+      geo.setAttribute('color', new THREE.Float32BufferAttribute(stripCol, 3));
+      geo.setIndex(stripIdx);
+      geo.computeVertexNormals();
+      const mat = this.trackMat(
+        new THREE.MeshBasicMaterial({
+          vertexColors: true,
+          transparent: true,
+          opacity: 0.78,
+          depthWrite: false,
+          side: THREE.DoubleSide,
+          polygonOffset: true,
+          polygonOffsetFactor: -3,
+          polygonOffsetUnits: -6,
         })
       );
-      this.createInstancedMesh(capGeo, capMat, caps.get(color)!);
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.renderOrder = 2;
+      this.group.add(mesh);
+    };
+
+    const mergeColor = '#f8fafc';
+
+    for (const branch of this.branches) {
+      const fork = branch.forkDef!;
+      const mainColor = getModificationById(fork.mainFavors).accentColor;
+      const branchColor = getModificationById(fork.branchFavors).accentColor;
+
+      // Identify the main-track slice range belonging to this specific branch
+      const mainIndices: number[] = [];
+      for (let i = 0; i < this.slices.length; i++) {
+        if (this.slices[i].forkPartner === branch) {
+          mainIndices.push(i);
+        }
+      }
+      if (mainIndices.length < 4 || branch.slices.length < 4) continue;
+
+      const mainStart = mainIndices[0];
+      const mainEnd = mainIndices[mainIndices.length - 1];
+
+      // Find first & last separated slices on both routes
+      let mainSplitIdx = -1;
+      let mainMergeIdx = -1;
+      for (let i = mainStart; i <= mainEnd; i++) {
+        if ((this.slices[i].forkGap ?? -1) > 3.5) {
+          if (mainSplitIdx < 0) mainSplitIdx = i;
+          mainMergeIdx = i;
+        }
+      }
+      let brSplitIdx = -1;
+      let brMergeIdx = -1;
+      for (let i = 0; i < branch.slices.length; i++) {
+        if ((branch.slices[i].forkGap ?? -1) > 3.5) {
+          if (brSplitIdx < 0) brSplitIdx = i;
+          brMergeIdx = i;
+        }
+      }
+
+      const mainInnerSign = this.slices[Math.floor((mainStart + mainEnd) * 0.5)].forkInnerSign ?? 1;
+      const brInnerSign = branch.slices[Math.floor(branch.slices.length * 0.5)].forkInnerSign ?? -mainInnerSign;
+      const mainOuterSign = -mainInnerSign;
+      const brOuterSign = -brInnerSign;
+
+      // 1. ENTRANCE — Outer-wall approach & route-colored pylons + floor guide strips
+      if (mainSplitIdx >= 0) {
+        const mFrom = Math.max(2, mainSplitIdx - 12);
+        const mTo = Math.min(this.slices.length - 3, mainSplitIdx + 18);
+        buildMouthGuideStrip(this, mFrom, mTo, mainOuterSign, mainColor, branch);
+        for (let idx = mFrom; idx <= mTo; idx += 4) {
+          const s = this.slices[idx];
+          const yaw = Math.atan2(s.tangent.x, s.tangent.z);
+          const off = mainOuterSign * (s.canyonWidth * 0.5 - 0.9);
+          tryPushForkPylon(
+            s.center.x + s.right.x * off,
+            s.center.y,
+            s.center.z + s.right.z * off,
+            4.2,
+            yaw,
+            mainColor,
+            branch,
+            1.8
+          );
+        }
+        // Inner rock-prow pylons ONLY once cleanly separated (walking FORWARD into main route)
+        for (let step = 0; step < 4; step++) {
+          const idx = mainSplitIdx + 2 + step * 4;
+          if (idx > mainEnd) break;
+          const s = this.slices[idx];
+          if ((s.forkGap ?? 0) < 5.5) continue;
+          const yaw = Math.atan2(s.tangent.x, s.tangent.z);
+          const off = mainInnerSign * (s.canyonWidth * 0.5 - 0.9);
+          tryPushForkPylon(
+            s.center.x + s.right.x * off,
+            s.center.y,
+            s.center.z + s.right.z * off,
+            3.8,
+            yaw,
+            mainColor,
+            branch,
+            2.2
+          );
+        }
+      }
+
+      if (brSplitIdx >= 0) {
+        const bFrom = Math.max(1, brSplitIdx - 8);
+        const bTo = Math.min(branch.slices.length - 3, brSplitIdx + 18);
+        buildMouthGuideStrip(branch, bFrom, bTo, brOuterSign, branchColor, this);
+        for (let idx = bFrom; idx <= bTo; idx += 4) {
+          const s = branch.slices[idx];
+          const yaw = Math.atan2(s.tangent.x, s.tangent.z);
+          const off = brOuterSign * (s.canyonWidth * 0.5 - 0.9);
+          tryPushForkPylon(
+            s.center.x + s.right.x * off,
+            s.center.y,
+            s.center.z + s.right.z * off,
+            4.2,
+            yaw,
+            branchColor,
+            this,
+            1.8
+          );
+        }
+        // Inner rock-prow pylons ONLY once cleanly separated (walking FORWARD into branch route)
+        for (let step = 0; step < 4; step++) {
+          const idx = brSplitIdx + 2 + step * 4;
+          if (idx >= branch.slices.length - 2) break;
+          const s = branch.slices[idx];
+          if ((s.forkGap ?? 0) < 5.5) continue;
+          const yaw = Math.atan2(s.tangent.x, s.tangent.z);
+          const off = brInnerSign * (s.canyonWidth * 0.5 - 0.9);
+          tryPushForkPylon(
+            s.center.x + s.right.x * off,
+            s.center.y,
+            s.center.z + s.right.z * off,
+            3.8,
+            yaw,
+            branchColor,
+            this,
+            2.2
+          );
+        }
+
+        // Hero bifurcation splitter beacon sitting cleanly on the leading rock island prow
+        let prowIdx = -1;
+        for (let idx = brSplitIdx; idx < Math.min(branch.slices.length - 2, brSplitIdx + 16); idx++) {
+          if ((branch.slices[idx].forkGap ?? 0) >= 8.5) {
+            prowIdx = idx;
+            break;
+          }
+        }
+        if (prowIdx >= 0) {
+          const bs = branch.slices[prowIdx];
+          const ms = this.slices[this.findNearestSliceIndex(bs.center.x, bs.center.z, bs.center.y)];
+          const bEdgeX = bs.center.x + bs.right.x * brInnerSign * (bs.canyonWidth * 0.5);
+          const bEdgeZ = bs.center.z + bs.right.z * brInnerSign * (bs.canyonWidth * 0.5);
+          const mEdgeX = ms.center.x + ms.right.x * mainInnerSign * (ms.canyonWidth * 0.5);
+          const mEdgeZ = ms.center.z + ms.right.z * mainInnerSign * (ms.canyonWidth * 0.5);
+          const px = (bEdgeX + mEdgeX) * 0.5;
+          const pz = (bEdgeZ + mEdgeZ) * 0.5;
+          const py = (bs.center.y + ms.center.y) * 0.5;
+          if (isClearOfTrack(this, px, py, pz, 2.5) && isClearOfTrack(branch, px, py, pz, 2.5)) {
+            const avgTanX = bs.tangent.x + ms.tangent.x;
+            const avgTanZ = bs.tangent.z + ms.tangent.z;
+            const yaw = Math.atan2(avgTanX, avgTanZ);
+            const g = this.sampleGround(px, py + 10, pz);
+            const baseH = 6.2;
+            this.dummyObj.position.set(px, g.groundY + baseH * 0.5, pz);
+            this.dummyObj.rotation.set(0, yaw, 0);
+            this.dummyObj.scale.set(1, baseH, 1);
+            this.dummyObj.updateMatrix();
+            splitterBaseMats.push(this.dummyObj.matrix.clone());
+
+            // Twin angled luminous chevron arms pointing toward left & right routes
+            for (const armSign of [-1, 1]) {
+              this.dummyObj.position.set(
+                px + Math.cos(yaw) * armSign * 1.45,
+                g.groundY + baseH - 0.85,
+                pz - Math.sin(yaw) * armSign * 1.45
+              );
+              this.dummyObj.rotation.set(0, yaw + armSign * 0.35, -armSign * 0.12);
+              this.dummyObj.scale.set(2.4, 0.72, 0.42);
+              this.dummyObj.updateMatrix();
+              splitterChevronMats.push(this.dummyObj.matrix.clone());
+            }
+          }
+        }
+      }
+
+      // 2. EXIT (MERGE) — Clean outer-wall merge-guide pylons framing both merging routes
+      if (mainMergeIdx >= 0) {
+        const mFrom = Math.max(mainStart, mainMergeIdx - 12);
+        const mTo = Math.min(this.slices.length - 3, mainMergeIdx + 10);
+        for (let idx = mFrom; idx <= mTo; idx += 4) {
+          const s = this.slices[idx];
+          const yaw = Math.atan2(s.tangent.x, s.tangent.z);
+          const off = mainOuterSign * (s.canyonWidth * 0.5 - 0.9);
+          tryPushForkPylon(
+            s.center.x + s.right.x * off,
+            s.center.y,
+            s.center.z + s.right.z * off,
+            3.6,
+            yaw,
+            mergeColor,
+            branch,
+            1.8
+          );
+        }
+        // Inner rock-tail pylons ONLY while cleanly separated before merge
+        for (let step = 0; step < 3; step++) {
+          const idx = mainMergeIdx - 2 - step * 4;
+          if (idx < mainStart) break;
+          const s = this.slices[idx];
+          if ((s.forkGap ?? 0) < 5.5) continue;
+          const yaw = Math.atan2(s.tangent.x, s.tangent.z);
+          const off = mainInnerSign * (s.canyonWidth * 0.5 - 0.9);
+          tryPushForkPylon(
+            s.center.x + s.right.x * off,
+            s.center.y,
+            s.center.z + s.right.z * off,
+            3.4,
+            yaw,
+            mergeColor,
+            branch,
+            2.2
+          );
+        }
+      }
+
+      if (brMergeIdx >= 0) {
+        const bFrom = Math.max(2, brMergeIdx - 12);
+        const bTo = Math.min(branch.slices.length - 2, brMergeIdx + 8);
+        for (let idx = bFrom; idx <= bTo; idx += 4) {
+          const s = branch.slices[idx];
+          const yaw = Math.atan2(s.tangent.x, s.tangent.z);
+          const off = brOuterSign * (s.canyonWidth * 0.5 - 0.9);
+          tryPushForkPylon(
+            s.center.x + s.right.x * off,
+            s.center.y,
+            s.center.z + s.right.z * off,
+            3.6,
+            yaw,
+            mergeColor,
+            this,
+            1.8
+          );
+        }
+        for (let step = 0; step < 3; step++) {
+          const idx = brMergeIdx - 2 - step * 4;
+          if (idx < 2) break;
+          const s = branch.slices[idx];
+          if ((s.forkGap ?? 0) < 5.5) continue;
+          const yaw = Math.atan2(s.tangent.x, s.tangent.z);
+          const off = brInnerSign * (s.canyonWidth * 0.5 - 0.9);
+          tryPushForkPylon(
+            s.center.x + s.right.x * off,
+            s.center.y,
+            s.center.z + s.right.z * off,
+            3.4,
+            yaw,
+            mergeColor,
+            this,
+            2.2
+          );
+        }
+      }
+    }
+
+    if (groups.size > 0) {
+      const baseGeo = this.trackGeo(new THREE.CylinderGeometry(0.28, 0.44, 1, 6));
+      const capGeo = this.trackGeo(new THREE.BoxGeometry(0.85, 0.85, 0.85));
+      const baseMat = this.trackMat(
+        new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.4, metalness: 0.65 })
+      );
+      for (const [color, mats] of groups) {
+        this.createInstancedMesh(baseGeo, baseMat, mats);
+        const capMat = this.trackMat(
+          new THREE.MeshStandardMaterial({
+            color,
+            emissive: color,
+            emissiveIntensity: 1.85,
+            roughness: 0.25,
+          })
+        );
+        this.createInstancedMesh(capGeo, capMat, caps.get(color)!);
+      }
+    }
+
+    if (splitterBaseMats.length > 0) {
+      const totemGeo = this.trackGeo(new THREE.CylinderGeometry(0.42, 0.72, 1, 6));
+      const totemMat = this.trackMat(
+        new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.35, metalness: 0.72 })
+      );
+      this.createInstancedMesh(totemGeo, totemMat, splitterBaseMats);
+
+      const chevGeo = this.trackGeo(new THREE.BoxGeometry(1, 1, 1));
+      const chevMat = this.trackMat(
+        new THREE.MeshStandardMaterial({
+          color: 0xfef08a,
+          emissive: 0xf59e0b,
+          emissiveIntensity: 2.0,
+          roughness: 0.2,
+        })
+      );
+      this.createInstancedMesh(chevGeo, chevMat, splitterChevronMats);
     }
   }
 
@@ -3076,8 +3566,11 @@ export class TrackBuilder {
             tmpCol.lerp(colHazardLedge, hGlow * 0.72);
           }
           if (forkInnerCol) {
-            // The island rises gradually as the routes separate (flat where the floors overlap)
-            const rise = smooth01((s.forkGap ?? 0) / 30);
+            // The dividing rock island prow rises smoothly only once the two routes have real
+            // separation AND wall width (preventing paper-thin vertical rock fins at the mouth)
+            const gapRise = smooth01(Math.max(0, (s.forkGap ?? 0) - 2) / 28);
+            const reachRise = smooth01((s.forkReach ?? 0) / 8);
+            const rise = gapRise * reachRise;
             const edgeY = s.center.y + bank;
             wy = edgeY + (wy - edgeY) * rise;
           }
@@ -3090,6 +3583,41 @@ export class TrackBuilder {
                 ? (flankWallD / 1.4) * 0.4
                 : 0.4 - Math.min((flankWallD - 1.4) * flankSlope, 100) + noise * 1.0);
             wy = lerp(wy, openY, flankBlend);
+          }
+        }
+
+        // World-space fork junction clearance guard:
+        // 1) Never allow ANY wall vertex of one route to cover or overhang the partner route's drivable floor.
+        // 2) Slightly recess overlapping branch mouth floors below the main floor to eliminate Z-fighting.
+        if (this.parentTrack !== null || this.branches.length > 0) {
+          if (absN > 0.55) {
+            const partners = this.parentTrack
+              ? [this.parentTrack]
+              : s.forkPartner
+                ? [s.forkPartner]
+                : s.feature === 'fork_mouth'
+                  ? this.branches
+                  : null;
+            if (partners) {
+              for (let pi = 0; pi < partners.length; pi++) {
+                const info = this.getPartnerFloorClearance(wx, wy, wz, partners[pi]);
+                if (info && info.clearance < 14.0) {
+                  const tuckedY = info.floorY - 0.24;
+                  if (info.clearance <= 1.5) {
+                    wy = Math.min(wy, tuckedY);
+                  } else {
+                    const rampT = smooth01((info.clearance - 1.5) / 12.5);
+                    wy = Math.min(wy, lerp(tuckedY, wy, rampT * rampT));
+                  }
+                }
+              }
+            }
+          } else if (this.parentTrack !== null) {
+            const info = this.getPartnerFloorClearance(wx, wy, wz, this.parentTrack);
+            if (info && info.clearance < 2.0) {
+              const overlapT = smooth01((2.0 - info.clearance) / 4.5);
+              wy = lerp(wy, Math.min(wy, info.floorY - 0.08), overlapT);
+            }
           }
         }
 
@@ -4878,6 +5406,7 @@ export class TrackBuilder {
     baseOut: THREE.Matrix4[],
     capOut: THREE.Matrix4[]
   ): void {
+    if (this.isPointInsidePartnerFloor(x, baseY, z, 1.5)) return;
     this.dummyObj.position.set(x, baseY + height * 0.42, z);
     this.dummyObj.rotation.set(0, yaw, 0);
     this.dummyObj.scale.set(1, height * 0.84, 1);
@@ -7625,6 +8154,7 @@ export class TrackBuilder {
       const px = s.center.x + s.right.x * side * offset;
       const pz = s.center.z + s.right.z * side * offset;
       const py = s.center.y + s.wallHeight * 0.72;
+      if (this.isPointInsidePartnerFloor(px, s.center.y, pz, 22)) continue;
       const yaw = hash2D(i, 19) * Math.PI * 2;
       const scaleXZ = 1 + hash2D(i, 7) * 0.85;
       const scaleY = 1 + hash2D(i, 11) * 0.95;
