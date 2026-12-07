@@ -58,7 +58,6 @@ export const TERRAIN_LABELS: Record<TrackFeature, string> = {
   gully_dropin: 'Gully Drop-In',
   ice_bridge: 'Ice Bridge',
   rock_bridge_pair: 'Rock Bridge Pair',
-  rhythm_doubles: 'Motocross Rhythm Doubles',
   barrier_hurdle: 'Barrier Hurdle',
   split_grip_curve: 'Split-Grip Sweeper',
   thermal_stream: 'Scorched Thermal Stream',
@@ -165,7 +164,6 @@ const UNIVERSAL_TERRAINS: TrackFeature[] = [
   'humpback_crest',
   'crater_crossing',
   'pinch_chicane',
-  'rhythm_doubles',
   'barrier_hurdle',
   'overhang_gate',
   'cave_mouth_jump',
@@ -421,12 +419,6 @@ function appendTerrainSection(
     case 'rock_bridge_pair':
       for (let k = 0; k < 8; k++) {
         push(0, 0, -100, 28, 22, 0);
-      }
-      break;
-
-    case 'rhythm_doubles':
-      for (let k = 0; k < 4; k++) {
-        push(0, 0, -125, 30, 26, 0);
       }
       break;
 

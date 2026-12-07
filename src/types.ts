@@ -94,8 +94,6 @@ export type TrackFeature =
   | 'ice_bridge'
   /** Two parallel narrow rock spans with a void between them, linked by crossover slabs. */
   | 'rock_bridge_pair'
-  /** Spaced double jumps with high-drag troughs and matched downslope catch ramps. */
-  | 'rhythm_doubles'
   /** Low horizontal barrier wall with a launch kicker ramp to jump over it and a tight side bypass. */
   | 'barrier_hurdle'
   /** Sweeping corner split lengthwise: glassy black ice on the inside half, high-grip basalt outside. */

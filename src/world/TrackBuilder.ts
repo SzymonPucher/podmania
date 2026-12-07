@@ -183,47 +183,6 @@ function oneSideOpenSign(s: SampledSlice): number {
 const KICKER_LIP_LENGTH_M = 24;
 const KICKER_LIP_HEIGHT_M = 4.2;
 
-/** Motocross Rhythm Doubles: spaced double jumps with high-drag troughs and smooth catch mounds. */
-const RHYTHM_DOUBLE_UNIT_M = 125;
-const RHYTHM_DOUBLE_LIP_H_M = 1.35;
-const RHYTHM_DOUBLE_TROUGH_D_M = 0.95;
-const RHYTHM_DOUBLE_CATCH_H_M = 0.95;
-
-function rhythmDoubleProfile(x: number, len: number): { h: number; inTrough: boolean; zone: 'lip' | 'trough' | 'catch' } {
-  const units = Math.max(1, Math.round(len / RHYTHM_DOUBLE_UNIT_M));
-  const unitLen = len / units;
-  const local = x - Math.min(units - 1, Math.floor(x / unitLen)) * unitLen;
-  const p = local / unitLen;
-  if (p < 0.2) {
-    const u = p / 0.2;
-    return { h: u * u * RHYTHM_DOUBLE_LIP_H_M, inTrough: false, zone: 'lip' };
-  }
-  if (p < 0.3) {
-    const u = (p - 0.2) / 0.1;
-    return { h: lerp(RHYTHM_DOUBLE_LIP_H_M, -RHYTHM_DOUBLE_TROUGH_D_M, smooth01(u)), inTrough: u > 0.35, zone: 'trough' };
-  }
-  if (p < 0.56) {
-    return { h: -RHYTHM_DOUBLE_TROUGH_D_M, inTrough: true, zone: 'trough' };
-  }
-  if (p < 0.8) {
-    // Gentle long catch-ramp face so casing short drops into draggy trough without an upslope wall slam
-    const u = (p - 0.56) / 0.24;
-    return { h: lerp(-RHYTHM_DOUBLE_TROUGH_D_M, RHYTHM_DOUBLE_CATCH_H_M, smooth01(u)), inTrough: u < 0.45, zone: 'catch' };
-  }
-  const u = (p - 0.8) / 0.2;
-  return { h: RHYTHM_DOUBLE_CATCH_H_M * (1 - smooth01(u)), inTrough: false, zone: 'catch' };
-}
-
-/** True when a pod on `rhythm_doubles` is down in a rough, high-drag trough between doubles. */
-export function isRhythmDoubleTrough(slice: SampledSlice, along: number): boolean {
-  if (slice.feature !== 'rhythm_doubles') return false;
-  const d0 = slice.featSpanStart ?? slice.distance;
-  const d1 = slice.featSpanEnd ?? slice.distance;
-  const len = Math.max(1, d1 - d0);
-  const x = Math.min(len, Math.max(0, slice.distance + along - d0));
-  return rhythmDoubleProfile(x, len).inTrough;
-}
-
 /** Barrier Hurdle: low horizontal obstacle wall height (jumpable via kicker ramp). */
 const BARRIER_HURDLE_HEIGHT_M = 4.6;
 
@@ -2005,7 +1964,6 @@ export class TrackBuilder {
         feat === 'crater_crossing' ||
         feat === 'pinch_chicane' ||
         feat === 'gully_dropin' ||
-        feat === 'rhythm_doubles' ||
         feat === 'overhang_gate' ||
         feat === 'barrier_hurdle' ||
         feat === 'split_grip_curve' ||
@@ -2099,8 +2057,6 @@ export class TrackBuilder {
             sl.stepOffset = off;
             const trench = -off / depth;
             sl.canyonWidth = lerp(sl.canyonWidth, Math.min(sl.canyonWidth, 18), smooth01(trench));
-          } else if (feat === 'rhythm_doubles') {
-            sl.stepOffset = rhythmDoubleProfile(x, len).h;
           } else if (feat === 'overhang_gate') {
             if (x <= overhangCrestLen) {
               sl.stepOffset = OVERHANG_CREST_H_M * 0.5 * (1 - Math.cos((2 * Math.PI * x) / overhangCrestLen));
@@ -2824,25 +2780,12 @@ export class TrackBuilder {
             s.feature === 'compression_dip' ||
             s.feature === 'humpback_crest' ||
             s.feature === 'gully_dropin' ||
-            s.feature === 'rhythm_doubles' ||
             s.feature === 'overhang_gate'
           ) {
             wy += (s.stepOffset ?? 0) + uFloor * uFloor * 0.45 + bank;
             if (s.feature === 'gully_dropin') {
               const depthT = Math.min(1, -(s.stepOffset ?? 0) / 10);
               tmpCol.copy(colDirtEdge).lerp(colScreeDark, depthT * 0.55).lerp(colGroove, 0.3 * (1 - depthT));
-            } else if (s.feature === 'rhythm_doubles') {
-              const d0 = s.featSpanStart ?? s.distance;
-              const len = Math.max(1, (s.featSpanEnd ?? s.distance) - d0);
-              const prof = rhythmDoubleProfile(s.distance - d0, len);
-              if (prof.inTrough) {
-                wy += noise * 0.32;
-                tmpCol.copy(colScreeDark).lerp(colTerra, 0.32).lerp(colDirtEdge, uFloor * 0.25);
-              } else if (prof.zone === 'lip') {
-                tmpCol.copy(colSandstone).lerp(colRim, 0.24).lerp(colGroove, uFloor * 0.25);
-              } else {
-                tmpCol.copy(colGroove).lerp(colDirtEdge, uFloor * 0.45);
-              }
             } else if (s.feature === 'overhang_gate') {
               const x = s.distance - (s.featSpanStart ?? s.distance);
               const len = Math.max(1, (s.featSpanEnd ?? s.distance) - (s.featSpanStart ?? s.distance));
@@ -6299,15 +6242,6 @@ export class TrackBuilder {
         const prevDeckX = prevX - glideDeckStart(len);
         if (deckX >= 0 && Math.floor(deckX / 20) !== Math.floor(Math.max(-1, prevDeckX) / 20)) {
           pushFloorBar(s, 0, halfW * 1.34, 0.72, accentBarMatrices);
-        }
-      } else if (s.feature === 'rhythm_doubles') {
-        const d0 = s.featSpanStart ?? s.distance;
-        const len = Math.max(1, (s.featSpanEnd ?? s.distance) - d0);
-        const curZ = rhythmDoubleProfile(s.distance - d0, len).zone;
-        const prevZ =
-          prev.feature === 'rhythm_doubles' ? rhythmDoubleProfile(prev.distance - d0, len).zone : 'catch';
-        if (prevZ === 'lip' && curZ !== 'lip') {
-          pushFloorBar(prev, 0, halfW * 1.36, 1.0, lipBarMatrices);
         }
       } else if (s.feature === 'kicker_rollers') {
         const d0 = s.featSpanStart ?? s.distance;

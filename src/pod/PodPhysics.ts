@@ -14,7 +14,6 @@ import {
   getWideOpenSurface,
   isGlideValleyFloor,
   isHelixDeck,
-  isRhythmDoubleTrough,
   isWideOpenFeature,
   MAGMA_WALL_HEAT_RANGE_M,
 } from '../world/TrackBuilder';
@@ -810,15 +809,6 @@ export class PodPhysics {
       } else if (currentFeature === 'crosswind_zone') {
         // Loosened lateral grip under hurricane-force crosswinds so players must crab into the gale
         terrainGripMult = 0.65;
-      } else if (currentFeature === 'rhythm_doubles') {
-        const along = relSliceX * nearestSlice.tangent.x + relSliceZ * nearestSlice.tangent.z;
-        if (isRhythmDoubleTrough(nearestSlice, along)) {
-          terrainDragMult = 2.2;
-          terrainGripMult = 0.85;
-        } else {
-          terrainDragMult = 0.96;
-          terrainGripMult = 1.05;
-        }
       } else if (currentFeature === 'split_grip_curve') {
         // Inside half: glassy black ice (~441 km/h); outside half: high-grip basalt (smooth 2m seam)
         const iceSide = nearestSlice.featSign ?? 1;
