@@ -383,6 +383,7 @@ export function computeSurfaceBaseColor(
         .lerp(_tmpSurfLerp.setHex(pal.dirtEdge), 0.35);
       break;
     case 'debris_field':
+    case 'debris_field_slalom':
       target
         .setHex(pal.groove)
         .lerp(_tmpSurfLerp.setHex(pal.dirtEdge), 0.45)

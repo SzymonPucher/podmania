@@ -100,6 +100,7 @@ export function computeSurfaceDebrisProfile(
     case 'rough_scree':
       return makeSurfaceDebrisProfile(1.2 * Math.max(0.75, biomeBase), 1.05);
     case 'debris_field':
+    case 'debris_field_slalom':
       return makeSurfaceDebrisProfile(1.15 * Math.max(0.75, biomeBase), 1.05);
 
     case 'asymmetric_fork':

@@ -27,6 +27,7 @@ export const TERRAIN_LABELS: Record<TrackFeature, string> = {
   crumbling_bridge: 'Crumbling Bridge Deck',
   hazard_pit: 'Hazard Floor Basin',
   debris_field: 'Wreckage Debris Field',
+  debris_field_slalom: 'Wreckage Debris Field V2',
   silt_trench: 'Deep Silt Trench',
   off_camber: 'Off-Camber Curve',
   whoops_section: 'Whoops Section',
@@ -59,7 +60,6 @@ export const TERRAIN_LABELS: Record<TrackFeature, string> = {
   ice_bridge: 'Ice Bridge',
   rock_bridge_pair: 'Rock Bridge Pair',
   barrier_hurdle: 'Barrier Hurdle',
-  split_grip_curve: 'Split-Grip Sweeper',
   thermal_stream: 'Scorched Thermal Stream',
   overhang_gate: 'Low-Overhang Gate',
   magma_wall_bend: 'Magma Wall Bend',
@@ -68,7 +68,6 @@ export const TERRAIN_LABELS: Record<TrackFeature, string> = {
   cave_mouth_jump: 'Cave-Mouth Jump',
   ion_conduit: 'Ion Conduit Rail',
   obsidian_trench: 'Midnight Obsidian Trench',
-  ring_gates: 'Monolith Ring Gates',
   lunar_craters: 'Lunar Crater Ridges',
 };
 
@@ -149,6 +148,7 @@ const UNIVERSAL_TERRAINS: TrackFeature[] = [
   'crosswind_zone',
   'crumbling_bridge',
   'debris_field',
+  'debris_field_slalom',
   'silt_trench',
   'off_camber',
   'whoops_section',
@@ -186,10 +186,10 @@ const BIOME_EXTRA_TERRAINS: Record<MapBiome, TrackFeature[]> = {
   desert: ['sand_dunes', 'dune_sea', 'water_ford'],
   desert_geode: ['sand_dunes', 'dune_sea', 'water_ford'],
   volcanic: ['hazard_pit', 'magma_wall_bend', 'thermal_stream', 'vent_floor'],
-  glacier: ['ice_sheet', 'ice_bridge', 'split_grip_curve', 'water_ford'],
+  glacier: ['ice_sheet', 'ice_bridge', 'water_ford'],
   badlands: ['hazard_pit', 'sand_dunes', 'water_ford'],
   skyway: [],
-  starlight: ['ion_conduit', 'obsidian_trench', 'ring_gates', 'lunar_craters', 'hazard_pit'],
+  starlight: ['ion_conduit', 'obsidian_trench', 'lunar_craters', 'hazard_pit'],
 };
 
 export function getBiomeTerrainFeatures(biome: MapBiome): TrackFeature[] {
@@ -274,7 +274,6 @@ function appendTerrainSection(
       break;
 
     case 'ice_sheet':
-    case 'split_grip_curve':
       push(-25, 0, -95, 42, 22, 4);
       push(-45, 0, -90, 44, 22, 6);
       push(-25, 0, -95, 42, 22, 4);
@@ -282,9 +281,16 @@ function appendTerrainSection(
       break;
 
     case 'crosswind_zone':
-      // 3x length exposed crosswind ridge (~855m) so players must actively fight strong gusts
+      // 3x length exposed crosswind ridge blowing right, then a checkpoint + left-blowing crosswind ridge
       for (let k = 0; k < 9; k++) {
-        push(0, 0, -95, 28, 14, 0);
+        push(0, 0, -95, 28, 14, 0, 'crosswind_zone', { windDir: 1 });
+      }
+      push(0, 0, -100, 30, 24, 0, 'normal', {
+        checkpoint: true,
+        checkpointName: 'Crosswind Gust Zone (Left)',
+      });
+      for (let k = 0; k < 9; k++) {
+        push(0, 0, -95, 28, 14, 0, 'crosswind_zone', { windDir: -1 });
       }
       break;
 
@@ -329,46 +335,46 @@ function appendTerrainSection(
     }
 
     case 'delta_fan':
-      push(0, 0, -100, 80, 18, 0);
-      push(0, -1, -110, 150, 16, 0);
-      push(0, -1, -120, 170, 16, 0);
-      push(0, -1, -120, 170, 16, 0);
-      push(0, -1, -110, 110, 18, 0);
+      push(0, 0, -100, 80, 18, 0, 'delta_fan', { entryOffsetFrac: -0.55, exitOffsetFrac: 0.55 });
+      push(0, -1, -110, 150, 16, 0, 'delta_fan', { entryOffsetFrac: -0.55, exitOffsetFrac: 0.55 });
+      push(0, -1, -120, 170, 16, 0, 'delta_fan', { entryOffsetFrac: -0.55, exitOffsetFrac: 0.55 });
+      push(0, -1, -120, 170, 16, 0, 'delta_fan', { entryOffsetFrac: -0.55, exitOffsetFrac: 0.55 });
+      push(0, -1, -110, 110, 18, 0, 'delta_fan', { entryOffsetFrac: -0.55, exitOffsetFrac: 0.55 });
       break;
 
     case 'dune_sea':
-      push(0, 0, -100, 130, 16, 0);
-      push(0, 0, -130, 160, 14, 0);
-      push(0, 0, -130, 160, 14, 0);
-      push(0, 0, -110, 120, 16, 0);
+      push(0, 0, -100, 130, 16, 0, 'dune_sea', { entryOffsetFrac: -0.55, exitOffsetFrac: -0.25 });
+      push(0, 0, -130, 160, 14, 0, 'dune_sea', { entryOffsetFrac: -0.55, exitOffsetFrac: -0.25 });
+      push(0, 0, -130, 160, 14, 0, 'dune_sea', { entryOffsetFrac: -0.55, exitOffsetFrac: -0.25 });
+      push(0, 0, -110, 120, 16, 0, 'dune_sea', { entryOffsetFrac: -0.55, exitOffsetFrac: -0.25 });
       break;
 
     case 'island_split':
-      push(0, 0, -110, 100, 18, 0);
-      push(0, 0, -120, 160, 16, 0);
-      push(0, 0, -120, 160, 16, 0);
-      push(0, 0, -110, 100, 18, 0);
+      push(0, 0, -110, 100, 18, 0, 'island_split', { entryOffsetFrac: 0.5, exitOffsetFrac: -0.5 });
+      push(0, 0, -120, 160, 16, 0, 'island_split', { entryOffsetFrac: 0.5, exitOffsetFrac: -0.5 });
+      push(0, 0, -120, 160, 16, 0, 'island_split', { entryOffsetFrac: 0.5, exitOffsetFrac: -0.5 });
+      push(0, 0, -110, 100, 18, 0, 'island_split', { entryOffsetFrac: 0.5, exitOffsetFrac: -0.5 });
       break;
 
     case 'funnel_narrows':
-      push(0, 0, -100, 165, 18, 0);
-      push(0, 0, -130, 165, 18, 0);
-      push(0, 0, -130, 165, 20, 0);
-      push(0, 0, -110, 165, 22, 0);
+      push(0, 0, -100, 165, 18, 0, 'funnel_narrows', { entryOffsetFrac: -0.5, exitOffsetFrac: 0.55 });
+      push(0, 0, -130, 165, 18, 0, 'funnel_narrows', { entryOffsetFrac: -0.5, exitOffsetFrac: 0.55 });
+      push(0, 0, -130, 165, 20, 0, 'funnel_narrows', { entryOffsetFrac: -0.5, exitOffsetFrac: 0.55 });
+      push(0, 0, -110, 165, 22, 0, 'funnel_narrows', { entryOffsetFrac: -0.5, exitOffsetFrac: 0.55 });
       push(0, 0, -90, 24, 26, 0, 'normal');
       break;
 
     case 'bowl_arena':
-      push(0, 0, -100, 60, 22, 0);
-      push(0, 0, -100, 60, 22, 0);
-      push(0, 0, -100, 60, 22, 0);
-      push(0, 0, -100, 60, 22, 0);
+      push(0, 0, -125, 64, 22, 0, 'bowl_arena', { entryOffsetFrac: 0.5, exitOffsetFrac: -0.5 });
+      push(0, 0, -125, 64, 22, 0, 'bowl_arena', { entryOffsetFrac: 0.5, exitOffsetFrac: -0.5 });
+      push(0, 0, -125, 64, 22, 0, 'bowl_arena', { entryOffsetFrac: 0.5, exitOffsetFrac: -0.5 });
+      push(0, 0, -125, 64, 22, 0, 'bowl_arena', { entryOffsetFrac: 0.5, exitOffsetFrac: -0.5 });
       break;
 
     case 'pillar_slalom':
-      push(0, 0, -100, 180, 22, 0);
-      push(0, 0, -120, 200, 22, 0);
-      push(0, 0, -100, 160, 22, 0);
+      push(0, 0, -100, 180, 22, 0, 'pillar_slalom', { entryOffsetFrac: -0.45, exitOffsetFrac: 0.45 });
+      push(0, 0, -120, 200, 22, 0, 'pillar_slalom', { entryOffsetFrac: -0.45, exitOffsetFrac: 0.45 });
+      push(0, 0, -100, 160, 22, 0, 'pillar_slalom', { entryOffsetFrac: -0.45, exitOffsetFrac: 0.45 });
       break;
 
     case 'lunar_craters':
@@ -392,10 +398,10 @@ function appendTerrainSection(
 
     case 'precision_gate':
       // Wide empty opening (140m) closing sharply into a very slim (pod width + 2m = 6.2m) normal track section
-      push(0, 0, -100, 140, 26, 0);
-      push(0, 0, -110, 140, 26, 0);
-      push(0, 0, -110, 140, 26, 0);
-      push(0, 0, -90, 140, 26, 0);
+      push(0, 0, -100, 140, 26, 0, 'precision_gate', { entryOffsetFrac: -0.45, exitOffsetFrac: 0.5 });
+      push(0, 0, -110, 140, 26, 0, 'precision_gate', { entryOffsetFrac: -0.45, exitOffsetFrac: 0.5 });
+      push(0, 0, -110, 140, 26, 0, 'precision_gate', { entryOffsetFrac: -0.45, exitOffsetFrac: 0.5 });
+      push(0, 0, -90, 140, 26, 0, 'precision_gate', { entryOffsetFrac: -0.45, exitOffsetFrac: 0.5 });
       break;
 
     case 'split_terrace':
@@ -417,7 +423,8 @@ function appendTerrainSection(
       break;
 
     case 'rock_bridge_pair':
-      for (let k = 0; k < 8; k++) {
+      // 1200m span -> 6 randomized split bridge segments requiring 4-5 side changes
+      for (let k = 0; k < 12; k++) {
         push(0, 0, -100, 28, 22, 0);
       }
       break;
@@ -431,12 +438,6 @@ function appendTerrainSection(
       push(0, 0, -100, 28, 28, 0);
       break;
 
-    case 'ring_gates':
-      for (let k = 0; k < 4; k++) {
-        push(0, 0, -135, 40, 30, 0);
-      }
-      break;
-
     case 'obsidian_trench':
       push(20, 0, -95, 27, 38, -7);
       push(-20, 0, -95, 26, 40, 8);
@@ -445,13 +446,31 @@ function appendTerrainSection(
       break;
 
     case 'ion_conduit':
+      // Twice as long (~800m) sweeping electromagnetic conduit rail
       push(20, 0, -100, 34, 28, 4);
       push(30, 0, -100, 34, 28, 5);
       push(20, 0, -100, 34, 28, 4);
       push(0, 0, -100, 34, 28, 0);
+      push(-20, 0, -100, 34, 28, -4);
+      push(-30, 0, -100, 34, 28, -5);
+      push(-20, 0, -100, 34, 28, -4);
+      push(0, 0, -100, 34, 28, 0);
       break;
 
     case 'barrier_hurdle':
+      // Longer (~800m) varied barrier hurdle gauntlet (single, twin-wing center slit, island, staggered)
+      for (let k = 0; k < 8; k++) {
+        push(0, 0, -100, 36, 26, 0);
+      }
+      break;
+
+    case 'debris_field_slalom':
+      // 500m wreckage slalom forcing 5 path changes across 6 staggered wreckage gates
+      for (let k = 0; k < 5; k++) {
+        push(0, 0, -100, 34, 26, 0);
+      }
+      break;
+
     case 'thermal_stream':
     case 'kicker_rollers':
     case 'glide_valley':

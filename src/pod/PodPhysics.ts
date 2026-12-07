@@ -586,7 +586,7 @@ export class PodPhysics {
     const absSliceLatFrac =
       Math.abs(sliceLatDist) / Math.max(1, nearestSlice.canyonWidth * 0.5);
 
-    // 2. Differential Yaw & Heading
+    // 2. Differential Yaw & Heading (plus continuous crosswind weathervane torque)
     const speedFactor =
       1 / (1 + (horizSpeed / 80) * (1 - POD_CONFIG.highSpeedTurnScale));
     const diff = effRight - effLeft; // + => turns LEFT (+yaw), - => turns RIGHT (-yaw)
@@ -595,8 +595,21 @@ export class PodPhysics {
       ? POD_CONFIG.yawDampingGrounded
       : POD_CONFIG.yawDampingAirborne;
 
+    let windYawAccel = 0;
+    if (currentFeature === 'crosswind_zone' && driveEnabled) {
+      const windSpeedRamp = THREE.MathUtils.lerp(
+        0.35,
+        1.0,
+        THREE.MathUtils.clamp(horizSpeed / 28.0, 0, 1)
+      );
+      const rawGust = getCrosswindAccel(nearestSlice);
+      // Blowing right (+rawGust) turns the pod right (-yaw); blowing left (-rawGust) turns left (+yaw)
+      windYawAccel = -(rawGust / 72.0) * 1.25 * windSpeedRamp;
+    }
+
     const yawAccel =
-      diff * POD_CONFIG.baseTurnAccel * speedFactor * turnAuthority -
+      diff * POD_CONFIG.baseTurnAccel * speedFactor * turnAuthority +
+      windYawAccel -
       s.omegaYaw * yawDamp;
     s.omegaYaw += yawAccel * dt;
     s.yaw += s.omegaYaw * dt;
@@ -809,13 +822,6 @@ export class PodPhysics {
       } else if (currentFeature === 'crosswind_zone') {
         // Loosened lateral grip under hurricane-force crosswinds so players must crab into the gale
         terrainGripMult = 0.65;
-      } else if (currentFeature === 'split_grip_curve') {
-        // Inside half: glassy black ice (~441 km/h); outside half: high-grip basalt (smooth 2m seam)
-        const iceSide = nearestSlice.featSign ?? 1;
-        const iceBlend = THREE.MathUtils.clamp(0.5 + (sliceLatDist * iceSide) / 2.0, 0, 1);
-        terrainDragMult = THREE.MathUtils.lerp(1.08, 0.8, iceBlend);
-        terrainQuadDragMult = THREE.MathUtils.lerp(1.0, 0.84, iceBlend);
-        terrainGripMult = THREE.MathUtils.lerp(1.38, 0.4, iceBlend);
       } else if (currentFeature === 'thermal_stream') {
         const streamCenter = getThermalStreamCenter(
           nearestSlice.distance,
@@ -883,7 +889,7 @@ export class PodPhysics {
         terrainDragMult = 0.94;
         terrainGripMult = 1.25;
       } else if (currentFeature === 'ion_conduit') {
-        // High-speed metallic induction rail (~500 km/h + laser grip, serious inductive heat soak)
+        // High-speed metallic induction rail (~500 km/h + laser grip, no extra engine heat)
         // set inside loose powdery lunar regolith (high drag, loose drift)
         const railCenter = getIonConduitCenter(
           nearestSlice.distance,
@@ -895,11 +901,6 @@ export class PodPhysics {
         terrainDragMult = THREE.MathUtils.lerp(1.45, 0.6, onRail);
         terrainQuadDragMult = THREE.MathUtils.lerp(1.0, 0.68, onRail);
         terrainGripMult = THREE.MathUtils.lerp(0.7, 1.65, onRail);
-        if (onRail > 0.05) {
-          const soak = 22.0 * onRail * heatRateMult * dt;
-          s.heatLeft = Math.min(100, s.heatLeft + soak);
-          s.heatRight = Math.min(100, s.heatRight + soak);
-        }
       } else if (currentFeature === 'obsidian_trench') {
         terrainDragMult = 0.9;
         terrainQuadDragMult = 0.9;

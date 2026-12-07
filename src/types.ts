@@ -58,6 +58,8 @@ export type TrackFeature =
   | 'crumbling_bridge'
   | 'hazard_pit'
   | 'debris_field'
+  /** Dense wreckage slalom forcing 5 path changes across staggered turbine husks and boulders. */
+  | 'debris_field_slalom'
   | 'silt_trench'
   | 'off_camber'
   | 'whoops_section'
@@ -96,8 +98,6 @@ export type TrackFeature =
   | 'rock_bridge_pair'
   /** Low horizontal barrier wall with a launch kicker ramp to jump over it and a tight side bypass. */
   | 'barrier_hurdle'
-  /** Sweeping corner split lengthwise: glassy black ice on the inside half, high-grip basalt outside. */
-  | 'split_grip_curve'
   /** Hot radiating volcanic flat bisected by a narrow weaving shallow cooling stream. */
   | 'thermal_stream'
   /** Smooth crest launching toward a low rock overhang that wrecks pods on impact. */
@@ -110,12 +110,10 @@ export type TrackFeature =
   | 'precision_gate'
   /** Expert precision jump across a chasm directly into a cliffside cave mouth (narrow speed window). */
   | 'cave_mouth_jump'
-  /** Starlight electromagnetic conduit rail: high grip & low drag with inductive heat soak, flanked by loose regolith. */
+  /** Starlight electromagnetic conduit rail: high grip & low drag flanked by loose regolith. */
   | 'ion_conduit'
   /** Open-sky pitch-dark obsidian canyon navigated by glowing starlight edge beacons and apex veins. */
   | 'obsidian_trench'
-  /** Staggered glowing obsidian monolith ring portals (ground weaves + elevated jump-through rings). */
-  | 'ring_gates'
   /** Scarred lunar-slate plain dotted with shallow dust-filled impact craters and raised ejecta lips. */
   | 'lunar_craters';
 
@@ -141,6 +139,12 @@ export interface TrackStationDef {
   voidGapLengthM?: number;
   /** `cliff_shelf` only: which side of the shelf is the open drop (the other side is a rock wall). Default `'right'`. */
   shelfOpenSide?: 'left' | 'right';
+  /** `crosswind_zone` only: explicit wind direction (`1` = right, `-1` = left). Defaults to alternating per span. */
+  windDir?: 1 | -1;
+  /** Wide terrain elements: lateral entrance offset fraction (`-1..+1`, negative = left, positive = right). Default `0`. */
+  entryOffsetFrac?: number;
+  /** Wide terrain elements: lateral exit offset fraction (`-1..+1`, negative = left, positive = right). Default `0`. */
+  exitOffsetFrac?: number;
 }
 
 export interface MedalTimesMs {

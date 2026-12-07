@@ -52,8 +52,11 @@ export interface SampledSlice {
   /** Generic contiguous-span extent (track distance) for newer span-based features. */
   featSpanStart?: number;
   featSpanEnd?: number;
-  /** `+1/-1` side indicator (inside of bend for `split_grip_curve`, `magma_wall_bend`). */
+  /** `+1/-1` side indicator (inside of bend for `magma_wall_bend`). */
   featSign?: number;
+  /** Wide terrain elements: configurable entrance/exit lateral offset fractions (`-1..+1`). */
+  entryOffsetFrac?: number;
+  exitOffsetFrac?: number;
   /** `cave_mouth_jump`: phase along the jump (`ramp` | `gap` | `cave`) and track distance of the cave portal. */
   caveJumpPhase?: 'ramp' | 'gap' | 'cave';
   caveJumpMouthDist?: number;
@@ -261,35 +264,56 @@ const FEATURE_ALIASES: Partial<Record<TrackFeature, TrackFeature>> = {
 const RIM_ROAD_DEFAULT_BANK_DEG = 7;
 
 /**
- * Rock Bridge Pair: every 250m segment starts with a 90m merged deck (~0.85s at 396 km/h so lane
- * swaps are fair), then the void opens between two narrow spans. Most segments then break one span
- * for 72m (too long to skim even at 396 km/h); orange stripes telegraph the broken span starting
- * near the beginning of the merged deck (~150m of advance warning).
+ * Rock Bridge Pair: every 190m segment starts with a 74m merged stone viaduct deck (~0.68s at
+ * 396 km/h so lane swaps are crisp and fair), then splits around a central chasm and breaks one
+ * span for 64m. Each span uses a seeded randomized sequence that forces 4-5+ side changes so
+ * drivers must actively read the live warning beacons and weave across the bridge.
  */
-const ROCK_PAIR_SEG_M = 250;
-const ROCK_PAIR_MERGED_M = 90;
-const ROCK_PAIR_HOLE_START_M = 158;
-const ROCK_PAIR_HOLE_END_M = 230;
-const ROCK_PAIR_WARN_START_M = 8;
+const ROCK_PAIR_SEG_M = 190;
+const ROCK_PAIR_MERGED_M = 74;
+const ROCK_PAIR_HOLE_START_M = 114;
+const ROCK_PAIR_HOLE_END_M = 178;
+const ROCK_PAIR_WARN_START_M = 6;
 
-function rockPairState(slice: SampledSlice, d: number, halfW: number): { missing: boolean; warn: boolean } {
+function rockPairBrokenSide(spanSeed: number, seg: number): -1 | 1 {
+  // Deterministic pseudo-random side per segment that guarantees frequent, unpredictable side swaps
+  // (at least 4 swaps across 6 segments, with occasional same-side fakeouts so players must read warnings).
+  let side: -1 | 1 = hash2D(spanSeed, 31) < 0.5 ? -1 : 1;
+  let sameRun = 0;
+  for (let s = 1; s <= seg; s++) {
+    const r = hash2D(spanSeed * 13 + s * 7, 53);
+    const shouldSwap = sameRun >= 1 ? true : r < 0.78;
+    if (shouldSwap) {
+      side = side === 1 ? -1 : 1;
+      sameRun = 0;
+    } else {
+      sameRun++;
+    }
+  }
+  return side;
+}
+
+function rockPairState(slice: SampledSlice, d: number, halfW: number): { missing: boolean; warn: boolean; brokenSide: -1 | 1; inSplit: boolean } {
   const d0 = slice.featSpanStart ?? slice.distance;
   const d1 = slice.featSpanEnd ?? slice.distance;
   const x = slice.distance - d0;
-  const edge = x < 30 || d1 - slice.distance < 30;
-  const seg = Math.floor(x / ROCK_PAIR_SEG_M);
+  const edge = x < 28 || d1 - slice.distance < 28;
+  const seg = Math.max(0, Math.floor(x / ROCK_PAIR_SEG_M));
   const local = x - seg * ROCK_PAIR_SEG_M;
+  const spanSeed = Math.round(d0 * 0.13) + 17;
+  const holeSide = rockPairBrokenSide(spanSeed, seg);
   const gapHalf = halfW * 0.24;
+  const inSplit = !(edge || local < ROCK_PAIR_MERGED_M);
   if (Math.abs(d) < gapHalf) {
-    return { missing: !(edge || local < ROCK_PAIR_MERGED_M), warn: false };
+    return { missing: inSplit, warn: false, brokenSide: holeSide, inSplit };
   }
-  if (edge) return { missing: false, warn: false };
-  const r = hash2D(seg, 7);
-  const holeSide = r < 0.4 ? -1 : r > 0.6 ? 1 : 0;
-  if (holeSide === 0 || Math.sign(d) !== holeSide) return { missing: false, warn: false };
+  if (edge) return { missing: false, warn: false, brokenSide: holeSide, inSplit: false };
+  if (Math.sign(d) !== holeSide) return { missing: false, warn: false, brokenSide: holeSide, inSplit };
   return {
     missing: local >= ROCK_PAIR_HOLE_START_M && local < ROCK_PAIR_HOLE_END_M,
     warn: local >= ROCK_PAIR_WARN_START_M && local < ROCK_PAIR_HOLE_START_M,
+    brokenSide: holeSide,
+    inSplit,
   };
 }
 
@@ -321,15 +345,15 @@ export function isWideOpenFeature(f: TrackFeature): f is WideOpenFeature {
   );
 }
 
-/** Bowl Arena: clear hard-packed banked rim lane between the elongated oval bowl and the arena wall. */
-const BOWL_RIM_LANE_M = 28;
-const BOWL_DEPTH_M = 7;
+/** Bowl Arena: massive sunken oval slalom bowl flanked by tight banked rim bypass lanes. */
+const BOWL_RIM_LANE_M = 11.5;
+const BOWL_DEPTH_M = 10;
 export function bowlArenaRadius(spanLen: number): number {
-  return Math.max(30, Math.min(84, spanLen * 0.34));
+  return Math.max(42, Math.min(130, spanLen * 0.44));
 }
 function bowlArenaSemiAxes(spanLen: number): { rx: number; rz: number } {
   const r = bowlArenaRadius(spanLen);
-  return { rx: Math.min(spanLen * 0.26, r * 0.92), rz: Math.min(38, Math.max(24, spanLen * 0.115)) };
+  return { rx: Math.min(spanLen * 0.36, r * 0.96), rz: Math.min(64, Math.max(42, spanLen * 0.18)) };
 }
 
 /** Delta Fan: 5 low banks split the floor into 6 channels; firm/wet channels swap every segment. */
@@ -719,6 +743,8 @@ export class TrackBuilder {
     this.isLoop = Boolean(map.isLoop);
     const curvePoints = map.stations.map((s) => new THREE.Vector3(...s.pos));
     const curve = new THREE.CatmullRomCurve3(curvePoints, this.isLoop, 'catmullrom', 0.35);
+    // High arc-length LUT resolution so feature & checkpoint alignment stays sub-meter accurate on long tracks
+    curve.arcLengthDivisions = Math.max(400, map.stations.length * 12);
 
     const approxLen = curve.getLength();
     const stepM = approxLen > 6000 ? 4.8 : 4.0;
@@ -735,7 +761,10 @@ export class TrackBuilder {
       const horizTan = new THREE.Vector3(tangent.x, 0, tangent.z).normalize();
       const right = new THREE.Vector3(-horizTan.z, 0, horizTan.x).normalize();
 
-      const stationProps = this.interpolateStationProps(map.stations, u);
+      // Map arc-length fraction uSample back to uniform spline parameter tCurve so station features
+      // never drift off their intended geometry on tracks with variable station spacing (e.g. Starlight).
+      const tCurve = curve.getUtoTmapping(uSample, uSample * approxLen);
+      const stationProps = this.interpolateStationProps(map.stations, tCurve);
 
       this.slices.push({
         distance: u * approxLen,
@@ -748,6 +777,9 @@ export class TrackBuilder {
         feature: FEATURE_ALIASES[stationProps.feature] ?? stationProps.feature,
         ...(FEATURE_ALIASES[stationProps.feature] ? { variant: stationProps.feature } : {}),
         voidGapLengthM: stationProps.voidGapLengthM,
+        ...(stationProps.windDir !== undefined ? { windDir: stationProps.windDir } : {}),
+        ...(stationProps.entryOffsetFrac !== undefined ? { entryOffsetFrac: stationProps.entryOffsetFrac } : {}),
+        ...(stationProps.exitOffsetFrac !== undefined ? { exitOffsetFrac: stationProps.exitOffsetFrac } : {}),
         ...(stationProps.feature === 'cliff_shelf'
           ? { shelfOpenSign: stationProps.shelfOpenSide === 'left' ? -1 : 1 }
           : {}),
@@ -1963,10 +1995,11 @@ export class TrackBuilder {
         const start = i;
         while (i < this.slices.length && this.slices[i].feature === 'crosswind_zone') i++;
         const end = i - 1;
-        const dir = windSpanIdx % 2 === 0 ? 1 : -1;
+        const explicitDir = this.slices[start].windDir;
+        const dir = explicitDir !== undefined ? Math.sign(explicitDir) || 1 : windSpanIdx % 2 === 0 ? 1 : -1;
         windSpanIdx++;
         for (let k = start; k <= end; k++) {
-          this.slices[k].windDir = dir;
+          this.slices[k].windDir = this.slices[k].windDir ?? dir;
         }
       } else if (
         feat === 'compression_dip' ||
@@ -1976,15 +2009,14 @@ export class TrackBuilder {
         feat === 'gully_dropin' ||
         feat === 'overhang_gate' ||
         feat === 'barrier_hurdle' ||
-        feat === 'split_grip_curve' ||
         feat === 'thermal_stream' ||
         feat === 'magma_wall_bend' ||
         feat === 'chicane_apron' ||
         feat === 'precision_gate' ||
+        feat === 'pillar_slalom' ||
         feat === 'cave_mouth_jump' ||
         feat === 'ion_conduit' ||
         feat === 'obsidian_trench' ||
-        feat === 'ring_gates' ||
         feat === 'lunar_craters'
       ) {
         const start = i;
@@ -1994,7 +2026,7 @@ export class TrackBuilder {
         const d1 = this.slices[end].distance;
         const len = Math.max(1, d1 - d0);
         let turnSign = 1;
-        if (feat === 'split_grip_curve' || feat === 'magma_wall_bend') {
+        if (feat === 'magma_wall_bend') {
           let turn = 0;
           for (let k = start; k < end; k++) {
             const a = this.slices[k];
@@ -2006,6 +2038,13 @@ export class TrackBuilder {
         const overhangCrestLen = Math.min(OVERHANG_CREST_MAX_LEN_M, len * 0.48);
         const precisionSlimStart = Math.max(d0 + PRECISION_GATE_CLOSE_LEN_M + 20, d1 - PRECISION_GATE_SLIM_LEN_M);
         const precisionCloseStart = precisionSlimStart - PRECISION_GATE_CLOSE_LEN_M;
+        const entryOff = THREE.MathUtils.clamp(this.slices[start].entryOffsetFrac ?? 0, -0.85, 0.85);
+        const exitOff = THREE.MathUtils.clamp(this.slices[start].exitOffsetFrac ?? 0, -0.85, 0.85);
+        const refNarrowW = Math.min(
+          36,
+          start > 0 ? this.slices[start - 1].canyonWidth : 30,
+          end + 1 < this.slices.length ? this.slices[end + 1].canyonWidth : 30
+        );
         for (let k = start; k <= end; k++) {
           const sl = this.slices[k];
           const x = sl.distance - d0;
@@ -2055,6 +2094,17 @@ export class TrackBuilder {
               const t = smooth01((sl.distance - precisionCloseStart) / PRECISION_GATE_CLOSE_LEN_M);
               sl.canyonWidth = lerp(sl.canyonWidth, Math.min(sl.canyonWidth, slimW), t);
             }
+            if (entryOff !== 0 || exitOff !== 0) {
+              const offFrac = lerp(entryOff, exitOff, smooth01(p));
+              const extraHalf = Math.max(0, (sl.canyonWidth - slimW) * 0.5);
+              sl.center.addScaledVector(sl.right, -offFrac * extraHalf);
+            }
+          } else if (feat === 'pillar_slalom') {
+            if (entryOff !== 0 || exitOff !== 0) {
+              const offFrac = lerp(entryOff, exitOff, smooth01(p));
+              const extraHalf = Math.max(0, (sl.canyonWidth - refNarrowW) * 0.5);
+              sl.center.addScaledVector(sl.right, -offFrac * extraHalf);
+            }
           } else if (feat === 'gully_dropin') {
             // Sharp 10m drop-in, flat narrow 18m trench floor, then a long smooth climb out
             const depth = 10;
@@ -2073,7 +2123,7 @@ export class TrackBuilder {
             } else {
               sl.stepOffset = 0;
             }
-          } else if (feat === 'split_grip_curve' || feat === 'magma_wall_bend') {
+          } else if (feat === 'magma_wall_bend') {
             sl.featSign = turnSign;
           } else if (feat === 'cave_mouth_jump') {
             const rampEnd = CAVE_JUMP_RAMP_START_M + CAVE_JUMP_RAMP_LEN_M;
@@ -2128,21 +2178,34 @@ export class TrackBuilder {
         const d1 = this.slices[end].distance;
         const len = Math.max(1, d1 - d0);
         const { rz: bowlRz } = bowlArenaSemiAxes(len);
+        const entryOff = THREE.MathUtils.clamp(this.slices[start].entryOffsetFrac ?? 0, -0.85, 0.85);
+        const exitOff = THREE.MathUtils.clamp(this.slices[start].exitOffsetFrac ?? 0, -0.85, 0.85);
+        const refNarrowW = Math.min(
+          36,
+          start > 0 ? this.slices[start - 1].canyonWidth : 30,
+          end + 1 < this.slices.length ? this.slices[end + 1].canyonWidth : 30
+        );
         for (let k = start; k <= end; k++) {
           const sl = this.slices[k];
           const x = sl.distance - d0;
+          const p = x / len;
           sl.featSpanStart = d0;
           sl.featSpanEnd = d1;
           if (feat === 'bowl_arena') {
-            // Smoothly flared oval arena (zero entry/exit wall angle) so the outer rim lane is flat-out
+            // Smoothly flared oval arena around the expanded sunken bowl with tight outer rim lanes
             const a = x - len * 0.5;
             const uBell = Math.min(1, Math.abs(a) / Math.max(1, len * 0.5));
             const flare = 0.5 * (1 + Math.cos(Math.PI * uBell));
-            const baseHalf = sl.canyonWidth * 0.5;
+            const baseHalf = Math.min(sl.canyonWidth * 0.5, refNarrowW * 0.5 + 8);
             const peakHalf = Math.max(baseHalf, bowlRz + BOWL_RIM_LANE_M);
             sl.canyonWidth = lerp(baseHalf, peakHalf, flare) * 2;
           } else if (feat === 'funnel_narrows') {
-            sl.canyonWidth = funnelWidth(sl.canyonWidth, x / len);
+            sl.canyonWidth = funnelWidth(sl.canyonWidth, p);
+          }
+          if (entryOff !== 0 || exitOff !== 0) {
+            const offFrac = lerp(entryOff, exitOff, smooth01(p));
+            const extraHalf = Math.max(0, (sl.canyonWidth - refNarrowW) * 0.5);
+            sl.center.addScaledVector(sl.right, -offFrac * extraHalf);
           }
         }
         if (feat === 'funnel_narrows') {
@@ -2211,6 +2274,9 @@ export class TrackBuilder {
     feature: TrackFeature;
     voidGapLengthM?: number;
     shelfOpenSide?: 'left' | 'right';
+    windDir?: 1 | -1;
+    entryOffsetFrac?: number;
+    exitOffsetFrac?: number;
   } {
     if (this.isLoop) {
       const n = stations.length;
@@ -2229,6 +2295,9 @@ export class TrackBuilder {
         feature: active.feature ?? 'normal',
         voidGapLengthM: active.voidGapLengthM,
         shelfOpenSide: active.shelfOpenSide,
+        windDir: active.windDir,
+        entryOffsetFrac: active.entryOffsetFrac,
+        exitOffsetFrac: active.exitOffsetFrac,
       };
     }
 
@@ -2247,6 +2316,9 @@ export class TrackBuilder {
       feature: active.feature ?? 'normal',
       voidGapLengthM: active.voidGapLengthM,
       shelfOpenSide: active.shelfOpenSide,
+      windDir: active.windDir,
+      entryOffsetFrac: active.entryOffsetFrac,
+      exitOffsetFrac: active.exitOffsetFrac,
     };
   }
 
@@ -2259,21 +2331,22 @@ export class TrackBuilder {
     if (this.isLoop) {
       stations.forEach((st, idx) => {
         if (idx === 0 || !st.checkpoint) return;
-        const u = idx / stations.length;
-        const pos = curve.getPointAt(u);
-        const tangent = curve.getTangentAt(u).normalize();
+        const tStation = idx / stations.length;
+        const pos = curve.getPoint(tStation);
+        const tangent = curve.getTangent(tStation).normalize();
+        const nearSlice = this.slices[this.findNearestSliceIndex(pos.x, pos.z, pos.y)];
         this.checkpoints.push({
           index: cpIdx++,
           position: pos,
           tangent,
           canyonWidth: st.canyonWidth,
-          distance: u * totalLen,
+          distance: nearSlice.distance,
           isFinish: false,
         });
       });
 
-      const fPos = curve.getPointAt(0);
-      const fTan = curve.getTangentAt(0).normalize();
+      const fPos = curve.getPoint(0);
+      const fTan = curve.getTangent(0).normalize();
       this.checkpoints.push({
         index: cpIdx,
         position: fPos,
@@ -2287,9 +2360,10 @@ export class TrackBuilder {
 
     stations.forEach((st, idx) => {
       if (!st.checkpoint) return;
-      const u = idx / (stations.length - 1);
-      const pos = curve.getPointAt(u);
-      const tangent = curve.getTangentAt(u).normalize();
+      const tStation = idx / (stations.length - 1);
+      const pos = curve.getPoint(tStation);
+      const tangent = curve.getTangent(tStation).normalize();
+      const nearSlice = this.slices[this.findNearestSliceIndex(pos.x, pos.z, pos.y)];
       let cpName = st.checkpointName;
       let cpFeature: TrackFeature | undefined;
       for (let k = idx + 1; k < stations.length; k++) {
@@ -2307,7 +2381,7 @@ export class TrackBuilder {
         position: pos,
         tangent,
         canyonWidth: st.canyonWidth,
-        distance: u * totalLen,
+        distance: nearSlice.distance,
         isFinish: false,
         name: cpName,
         feature: cpFeature,
@@ -2315,15 +2389,16 @@ export class TrackBuilder {
     });
 
     // Finish gate near last station
-    const finishU = (stations.length - 1.5) / (stations.length - 1);
-    const fPos = curve.getPointAt(finishU);
-    const fTan = curve.getTangentAt(finishU).normalize();
+    const finishT = (stations.length - 1.5) / (stations.length - 1);
+    const fPos = curve.getPoint(finishT);
+    const fTan = curve.getTangent(finishT).normalize();
+    const nearFinish = this.slices[this.findNearestSliceIndex(fPos.x, fPos.z, fPos.y)];
     this.checkpoints.push({
       index: cpIdx,
       position: fPos,
       tangent: fTan,
       canyonWidth: stations[stations.length - 1].canyonWidth,
-      distance: finishU * totalLen,
+      distance: nearFinish.distance,
       isFinish: true,
     });
   }
@@ -2660,17 +2735,6 @@ export class TrackBuilder {
             wy += uFloor * uFloor * 0.5 + bank;
             tmpCol.copy(colBlackIce).lerp(colBlackIceSheen, 0.12);
             if (uFloor > 0.84) tmpCol.lerp(colDirtEdge, smooth01((uFloor - 0.84) / 0.16));
-          } else if (s.feature === 'split_grip_curve') {
-            // Inside half of bend: glassy black ice; outside half: high-grip dark basalt
-            const iceSide = s.featSign ?? 1;
-            const onIce = d * iceSide > 0;
-            wy += uFloor * uFloor * 0.5 + bank + (onIce ? 0 : noise * 0.16);
-            if (onIce) {
-              tmpCol.copy(colBlackIce).lerp(colBlackIceSheen, 0.12);
-              if (uFloor > 0.86) tmpCol.lerp(colDirtEdge, smooth01((uFloor - 0.86) / 0.14));
-            } else {
-              tmpCol.copy(colGroove).lerp(colHazardLedge, 0.38).lerp(colTerra, uFloor * 0.28);
-            }
           } else if (s.feature === 'thermal_stream') {
             // Scorched dark volcanic basalt bisected by a smooth wet riverbed (animated water & magma overlays sit on top)
             const streamC = getThermalStreamCenter(s.distance, halfW);
@@ -2717,10 +2781,10 @@ export class TrackBuilder {
             // Sleek dark volcanic-glass canyon floor (glossy obsidian surface & glowing edge strips sit on top)
             wy += uFloor * uFloor * 0.55 + bank + noise * 0.06;
             tmpCol.copy(colTerra).lerp(colBlackIce, 0.35);
-          } else if (s.feature === 'ring_gates') {
-            // Clean dark lunar slate floor (crisp inlaid gate guide ticks are placed with the monoliths)
-            wy += uFloor * uFloor * 0.42 + bank + noise * 0.08;
-            tmpCol.copy(colGroove).lerp(colShaleSlick, 0.32 + uFloor * 0.22);
+          } else if (s.feature === 'debris_field_slalom') {
+            // Scorched wreckage slalom bed
+            wy += uFloor * uFloor * 1.15 + bank + noise * 0.24;
+            tmpCol.copy(colGroove).lerp(colDirtEdge, 0.45).lerp(colScreeDark, 0.28);
           } else if (s.feature === 'lunar_craters') {
             // Impact-scarred plain: shallow powdery bowls, hard-packed ejecta rims, smooth slate ridges
             const crater = getLunarCraterSample(
@@ -4788,8 +4852,8 @@ export class TrackBuilder {
     this.buildPillarSlalomProps();
     this.buildHalfRockBarriers();
     this.buildWideOpenProps();
+    this.buildRockBridgePairVisuals();
     this.buildBarrierHurdles();
-    this.buildRingGates();
     this.buildDebrisFields();
   }
 
@@ -5258,14 +5322,10 @@ export class TrackBuilder {
   }
 
   /**
-   * Glassy Black Ice overlays (`ice_sheet`, `split_grip_curve` inside half, `ice_bridge`),
-   * plus high-grip dressed outer basalt & crisp center seam on `split_grip_curve`.
+   * Glassy Black Ice overlays (`ice_sheet` and `ice_bridge`).
    */
   private buildBlackIceOverlays(): void {
     const iceOut = this.createOverlayBuilder();
-    const basaltOut = this.createOverlayBuilder();
-    const seamOut = this.createOverlayBuilder();
-    const pal = BIOME_PALETTES[this.biome];
 
     // 1. Full Black Ice Sheets
     for (const [start, end] of this.collectFeatureSpans((s) => s.feature === 'ice_sheet')) {
@@ -5301,49 +5361,6 @@ export class TrackBuilder {
       });
     }
 
-    // 3. Split-Grip Curve: glassy ice inside half + dark high-grip basalt outside half + crisp divider
-    for (const [start, end] of this.collectFeatureSpans((s) => s.feature === 'split_grip_curve')) {
-      const iceSide = this.slices[start].featSign ?? 1;
-      this.appendConformingStrip(iceOut, start, end, 6, (s, r, rows) => {
-        const halfW = s.canyonWidth * 0.5;
-        const spanFade = Math.min(smooth01(r / 2.5), smooth01((rows - 1 - r) / 2.5));
-        return {
-          dLeft: iceSide > 0 ? 0.1 : -halfW * 0.95,
-          dRight: iceSide > 0 ? halfW * 0.95 : -0.1,
-          lift: 0.08,
-          uvScale: 12,
-          spanAlpha: spanFade,
-          edgeFeatherLeft: iceSide > 0 ? 0.02 : 0.14,
-          edgeFeatherRight: iceSide > 0 ? 0.14 : 0.02,
-        };
-      });
-
-      this.appendConformingStrip(basaltOut, start, end, 6, (s, r, rows) => {
-        const halfW = s.canyonWidth * 0.5;
-        const spanFade = Math.min(smooth01(r / 2.5), smooth01((rows - 1 - r) / 2.5));
-        return {
-          dLeft: iceSide > 0 ? -halfW * 0.95 : 0.1,
-          dRight: iceSide > 0 ? -0.1 : halfW * 0.95,
-          lift: 0.07,
-          uvScale: 9,
-          spanAlpha: spanFade,
-          edgeFeatherLeft: iceSide > 0 ? 0.14 : 0.02,
-          edgeFeatherRight: iceSide > 0 ? 0.02 : 0.14,
-        };
-      });
-
-      this.appendConformingStrip(seamOut, start, end, 2, (_s, r, rows) => {
-        const spanFade = Math.min(smooth01(r / 2.0), smooth01((rows - 1 - r) / 2.0));
-        return {
-          dLeft: -0.42,
-          dRight: 0.42,
-          lift: 0.12,
-          uvMode: 'normalized',
-          spanAlpha: spanFade,
-        };
-      });
-    }
-
     if (iceOut.indices.length > 0) {
       const iceTex = getBlackIceTextures();
       const iceMat = this.trackMat(
@@ -5365,35 +5382,6 @@ export class TrackBuilder {
         })
       );
       this.finalizeOverlayMesh(iceOut, iceMat, true, 1);
-    }
-
-    if (basaltOut.indices.length > 0) {
-      const ribTex = getRacingRibbonTextures();
-      const basaltColor = new THREE.Color(pal.groove).lerp(new THREE.Color(TRACK_FEATURE_COLORS.hazardLedge), 0.45);
-      const basaltMat = this.trackMat(
-        new THREE.MeshStandardMaterial({
-          color: basaltColor,
-          vertexColors: true,
-          map: ribTex.map,
-          roughnessMap: ribTex.roughnessMap,
-          bumpMap: ribTex.bumpMap,
-          bumpScale: 0.36,
-          roughness: 0.72,
-          metalness: 0.1,
-          transparent: true,
-          depthWrite: false,
-          polygonOffset: true,
-          polygonOffsetFactor: -2,
-          polygonOffsetUnits: -4,
-        })
-      );
-      this.finalizeOverlayMesh(basaltOut, basaltMat, true, 1);
-    }
-
-    if (seamOut.indices.length > 0) {
-      const seamLight = new THREE.Color(pal.rim).lerp(new THREE.Color(0xcbd5e1), 0.45);
-      const seamMat = this.createPaintedKerbMaterial(pal.accentEmissive, seamLight.getHex(), 8.0);
-      this.finalizeOverlayMesh(seamOut, seamMat, false, 2);
     }
   }
 
@@ -6273,8 +6261,6 @@ export class TrackBuilder {
         if (s.caveJumpPhase === 'ramp' && this.slices[i + 1].caveJumpPhase === 'gap') {
           pushFloorBar(s, 0, halfW * 1.4, 1.15, lipBarMatrices);
         }
-      } else if (s.feature === 'ring_gates' && i % 4 === 0) {
-        pushFloorBar(s, 0, 0.55, 3.2, accentBarMatrices);
       }
     }
 
@@ -6549,15 +6535,15 @@ export class TrackBuilder {
         this.buildSlalomField(start, end, {
           seed: 7,
           rowSpacing: 34,
-          periodMin: 46,
-          periodMax: 54,
+          periodMin: 44,
+          periodMax: 52,
           gap: 15,
           boulderR: 5.5,
           edgeMargin: 4,
-          firstRow: len * 0.5 - rx * 0.82,
-          lastRowFromEnd: len * 0.5 - rx * 0.82,
-          accept: (a, d) => Math.hypot(a / rx, d / rz) < 0.84,
-          bigBoulderChance: 0.12,
+          firstRow: len * 0.5 - rx * 0.86,
+          lastRowFromEnd: len * 0.5 - rx * 0.86,
+          accept: (a, d) => Math.hypot(a / rx, d / rz) < 0.88,
+          bigBoulderChance: 0.14,
         });
       } else if (feat === 'island_split') {
         // Rock skirt along both cliff sides of the mesa (solid to pods in the side lanes,
@@ -6582,6 +6568,29 @@ export class TrackBuilder {
             this.pushBoulder(new THREE.Vector3(wx, laneP.y, wz), 3.6, height, seed, pal.terra);
             this.registerObstacle({ x: wx, y: laneP.y, z: wz, radius: 3.0, height });
           }
+        }
+
+        // Staggered rock spires on top of the mesa plateau so taking the high route demands crisp slalom dodging
+        const topRocks: Array<[number, number, number]> = [
+          [-0.22, -0.34, 4.4],
+          [0.02, 0.32, 4.6],
+          [0.28, -0.28, 4.3],
+          [0.54, 0.18, 4.0],
+        ];
+        for (let idx = 0; idx < topRocks.length; idx++) {
+          const [aFrac, dFrac, rad] = topRocks[idx];
+          const a = aFrac * la;
+          const tk = this.sliceIndexAtDistance(d0 + len * 0.5 + a, start);
+          const s = this.slices[tk];
+          const halfW = s.canyonWidth * 0.5;
+          const iw = islandHalfWidth(a, len, halfW);
+          const topH = islandTopHeight(a, len);
+          if (iw < 11 || topH < ISLAND_HEIGHT_M * 0.65) continue;
+          const d = THREE.MathUtils.clamp(dFrac * (iw - 4.5), -(iw - 6.0), iw - 6.0);
+          const pt = this.groundPointOnSlice(s, d);
+          const height = 8.5 + hash2D(idx * 17, tk) * 3.5;
+          this.pushBoulder(pt, rad, height, 401 + idx * 31, pal.terra);
+          this.registerObstacle({ x: pt.x, y: pt.y, z: pt.z, radius: rad * 0.92, height });
         }
       } else if (feat === 'funnel_narrows') {
         // Stone gate where the funnel closes, plus boulders that punish a late, central approach
@@ -6627,15 +6636,80 @@ export class TrackBuilder {
   }
 
   /**
-   * Barrier Hurdle: places low horizontal blast/rock walls (4.6m tall) across ~70% of the canyon,
-   * paired with a launch kicker ramp ~32m ahead so fast pods jump cleanly over the wall while a
-   * tight wall-side bypass lets slow or damaged pods steer around.
+   * Barrier Hurdle: extended multi-archetype gauntlet pairing jumpable fortified walls (with
+   * terrain-formed launch ramps) and tight skill bypass slits across 5 distinct patterns:
+   * left bypass, twin-wing center slit, right bypass, tall center-island wall (dual outer slits),
+   * and staggered chicane-guarded bypass.
    */
   private buildBarrierHurdles(): void {
     const pal = BIOME_PALETTES[this.biome];
     const wallBodyMatrices: THREE.Matrix4[] = [];
     const wallSteelMatrices: THREE.Matrix4[] = [];
     const wallCapMatrices: THREE.Matrix4[] = [];
+
+    const placeWallSegment = (
+      hSlice: SampledSlice,
+      dStart: number,
+      dEnd: number,
+      wallH: number,
+      pilasterSides: Array<'start' | 'end'>
+    ): void => {
+      const barrierLen = dEnd - dStart;
+      if (barrierLen < 3.0) return;
+      const barrierMid = (dStart + dEnd) * 0.5;
+      const yaw = Math.atan2(-hSlice.tangent.x, -hSlice.tangent.z);
+
+      const blockCount = Math.max(2, Math.round(barrierLen / 6.0));
+      const blockW = barrierLen / blockCount;
+      for (let b = 0; b < blockCount; b++) {
+        const bd = dStart + (b + 0.5) * blockW;
+        const bPt = this.groundPointOnSlice(hSlice, bd);
+        this.dummyObj.position.set(bPt.x, bPt.y + wallH * 0.44, bPt.z);
+        this.dummyObj.rotation.order = 'YXZ';
+        this.dummyObj.rotation.set(0, yaw, 0);
+        this.dummyObj.scale.set(blockW - 0.14, wallH * 0.88, 2.95);
+        this.dummyObj.updateMatrix();
+        wallBodyMatrices.push(this.dummyObj.matrix.clone());
+      }
+
+      const midPt = this.groundPointOnSlice(hSlice, barrierMid);
+      this.dummyObj.position.set(midPt.x, midPt.y + wallH - 0.42, midPt.z);
+      this.dummyObj.rotation.order = 'YXZ';
+      this.dummyObj.rotation.set(0, yaw, 0);
+      this.dummyObj.scale.set(barrierLen + 0.35, 0.5, 3.25);
+      this.dummyObj.updateMatrix();
+      wallSteelMatrices.push(this.dummyObj.matrix.clone());
+
+      for (const pSide of pilasterSides) {
+        const openEndD = pSide === 'start' ? dStart : dEnd;
+        const pilPt = this.groundPointOnSlice(hSlice, openEndD);
+        this.dummyObj.position.set(pilPt.x, pilPt.y + wallH * 0.52, pilPt.z);
+        this.dummyObj.rotation.set(0, yaw, 0);
+        this.dummyObj.scale.set(1.15, wallH * 1.04, 3.55);
+        this.dummyObj.updateMatrix();
+        wallSteelMatrices.push(this.dummyObj.matrix.clone());
+      }
+
+      this.dummyObj.position.set(midPt.x, midPt.y + wallH - 0.14, midPt.z);
+      this.dummyObj.rotation.set(0, yaw, 0);
+      this.dummyObj.scale.set(barrierLen - 0.4, 0.24, 3.36);
+      this.dummyObj.updateMatrix();
+      wallCapMatrices.push(this.dummyObj.matrix.clone());
+
+      const step = 2.8;
+      const count = Math.max(2, Math.ceil(barrierLen / step));
+      for (let m = 0; m < count; m++) {
+        const dd = dStart + ((m + 0.5) / count) * barrierLen;
+        const pt = this.groundPointOnSlice(hSlice, dd);
+        this.registerObstacle({
+          x: pt.x,
+          y: pt.y,
+          z: pt.z,
+          radius: 2.0,
+          height: wallH,
+        });
+      }
+    };
 
     let i = 0;
     while (i < this.slices.length) {
@@ -6651,10 +6725,10 @@ export class TrackBuilder {
       if (len < 110) continue;
 
       const hurdleOffsets: number[] = [];
-      if (len < 230) {
+      if (len < 220) {
         hurdleOffsets.push(len * 0.62);
       } else {
-        for (let x = 110; x <= len - 55; x += 160) {
+        for (let x = 95; x <= len - 55; x += 138) {
           hurdleOffsets.push(x);
         }
       }
@@ -6664,72 +6738,56 @@ export class TrackBuilder {
         const hSliceIdx = this.sliceIndexAtDistance(hd, start);
         const hSlice = this.slices[hSliceIdx];
         const halfW = hSlice.canyonWidth * 0.5;
-        const bypassSide = hIdx % 2 === 0 ? -1 : 1;
-        const bypassWidth = Math.min(10.5, Math.max(8.5, hSlice.canyonWidth * 0.3));
-        const dStart = bypassSide < 0 ? -halfW + bypassWidth : -halfW;
-        const dEnd = bypassSide < 0 ? halfW : halfW - bypassWidth;
-        const barrierLen = dEnd - dStart;
-        const barrierMid = (dStart + dEnd) * 0.5;
-        const yaw = Math.atan2(-hSlice.tangent.x, -hSlice.tangent.z);
-
-        // Fortified carved-stone masonry blast wall (segmented blocks for crisp tiling UVs)
-        const blockCount = Math.max(2, Math.round(barrierLen / 6.5));
-        const blockW = barrierLen / blockCount;
-        for (let b = 0; b < blockCount; b++) {
-          const bd = dStart + (b + 0.5) * blockW;
-          const bPt = this.groundPointOnSlice(hSlice, bd);
-          this.dummyObj.position.set(bPt.x, bPt.y + BARRIER_HURDLE_HEIGHT_M * 0.44, bPt.z);
-          this.dummyObj.rotation.order = 'YXZ';
-          this.dummyObj.rotation.set(0, yaw, 0);
-          this.dummyObj.scale.set(blockW - 0.16, BARRIER_HURDLE_HEIGHT_M * 0.88, 2.95);
-          this.dummyObj.updateMatrix();
-          wallBodyMatrices.push(this.dummyObj.matrix.clone());
-        }
-
-        // Dark brushed-steel coping rail & end buttress pilasters
-        const midPt = this.groundPointOnSlice(hSlice, barrierMid);
-        this.dummyObj.position.set(midPt.x, midPt.y + BARRIER_HURDLE_HEIGHT_M - 0.42, midPt.z);
-        this.dummyObj.rotation.order = 'YXZ';
-        this.dummyObj.rotation.set(0, yaw, 0);
-        this.dummyObj.scale.set(barrierLen + 0.35, 0.5, 3.25);
-        this.dummyObj.updateMatrix();
-        wallSteelMatrices.push(this.dummyObj.matrix.clone());
-
-        const openEndD = bypassSide < 0 ? dStart : dEnd;
-        const pilPt = this.groundPointOnSlice(hSlice, openEndD);
-        this.dummyObj.position.set(pilPt.x, pilPt.y + BARRIER_HURDLE_HEIGHT_M * 0.52, pilPt.z);
-        this.dummyObj.rotation.set(0, yaw, 0);
-        this.dummyObj.scale.set(1.15, BARRIER_HURDLE_HEIGHT_M * 1.04, 3.55);
-        this.dummyObj.updateMatrix();
-        wallSteelMatrices.push(this.dummyObj.matrix.clone());
-
-        // Sleek inlaid amber clearance light rail along the upper bevel
-        this.dummyObj.position.set(midPt.x, midPt.y + BARRIER_HURDLE_HEIGHT_M - 0.14, midPt.z);
-        this.dummyObj.rotation.set(0, yaw, 0);
-        this.dummyObj.scale.set(barrierLen - 0.4, 0.24, 3.36);
-        this.dummyObj.updateMatrix();
-        wallCapMatrices.push(this.dummyObj.matrix.clone());
-
-        // Overlapping low circular obstacles so ground pods collide while jumping pods clear over
-        const step = 3.0;
-        const count = Math.max(2, Math.ceil(barrierLen / step));
-        for (let m = 0; m < count; m++) {
-          const dd = dStart + ((m + 0.5) / count) * barrierLen;
-          const pt = this.groundPointOnSlice(hSlice, dd);
-          this.registerObstacle({
-            x: pt.x,
-            y: pt.y,
-            z: pt.z,
-            radius: 2.0,
-            height: BARRIER_HURDLE_HEIGHT_M,
-          });
-        }
-
-        // Launch kicker ramp ~32m ahead (24m long, ends 20m before wall, 3.6m lip -> clears ~7.8m)
         const rampSliceIdx = this.sliceIndexAtDistance(Math.max(d0 + 20, hd - 32), start);
         const rampSlice = this.slices[rampSliceIdx];
-        const rampW = Math.min(14, barrierLen * 0.62);
-        this.addLaunchRamp(rampSlice, barrierMid, rampW, 24, 3.6);
+        const archetype = hIdx % 5;
+
+        if (archetype === 0 || archetype === 2) {
+          // Single-bypass hurdle (alternating left/right tight slit + wide terrain jump ramp)
+          const bypassSide = archetype === 0 ? -1 : 1;
+          const bypassWidth = Math.min(9.5, Math.max(8.0, hSlice.canyonWidth * 0.26));
+          const dStart = bypassSide < 0 ? -halfW + bypassWidth : -halfW;
+          const dEnd = bypassSide < 0 ? halfW : halfW - bypassWidth;
+          placeWallSegment(hSlice, dStart, dEnd, BARRIER_HURDLE_HEIGHT_M, [bypassSide < 0 ? 'start' : 'end']);
+          const barrierMid = (dStart + dEnd) * 0.5;
+          const rampW = Math.min(14, (dEnd - dStart) * 0.58);
+          this.addLaunchRamp(rampSlice, barrierMid, rampW, 24, 3.6);
+        } else if (archetype === 1) {
+          // Twin-wing barrier with a tight 8.2m center needle-slit and dual outer launch ramps
+          const slitHalf = 4.1;
+          placeWallSegment(hSlice, -halfW, -slitHalf, BARRIER_HURDLE_HEIGHT_M, ['end']);
+          placeWallSegment(hSlice, slitHalf, halfW, BARRIER_HURDLE_HEIGHT_M, ['start']);
+          const leftMid = (-halfW - slitHalf) * 0.5;
+          const rightMid = (slitHalf + halfW) * 0.5;
+          const wingRampW = Math.min(9.5, (halfW - slitHalf) * 0.65);
+          this.addLaunchRamp(rampSlice, leftMid, wingRampW, 24, 3.6);
+          this.addLaunchRamp(rampSlice, rightMid, wingRampW, 24, 3.6);
+        } else if (archetype === 3) {
+          // Tall central island barrier (5.6m) with high center ramp flanked by two narrow outer wall bypasses
+          const outerGap = Math.min(8.6, Math.max(7.6, hSlice.canyonWidth * 0.23));
+          const dStart = -halfW + outerGap;
+          const dEnd = halfW - outerGap;
+          placeWallSegment(hSlice, dStart, dEnd, BARRIER_HURDLE_HEIGHT_M + 1.0, ['start', 'end']);
+          const rampW = Math.min(13, (dEnd - dStart) * 0.62);
+          this.addLaunchRamp(rampSlice, 0, rampW, 26, 4.3);
+        } else {
+          // Staggered chicane hurdle: wide barrier + jump ramp, while the low bypass is guarded by a
+          // staggered rock outcrop 24m behind it forcing a quick weave if you skip the jump
+          const bypassSide = hIdx % 2 === 0 ? 1 : -1;
+          const bypassWidth = Math.min(9.8, Math.max(8.4, hSlice.canyonWidth * 0.27));
+          const dStart = bypassSide < 0 ? -halfW + bypassWidth : -halfW;
+          const dEnd = bypassSide < 0 ? halfW : halfW - bypassWidth;
+          placeWallSegment(hSlice, dStart, dEnd, BARRIER_HURDLE_HEIGHT_M + 0.4, [bypassSide < 0 ? 'start' : 'end']);
+          const barrierMid = (dStart + dEnd) * 0.5;
+          this.addLaunchRamp(rampSlice, barrierMid, Math.min(13.5, (dEnd - dStart) * 0.58), 24, 3.8);
+
+          const guardIdx = this.sliceIndexAtDistance(Math.min(d0 + len - 18, hd + 24), hSliceIdx);
+          const guardSlice = this.slices[guardIdx];
+          const guardD = bypassSide * (halfW - bypassWidth * 0.42);
+          const guardPt = this.groundPointOnSlice(guardSlice, guardD);
+          this.pushBoulder(guardPt, 3.2, 8.5, 913 + hIdx * 19, pal.terra);
+          this.registerObstacle({ x: guardPt.x, y: guardPt.y, z: guardPt.z, radius: 2.9, height: 8.5 });
+        }
       }
     }
 
@@ -6772,328 +6830,248 @@ export class TrackBuilder {
   }
 
   /**
-   * Monolith Ring Gates (Starlight signature): sequences of towering carved obsidian monoliths
-   * framing a single 13m glowing ring portal per gate. Alternates Left (ground), Center-Elevated
-   * (with launch kicker ramp + 4.2m sill + narrow slow-pod wall bypass), and Right (ground).
+   * Rock Bridge Pair architecture: carved stone viaduct deck overlays, beveled curbs along outer
+   * and chasm edges, towering abyss support piers, jagged shattered ruin stones where spans break,
+   * and crisp safe/hazard split beacons so the multi-swap path reads dramatically at 400 km/h.
    */
-  private buildRingGates(): void {
-    const monolithMatrices: THREE.Matrix4[] = [];
-    const corniceMatrices: THREE.Matrix4[] = [];
-    const trimMatrices: THREE.Matrix4[] = [];
-    const sillMatrices: THREE.Matrix4[] = [];
-    const groundRingMatrices: THREE.Matrix4[] = [];
-    const elevatedRingMatrices: THREE.Matrix4[] = [];
+  private buildRockBridgePairVisuals(): void {
+    const pal = BIOME_PALETTES[this.biome];
+    const deckOut = this.createOverlayBuilder();
+    const pierMatrices: THREE.Matrix4[] = [];
+    const curbMatrices: THREE.Matrix4[] = [];
+    const warnBeaconMatrices: THREE.Matrix4[] = [];
+    const safeBeaconMatrices: THREE.Matrix4[] = [];
 
-    const GATE_OPEN_HALF_W = 6.5;
-    const MONOLITH_HEIGHT_M = 18.0;
-    const ELEVATED_SILL_H_M = 3.6;
-    const BYPASS_SLIT_W = 8.5;
-
-    let i = 0;
-    while (i < this.slices.length) {
-      if (this.slices[i].feature !== 'ring_gates') {
-        i++;
-        continue;
-      }
-      const start = i;
-      while (i < this.slices.length && this.slices[i].feature === 'ring_gates') i++;
-      const end = i - 1;
+    for (const [start, end] of this.collectFeatureSpans((s) => s.variant === 'rock_bridge_pair')) {
       const d0 = this.slices[start].distance;
-      const len = this.slices[end].distance - d0;
-      if (len < 130) continue;
+      const len = Math.max(1, this.slices[end].distance - d0);
 
-      const gateOffsets: number[] = [];
-      if (len < 195) {
-        gateOffsets.push(len * 0.55);
-      } else {
-        // Space ground gates 115m apart, but leave 220m of landing & alignment runout after an elevated jump ring
-        let x = 75;
-        let idx = 0;
-        while (x <= len - 55) {
-          gateOffsets.push(x);
-          const isElevated = idx % 3 === 1;
-          x += isElevated ? 220 : 115;
-          idx++;
-        }
+      for (const side of [-1, 1] as const) {
+        this.appendConformingStrip(deckOut, start, end, 4, (s) => {
+          const halfW = s.canyonWidth * 0.5;
+          const gapHalf = halfW * 0.24;
+          const sampleD = side * (gapHalf + (halfW - gapHalf) * 0.5);
+          const pair = rockPairState(s, sampleD, halfW);
+          if (pair.missing) return null;
+          return {
+            dLeft: side < 0 ? -halfW * 0.96 : pair.inSplit ? gapHalf + 0.2 : 0,
+            dRight: side < 0 ? (pair.inSplit ? -gapHalf - 0.2 : 0) : halfW * 0.96,
+            lift: 0.08,
+            uvScale: 8,
+            spanAlpha: 0.96,
+            edgeFeatherLeft: 0.02,
+            edgeFeatherRight: 0.02,
+          };
+        });
       }
 
-      const addWallSpan = (
-        gSlice: SampledSlice,
-        dStart: number,
-        dEnd: number,
-        yaw: number
-      ): void => {
-        const spanW = dEnd - dStart;
-        if (spanW < 2.2) return;
-        // Split wide monolith spans into architectural stone blocks with stepped crown caps & ribs
-        const segCount = Math.max(1, Math.round(spanW / 8.5));
-        const segW = spanW / segCount;
-        for (let b = 0; b < segCount; b++) {
-          const bd = dStart + (b + 0.5) * segW;
-          const bPt = this.groundPointOnSlice(gSlice, bd);
-          const stepH = MONOLITH_HEIGHT_M + (b % 2 === 0 ? 0.6 : -0.4);
-          this.dummyObj.position.set(bPt.x, bPt.y + stepH * 0.5 - 0.5, bPt.z);
-          this.dummyObj.rotation.order = 'YXZ';
-          this.dummyObj.rotation.set(0, yaw, 0);
-          this.dummyObj.scale.set(segW - 0.14, stepH, 3.5);
-          this.dummyObj.updateMatrix();
-          monolithMatrices.push(this.dummyObj.matrix.clone());
+      let prevBrokenMissingL = false;
+      let prevBrokenMissingR = false;
+      for (let r = start; r <= end; r++) {
+        const s = this.slices[r];
+        const halfW = s.canyonWidth * 0.5;
+        const gapHalf = halfW * 0.24;
+        const yaw = Math.atan2(-s.tangent.x, -s.tangent.z);
+        const x = s.distance - d0;
+        const local = x - Math.floor(x / ROCK_PAIR_SEG_M) * ROCK_PAIR_SEG_M;
 
-          // Stepped metallic cornice cap + base plinth
-          this.dummyObj.position.set(bPt.x, bPt.y + stepH - 0.25, bPt.z);
-          this.dummyObj.rotation.set(0, yaw, 0);
-          this.dummyObj.scale.set(segW + 0.25, 0.85, 4.15);
-          this.dummyObj.updateMatrix();
-          corniceMatrices.push(this.dummyObj.matrix.clone());
-        }
+        const stL = rockPairState(s, -halfW * 0.62, halfW);
+        const stR = rockPairState(s, halfW * 0.62, halfW);
+        const stMid = rockPairState(s, 0, halfW);
 
-        // Overlapping tall circular obstacles along the obsidian monolith wall
-        const step = 2.8;
-        const count = Math.max(1, Math.ceil(spanW / step));
-        for (let m = 0; m < count; m++) {
-          const dd = dStart + ((m + 0.5) / count) * spanW;
-          const pt = this.groundPointOnSlice(gSlice, dd);
-          this.registerObstacle({
-            x: pt.x,
-            y: pt.y,
-            z: pt.z,
-            radius: 2.0,
-            height: MONOLITH_HEIGHT_M,
-          });
-        }
-      };
-
-      const addGateCeiling = (
-        gSlice: SampledSlice,
-        openLeft: number,
-        openRight: number,
-        ceilY: number
-      ): void => {
-        const fwd = new THREE.Vector3(gSlice.tangent.x, 0, gSlice.tangent.z).normalize();
-        const rgt = gSlice.right;
-        const hl = 1.9;
-        const l0x = gSlice.center.x + rgt.x * openLeft - fwd.x * hl;
-        const l0z = gSlice.center.z + rgt.z * openLeft - fwd.z * hl;
-        const r0x = gSlice.center.x + rgt.x * openRight - fwd.x * hl;
-        const r0z = gSlice.center.z + rgt.z * openRight - fwd.z * hl;
-        const l1x = gSlice.center.x + rgt.x * openLeft + fwd.x * hl;
-        const l1z = gSlice.center.z + rgt.z * openLeft + fwd.z * hl;
-        const r1x = gSlice.center.x + rgt.x * openRight + fwd.x * hl;
-        const r1z = gSlice.center.z + rgt.z * openRight + fwd.z * hl;
-        const verts = new Float32Array([
-          l0x, ceilY, l0z,
-          r0x, ceilY, r0z,
-          l1x, ceilY, l1z,
-          r1x, ceilY, r1z,
-        ]);
-        this.insertTriIntoGrid(this.ceilingGrid, verts, 0, 1, 2);
-        this.insertTriIntoGrid(this.ceilingGrid, verts, 1, 3, 2);
-      };
-
-      for (let gIdx = 0; gIdx < gateOffsets.length; gIdx++) {
-        const gd = d0 + gateOffsets[gIdx];
-        const gSliceIdx = this.sliceIndexAtDistance(gd, start);
-        const gSlice = this.slices[gSliceIdx];
-        const halfW = gSlice.canyonWidth * 0.5;
-        const yaw = Math.atan2(-gSlice.tangent.x, -gSlice.tangent.z);
-
-        const slot = gIdx % 3; // 0 = Left ground, 1 = Center elevated, 2 = Right ground
-        const elevated = slot === 1;
-        const maxShift = Math.max(0, halfW - GATE_OPEN_HALF_W - 2.5);
-        const centerD =
-          slot === 0
-            ? -Math.min(halfW * 0.28, maxShift)
-            : slot === 2
-              ? Math.min(halfW * 0.28, maxShift)
-              : 0;
-        const openLeft = centerD - GATE_OPEN_HALF_W;
-        const openRight = centerD + GATE_OPEN_HALF_W;
-        const gatePt = this.groundPointOnSlice(gSlice, centerD);
-
-        if (elevated) {
-          // Flanking monoliths leaving a narrow far-right ground bypass slit so slow pods never soft-lock
-          addWallSpan(gSlice, -halfW - 3.5, openLeft, yaw);
-          const rightWallEnd = Math.max(openRight, halfW - BYPASS_SLIT_W);
-          addWallSpan(gSlice, openRight, rightWallEnd, yaw);
-
-          // Low 3.6m carved obsidian sill bar across the elevated ring opening
-          const sillW = openRight - openLeft;
-          this.dummyObj.position.set(gatePt.x, gatePt.y + ELEVATED_SILL_H_M * 0.48, gatePt.z);
-          this.dummyObj.rotation.order = 'YXZ';
-          this.dummyObj.rotation.set(0, yaw, 0);
-          this.dummyObj.scale.set(sillW + 0.6, ELEVATED_SILL_H_M * 0.96, 3.2);
-          this.dummyObj.updateMatrix();
-          sillMatrices.push(this.dummyObj.matrix.clone());
-
-          const sillSteps = Math.max(3, Math.ceil(sillW / 2.8));
-          for (let m = 0; m < sillSteps; m++) {
-            const dd = openLeft + ((m + 0.5) / sillSteps) * sillW;
-            const pt = this.groundPointOnSlice(gSlice, dd);
-            this.registerObstacle({
-              x: pt.x,
-              y: pt.y,
-              z: pt.z,
-              radius: 1.9,
-              height: ELEVATED_SILL_H_M,
-            });
+        if ((r - start) % 7 === 0) {
+          if (!stMid.missing) {
+            this.dummyObj.position.set(s.center.x, s.center.y - 24, s.center.z);
+            this.dummyObj.rotation.set(0, yaw, 0);
+            this.dummyObj.scale.set(halfW * 1.45, 48, 4.2);
+            this.dummyObj.updateMatrix();
+            pierMatrices.push(this.dummyObj.matrix.clone());
+          } else {
+            for (const [side, st] of [
+              [-1, stL],
+              [1, stR],
+            ] as const) {
+              if (st.missing) continue;
+              const lat = side * (gapHalf + (halfW - gapHalf) * 0.5);
+              this.dummyObj.position.set(
+                s.center.x + s.right.x * lat,
+                s.center.y - 24,
+                s.center.z + s.right.z * lat
+              );
+              this.dummyObj.rotation.set(0, yaw, 0);
+              this.dummyObj.scale.set((halfW - gapHalf) * 0.72, 48, 3.6);
+              this.dummyObj.updateMatrix();
+              pierMatrices.push(this.dummyObj.matrix.clone());
+            }
           }
-
-          // Floating glowing ring centered at +7.8m
-          this.dummyObj.position.set(gatePt.x, gatePt.y + 7.8, gatePt.z);
-          this.dummyObj.rotation.order = 'YXZ';
-          this.dummyObj.rotation.set(0, yaw, 0);
-          this.dummyObj.scale.set(1, 1, 1);
-          this.dummyObj.updateMatrix();
-          elevatedRingMatrices.push(this.dummyObj.matrix.clone());
-
-          addGateCeiling(gSlice, openLeft, openRight, gatePt.y + 12.8);
-
-          // Launch kicker ramp ~30m ahead (22m long, 2.7m lip) aimed straight through the floating ring
-          const rampSliceIdx = this.sliceIndexAtDistance(Math.max(d0 + 18, gd - 30), start);
-          const rampSlice = this.slices[rampSliceIdx];
-          this.addLaunchRamp(rampSlice, centerD, 13.5, 22, 2.7);
-        } else {
-          // Ground gate: solid flanking obsidian monoliths on both sides of the 13m glowing ring
-          addWallSpan(gSlice, -halfW - 3.5, openLeft, yaw);
-          addWallSpan(gSlice, openRight, halfW + 3.5, yaw);
-
-          this.dummyObj.position.set(gatePt.x, gatePt.y + 6.3, gatePt.z);
-          this.dummyObj.rotation.order = 'YXZ';
-          this.dummyObj.rotation.set(0, yaw, 0);
-          this.dummyObj.scale.set(1, 1, 1);
-          this.dummyObj.updateMatrix();
-          groundRingMatrices.push(this.dummyObj.matrix.clone());
-
-          addGateCeiling(gSlice, openLeft, openRight, gatePt.y + 12.2);
         }
 
-        // Architectural portal columns + recessed glowing starlight guide strips framing the opening
-        for (const edgeD of [openLeft, openRight]) {
-          const ePt = this.groundPointOnSlice(gSlice, edgeD);
-          // Dark metallic portal jamb column
-          this.dummyObj.position.set(ePt.x, ePt.y + MONOLITH_HEIGHT_M * 0.5, ePt.z);
-          this.dummyObj.rotation.order = 'YXZ';
-          this.dummyObj.rotation.set(0, yaw, 0);
-          this.dummyObj.scale.set(1.25, MONOLITH_HEIGHT_M + 0.6, 4.3);
-          this.dummyObj.updateMatrix();
-          corniceMatrices.push(this.dummyObj.matrix.clone());
+        if (r < end) {
+          const nextS = this.slices[r + 1];
+          const segLen = s.center.distanceTo(nextS.center) + 0.2;
+          for (const [side, st] of [
+            [-1, stL],
+            [1, stR],
+          ] as const) {
+            if (st.missing) continue;
+            const outerD = side * (halfW - 0.35);
+            this.dummyObj.position.set(
+              s.center.x + s.right.x * outerD,
+              s.center.y + 0.38,
+              s.center.z + s.right.z * outerD
+            );
+            this.dummyObj.rotation.set(0, yaw, 0);
+            this.dummyObj.scale.set(0.7, 0.72, segLen);
+            this.dummyObj.updateMatrix();
+            curbMatrices.push(this.dummyObj.matrix.clone());
 
-          // Sleek thin glowing energy conduit strip recessed on the inner jamb face
-          const inward = edgeD === openLeft ? 0.62 : -0.62;
-          this.dummyObj.position.set(
-            ePt.x + gSlice.right.x * inward,
-            ePt.y + MONOLITH_HEIGHT_M * 0.48,
-            ePt.z + gSlice.right.z * inward
-          );
-          this.dummyObj.rotation.order = 'YXZ';
-          this.dummyObj.rotation.set(0, yaw, 0);
-          this.dummyObj.scale.set(0.22, MONOLITH_HEIGHT_M * 0.9, 1.15);
-          this.dummyObj.updateMatrix();
-          trimMatrices.push(this.dummyObj.matrix.clone());
+            if (st.inSplit) {
+              const innerD = side * (gapHalf + 0.35);
+              this.dummyObj.position.set(
+                s.center.x + s.right.x * innerD,
+                s.center.y + 0.32,
+                s.center.z + s.right.z * innerD
+              );
+              this.dummyObj.scale.set(0.58, 0.62, segLen);
+              this.dummyObj.updateMatrix();
+              curbMatrices.push(this.dummyObj.matrix.clone());
+            }
+          }
         }
 
-        // Upper architectural lintel beam bridging the top of the portal opening above the ring
-        this.dummyObj.position.set(gatePt.x, gatePt.y + MONOLITH_HEIGHT_M - 1.2, gatePt.z);
-        this.dummyObj.rotation.order = 'YXZ';
-        this.dummyObj.rotation.set(0, yaw, 0);
-        this.dummyObj.scale.set(GATE_OPEN_HALF_W * 2 + 2.4, 2.6, 3.8);
-        this.dummyObj.updateMatrix();
-        monolithMatrices.push(this.dummyObj.matrix.clone());
+        const checkBreakLip = (side: -1 | 1, curMissing: boolean, prevMissing: boolean): void => {
+          if (curMissing !== prevMissing && x > 32 && x < len - 32) {
+            for (let b = 0; b < 3; b++) {
+              const frac = 0.2 + b * 0.3;
+              const lat = side * (gapHalf + (halfW - gapHalf) * frac);
+              const wx = s.center.x + s.right.x * lat;
+              const wz = s.center.z + s.right.z * lat;
+              this.pushRockInstance(
+                (r + b) % 3,
+                new THREE.Vector3(wx, s.center.y - 1.8 - b * 0.7, wz),
+                new THREE.Euler(0.35, yaw + b * 1.1, side * 0.4),
+                new THREE.Vector3(2.2, 2.6, 2.0),
+                pal.terra,
+                -0.06
+              );
+            }
+          }
+        };
+        checkBreakLip(-1, stL.missing, prevBrokenMissingL);
+        checkBreakLip(1, stR.missing, prevBrokenMissingR);
+        prevBrokenMissingL = stL.missing;
+        prevBrokenMissingR = stR.missing;
+
+        if (local >= ROCK_PAIR_MERGED_M - 16 && local <= ROCK_PAIR_HOLE_START_M - 6 && (r - start) % 4 === 0) {
+          for (const [side, st] of [
+            [-1, stL],
+            [1, stR],
+          ] as const) {
+            if (st.missing) continue;
+            const lat = side * (halfW - 0.45);
+            this.dummyObj.position.set(
+              s.center.x + s.right.x * lat,
+              s.center.y + 1.45,
+              s.center.z + s.right.z * lat
+            );
+            this.dummyObj.rotation.set(0, yaw, 0);
+            this.dummyObj.scale.set(0.45, 2.2, 0.45);
+            this.dummyObj.updateMatrix();
+            if (st.warn) {
+              warnBeaconMatrices.push(this.dummyObj.matrix.clone());
+            } else {
+              safeBeaconMatrices.push(this.dummyObj.matrix.clone());
+            }
+          }
+        }
       }
     }
 
-    if (monolithMatrices.length > 0) {
+    if (deckOut.indices.length > 0) {
+      const stoneTex = getStoneGateTextures();
+      const deckColor = new THREE.Color(pal.sandstone).lerp(new THREE.Color(TRACK_FEATURE_COLORS.bridgeDeck), 0.35);
+      const deckMat = this.trackMat(
+        new THREE.MeshStandardMaterial({
+          color: deckColor,
+          vertexColors: true,
+          map: stoneTex.map,
+          roughnessMap: stoneTex.roughnessMap,
+          bumpMap: stoneTex.bumpMap,
+          bumpScale: 0.45,
+          roughness: 0.84,
+          metalness: 0.08,
+          transparent: true,
+          depthWrite: false,
+          polygonOffset: true,
+          polygonOffsetFactor: -1,
+          polygonOffsetUnits: -2,
+        })
+      );
+      this.finalizeOverlayMesh(deckOut, deckMat, true, 1);
+    }
+
+    if (pierMatrices.length > 0 || curbMatrices.length > 0) {
       const boxGeo = this.trackGeo(new THREE.BoxGeometry(1, 1, 1));
       const stoneTex = getStoneGateTextures();
-      const monolithMat = this.trackMat(
+      const stoneColor = new THREE.Color(pal.terra).lerp(new THREE.Color(pal.sandstone), 0.42);
+      const stoneMat = this.trackMat(
         new THREE.MeshStandardMaterial({
-          color: 0x242c47,
+          color: stoneColor,
           map: stoneTex.map,
           roughnessMap: stoneTex.roughnessMap,
           bumpMap: stoneTex.bumpMap,
           bumpScale: 0.42,
-          roughness: 0.54,
-          metalness: 0.34,
+          roughness: 0.9,
+          metalness: 0.06,
         })
       );
-      this.createInstancedMesh(boxGeo, monolithMat, monolithMatrices, undefined, true, true);
-
-      if (corniceMatrices.length > 0) {
-        const corniceMat = this.trackMat(
+      if (pierMatrices.length > 0) {
+        this.createInstancedMesh(boxGeo, stoneMat, pierMatrices, undefined, true, true);
+      }
+      if (curbMatrices.length > 0) {
+        const curbMat = this.trackMat(
           new THREE.MeshStandardMaterial({
-            color: 0x161d33,
+            color: new THREE.Color(pal.rim).lerp(new THREE.Color(pal.sandstone), 0.5),
             map: stoneTex.map,
             bumpMap: stoneTex.bumpMap,
-            bumpScale: 0.25,
-            roughness: 0.36,
-            metalness: 0.58,
+            bumpScale: 0.3,
+            roughness: 0.82,
+            metalness: 0.1,
           })
         );
-        this.createInstancedMesh(boxGeo, corniceMat, corniceMatrices, undefined, true, true);
+        this.createInstancedMesh(boxGeo, curbMat, curbMatrices, undefined, true, true);
       }
-
-      if (sillMatrices.length > 0) {
-        const sillMat = this.trackMat(
+      if (warnBeaconMatrices.length > 0) {
+        const warnMat = this.trackMat(
           new THREE.MeshStandardMaterial({
-            color: 0x222944,
-            map: stoneTex.map,
-            bumpMap: stoneTex.bumpMap,
-            bumpScale: 0.35,
-            emissive: 0x3730a3,
-            emissiveIntensity: 0.38,
-            roughness: 0.42,
-            metalness: 0.45,
-          })
-        );
-        this.createInstancedMesh(boxGeo, sillMat, sillMatrices, undefined, true, true);
-      }
-
-      if (trimMatrices.length > 0) {
-        const trimMat = this.trackMat(
-          new THREE.MeshStandardMaterial({
-            color: 0x818cf8,
-            emissive: 0x818cf8,
-            emissiveIntensity: 1.5,
+            color: 0xf97316,
+            emissive: 0xf97316,
+            emissiveIntensity: 2.0,
             roughness: 0.25,
           })
         );
-        this.createInstancedMesh(boxGeo, trimMat, trimMatrices);
+        this.createInstancedMesh(boxGeo, warnMat, warnBeaconMatrices);
       }
-    }
-
-    if (groundRingMatrices.length > 0) {
-      const groundRingGeo = this.trackGeo(new THREE.TorusGeometry(6.85, 0.58, 12, 32));
-      const groundRingMat = this.trackMat(
-        new THREE.MeshStandardMaterial({
-          color: 0x818cf8,
-          emissive: 0x6366f1,
-          emissiveIntensity: 1.85,
-          roughness: 0.22,
-          metalness: 0.4,
-        })
-      );
-      this.createInstancedMesh(groundRingGeo, groundRingMat, groundRingMatrices);
-    }
-
-    if (elevatedRingMatrices.length > 0) {
-      const elevatedRingGeo = this.trackGeo(new THREE.TorusGeometry(6.0, 0.62, 12, 32));
-      const elevatedRingMat = this.trackMat(
-        new THREE.MeshStandardMaterial({
-          color: 0x38bdf8,
-          emissive: 0x38bdf8,
-          emissiveIntensity: 2.1,
-          roughness: 0.2,
-          metalness: 0.45,
-        })
-      );
-      this.createInstancedMesh(elevatedRingGeo, elevatedRingMat, elevatedRingMatrices);
+      if (safeBeaconMatrices.length > 0) {
+        const safeMat = this.trackMat(
+          new THREE.MeshStandardMaterial({
+            color: 0x34d399,
+            emissive: 0x10b981,
+            emissiveIntensity: 1.7,
+            roughness: 0.25,
+          })
+        );
+        this.createInstancedMesh(boxGeo, safeMat, safeBeaconMatrices);
+      }
     }
   }
 
   private buildDebrisFields(): void {
     const pal = BIOME_PALETTES[this.biome];
     const wreckMatrices: THREE.Matrix4[] = [];
+    const emberMatrices: THREE.Matrix4[] = [];
 
+    // Version 1: original scattered wreckage & boulders (`debris_field`)
     for (let i = 6; i < this.slices.length - 6; i += 7) {
       const s = this.slices[i];
       if (s.feature !== 'debris_field') continue;
@@ -7131,6 +7109,84 @@ export class TrackBuilder {
       }
     }
 
+    // Version 2: dense wreckage slalom (`debris_field_slalom`) with 6 staggered wreckage barriers
+    // forcing 5 mandatory lateral path changes across the canyon (no straight-line bypass).
+    const slalomLaneFracs = [-0.62, 0.58, -0.15, 0.62, -0.58, 0.22];
+    for (const [start, end] of this.collectFeatureSpans((s) => s.feature === 'debris_field_slalom')) {
+      const d0 = this.slices[start].distance;
+      const len = Math.max(1, this.slices[end].distance - d0);
+      if (len < 120) continue;
+
+      const gateCount = Math.max(6, Math.round(len / 76));
+      const margin = Math.min(48, len * 0.1);
+      const usableLen = Math.max(1, len - margin * 2);
+
+      for (let g = 0; g < gateCount; g++) {
+        const gd = d0 + margin + (gateCount > 1 ? (g / (gateCount - 1)) * usableLen : usableLen * 0.5);
+        const sIdx = this.sliceIndexAtDistance(gd, start);
+        const s = this.slices[sIdx];
+        const halfW = s.canyonWidth * 0.5;
+        const laneHalfW = Math.min(5.5, Math.max(4.6, s.canyonWidth * 0.155)); // ~10.5m clean passage
+        const laneFrac = slalomLaneFracs[g % slalomLaneFracs.length];
+        const maxCenter = Math.max(0, halfW - laneHalfW - 1.2);
+        const laneCenter = THREE.MathUtils.clamp(laneFrac * maxCenter, -maxCenter, maxCenter);
+        const openLeft = laneCenter - laneHalfW;
+        const openRight = laneCenter + laneHalfW;
+
+        const blockedIntervals: Array<[number, number]> = [];
+        if (openLeft > -halfW + 1.8) blockedIntervals.push([-halfW + 0.8, openLeft]);
+        if (openRight < halfW - 1.8) blockedIntervals.push([openRight, halfW - 0.8]);
+
+        for (const [segA, segB] of blockedIntervals) {
+          const segW = segB - segA;
+          const count = Math.max(1, Math.ceil(segW / 3.8));
+          const spacing = segW / count;
+          for (let m = 0; m < count; m++) {
+            const jitterAlong = (hash2D(g * 19 + m, 23) - 0.5) * 4.5;
+            const dd = segA + spacing * (m + 0.5);
+            const wx = s.center.x + s.right.x * dd + s.tangent.x * jitterAlong;
+            const wz = s.center.z + s.right.z * dd + s.tangent.z * jitterAlong;
+            const wy = this.sampleGround(wx, s.center.y + 4, wz).groundY;
+            const radius = Math.max(2.2, spacing * 0.54 + 0.45);
+            const height = 3.8 + hash2D(g * 7 + m, 41) * 3.2;
+            const isWreck = (g + m) % 2 === 0;
+
+            if (isWreck) {
+              this.dummyObj.position.set(wx, wy + height * 0.38, wz);
+              this.dummyObj.rotation.set(
+                0.35 + hash2D(g, m) * 0.4,
+                hash2D(g * 3, m * 5) * Math.PI * 2,
+                0.95 + hash2D(m, g) * 0.4
+              );
+              this.dummyObj.scale.set(radius * 0.82, height * 1.35, radius * 0.82);
+              this.dummyObj.updateMatrix();
+              wreckMatrices.push(this.dummyObj.matrix.clone());
+
+              // Glowing scorched turbine core ember on wreckage framing the open weave edge
+              if (m === 0 || m === count - 1) {
+                this.dummyObj.position.set(wx, wy + height * 0.52, wz);
+                this.dummyObj.rotation.set(0, hash2D(g, m * 7) * Math.PI, 0);
+                this.dummyObj.scale.set(0.85, 0.85, 0.85);
+                this.dummyObj.updateMatrix();
+                emberMatrices.push(this.dummyObj.matrix.clone());
+              }
+            } else {
+              this.pushRockInstance(
+                (g + m) % 3,
+                new THREE.Vector3(wx, wy + height * 0.38 - 0.4, wz),
+                new THREE.Euler(0.1, hash2D(g * 5, m * 11) * Math.PI * 2, 0.1),
+                new THREE.Vector3(radius * 1.05, height * 0.72, radius * 1.05),
+                pal.terra,
+                (hash2D(g, m) - 0.5) * 0.1
+              );
+            }
+
+            this.registerObstacle({ x: wx, y: wy, z: wz, radius: radius * 0.92, height });
+          }
+        }
+      }
+    }
+
     if (wreckMatrices.length > 0) {
       const wreckGeo = this.trackGeo(new THREE.CylinderGeometry(0.85, 1.05, 1, 7));
       const wreckMat = this.trackMat(
@@ -7142,6 +7198,19 @@ export class TrackBuilder {
         })
       );
       this.createInstancedMesh(wreckGeo, wreckMat, wreckMatrices, undefined, true, true);
+    }
+
+    if (emberMatrices.length > 0) {
+      const emberGeo = this.trackGeo(new THREE.OctahedronGeometry(0.9, 0));
+      const emberMat = this.trackMat(
+        new THREE.MeshStandardMaterial({
+          color: 0xf97316,
+          emissive: 0xff5a1f,
+          emissiveIntensity: 2.0,
+          roughness: 0.3,
+        })
+      );
+      this.createInstancedMesh(emberGeo, emberMat, emberMatrices);
     }
 
     // Flush all collected rocks from PillarSlalom + HalfRockBarriers + DebrisFields in 3 InstancedMeshes
