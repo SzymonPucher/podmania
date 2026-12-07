@@ -108,7 +108,7 @@ export type TrackFeature =
   | 'magma_wall_bend'
   /** Curved S-chicane lined with steep 20m canyon walls and striped apex kerbs. */
   | 'chicane_apron'
-  /** Wide empty plaza ending in a tight highway-style gate (pod width + 2m) between walls (Hard/Expert). */
+  /** Wide empty opening narrowing sharply into a very slim (pod width + 2m) normal canyon section (Hard/Expert). */
   | 'precision_gate'
   /** Expert precision jump across a chasm directly into a cliffside cave mouth (narrow speed window). */
   | 'cave_mouth_jump'

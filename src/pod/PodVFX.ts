@@ -104,7 +104,7 @@ export function computeSurfaceDebrisProfile(
 
     case 'asymmetric_fork':
       return lateralOffset < ASYM_FORK_DIVIDER_X
-        ? { dustMultiplier: 0, scaleMultiplier: 0, waterSpray: false }
+        ? { dustMultiplier: 0, scaleMultiplier: 0, waterSpray: true }
         : makeSurfaceDebrisProfile(1.0 * biomeBase, 1.0);
 
     case 'silt_trench': {

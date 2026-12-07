@@ -19,6 +19,7 @@ import {
   MAGMA_WALL_HEAT_RANGE_M,
 } from '../world/TrackBuilder';
 import {
+  ASYM_FORK_DIVIDER_X,
   getIonConduitCenter,
   getLunarCraterSample,
   getThermalStreamCenter,
@@ -951,9 +952,18 @@ export class PodPhysics {
         terrainDragMult = 3.0;
         terrainGripMult = 0.85;
       } else if (currentFeature === 'asymmetric_fork') {
-        if (sliceLatDist < -4.0) {
+        if (sliceLatDist < ASYM_FORK_DIVIDER_X) {
           terrainDragMult = 0.86;
           terrainGripMult = 1.25;
+          // Blue side cools both engines just like shallow water (-26%/s)
+          s.heatLeft = Math.max(0, s.heatLeft - 26.0 * dt);
+          s.heatRight = Math.max(0, s.heatRight - 26.0 * dt);
+          if (s.overheatedLeft && s.heatLeft <= POD_CONFIG.overheatRecoverThreshold) {
+            s.overheatedLeft = false;
+          }
+          if (s.overheatedRight && s.heatRight <= POD_CONFIG.overheatRecoverThreshold) {
+            s.overheatedRight = false;
+          }
         } else {
           terrainDragMult = 1.06;
         }

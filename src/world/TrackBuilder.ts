@@ -279,25 +279,13 @@ const CHICANE_APRON_SWING_M = 16.0;
 const CHICANE_APRON_WALL_HEIGHT_M = 20.0;
 
 /**
- * Precision Highway Gate (Hard/Expert): wide empty plaza ending in a solid transverse wall
- * with a narrow entrance of exactly pod width (4.2m) + 2.0m = 6.2m (±3.1m) between the walls.
+ * Precision Narrows (Hard/Expert): wide empty canyon opening closing sharply into a very slim
+ * normal track section of exactly pod width (4.2m) + 2.0m = 6.2m (±3.1m), followed immediately
+ * by the next normal canyon section.
  */
 export const PRECISION_GATE_OPEN_HALF_W = POD_CONFIG.wallCollisionRadius + 1.0;
-const PRECISION_GATE_WALL_LEN_M = 20.0;
-const PRECISION_GATE_WALL_HEIGHT_M = 24.0;
-const PRECISION_GATE_LINTEL_CLEARANCE_M = 11.5;
-const PRECISION_GATE_POS_FRAC = 0.78;
-
-function getPrecisionGateBounds(slice: SampledSlice): { gateStart: number; gateEnd: number } | null {
-  if (slice.feature !== 'precision_gate') return null;
-  const d0 = slice.featSpanStart ?? slice.distance;
-  const d1 = slice.featSpanEnd ?? slice.distance;
-  const len = d1 - d0;
-  if (len < 120) return null;
-  const gateStart = d0 + Math.min(len - PRECISION_GATE_WALL_LEN_M - 16, len * PRECISION_GATE_POS_FRAC);
-  const gateEnd = gateStart + PRECISION_GATE_WALL_LEN_M;
-  return { gateStart, gateEnd };
-}
+const PRECISION_GATE_SLIM_LEN_M = 40.0;
+const PRECISION_GATE_CLOSE_LEN_M = 12.0;
 
 /**
  * Newer elements that ride on an existing element's geometry and rules. The slice keeps the base
@@ -1346,9 +1334,6 @@ export class TrackBuilder {
     if (!openDropEdge && Math.abs(lateralDist) > maxOffset) {
       const sign = Math.sign(lateralDist) || 1;
       const excess = Math.abs(lateralDist) - maxOffset;
-      // Push pod smoothly back into canyon corridor
-      pos.x -= corridor.rightX * sign * excess;
-      pos.z -= corridor.rightZ * sign * excess;
 
       // Compute outward wall normal (pointing into wall), including width tapers & curved-centerline shifts
       const fwdX = corridor.rightZ;
@@ -1364,6 +1349,11 @@ export class TrackBuilder {
         outX = corridor.rightX * sign;
         outZ = corridor.rightZ * sign;
       }
+
+      // Push pod smoothly out along the true inward wall normal (prevents sideways squeezing on steep closing cliffs)
+      const pushDist = excess * Math.abs(outX * corridor.rightX + outZ * corridor.rightZ);
+      pos.x -= outX * pushDist;
+      pos.z -= outZ * pushDist;
 
       const preHorizSpeed = Math.hypot(vel.x, vel.z);
       const vIntoWall = vel.x * outX + vel.z * outZ;
@@ -1448,151 +1438,6 @@ export class TrackBuilder {
             vel.x = reflX * heavyDamping;
             vel.z = reflZ * heavyDamping;
             hitMode = 'heavy_bounce';
-          }
-        }
-      }
-    }
-
-    // Precision Highway Gate: exact transverse barrier wall collision with narrow (pod width + 2m) entrance
-    if (slice.feature === 'precision_gate' && pos.y < corridor.centerY + PRECISION_GATE_WALL_HEIGHT_M) {
-      const bounds = getPrecisionGateBounds(slice);
-      if (bounds) {
-        const fwdX = corridor.rightZ;
-        const fwdZ = -corridor.rightX;
-        const curRelX = pos.x - corridor.centerX;
-        const curRelZ = pos.z - corridor.centerZ;
-        const curLat = curRelX * corridor.rightX + curRelZ * corridor.rightZ;
-        const curDist = corridor.alongDist;
-
-        for (const side of [-1, 1] as const) {
-          const clampedLat =
-            side < 0
-              ? Math.min(curLat, -PRECISION_GATE_OPEN_HALF_W)
-              : Math.max(curLat, PRECISION_GATE_OPEN_HALF_W);
-          const clampedDist = THREE.MathUtils.clamp(curDist, bounds.gateStart, bounds.gateEnd);
-          const dLat = curLat - clampedLat;
-          const dDist = curDist - clampedDist;
-          const distSq = dLat * dLat + dDist * dDist;
-
-          if (distSq < radius * radius) {
-            let inLat = 0;
-            let inDist = 0;
-            let push = 0;
-            if (distSq > 1e-6) {
-              const d = Math.sqrt(distSq);
-              inLat = dLat / d;
-              inDist = dDist / d;
-              push = radius - d;
-            } else {
-              const penFront = curDist - bounds.gateStart;
-              const penGap = Math.abs(curLat) - PRECISION_GATE_OPEN_HALF_W;
-              if (penFront <= penGap) {
-                inDist = -1;
-                push = radius + Math.max(0, penFront);
-              } else {
-                inLat = -side;
-                push = radius + Math.max(0, penGap);
-              }
-            }
-
-            let nX = corridor.rightX * inLat + fwdX * inDist;
-            let nZ = corridor.rightZ * inLat + fwdZ * inDist;
-            const nLen = Math.hypot(nX, nZ);
-            if (nLen > 1e-5) {
-              nX /= nLen;
-              nZ /= nLen;
-            } else {
-              nX = -fwdX;
-              nZ = -fwdZ;
-            }
-
-            pos.x += nX * push;
-            pos.z += nZ * push;
-
-            const outX = -nX;
-            const outZ = -nZ;
-            const preHorizSpeed = Math.hypot(vel.x, vel.z);
-            const vIntoWall = vel.x * outX + vel.z * outZ;
-
-            if (vIntoWall > 0) {
-              impactSpeed = Math.max(impactSpeed, vIntoWall);
-              const sinAngle =
-                preHorizSpeed > 1e-4
-                  ? THREE.MathUtils.clamp(vIntoWall / preHorizSpeed, 0, 1)
-                  : 1;
-              impactAngleRad = Math.asin(sinAngle);
-              const impactAngleDeg = THREE.MathUtils.radToDeg(impactAngleRad);
-
-              const vTanX = vel.x - outX * vIntoWall;
-              const vTanZ = vel.z - outZ * vIntoWall;
-              tangentialSpeed = Math.hypot(vTanX, vTanZ);
-
-              if (preHorizSpeed > headOnSpeedMs && sinAngle >= headOnCosThreshold) {
-                headOnWreck = true;
-              }
-
-              wallNormalX = nX;
-              wallNormalZ = nZ;
-              wallSign = side;
-              hitWall = true;
-              hitKind = 'wall';
-              hitPan = side * 0.72;
-
-              if (!usePodPhysics || headOnWreck) {
-                vel.x -= outX * vIntoWall * 1.25;
-                vel.z -= outZ * vIntoWall * 1.25;
-                vel.x *= 0.88;
-                vel.z *= 0.88;
-                hitMode = 'heavy_bounce';
-              } else {
-                const dt = options?.dt ?? 1 / 120;
-                const bounceCooldownActive = options?.bounceCooldownActive ?? false;
-                const glanceMaxAngleDeg = options?.glanceMaxAngleDeg ?? 40.0;
-                const glanceBounceAngleRatio = THREE.MathUtils.clamp(
-                  options?.glanceBounceAngleRatio ?? 0.5,
-                  0,
-                  1
-                );
-                const slideMaxAngleDeg = options?.slideMaxAngleDeg ?? 8.0;
-                const slideMinNormalSpeedMs = options?.slideMinNormalSpeedMs ?? 3.0;
-                const slideFrictionPerSec = options?.slideFrictionPerSec ?? 0.14;
-                const heavyDamping = options?.heavyDamping ?? 0.67;
-                const heavyRestitution = options?.heavyRestitution ?? 0.35;
-
-                if (
-                  bounceCooldownActive ||
-                  impactAngleDeg < slideMaxAngleDeg ||
-                  vIntoWall < slideMinNormalSpeedMs
-                ) {
-                  const slideDrag = Math.exp(-slideFrictionPerSec * dt);
-                  vel.x = vTanX * slideDrag;
-                  vel.z = vTanZ * slideDrag;
-                  hitMode = 'slide';
-                } else if (impactAngleDeg < glanceMaxAngleDeg) {
-                  const speedLossFrac = THREE.MathUtils.clamp(
-                    impactAngleDeg / 100,
-                    0,
-                    glanceMaxAngleDeg / 100
-                  );
-                  const outSpeed = preHorizSpeed * (1 - speedLossFrac);
-                  const bounceAngleRad = impactAngleRad * glanceBounceAngleRatio;
-                  const tanLen = Math.hypot(vTanX, vTanZ);
-                  const tanDirX = tanLen > 1e-5 ? vTanX / tanLen : 0;
-                  const tanDirZ = tanLen > 1e-5 ? vTanZ / tanLen : 0;
-                  const cosOut = Math.cos(bounceAngleRad);
-                  const sinOut = Math.sin(bounceAngleRad);
-                  vel.x = (tanDirX * cosOut - outX * sinOut) * outSpeed;
-                  vel.z = (tanDirZ * cosOut - outZ * sinOut) * outSpeed;
-                  hitMode = 'glance_bounce';
-                } else {
-                  const reflX = vTanX - outX * vIntoWall * heavyRestitution;
-                  const reflZ = vTanZ - outZ * vIntoWall * heavyRestitution;
-                  vel.x = reflX * heavyDamping;
-                  vel.z = reflZ * heavyDamping;
-                  hitMode = 'heavy_bounce';
-                }
-              }
-            }
           }
         }
       }
@@ -1818,12 +1663,14 @@ export class TrackBuilder {
 
     const canyonWidth = lerp(s0.canyonWidth, s1.canyonWidth, t);
     const segLen = Math.sqrt(segLenSq);
+    const maxSlope =
+      s0.feature === 'precision_gate' || s1.feature === 'precision_gate' ? 8.0 : 0.5;
     const halfWidthSlope =
       segLen > 1e-3
         ? THREE.MathUtils.clamp(
             ((s1.canyonWidth - s0.canyonWidth) * 0.5) / segLen,
-            -0.5,
-            0.5
+            -maxSlope,
+            maxSlope
           )
         : 0;
     const centerShiftSlope =
@@ -2189,13 +2036,8 @@ export class TrackBuilder {
           turnSign = turn >= 0 ? 1 : -1;
         }
         const overhangCrestLen = Math.min(OVERHANG_CREST_MAX_LEN_M, len * 0.48);
-        const precisionGateStart =
-          len >= 120
-            ? d0 + Math.min(len - PRECISION_GATE_WALL_LEN_M - 16, len * PRECISION_GATE_POS_FRAC)
-            : d1;
-        const precisionGateEnd = precisionGateStart + PRECISION_GATE_WALL_LEN_M;
-        const precisionExitW =
-          end + 1 < this.slices.length ? Math.min(34, this.slices[end + 1].canyonWidth) : 30;
+        const precisionSlimStart = Math.max(d0 + PRECISION_GATE_CLOSE_LEN_M + 20, d1 - PRECISION_GATE_SLIM_LEN_M);
+        const precisionCloseStart = precisionSlimStart - PRECISION_GATE_CLOSE_LEN_M;
         for (let k = start; k <= end; k++) {
           const sl = this.slices[k];
           const x = sl.distance - d0;
@@ -2237,10 +2079,13 @@ export class TrackBuilder {
             sl.wallHeight = lerp(sl.wallHeight, CHICANE_APRON_WALL_HEIGHT_M, edgeFade);
             sl.center.addScaledVector(sl.right, shift);
           } else if (feat === 'precision_gate') {
-            // Wide empty plaza up to the transverse highway gate wall; narrows hidden inside the 20m wall
-            if (sl.distance > precisionGateStart + 4) {
-              const t = smooth01((sl.distance - (precisionGateStart + 4)) / Math.max(1, precisionGateEnd - (precisionGateStart + 4)));
-              sl.canyonWidth = lerp(sl.canyonWidth, Math.min(sl.canyonWidth, precisionExitW), t);
+            // Wide empty opening closing sharply into a very slim (pod width + 2m) normal track section
+            const slimW = PRECISION_GATE_OPEN_HALF_W * 2;
+            if (sl.distance >= precisionSlimStart) {
+              sl.canyonWidth = Math.min(sl.canyonWidth, slimW);
+            } else if (sl.distance > precisionCloseStart) {
+              const t = smooth01((sl.distance - precisionCloseStart) / PRECISION_GATE_CLOSE_LEN_M);
+              sl.canyonWidth = lerp(sl.canyonWidth, Math.min(sl.canyonWidth, slimW), t);
             }
           } else if (feat === 'gully_dropin') {
             // Sharp 10m drop-in, flat narrow 18m trench floor, then a long smooth climb out
@@ -2283,6 +2128,24 @@ export class TrackBuilder {
               sl.caveJumpPhase = 'cave';
               sl.stepOffset = 0;
             }
+          }
+        }
+        if (feat === 'precision_gate') {
+          // Right after the slim section ends, open smoothly straight into the next normal canyon/section width
+          const slimW = PRECISION_GATE_OPEN_HALF_W * 2;
+          let nextW = 30;
+          let minSeen = Infinity;
+          for (let k = end + 1; k < this.slices.length && this.slices[k].distance - d1 <= 85; k++) {
+            minSeen = Math.min(minSeen, this.slices[k].canyonWidth);
+          }
+          if (Number.isFinite(minSeen)) nextW = minSeen;
+          for (let k = end + 1; k < this.slices.length; k++) {
+            const sl = this.slices[k];
+            const after = sl.distance - d1;
+            if (after > 70 && sl.canyonWidth <= nextW + 0.5) break;
+            const tOpen = smooth01(after / 18);
+            const targetW = lerp(slimW, nextW, tOpen);
+            sl.canyonWidth = Math.min(sl.canyonWidth, targetW);
           }
         }
       } else if (isWideOpenFeature(feat)) {
@@ -2861,9 +2724,9 @@ export class TrackBuilder {
             wy += uFloor * uFloor * 0.28 + bank + noise * 0.04;
             tmpCol.copy(colGroove).lerp(colBridgeDeck, 0.22).lerp(colDirtEdge, uFloor * 0.2);
           } else if (s.feature === 'precision_gate') {
-            // Wide empty flat highway plaza leading to a narrow precision gate
-            wy += uFloor * uFloor * 0.25 + bank + noise * 0.05;
-            tmpCol.copy(colGroove).lerp(colSandstone, 0.16 + uFloor * 0.34);
+            // Natural biome canyon floor (wide empty opening closing into a very slim normal track section)
+            wy += uFloor * uFloor * 1.1 + bank + noise * 0.14;
+            tmpCol.copy(colGroove).lerp(colDirtEdge, Math.pow(uFloor, 1.3));
           } else if (s.feature === 'barrier_hurdle') {
             wy += uFloor * uFloor * 0.6 + bank + noise * 0.12;
             tmpCol.copy(colGroove).lerp(colSandstone, uFloor * 0.5);
@@ -3122,13 +2985,15 @@ export class TrackBuilder {
             }
           } else if (wallD <= 24) {
             const wFrac = wallD / 24;
-            // Pinch chicane & walled chicane apron rise steeply right at the track edges
+            // Pinch chicane, walled chicane, and precision narrows rise steeply right at the track edges
             const wallProfile =
               s.feature === 'chicane_apron'
                 ? Math.min(1, wallD / 3.2)
-                : s.feature === 'pinch_chicane'
-                  ? Math.min(1, Math.pow(wFrac, 0.28))
-                  : Math.floor(wFrac * 4.5) * 0.11 + wFrac * 0.89;
+                : s.feature === 'precision_gate'
+                  ? Math.min(1, wallD / 4.5)
+                  : s.feature === 'pinch_chicane'
+                    ? Math.min(1, Math.pow(wFrac, 0.28))
+                    : Math.floor(wFrac * 4.5) * 0.11 + wFrac * 0.89;
             const cliffSculpt =
               s.feature === 'pinch_chicane' || s.feature === 'chicane_apron'
                 ? noise * 0.45
@@ -4871,7 +4736,6 @@ export class TrackBuilder {
     this.buildPillarSlalomProps();
     this.buildHalfRockBarriers();
     this.buildWideOpenProps();
-    this.buildPrecisionGates();
     this.buildBarrierHurdles();
     this.buildRingGates();
     this.buildDebrisFields();
@@ -6564,216 +6428,6 @@ export class TrackBuilder {
           this.registerObstacle({ x: pt.x, y: pt.y, z: pt.z, radius: r, height });
         }
       }
-    }
-  }
-
-  /**
-   * Precision Highway Gate (Hard/Expert): builds massive fortified wall wings across the end of
-   * a wide empty plaza leaving a tight highway-style entrance of exactly pod width + 2m (6.2m)
-   * framed by glowing portal beacons and an overhead gantry beam.
-   */
-  private buildPrecisionGates(): void {
-    const pal = BIOME_PALETTES[this.biome];
-    const wallBodyMatrices: THREE.Matrix4[] = [];
-    const steelMatrices: THREE.Matrix4[] = [];
-    const gateBeaconMatrices: THREE.Matrix4[] = [];
-    const warnRailMatrices: THREE.Matrix4[] = [];
-
-    for (const [start, end] of this.collectFeatureSpans((s) => s.feature === 'precision_gate')) {
-      const bounds = getPrecisionGateBounds(this.slices[start]);
-      if (!bounds) continue;
-
-      const gStartIdx = this.sliceIndexAtDistance(bounds.gateStart, start);
-      const gEndIdx = Math.min(end, this.sliceIndexAtDistance(bounds.gateEnd, gStartIdx));
-      const gMidIdx = Math.floor((gStartIdx + gEndIdx) * 0.5);
-      const frontSlice = this.slices[gStartIdx];
-      const midSlice = this.slices[gMidIdx];
-
-      const yaw = Math.atan2(-midSlice.tangent.x, -midSlice.tangent.z);
-      const wallDepth = Math.max(PRECISION_GATE_WALL_LEN_M, bounds.gateEnd - bounds.gateStart);
-      const wallH = PRECISION_GATE_WALL_HEIGHT_M;
-      const baseY = midSlice.center.y - 1.0;
-      const outerHalfW = frontSlice.canyonWidth * 0.5 + 16;
-      const wingLen = Math.max(6, outerHalfW - PRECISION_GATE_OPEN_HALF_W);
-
-      const fwdX = midSlice.right.z;
-      const fwdZ = -midSlice.right.x;
-      const frontCenterDist = bounds.gateStart - midSlice.distance;
-      const midOffset = (bounds.gateStart + bounds.gateEnd) * 0.5 - midSlice.distance;
-
-      // Left & right solid barrier wall wings spanning from outer canyon walls to ±3.1m
-      for (const side of [-1, 1] as const) {
-        const blockCount = Math.max(2, Math.ceil(wingLen / 12));
-        const blockW = wingLen / blockCount;
-        for (let b = 0; b < blockCount; b++) {
-          const lat = side * (PRECISION_GATE_OPEN_HALF_W + (b + 0.5) * blockW);
-          this.dummyObj.position.set(
-            midSlice.center.x + midSlice.right.x * lat + fwdX * midOffset,
-            baseY + wallH * 0.5,
-            midSlice.center.z + midSlice.right.z * lat + fwdZ * midOffset
-          );
-          this.dummyObj.rotation.order = 'YXZ';
-          this.dummyObj.rotation.set(0, yaw, 0);
-          this.dummyObj.scale.set(blockW + 0.08, wallH, wallDepth);
-          this.dummyObj.updateMatrix();
-          wallBodyMatrices.push(this.dummyObj.matrix.clone());
-
-          // Structural steel buttress rib on the front face between masonry segments
-          if (b > 0) {
-            const ribLat = side * (PRECISION_GATE_OPEN_HALF_W + b * blockW);
-            this.dummyObj.position.set(
-              midSlice.center.x + midSlice.right.x * ribLat + fwdX * (frontCenterDist - 0.35),
-              baseY + wallH * 0.5,
-              midSlice.center.z + midSlice.right.z * ribLat + fwdZ * (frontCenterDist - 0.35)
-            );
-            this.dummyObj.rotation.set(0, yaw, 0);
-            this.dummyObj.scale.set(1.1, wallH * 1.01, 1.0);
-            this.dummyObj.updateMatrix();
-            steelMatrices.push(this.dummyObj.matrix.clone());
-          }
-        }
-
-        // Reinforced steel gate pier right along the inner jamb (±3.1m)
-        const jambLat = side * (PRECISION_GATE_OPEN_HALF_W + 0.45);
-        this.dummyObj.position.set(
-          midSlice.center.x + midSlice.right.x * jambLat + fwdX * midOffset,
-          baseY + wallH * 0.51,
-          midSlice.center.z + midSlice.right.z * jambLat + fwdZ * midOffset
-        );
-        this.dummyObj.rotation.set(0, yaw, 0);
-        this.dummyObj.scale.set(0.95, wallH * 1.02, wallDepth + 0.5);
-        this.dummyObj.updateMatrix();
-        steelMatrices.push(this.dummyObj.matrix.clone());
-
-        // Tall glowing emerald-cyan vertical highway-lane beacon framing the exact 6.2m entrance
-        const beaconLat = side * (PRECISION_GATE_OPEN_HALF_W + 0.15);
-        this.dummyObj.position.set(
-          midSlice.center.x + midSlice.right.x * beaconLat + fwdX * (frontCenterDist - 0.45),
-          midSlice.center.y + PRECISION_GATE_LINTEL_CLEARANCE_M * 0.5,
-          midSlice.center.z + midSlice.right.z * beaconLat + fwdZ * (frontCenterDist - 0.45)
-        );
-        this.dummyObj.rotation.set(0, yaw, 0);
-        this.dummyObj.scale.set(0.38, PRECISION_GATE_LINTEL_CLEARANCE_M, 0.38);
-        this.dummyObj.updateMatrix();
-        gateBeaconMatrices.push(this.dummyObj.matrix.clone());
-
-        // Glowing amber/orange warning rails on the solid barrier wing face (unmistakable closed wall)
-        const railSpan = Math.max(4, frontSlice.canyonWidth * 0.5 - PRECISION_GATE_OPEN_HALF_W - 2.0);
-        const railMidLat = side * (PRECISION_GATE_OPEN_HALF_W + 1.5 + railSpan * 0.5);
-        for (const ry of [4.2, 8.6]) {
-          this.dummyObj.position.set(
-            midSlice.center.x + midSlice.right.x * railMidLat + fwdX * (frontCenterDist - 0.38),
-            midSlice.center.y + ry,
-            midSlice.center.z + midSlice.right.z * railMidLat + fwdZ * (frontCenterDist - 0.38)
-          );
-          this.dummyObj.rotation.set(0, yaw, 0);
-          this.dummyObj.scale.set(railSpan, 0.48, 0.34);
-          this.dummyObj.updateMatrix();
-          warnRailMatrices.push(this.dummyObj.matrix.clone());
-        }
-      }
-
-      // Highway portal overhead gantry & lintel bridging over the 6.2m opening
-      const lintelH = wallH - PRECISION_GATE_LINTEL_CLEARANCE_M;
-      this.dummyObj.position.set(
-        midSlice.center.x + fwdX * midOffset,
-        midSlice.center.y + PRECISION_GATE_LINTEL_CLEARANCE_M + lintelH * 0.5,
-        midSlice.center.z + fwdZ * midOffset
-      );
-      this.dummyObj.rotation.set(0, yaw, 0);
-      this.dummyObj.scale.set(PRECISION_GATE_OPEN_HALF_W * 2 + 2.4, lintelH, wallDepth);
-      this.dummyObj.updateMatrix();
-      wallBodyMatrices.push(this.dummyObj.matrix.clone());
-
-      // Steel gantry fascia beam above the opening
-      this.dummyObj.position.set(
-        midSlice.center.x + fwdX * (frontCenterDist - 0.35),
-        midSlice.center.y + PRECISION_GATE_LINTEL_CLEARANCE_M + 0.9,
-        midSlice.center.z + fwdZ * (frontCenterDist - 0.35)
-      );
-      this.dummyObj.rotation.set(0, yaw, 0);
-      this.dummyObj.scale.set(PRECISION_GATE_OPEN_HALF_W * 2 + 4.4, 1.8, 1.1);
-      this.dummyObj.updateMatrix();
-      steelMatrices.push(this.dummyObj.matrix.clone());
-
-      // Glowing overhead highway-gate open-lane clearance bar
-      this.dummyObj.position.set(
-        midSlice.center.x + fwdX * (frontCenterDist - 0.52),
-        midSlice.center.y + PRECISION_GATE_LINTEL_CLEARANCE_M + 0.25,
-        midSlice.center.z + fwdZ * (frontCenterDist - 0.52)
-      );
-      this.dummyObj.rotation.set(0, yaw, 0);
-      this.dummyObj.scale.set(PRECISION_GATE_OPEN_HALF_W * 2 + 0.4, 0.42, 0.42);
-      this.dummyObj.updateMatrix();
-      gateBeaconMatrices.push(this.dummyObj.matrix.clone());
-
-      // Register overhead lintel underside in ceilingGrid so flying pods can't pass through the lintel
-      const ceilY = midSlice.center.y + PRECISION_GATE_LINTEL_CLEARANCE_M;
-      const gW = PRECISION_GATE_OPEN_HALF_W + 1.0;
-      const p0x = midSlice.center.x - midSlice.right.x * gW + fwdX * frontCenterDist;
-      const p0z = midSlice.center.z - midSlice.right.z * gW + fwdZ * frontCenterDist;
-      const p1x = midSlice.center.x + midSlice.right.x * gW + fwdX * frontCenterDist;
-      const p1z = midSlice.center.z + midSlice.right.z * gW + fwdZ * frontCenterDist;
-      const backCenterDist = bounds.gateEnd - midSlice.distance;
-      const p2x = midSlice.center.x - midSlice.right.x * gW + fwdX * backCenterDist;
-      const p2z = midSlice.center.z - midSlice.right.z * gW + fwdZ * backCenterDist;
-      const p3x = midSlice.center.x + midSlice.right.x * gW + fwdX * backCenterDist;
-      const p3z = midSlice.center.z + midSlice.right.z * gW + fwdZ * backCenterDist;
-      const ceilPos = new Float32Array([
-        p0x, ceilY, p0z,
-        p1x, ceilY, p1z,
-        p2x, ceilY, p2z,
-        p3x, ceilY, p3z,
-      ]);
-      this.insertTriIntoGrid(this.ceilingGrid, ceilPos, 0, 1, 2);
-      this.insertTriIntoGrid(this.ceilingGrid, ceilPos, 1, 3, 2);
-    }
-
-    if (wallBodyMatrices.length > 0) {
-      const boxGeo = this.trackGeo(new THREE.BoxGeometry(1, 1, 1));
-      const stoneTex = getStoneGateTextures();
-      const bodyColor = new THREE.Color(pal.sandstone).lerp(new THREE.Color(pal.terra), 0.48);
-      const bodyMat = this.trackMat(
-        new THREE.MeshStandardMaterial({
-          color: bodyColor,
-          map: stoneTex.map,
-          roughnessMap: stoneTex.roughnessMap,
-          bumpMap: stoneTex.bumpMap,
-          bumpScale: 0.42,
-          roughness: 0.9,
-          metalness: 0.08,
-        })
-      );
-      this.createInstancedMesh(boxGeo, bodyMat, wallBodyMatrices, undefined, true, true);
-
-      const steelMat = this.trackMat(
-        new THREE.MeshStandardMaterial({
-          color: 0x334155,
-          roughness: 0.42,
-          metalness: 0.68,
-        })
-      );
-      this.createInstancedMesh(boxGeo, steelMat, steelMatrices, undefined, true, true);
-
-      const gateBeaconMat = this.trackMat(
-        new THREE.MeshStandardMaterial({
-          color: 0x34d399,
-          emissive: 0x10b981,
-          emissiveIntensity: 2.1,
-          roughness: 0.2,
-        })
-      );
-      this.createInstancedMesh(boxGeo, gateBeaconMat, gateBeaconMatrices);
-
-      const warnRailMat = this.trackMat(
-        new THREE.MeshStandardMaterial({
-          color: TRACK_FEATURE_COLORS.cliffRim,
-          emissive: TRACK_FEATURE_COLORS.cliffRim,
-          emissiveIntensity: 1.4,
-          roughness: 0.25,
-        })
-      );
-      this.createInstancedMesh(boxGeo, warnRailMat, warnRailMatrices);
     }
   }
 

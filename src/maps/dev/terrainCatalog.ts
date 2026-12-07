@@ -65,7 +65,7 @@ export const TERRAIN_LABELS: Record<TrackFeature, string> = {
   overhang_gate: 'Low-Overhang Gate',
   magma_wall_bend: 'Magma Wall Bend',
   chicane_apron: 'Chicane Apron',
-  precision_gate: 'Precision Highway Gate',
+  precision_gate: 'Precision Narrows',
   cave_mouth_jump: 'Cave-Mouth Jump',
   ion_conduit: 'Ion Conduit Rail',
   obsidian_trench: 'Midnight Obsidian Trench',
@@ -393,11 +393,11 @@ function appendTerrainSection(
       break;
 
     case 'precision_gate':
-      // Wide empty plaza (140m) ending in a precision highway gate (pod width + 2m = 6.2m)
-      push(0, 0, -100, 140, 24, 0);
-      push(0, 0, -110, 140, 24, 0);
-      push(0, 0, -110, 140, 24, 0);
-      push(0, 0, -100, 140, 24, 0);
+      // Wide empty opening (140m) closing sharply into a very slim (pod width + 2m = 6.2m) normal track section
+      push(0, 0, -100, 140, 26, 0);
+      push(0, 0, -110, 140, 26, 0);
+      push(0, 0, -110, 140, 26, 0);
+      push(0, 0, -90, 140, 26, 0);
       break;
 
     case 'split_terrace':
