@@ -60,6 +60,7 @@ export const TERRAIN_LABELS: Record<TrackFeature, string> = {
   ice_bridge: 'Ice Bridge',
   rock_bridge_pair: 'Rock Bridge Pair',
   barrier_hurdle: 'Barrier Hurdle',
+  split_grip_curve: 'Split-Grip Sweeper',
   thermal_stream: 'Scorched Thermal Stream',
   overhang_gate: 'Low-Overhang Gate',
   magma_wall_bend: 'Magma Wall Bend',
@@ -186,7 +187,7 @@ const BIOME_EXTRA_TERRAINS: Record<MapBiome, TrackFeature[]> = {
   desert: ['sand_dunes', 'dune_sea', 'water_ford'],
   desert_geode: ['sand_dunes', 'dune_sea', 'water_ford'],
   volcanic: ['hazard_pit', 'magma_wall_bend', 'thermal_stream', 'vent_floor'],
-  glacier: ['ice_sheet', 'ice_bridge', 'water_ford'],
+  glacier: ['ice_sheet', 'ice_bridge', 'split_grip_curve', 'water_ford'],
   badlands: ['hazard_pit', 'sand_dunes', 'water_ford'],
   skyway: [],
   starlight: ['ion_conduit', 'obsidian_trench', 'lunar_craters', 'hazard_pit'],
@@ -278,6 +279,24 @@ function appendTerrainSection(
       push(-45, 0, -90, 44, 22, 6);
       push(-25, 0, -95, 42, 22, 4);
       push(0, 0, -95, 40, 22, 0);
+      break;
+
+    case 'split_grip_curve':
+      // Straight run-up to reach ~390 km/h, then a sharp flat 90° left corner (R=140m):
+      // staying on the icy inside half (0.10x grip) washes out into the outer right wall;
+      // riding the grippier outer basalt half (1.90x grip) carves the left corner cleanly.
+      push(0, 0, -90, 36, 24, 0, 'normal');
+      push(0, 0, -90, 38, 24, 0, 'normal');
+      push(-11, 0, -54, 38, 24, 0, 'split_grip_curve');
+      push(-30, 0, -45, 38, 24, 0, 'split_grip_curve');
+      push(-45, 0, -30, 38, 24, 0, 'split_grip_curve');
+      push(-54, 0, -11, 38, 24, 0, 'split_grip_curve');
+      push(-60, 0, 0, 38, 24, 0, 'split_grip_curve');
+      // Smooth banked return back to -Z before the next checkpoint
+      push(-54, 0, -11, 34, 24, -6, 'normal');
+      push(-45, 0, -30, 32, 24, -8, 'normal');
+      push(-30, 0, -45, 32, 24, -6, 'normal');
+      push(-11, 0, -54, 30, 26, 0, 'normal');
       break;
 
     case 'crosswind_zone':

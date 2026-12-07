@@ -822,6 +822,14 @@ export class PodPhysics {
       } else if (currentFeature === 'crosswind_zone') {
         // Loosened lateral grip under hurricane-force crosswinds so players must crab into the gale
         terrainGripMult = 0.65;
+      } else if (currentFeature === 'split_grip_curve') {
+        // Inside half: ultra-slick black ice (~445 km/h, 0.10x grip — washes straight into the outer wall if you try to turn on it);
+        // Outside half: high-grip dressed basalt (1.90x grip — required to carve sharp corners cleanly without wall-slamming).
+        const iceSide = nearestSlice.featSign ?? 1;
+        const iceBlend = THREE.MathUtils.clamp(0.5 + (sliceLatDist * iceSide) / 1.2, 0, 1);
+        terrainDragMult = THREE.MathUtils.lerp(1.02, 0.78, iceBlend);
+        terrainQuadDragMult = THREE.MathUtils.lerp(0.98, 0.82, iceBlend);
+        terrainGripMult = THREE.MathUtils.lerp(1.9, 0.1, iceBlend);
       } else if (currentFeature === 'thermal_stream') {
         const streamCenter = getThermalStreamCenter(
           nearestSlice.distance,

@@ -52,7 +52,7 @@ export interface SampledSlice {
   /** Generic contiguous-span extent (track distance) for newer span-based features. */
   featSpanStart?: number;
   featSpanEnd?: number;
-  /** `+1/-1` side indicator (inside of bend for `magma_wall_bend`). */
+  /** `+1/-1` side indicator (inside of bend for `split_grip_curve`, `magma_wall_bend`). */
   featSign?: number;
   /** Wide terrain elements: configurable entrance/exit lateral offset fractions (`-1..+1`). */
   entryOffsetFrac?: number;
@@ -2009,6 +2009,7 @@ export class TrackBuilder {
         feat === 'gully_dropin' ||
         feat === 'overhang_gate' ||
         feat === 'barrier_hurdle' ||
+        feat === 'split_grip_curve' ||
         feat === 'thermal_stream' ||
         feat === 'magma_wall_bend' ||
         feat === 'chicane_apron' ||
@@ -2026,7 +2027,7 @@ export class TrackBuilder {
         const d1 = this.slices[end].distance;
         const len = Math.max(1, d1 - d0);
         let turnSign = 1;
-        if (feat === 'magma_wall_bend') {
+        if (feat === 'split_grip_curve' || feat === 'magma_wall_bend') {
           let turn = 0;
           for (let k = start; k < end; k++) {
             const a = this.slices[k];
@@ -2123,7 +2124,7 @@ export class TrackBuilder {
             } else {
               sl.stepOffset = 0;
             }
-          } else if (feat === 'magma_wall_bend') {
+          } else if (feat === 'split_grip_curve' || feat === 'magma_wall_bend') {
             sl.featSign = turnSign;
           } else if (feat === 'cave_mouth_jump') {
             const rampEnd = CAVE_JUMP_RAMP_START_M + CAVE_JUMP_RAMP_LEN_M;
@@ -2735,6 +2736,17 @@ export class TrackBuilder {
             wy += uFloor * uFloor * 0.5 + bank;
             tmpCol.copy(colBlackIce).lerp(colBlackIceSheen, 0.12);
             if (uFloor > 0.84) tmpCol.lerp(colDirtEdge, smooth01((uFloor - 0.84) / 0.16));
+          } else if (s.feature === 'split_grip_curve') {
+            // Inside half of bend: ultra-slick glassy black ice; outside half: high-grip dark basalt
+            const iceSide = s.featSign ?? 1;
+            const onIce = d * iceSide > 0;
+            wy += uFloor * uFloor * 0.45 + bank + (onIce ? 0 : noise * 0.16);
+            if (onIce) {
+              tmpCol.copy(colBlackIce).lerp(colBlackIceSheen, 0.12);
+              if (uFloor > 0.86) tmpCol.lerp(colDirtEdge, smooth01((uFloor - 0.86) / 0.14));
+            } else {
+              tmpCol.copy(colGroove).lerp(colHazardLedge, 0.38).lerp(colTerra, uFloor * 0.28);
+            }
           } else if (s.feature === 'thermal_stream') {
             // Scorched dark volcanic basalt bisected by a smooth wet riverbed (animated water & magma overlays sit on top)
             const streamC = getThermalStreamCenter(s.distance, halfW);
@@ -5322,10 +5334,14 @@ export class TrackBuilder {
   }
 
   /**
-   * Glassy Black Ice overlays (`ice_sheet` and `ice_bridge`).
+   * Glassy Black Ice overlays (`ice_sheet`, `split_grip_curve` inside half, `ice_bridge`),
+   * plus high-grip dressed outer basalt & crisp center seam on `split_grip_curve`.
    */
   private buildBlackIceOverlays(): void {
     const iceOut = this.createOverlayBuilder();
+    const basaltOut = this.createOverlayBuilder();
+    const seamOut = this.createOverlayBuilder();
+    const pal = BIOME_PALETTES[this.biome];
 
     // 1. Full Black Ice Sheets
     for (const [start, end] of this.collectFeatureSpans((s) => s.feature === 'ice_sheet')) {
@@ -5361,6 +5377,49 @@ export class TrackBuilder {
       });
     }
 
+    // 3. Split-Grip Curve: glassy black ice inside half + dark high-grip basalt outside half + crisp divider
+    for (const [start, end] of this.collectFeatureSpans((s) => s.feature === 'split_grip_curve')) {
+      const iceSide = this.slices[start].featSign ?? 1;
+      this.appendConformingStrip(iceOut, start, end, 6, (s, r, rows) => {
+        const halfW = s.canyonWidth * 0.5;
+        const spanFade = Math.min(smooth01(r / 2.5), smooth01((rows - 1 - r) / 2.5));
+        return {
+          dLeft: iceSide > 0 ? 0.1 : -halfW * 0.95,
+          dRight: iceSide > 0 ? halfW * 0.95 : -0.1,
+          lift: 0.08,
+          uvScale: 12,
+          spanAlpha: spanFade,
+          edgeFeatherLeft: iceSide > 0 ? 0.02 : 0.14,
+          edgeFeatherRight: iceSide > 0 ? 0.14 : 0.02,
+        };
+      });
+
+      this.appendConformingStrip(basaltOut, start, end, 6, (s, r, rows) => {
+        const halfW = s.canyonWidth * 0.5;
+        const spanFade = Math.min(smooth01(r / 2.5), smooth01((rows - 1 - r) / 2.5));
+        return {
+          dLeft: iceSide > 0 ? -halfW * 0.95 : 0.1,
+          dRight: iceSide > 0 ? -0.1 : halfW * 0.95,
+          lift: 0.07,
+          uvScale: 9,
+          spanAlpha: spanFade,
+          edgeFeatherLeft: iceSide > 0 ? 0.14 : 0.02,
+          edgeFeatherRight: iceSide > 0 ? 0.02 : 0.14,
+        };
+      });
+
+      this.appendConformingStrip(seamOut, start, end, 2, (_s, r, rows) => {
+        const spanFade = Math.min(smooth01(r / 2.0), smooth01((rows - 1 - r) / 2.0));
+        return {
+          dLeft: -0.42,
+          dRight: 0.42,
+          lift: 0.12,
+          uvMode: 'normalized',
+          spanAlpha: spanFade,
+        };
+      });
+    }
+
     if (iceOut.indices.length > 0) {
       const iceTex = getBlackIceTextures();
       const iceMat = this.trackMat(
@@ -5382,6 +5441,35 @@ export class TrackBuilder {
         })
       );
       this.finalizeOverlayMesh(iceOut, iceMat, true, 1);
+    }
+
+    if (basaltOut.indices.length > 0) {
+      const ribTex = getRacingRibbonTextures();
+      const basaltColor = new THREE.Color(pal.groove).lerp(new THREE.Color(TRACK_FEATURE_COLORS.hazardLedge), 0.45);
+      const basaltMat = this.trackMat(
+        new THREE.MeshStandardMaterial({
+          color: basaltColor,
+          vertexColors: true,
+          map: ribTex.map,
+          roughnessMap: ribTex.roughnessMap,
+          bumpMap: ribTex.bumpMap,
+          bumpScale: 0.36,
+          roughness: 0.72,
+          metalness: 0.1,
+          transparent: true,
+          depthWrite: false,
+          polygonOffset: true,
+          polygonOffsetFactor: -2,
+          polygonOffsetUnits: -4,
+        })
+      );
+      this.finalizeOverlayMesh(basaltOut, basaltMat, true, 1);
+    }
+
+    if (seamOut.indices.length > 0) {
+      const seamLight = new THREE.Color(pal.rim).lerp(new THREE.Color(0xcbd5e1), 0.45);
+      const seamMat = this.createPaintedKerbMaterial(pal.accentEmissive, seamLight.getHex(), 8.0);
+      this.finalizeOverlayMesh(seamOut, seamMat, false, 2);
     }
   }
 

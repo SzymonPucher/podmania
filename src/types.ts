@@ -98,6 +98,8 @@ export type TrackFeature =
   | 'rock_bridge_pair'
   /** Low horizontal barrier wall with a launch kicker ramp to jump over it and a tight side bypass. */
   | 'barrier_hurdle'
+  /** Sweeping corner split lengthwise: ultra-slick black ice inside (0.10x grip), high-grip basalt outside (1.90x grip). */
+  | 'split_grip_curve'
   /** Hot radiating volcanic flat bisected by a narrow weaving shallow cooling stream. */
   | 'thermal_stream'
   /** Smooth crest launching toward a low rock overhang that wrecks pods on impact. */
