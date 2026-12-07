@@ -14,7 +14,7 @@ import {
   TOUCH_SLIDER_ZERO_FRAC,
 } from '../core/InputManager';
 import { DIFFICULTY_TIERS, getMapById, MAP_REGISTRY } from '../maps/mapRegistry';
-import { BIOME_DEV_MAPS, BIOME_DEV_META } from '../maps/dev/terrainCatalog';
+import { DEV_MAP_CARDS } from '../maps/dev/devTestMaps';
 import {
   getHullPerformanceScale,
   getModificationById,
@@ -1099,23 +1099,22 @@ export class HudController {
     this.devmapWizardGridEl.innerHTML = '';
     if (!devMode) return;
 
-    for (const meta of BIOME_DEV_META) {
-      const devMap = BIOME_DEV_MAPS.find((m) => m.biome === meta.id);
-      if (!devMap) continue;
+    for (const entry of DEV_MAP_CARDS) {
+      const devMap = entry.map;
       const cpCount = devMap.stations.filter((s) => s.checkpoint).length;
 
       const card = document.createElement('button');
       card.type = 'button';
       card.className = 'difficulty-card';
-      card.style.setProperty('--tier-color', meta.color);
+      card.style.setProperty('--tier-color', entry.color);
       card.innerHTML = `
         <div>
           <div class="map-badges-row">
-            <span class="map-pill" style="border-color: ${meta.color}; color: ${meta.color};">Devmap</span>
+            <span class="map-pill" style="border-color: ${entry.color}; color: ${entry.color};">Devmap</span>
             <span class="map-pill">${cpCount} Checkpoints</span>
           </div>
-          <h3>${meta.label}</h3>
-          <p>${meta.subtitle}</p>
+          <h3>${entry.label}</h3>
+          <p>${entry.subtitle}</p>
         </div>
         <div class="difficulty-card-meta">
           <span>${devMap.subtitle}</span>

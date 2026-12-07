@@ -83,15 +83,10 @@ A catalog of the 35 terrain features and layout elements used across the 25 play
 
 ## New Elements (added after the original 25 maps)
 
-These elements are available for **new** maps only. None of the 25 maps above use them. You can try them on the developer test tracks, which aren't listed in the map menu ([devTestMaps.ts](../src/maps/dev/devTestMaps.ts)):
+These elements are available for **new** maps only. None of the 25 maps above use them. You can try them on the developer test tracks via the Devmaps section (`?dev=true`) or URL parameters ([devTestMaps.ts](../src/maps/dev/devTestMaps.ts)):
 
-- `?devmap=dev_element_proving_grounds`: Cliffside Shelf, Black Ice Sheet, Ski-Jump Kicker
-- `?devmap=dev_terrain_gauntlet`: shape and physics elements (Humpback Crest, Compression Dip, Canyon Pinch Chicane, Low-Overhang Gate, Crater Crossing, Barrier Hurdle, Cave-Mouth Jump, Precision Narrows)
-- `?devmap=dev_wide_open`: the 5 wide-track elements (Delta Fan, Bowl Arena, Dune Sea, Island Split, Funnel Narrows)
-- `?devmap=dev_split_routes`: the 6 split-route forks below
-- `?devmap=dev_corkscrew`: Banked Corkscrew, plus a drop from the entry viaduct onto the corkscrew exit below
-- `?devmap=dev_new_elements`: the 9 technique elements below
-- `?devmap=dev_starlight_elements`: the 4 Starlight signature elements below (Ion Conduit Rail, Midnight Obsidian Trench, Monolith Ring Gates, Lunar Crater Ridges)
+- `?devmap=<biome>` (e.g. `desert`, `volcanic`, `glacier`, `skyway`, `desert_geode`, `badlands`, `starlight`): biome devmaps containing every terrain available in that biome
+- `?devmap=dev_split_routes` (or `?devmap=split_routes`): all 5 split-route forks below in a single biome (`badlands`)
 
 Runs on these tracks never save records or submit times to the leaderboards.
 
