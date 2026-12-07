@@ -9,12 +9,9 @@ import type {
 } from '../types';
 import type { TrackBuilder } from '../world/TrackBuilder';
 import {
-  CATWALK_DECK_HEIGHT_M,
-  getChicaneApronFactor,
   getCraterCrossingRadial,
+  getCrosswindAccel,
   getWideOpenSurface,
-  getWindShearGust,
-  gravelTrapFactor,
   isGlideValleyFloor,
   isHelixDeck,
   isRhythmDoubleTrough,
@@ -733,20 +730,11 @@ export class PodPhysics {
       }
     }
 
-    // Lateral crosswind gusts (steady crosswind_zone + alternating wind_shear slots)
-    let activeWindShearIntensity = 0;
+    // Strong lateral crosswind gusts on exposed crosswind_zone ridges
     if (currentFeature === 'crosswind_zone' && driveEnabled) {
-      const gustAccel = 11.5 * (nearestSlice.windDir ?? 1);
+      const gustAccel = getCrosswindAccel(nearestSlice);
       s.vel.x += nearestSlice.right.x * gustAccel * dt;
       s.vel.z += nearestSlice.right.z * gustAccel * dt;
-    } else if (currentFeature === 'wind_shear' && driveEnabled) {
-      const along = relSliceX * nearestSlice.tangent.x + relSliceZ * nearestSlice.tangent.z;
-      const gustAccel = getWindShearGust(nearestSlice, along);
-      if (gustAccel !== 0) {
-        s.vel.x += nearestSlice.right.x * gustAccel * dt;
-        s.vel.z += nearestSlice.right.z * gustAccel * dt;
-        activeWindShearIntensity = THREE.MathUtils.clamp(Math.abs(gustAccel) / 40.0, 0, 1);
-      }
     }
 
     // Cross-slope gravity on tilted floors: pulls grounded pods toward the low side
@@ -813,6 +801,9 @@ export class PodPhysics {
       } else if (currentFeature === 'cliff_shelf') {
         terrainDragMult = 0.97;
         terrainGripMult = 1.1;
+      } else if (currentFeature === 'crosswind_zone') {
+        // Slightly loosened lateral grip under gale-force crosswinds so players must actively counter-steer
+        terrainGripMult = 0.78;
       } else if (currentFeature === 'rhythm_doubles') {
         const along = relSliceX * nearestSlice.tangent.x + relSliceZ * nearestSlice.tangent.z;
         if (isRhythmDoubleTrough(nearestSlice, along)) {
@@ -821,15 +812,6 @@ export class PodPhysics {
         } else {
           terrainDragMult = 0.96;
           terrainGripMult = 1.05;
-        }
-      } else if (currentFeature === 'catwalk_overpass') {
-        if (s.pos.y > nearestSlice.center.y + CATWALK_DECK_HEIGHT_M * 0.55) {
-          terrainDragMult = 0.76;
-          terrainQuadDragMult = 0.78;
-          terrainGripMult = 1.3;
-        } else {
-          terrainDragMult = 1.68;
-          terrainGripMult = 0.85;
         }
       } else if (currentFeature === 'split_grip_curve') {
         // Inside half: glassy black ice (~441 km/h); outside half: high-grip basalt (smooth 2m seam)
@@ -901,10 +883,9 @@ export class PodPhysics {
           terrainGripMult = 1.12;
         }
       } else if (currentFeature === 'chicane_apron') {
-        const along = relSliceX * nearestSlice.tangent.x + relSliceZ * nearestSlice.tangent.z;
-        const trap = getChicaneApronFactor(nearestSlice, sliceLatDist, along);
-        terrainDragMult = THREE.MathUtils.lerp(0.94, 2.5, trap);
-        terrainGripMult = THREE.MathUtils.lerp(1.25, 0.65, trap);
+        // Walled S-chicane with firm high-grip racing surface between steep 20m walls
+        terrainDragMult = 0.94;
+        terrainGripMult = 1.25;
       } else if (currentFeature === 'ion_conduit') {
         // High-speed metallic induction rail (~500 km/h + laser grip, serious inductive heat soak)
         // set inside loose powdery lunar regolith (high drag, loose drift)
@@ -969,14 +950,6 @@ export class PodPhysics {
         // Rough valley floor under a glide jump: landing short is slow going
         terrainDragMult = 3.0;
         terrainGripMult = 0.85;
-      } else if (currentFeature === 'silt_flats') {
-        terrainDragMult = 6.0;
-        terrainGripMult = 0.62;
-      } else if (currentFeature === 'gravel_runoff') {
-        // Firm racing lane in the middle, heavy gravel traps on both shoulders
-        const trap = gravelTrapFactor(absSliceLatFrac);
-        terrainDragMult = THREE.MathUtils.lerp(0.97, 2.4, trap);
-        terrainGripMult = THREE.MathUtils.lerp(1.05, 0.7, trap);
       } else if (currentFeature === 'asymmetric_fork') {
         if (sliceLatDist < -4.0) {
           terrainDragMult = 0.86;
@@ -1013,8 +986,6 @@ export class PodPhysics {
         terrainQuadDragMult *
         (1 - 0.48 * s.landingBoost);
 
-      const windGripMult = THREE.MathUtils.lerp(1.0, 0.72, activeWindShearIntensity);
-
       const dragAccel =
         POD_CONFIG.linearDrag * terrainDragMult * vFwd +
         quadDragEff * vFwd * Math.abs(vFwd) +
@@ -1024,7 +995,6 @@ export class PodPhysics {
         (POD_CONFIG.dirtLateralGrip +
           Math.abs(Math.sin(s.roll)) * POD_CONFIG.bankCarveBonus) *
         terrainGripMult *
-        windGripMult *
         wallGripMult;
 
       vFwd += (driveAccel - dragAccel) * dt;
@@ -1306,32 +1276,16 @@ export class PodPhysics {
       }
     }
 
-    // Low-Overhang Gate: launching blind off the crest into the overhang brow slams the pod down hard
+    // Low-Overhang Gate: impacting the low rock overhang wrecks the pod immediately
+    let slammedIntoOverhangGate = false;
     if (driveEnabled && !slammedIntoCliffWall && !slammedIntoCaveBrow && currentFeature === 'overhang_gate') {
       const overhangCeilY = track.sampleCeiling(s.pos.x, s.pos.z);
-      if (
-        overhangCeilY !== null &&
-        s.pos.y + POD_CONFIG.wallCollisionRadius > overhangCeilY + 0.15 &&
-        this.wallBounceCooldown <= 0
-      ) {
-        const dmg = 35;
-        s.hullIntegrity = Math.max(0, s.hullIntegrity - dmg);
-        s.pos.y = overhangCeilY - POD_CONFIG.wallCollisionRadius;
-        s.vel.x *= 0.45;
-        s.vel.z *= 0.45;
-        s.vel.y = Math.min(s.vel.y, -7.5);
-        this.wallBounceCooldown = 0.45;
-        s.lastLandingEvent = 'hard_impact';
-        s.lastLandingDamage = dmg;
-        if (s.hullIntegrity <= 0 && wreckCause === null) {
-          wreckCause = 'wall_impact';
-          wreckImpactSpeed = this.preStepVel.length();
-          this.wreckNormal.set(0, -1, 0);
-        }
+      if (overhangCeilY !== null && s.pos.y + POD_CONFIG.wallCollisionRadius > overhangCeilY) {
+        slammedIntoOverhangGate = true;
       }
     }
 
-    if (slammedIntoCliffWall || slammedIntoCaveBrow) {
+    if (slammedIntoCliffWall || slammedIntoCaveBrow || slammedIntoOverhangGate) {
       s.hullIntegrity = 0;
       s.pos.copy(this.preStepPos);
       const horizSpd = Math.hypot(this.preStepVel.x, this.preStepVel.z);

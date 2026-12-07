@@ -85,10 +85,7 @@ export type TrackFeature =
   | 'kicker_rollers'
   | 'vent_floor'
   | 'glide_valley'
-  | 'silt_flats'
   | 'gap_ramp'
-  /** Fast corner with a drag-heavy gravel trap on both shoulders. */
-  | 'gravel_runoff'
   /** Ledge road around a crater rim: rock wall outside, open drop on the inside of the bend. */
   | 'rim_road'
   /** Steep drop-in to a narrow trench, then a long climb out. */
@@ -99,22 +96,20 @@ export type TrackFeature =
   | 'rock_bridge_pair'
   /** Spaced double jumps with high-drag troughs and matched downslope catch ramps. */
   | 'rhythm_doubles'
-  /** Narrow fast elevated center beam above a wider, rough lower canyon floor. */
-  | 'catwalk_overpass'
   /** Low horizontal barrier wall with a launch kicker ramp to jump over it and a tight side bypass. */
   | 'barrier_hurdle'
   /** Sweeping corner split lengthwise: glassy black ice on the inside half, high-grip basalt outside. */
   | 'split_grip_curve'
   /** Hot radiating volcanic flat bisected by a narrow weaving shallow cooling stream. */
   | 'thermal_stream'
-  /** Walled canyon with alternating wall notches and crisp left-right crosswind gusts. */
-  | 'wind_shear'
-  /** Smooth crest launching toward a low rock overhang that punishes full-speed blind arcs. */
+  /** Smooth crest launching toward a low rock overhang that wrecks pods on impact. */
   | 'overhang_gate'
   /** Sweeping canyon whose glowing magma inside wall heats the closer engine faster. */
   | 'magma_wall_bend'
-  /** Wide heavy-gravel apron crossed by a tight high-grip S-chicane ribbon for brake-and-pivot lines. */
+  /** Curved S-chicane lined with steep 20m canyon walls and striped apex kerbs. */
   | 'chicane_apron'
+  /** Wide empty plaza ending in a tight highway-style gate (pod width + 2m) between walls (Hard/Expert). */
+  | 'precision_gate'
   /** Expert precision jump across a chasm directly into a cliffside cave mouth (narrow speed window). */
   | 'cave_mouth_jump'
   /** Starlight electromagnetic conduit rail: high grip & low drag with inductive heat soak, flanked by loose regolith. */
@@ -172,12 +167,11 @@ export interface MapDefinition {
   forks?: TrackForkDef[];
 }
 
-/** The six split-route elements (see docs/terrain-elements-catalog.md). */
+/** Split-route elements (see docs/terrain-elements-catalog.md). */
 export type ForkElementId =
   | 'fork_switchback_kickers'
   | 'fork_furnace_meltwater'
   | 'fork_glide_ladder'
-  | 'fork_silt_ribbon'
   | 'fork_twin_gaps'
   | 'fork_cavern_shelf';
 

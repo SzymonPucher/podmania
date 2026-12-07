@@ -8,7 +8,7 @@ import type {
   TrackForkDef,
   TrackStationDef,
 } from '../types';
-import { getModificationById } from '../pod/PodConfig';
+import { getModificationById, POD_CONFIG } from '../pod/PodConfig';
 import { getTerrainLabel } from '../maps/dev/terrainCatalog';
 import {
   ASYM_FORK_DIVIDER_X,
@@ -17,7 +17,6 @@ import {
   getBiomeGroundTextures,
   getBlackIceTextures,
   getFloatingRockTextures,
-  getGravelTrapTextures,
   getIonConduitCenter,
   getLunarCraterSample,
   getObsidianGlassTextures,
@@ -225,11 +224,6 @@ export function isRhythmDoubleTrough(slice: SampledSlice, along: number): boolea
   return rhythmDoubleProfile(x, len).inTrough;
 }
 
-/** Over-Under Catwalk: elevated center beam height, half-width, and long gentle on-ramp so pods glide onto it at 400 km/h. */
-export const CATWALK_DECK_HEIGHT_M = 6.0;
-export const CATWALK_HALF_WIDTH_M = 5.5;
-const CATWALK_RAMP_LEN_M = 115;
-
 /** Barrier Hurdle: low horizontal obstacle wall height (jumpable via kicker ramp). */
 const BARRIER_HURDLE_HEIGHT_M = 4.6;
 
@@ -247,24 +241,14 @@ export function getCraterCrossingRadial(slice: SampledSlice, along: number, late
   return Math.hypot(a, lateral) / radius;
 }
 
-/** Alternating Wind-Shear Slots: spacing and peak lateral gust acceleration. */
-const WIND_SHEAR_PERIOD_M = 105;
-const WIND_SHEAR_PEAK_ACCEL = 40.0;
-
-/** Signed lateral gust acceleration (m/s^2 along `slice.right`) inside `wind_shear` slots (0 when sheltered). */
-export function getWindShearGust(slice: SampledSlice, along: number): number {
-  if (slice.feature !== 'wind_shear') return 0;
-  const d0 = slice.featSpanStart ?? slice.distance;
-  const d1 = slice.featSpanEnd ?? slice.distance;
-  const dist = slice.distance + along;
-  const x = dist - d0;
-  if (x < 20 || d1 - dist < 20) return 0;
-  const slotIdx = Math.floor(x / WIND_SHEAR_PERIOD_M);
-  const local = x - slotIdx * WIND_SHEAR_PERIOD_M;
-  if (local < 24 || local > 80) return 0;
-  const u = (local - 24) / 56;
-  const dir = slotIdx % 2 === 0 ? 1 : -1;
-  return dir * WIND_SHEAR_PEAK_ACCEL * Math.sin(Math.PI * u);
+/**
+ * Strong lateral crosswind gust acceleration (m/s^2 along `slice.right`) inside `crosswind_zone`.
+ * Surges deterministically by track distance (28..48 m/s^2, avg 38 m/s^2) so players must actively fight it.
+ */
+export function getCrosswindAccel(slice: SampledSlice): number {
+  if (slice.feature !== 'crosswind_zone') return 0;
+  const dir = slice.windDir ?? 1;
+  return dir * (38.0 + 10.0 * Math.sin(slice.distance * 0.028));
 }
 
 /** True on bottomless void-gap slices (original `void_gap` or the chasm of `cave_mouth_jump`). */
@@ -283,30 +267,36 @@ const CAVE_JUMP_LIP_H_M = 4.5;
 const CAVE_JUMP_GAP_LEN_M = 90;
 const CAVE_JUMP_MOUTH_H_M = 8.4;
 
-/** Low-Overhang Gate: crest length, peak height, and tight ceiling clearance (slams launches > 300 km/h). */
+/** Low-Overhang Gate: crest length, peak height, and tight ceiling clearance (wrecks on impact). */
 const OVERHANG_CREST_MAX_LEN_M = 84;
 const OVERHANG_CREST_H_M = 3.9;
 const OVERHANG_CEILING_CLEARANCE_M = 7.9;
 
-/** Chicane with Gravel Escape Apron: S-ribbon wave period and firm half-width. */
+/** Walled Chicane: curved S-chicane wave period, corridor half-width, lateral swing, and steep 20m walls. */
 const CHICANE_APRON_PERIOD_M = 170;
-const CHICANE_APRON_RIBBON_HALF_W = 6.5;
+const CHICANE_APRON_HALF_W = 7.0;
+const CHICANE_APRON_SWING_M = 16.0;
+const CHICANE_APRON_WALL_HEIGHT_M = 20.0;
 
-export function chicaneApronCenter(slice: SampledSlice, along: number): number {
+/**
+ * Precision Highway Gate (Hard/Expert): wide empty plaza ending in a solid transverse wall
+ * with a narrow entrance of exactly pod width (4.2m) + 2.0m = 6.2m (±3.1m) between the walls.
+ */
+export const PRECISION_GATE_OPEN_HALF_W = POD_CONFIG.wallCollisionRadius + 1.0;
+const PRECISION_GATE_WALL_LEN_M = 20.0;
+const PRECISION_GATE_WALL_HEIGHT_M = 24.0;
+const PRECISION_GATE_LINTEL_CLEARANCE_M = 11.5;
+const PRECISION_GATE_POS_FRAC = 0.78;
+
+function getPrecisionGateBounds(slice: SampledSlice): { gateStart: number; gateEnd: number } | null {
+  if (slice.feature !== 'precision_gate') return null;
   const d0 = slice.featSpanStart ?? slice.distance;
   const d1 = slice.featSpanEnd ?? slice.distance;
-  const dist = slice.distance + along;
-  const x = dist - d0;
-  const fade = smooth01(Math.min(x, d1 - dist) / 35);
-  const amp = Math.min(16, slice.canyonWidth * 0.5 * 0.56);
-  return fade * amp * Math.sin((2 * Math.PI * x) / CHICANE_APRON_PERIOD_M);
-}
-
-/** Chicane Apron: 0 on the firm S-chicane racing ribbon, 1 in the heavy gravel escape apron. */
-export function getChicaneApronFactor(slice: SampledSlice, lateral: number, along: number): number {
-  if (slice.feature !== 'chicane_apron') return 0;
-  const distFromRibbon = Math.abs(lateral - chicaneApronCenter(slice, along));
-  return smooth01((distFromRibbon - CHICANE_APRON_RIBBON_HALF_W) / 2.5);
+  const len = d1 - d0;
+  if (len < 120) return null;
+  const gateStart = d0 + Math.min(len - PRECISION_GATE_WALL_LEN_M - 16, len * PRECISION_GATE_POS_FRAC);
+  const gateEnd = gateStart + PRECISION_GATE_WALL_LEN_M;
+  return { gateStart, gateEnd };
 }
 
 /**
@@ -322,11 +312,6 @@ const FEATURE_ALIASES: Partial<Record<TrackFeature, TrackFeature>> = {
 
 /** Rim Road: tilt (away from the open drop) used when a station gives less than 3 degrees. */
 const RIM_ROAD_DEFAULT_BANK_DEG = 7;
-
-/** Gravel Trap Runoff: how much of a shoulder (0..1) the pod is on, from its lateral fraction of the half-width. */
-export function gravelTrapFactor(latFrac: number): number {
-  return smooth01((latFrac - 0.56) / 0.1);
-}
 
 /**
  * Rock Bridge Pair: every 250m segment starts with a 90m merged deck (~0.85s at 396 km/h so lane
@@ -1365,11 +1350,12 @@ export class TrackBuilder {
       pos.x -= corridor.rightX * sign * excess;
       pos.z -= corridor.rightZ * sign * excess;
 
-      // Compute outward wall normal (pointing into wall), including smooth taper on width transitions
+      // Compute outward wall normal (pointing into wall), including width tapers & curved-centerline shifts
       const fwdX = corridor.rightZ;
       const fwdZ = -corridor.rightX;
-      let outX = corridor.rightX * sign - fwdX * corridor.halfWidthSlope;
-      let outZ = corridor.rightZ * sign - fwdZ * corridor.halfWidthSlope;
+      const edgeSlope = corridor.halfWidthSlope + sign * corridor.centerShiftSlope;
+      let outX = corridor.rightX * sign - fwdX * edgeSlope;
+      let outZ = corridor.rightZ * sign - fwdZ * edgeSlope;
       const outLen = Math.hypot(outX, outZ);
       if (outLen > 1e-5) {
         outX /= outLen;
@@ -1462,6 +1448,151 @@ export class TrackBuilder {
             vel.x = reflX * heavyDamping;
             vel.z = reflZ * heavyDamping;
             hitMode = 'heavy_bounce';
+          }
+        }
+      }
+    }
+
+    // Precision Highway Gate: exact transverse barrier wall collision with narrow (pod width + 2m) entrance
+    if (slice.feature === 'precision_gate' && pos.y < corridor.centerY + PRECISION_GATE_WALL_HEIGHT_M) {
+      const bounds = getPrecisionGateBounds(slice);
+      if (bounds) {
+        const fwdX = corridor.rightZ;
+        const fwdZ = -corridor.rightX;
+        const curRelX = pos.x - corridor.centerX;
+        const curRelZ = pos.z - corridor.centerZ;
+        const curLat = curRelX * corridor.rightX + curRelZ * corridor.rightZ;
+        const curDist = corridor.alongDist;
+
+        for (const side of [-1, 1] as const) {
+          const clampedLat =
+            side < 0
+              ? Math.min(curLat, -PRECISION_GATE_OPEN_HALF_W)
+              : Math.max(curLat, PRECISION_GATE_OPEN_HALF_W);
+          const clampedDist = THREE.MathUtils.clamp(curDist, bounds.gateStart, bounds.gateEnd);
+          const dLat = curLat - clampedLat;
+          const dDist = curDist - clampedDist;
+          const distSq = dLat * dLat + dDist * dDist;
+
+          if (distSq < radius * radius) {
+            let inLat = 0;
+            let inDist = 0;
+            let push = 0;
+            if (distSq > 1e-6) {
+              const d = Math.sqrt(distSq);
+              inLat = dLat / d;
+              inDist = dDist / d;
+              push = radius - d;
+            } else {
+              const penFront = curDist - bounds.gateStart;
+              const penGap = Math.abs(curLat) - PRECISION_GATE_OPEN_HALF_W;
+              if (penFront <= penGap) {
+                inDist = -1;
+                push = radius + Math.max(0, penFront);
+              } else {
+                inLat = -side;
+                push = radius + Math.max(0, penGap);
+              }
+            }
+
+            let nX = corridor.rightX * inLat + fwdX * inDist;
+            let nZ = corridor.rightZ * inLat + fwdZ * inDist;
+            const nLen = Math.hypot(nX, nZ);
+            if (nLen > 1e-5) {
+              nX /= nLen;
+              nZ /= nLen;
+            } else {
+              nX = -fwdX;
+              nZ = -fwdZ;
+            }
+
+            pos.x += nX * push;
+            pos.z += nZ * push;
+
+            const outX = -nX;
+            const outZ = -nZ;
+            const preHorizSpeed = Math.hypot(vel.x, vel.z);
+            const vIntoWall = vel.x * outX + vel.z * outZ;
+
+            if (vIntoWall > 0) {
+              impactSpeed = Math.max(impactSpeed, vIntoWall);
+              const sinAngle =
+                preHorizSpeed > 1e-4
+                  ? THREE.MathUtils.clamp(vIntoWall / preHorizSpeed, 0, 1)
+                  : 1;
+              impactAngleRad = Math.asin(sinAngle);
+              const impactAngleDeg = THREE.MathUtils.radToDeg(impactAngleRad);
+
+              const vTanX = vel.x - outX * vIntoWall;
+              const vTanZ = vel.z - outZ * vIntoWall;
+              tangentialSpeed = Math.hypot(vTanX, vTanZ);
+
+              if (preHorizSpeed > headOnSpeedMs && sinAngle >= headOnCosThreshold) {
+                headOnWreck = true;
+              }
+
+              wallNormalX = nX;
+              wallNormalZ = nZ;
+              wallSign = side;
+              hitWall = true;
+              hitKind = 'wall';
+              hitPan = side * 0.72;
+
+              if (!usePodPhysics || headOnWreck) {
+                vel.x -= outX * vIntoWall * 1.25;
+                vel.z -= outZ * vIntoWall * 1.25;
+                vel.x *= 0.88;
+                vel.z *= 0.88;
+                hitMode = 'heavy_bounce';
+              } else {
+                const dt = options?.dt ?? 1 / 120;
+                const bounceCooldownActive = options?.bounceCooldownActive ?? false;
+                const glanceMaxAngleDeg = options?.glanceMaxAngleDeg ?? 40.0;
+                const glanceBounceAngleRatio = THREE.MathUtils.clamp(
+                  options?.glanceBounceAngleRatio ?? 0.5,
+                  0,
+                  1
+                );
+                const slideMaxAngleDeg = options?.slideMaxAngleDeg ?? 8.0;
+                const slideMinNormalSpeedMs = options?.slideMinNormalSpeedMs ?? 3.0;
+                const slideFrictionPerSec = options?.slideFrictionPerSec ?? 0.14;
+                const heavyDamping = options?.heavyDamping ?? 0.67;
+                const heavyRestitution = options?.heavyRestitution ?? 0.35;
+
+                if (
+                  bounceCooldownActive ||
+                  impactAngleDeg < slideMaxAngleDeg ||
+                  vIntoWall < slideMinNormalSpeedMs
+                ) {
+                  const slideDrag = Math.exp(-slideFrictionPerSec * dt);
+                  vel.x = vTanX * slideDrag;
+                  vel.z = vTanZ * slideDrag;
+                  hitMode = 'slide';
+                } else if (impactAngleDeg < glanceMaxAngleDeg) {
+                  const speedLossFrac = THREE.MathUtils.clamp(
+                    impactAngleDeg / 100,
+                    0,
+                    glanceMaxAngleDeg / 100
+                  );
+                  const outSpeed = preHorizSpeed * (1 - speedLossFrac);
+                  const bounceAngleRad = impactAngleRad * glanceBounceAngleRatio;
+                  const tanLen = Math.hypot(vTanX, vTanZ);
+                  const tanDirX = tanLen > 1e-5 ? vTanX / tanLen : 0;
+                  const tanDirZ = tanLen > 1e-5 ? vTanZ / tanLen : 0;
+                  const cosOut = Math.cos(bounceAngleRad);
+                  const sinOut = Math.sin(bounceAngleRad);
+                  vel.x = (tanDirX * cosOut - outX * sinOut) * outSpeed;
+                  vel.z = (tanDirZ * cosOut - outZ * sinOut) * outSpeed;
+                  hitMode = 'glance_bounce';
+                } else {
+                  const reflX = vTanX - outX * vIntoWall * heavyRestitution;
+                  const reflZ = vTanZ - outZ * vIntoWall * heavyRestitution;
+                  vel.x = reflX * heavyDamping;
+                  vel.z = reflZ * heavyDamping;
+                  hitMode = 'heavy_bounce';
+                }
+              }
+            }
           }
         }
       }
@@ -1614,6 +1745,8 @@ export class TrackBuilder {
     rightZ: number;
     canyonWidth: number;
     halfWidthSlope: number;
+    centerShiftSlope: number;
+    alongDist: number;
   } {
     const limit = this.isLoop ? this.slices.length - 1 : this.slices.length;
     const idx = this.findNearestSliceIndex(x, z, y);
@@ -1629,6 +1762,8 @@ export class TrackBuilder {
         rightZ: s.right.z,
         canyonWidth: s.canyonWidth,
         halfWidthSlope: 0,
+        centerShiftSlope: 0,
+        alongDist: s.distance,
       };
     }
 
@@ -1691,6 +1826,11 @@ export class TrackBuilder {
             0.5
           )
         : 0;
+    const centerShiftSlope =
+      segLen > 1e-3
+        ? THREE.MathUtils.clamp((segX * rightX + segZ * rightZ) / segLen, -0.65, 0.65)
+        : 0;
+    const alongDist = lerp(s0.distance, s1.distance, t);
 
     return {
       slice: t < 0.5 ? s0 : s1,
@@ -1701,6 +1841,8 @@ export class TrackBuilder {
       rightZ,
       canyonWidth,
       halfWidthSlope,
+      centerShiftSlope,
+      alongDist,
     };
   }
 
@@ -2018,13 +2160,12 @@ export class TrackBuilder {
         feat === 'gully_dropin' ||
         feat === 'rhythm_doubles' ||
         feat === 'overhang_gate' ||
-        feat === 'catwalk_overpass' ||
         feat === 'barrier_hurdle' ||
         feat === 'split_grip_curve' ||
         feat === 'thermal_stream' ||
-        feat === 'wind_shear' ||
         feat === 'magma_wall_bend' ||
         feat === 'chicane_apron' ||
+        feat === 'precision_gate' ||
         feat === 'cave_mouth_jump' ||
         feat === 'ion_conduit' ||
         feat === 'obsidian_trench' ||
@@ -2048,6 +2189,13 @@ export class TrackBuilder {
           turnSign = turn >= 0 ? 1 : -1;
         }
         const overhangCrestLen = Math.min(OVERHANG_CREST_MAX_LEN_M, len * 0.48);
+        const precisionGateStart =
+          len >= 120
+            ? d0 + Math.min(len - PRECISION_GATE_WALL_LEN_M - 16, len * PRECISION_GATE_POS_FRAC)
+            : d1;
+        const precisionGateEnd = precisionGateStart + PRECISION_GATE_WALL_LEN_M;
+        const precisionExitW =
+          end + 1 < this.slices.length ? Math.min(34, this.slices[end + 1].canyonWidth) : 30;
         for (let k = start; k <= end; k++) {
           const sl = this.slices[k];
           const x = sl.distance - d0;
@@ -2080,6 +2228,20 @@ export class TrackBuilder {
             // so the opposite wall stays where it was.
             sl.canyonWidth -= bulge;
             sl.center.addScaledVector(sl.right, -side * bulge * 0.5);
+          } else if (feat === 'chicane_apron') {
+            // Curved walled S-chicane with steep 20m walls hugging both edges of the curved track
+            const edgeFade = smooth01(Math.min(x, len - x) / 35);
+            const shift =
+              edgeFade * CHICANE_APRON_SWING_M * Math.sin((2 * Math.PI * x) / CHICANE_APRON_PERIOD_M);
+            sl.canyonWidth = lerp(sl.canyonWidth, Math.min(sl.canyonWidth, CHICANE_APRON_HALF_W * 2), edgeFade);
+            sl.wallHeight = lerp(sl.wallHeight, CHICANE_APRON_WALL_HEIGHT_M, edgeFade);
+            sl.center.addScaledVector(sl.right, shift);
+          } else if (feat === 'precision_gate') {
+            // Wide empty plaza up to the transverse highway gate wall; narrows hidden inside the 20m wall
+            if (sl.distance > precisionGateStart + 4) {
+              const t = smooth01((sl.distance - (precisionGateStart + 4)) / Math.max(1, precisionGateEnd - (precisionGateStart + 4)));
+              sl.canyonWidth = lerp(sl.canyonWidth, Math.min(sl.canyonWidth, precisionExitW), t);
+            }
           } else if (feat === 'gully_dropin') {
             // Sharp 10m drop-in, flat narrow 18m trench floor, then a long smooth climb out
             const depth = 10;
@@ -2656,12 +2818,6 @@ export class TrackBuilder {
           } else if (isHelixDeck(s.feature)) {
             wy += bank + uFloor * uFloor * 0.5;
             tmpCol.copy(uFloor > 0.82 ? colHalfPipeRim : colBridgeDeck);
-          } else if (s.feature === 'gravel_runoff') {
-            // Racing lane in the middle; both shoulders are a slightly sunken, rough gravel trap
-            const trap = gravelTrapFactor(uFloor);
-            wy += uFloor * uFloor * 0.5 + bank - trap * 0.45 + noise * (0.05 + trap * 0.22);
-            tmpCol.copy(colGroove).lerp(colSandstone, 0.22);
-            tmpCol.lerp(colBiomeGravel, trap * 0.88).lerp(colTerra, trap * 0.16 * (noise * 0.5 + 0.5));
           } else if (s.feature === 'cliff_shelf') {
             wy += uFloor * uFloor * 0.6 + bank + noise * 0.12;
             tmpCol.copy(colGroove).lerp(colSandstone, Math.pow(uFloor, 1.2) * 0.58);
@@ -2693,12 +2849,6 @@ export class TrackBuilder {
               wy += uFloor * uFloor * 0.55 + bank + noise * 0.09;
               tmpCol.copy(colHazardLedge).lerp(colTerra, 0.18 + bankBlend * 0.1);
             }
-          } else if (s.feature === 'wind_shear') {
-            // Walled canyon with alternating crosswind slots (subtle wind-scoured dust tone + animated wind streaks)
-            const gust = getWindShearGust(s, 0);
-            const gustAmt = Math.min(1, Math.abs(gust) / WIND_SHEAR_PEAK_ACCEL);
-            wy += uFloor * uFloor * 0.55 + bank + noise * 0.1;
-            tmpCol.copy(colGroove).lerp(colSandstone, 0.22 + uFloor * 0.35).lerp(colRim, gustAmt * 0.14);
           } else if (s.feature === 'magma_wall_bend') {
             // Sweeping dark basalt bend (animated glowing magma fissure overlay hugs the inside floor & cliff wall)
             const magmaSide = s.featSign ?? 1;
@@ -2707,15 +2857,13 @@ export class TrackBuilder {
             wy += uFloor * uFloor * 0.45 + bank + noise * 0.08;
             tmpCol.copy(colGroove).lerp(colHazardLedge, 0.42 + charT * 0.45);
           } else if (s.feature === 'chicane_apron') {
-            // Wide biome-harmonized heavy-gravel apron crossed by a firm high-grip S-chicane racing ribbon
-            const trap = getChicaneApronFactor(s, d, 0);
-            wy += uFloor * uFloor * 0.35 + bank - trap * 0.45 + noise * (0.04 + trap * 0.24);
-            tmpCol.copy(colGroove).lerp(colHazardLedge, 0.3);
-            tmpCol.lerp(colBiomeGravel, trap * 0.92).lerp(colTerra, trap * 0.16 * (noise * 0.5 + 0.5));
-          } else if (s.feature === 'catwalk_overpass') {
-            // Lower canyon floor under the elevated catwalk: rough, dark scree
-            wy += uFloor * uFloor * 1.1 + bank + noise * 0.35;
-            tmpCol.copy(colScreeDark).lerp(colDirtEdge, 0.32 + uFloor * 0.3);
+            // Smooth high-grip curved chicane track floor framed by steep 20m walls (no gravel)
+            wy += uFloor * uFloor * 0.28 + bank + noise * 0.04;
+            tmpCol.copy(colGroove).lerp(colBridgeDeck, 0.22).lerp(colDirtEdge, uFloor * 0.2);
+          } else if (s.feature === 'precision_gate') {
+            // Wide empty flat highway plaza leading to a narrow precision gate
+            wy += uFloor * uFloor * 0.25 + bank + noise * 0.05;
+            tmpCol.copy(colGroove).lerp(colSandstone, 0.16 + uFloor * 0.34);
           } else if (s.feature === 'barrier_hurdle') {
             wy += uFloor * uFloor * 0.6 + bank + noise * 0.12;
             tmpCol.copy(colGroove).lerp(colSandstone, uFloor * 0.5);
@@ -2903,14 +3051,6 @@ export class TrackBuilder {
             // Volcanic vent flats: dark scorched basalt (animated glowing magma fissure overlay sits on top)
             wy += uFloor * uFloor * 0.6 + bank + noise * 0.08;
             tmpCol.copy(colHazardLedge).lerp(colTerra, 0.24 + (macroFbm * 0.5 + 0.5) * 0.14);
-          } else if (s.feature === 'silt_flats') {
-            // Deep organic bog-silt plain with damp dark silt pools & firmer crust ripples
-            wy += -0.35 + uFloor * uFloor * 0.8 + bank + noise * 0.14;
-            const poolT = smooth01(0.5 + macroFbm * 0.85);
-            tmpCol
-              .copy(colSiltBog)
-              .lerp(colTerra, 0.22 * (1 - poolT))
-              .lerp(colDirtEdge, 0.1 + uFloor * 0.24 + poolT * 0.12);
           } else if (s.feature === 'kicker_ramp') {
             wy += (s.stepOffset ?? 0) + uFloor * uFloor * 0.45 + bank;
             const x = s.kickerX ?? 0;
@@ -2982,13 +3122,17 @@ export class TrackBuilder {
             }
           } else if (wallD <= 24) {
             const wFrac = wallD / 24;
-            // Pinch chicane bulges rise vertically from the floor edge so scraping never ramps pods airborne
+            // Pinch chicane & walled chicane apron rise steeply right at the track edges
             const wallProfile =
-              s.feature === 'pinch_chicane'
-                ? Math.min(1, Math.pow(wFrac, 0.28))
-                : Math.floor(wFrac * 4.5) * 0.11 + wFrac * 0.89;
+              s.feature === 'chicane_apron'
+                ? Math.min(1, wallD / 3.2)
+                : s.feature === 'pinch_chicane'
+                  ? Math.min(1, Math.pow(wFrac, 0.28))
+                  : Math.floor(wFrac * 4.5) * 0.11 + wFrac * 0.89;
             const cliffSculpt =
-              s.feature === 'pinch_chicane' ? noise * 0.5 : macroFbm * (3.8 * wFrac) + noise * 1.6;
+              s.feature === 'pinch_chicane' || s.feature === 'chicane_apron'
+                ? noise * 0.45
+                : macroFbm * (3.8 * wFrac) + noise * 1.6;
             const canyonY = 1.4 + bank + wallProfile * s.wallHeight + cliffSculpt;
             const curbY =
               bank +
@@ -3019,15 +3163,7 @@ export class TrackBuilder {
             const band = 0.5 + 0.5 * Math.sin(wy * 0.35 + macroFbm * 2.1);
             tmpCol.copy(colSandstone).lerp(colWallStrata, band * 0.25).lerp(colRim, rimFrac);
           }
-          if (s.feature === 'wind_shear') {
-            // Carve visible wind-notch gaps in the windward wall wherever a gust slot blasts across
-            const gust = getWindShearGust(s, 0);
-            if (gust !== 0 && Math.sign(d) === -Math.sign(gust)) {
-              const notch = Math.min(1, Math.abs(gust) / WIND_SHEAR_PEAK_ACCEL);
-              const notchY = s.center.y + bank + 3.5 + noise * 0.8;
-              wy = lerp(wy, notchY, notch * 0.85);
-            }
-          } else if (s.feature === 'magma_wall_bend' && Math.sign(d) === (s.featSign ?? 1) && wallD <= 18) {
+          if (s.feature === 'magma_wall_bend' && Math.sign(d) === (s.featSign ?? 1) && wallD <= 18) {
             // Dark scorched basalt lower cliff face (animated molten fissure overlay drapes over this face)
             const hGlow = smooth01(1 - wallD / 16);
             tmpCol.lerp(colHazardLedge, hGlow * 0.72);
@@ -4525,35 +4661,19 @@ export class TrackBuilder {
             pylonCapMatrices
           );
         }
-      } else if (s.feature === 'crosswind_zone' && i % 4 === 0) {
+      } else if (s.feature === 'crosswind_zone' && i % 2 === 0) {
         const windDir = s.windDir ?? 1;
-        const lat = ((i % 12) / 12 - 0.5) * s.canyonWidth * 0.6;
+        const lat = ((i % 10) / 10 - 0.5) * s.canyonWidth * 0.65;
         this.dummyObj.position.set(
           s.center.x + s.right.x * lat,
-          s.center.y + 3.2 + (i % 3) * 1.4,
+          s.center.y + 2.6 + (i % 3) * 1.5,
           s.center.z + s.right.z * lat
         );
-        this.dummyObj.rotation.set(0, yaw + (windDir > 0 ? 0.12 : -0.12), 0);
-        this.dummyObj.scale.set(1, 1, 1);
+        this.dummyObj.rotation.set(0, yaw + (windDir > 0 ? 0.14 : -0.14), 0);
+        this.dummyObj.scale.set(1.25, 1.15, 1.15);
         this.dummyObj.updateMatrix();
         streakMatrices.push(this.dummyObj.matrix.clone());
-        streakSpeedDirs.push(windDir * (0.85 + hash2D(i, 41) * 0.5));
-      } else if (s.feature === 'wind_shear' && i % 2 === 0) {
-        const gust = getWindShearGust(s, 0);
-        if (Math.abs(gust) > 3.5) {
-          const windDir = Math.sign(gust);
-          const lat = ((i % 10) / 10 - 0.5) * s.canyonWidth * 0.55;
-          this.dummyObj.position.set(
-            s.center.x + s.right.x * lat,
-            s.center.y + 2.8 + (i % 3) * 1.4,
-            s.center.z + s.right.z * lat
-          );
-          this.dummyObj.rotation.set(0, yaw + (windDir > 0 ? 0.15 : -0.15), 0);
-          this.dummyObj.scale.set(1.15, 1.15, 1.15);
-          this.dummyObj.updateMatrix();
-          streakMatrices.push(this.dummyObj.matrix.clone());
-          streakSpeedDirs.push(windDir * (1.1 + hash2D(i, 43) * 0.55));
-        }
+        streakSpeedDirs.push(windDir * (1.35 + hash2D(i, 41) * 0.6));
       } else if (s.feature === 'rock_arch_sequence' && i % 9 === 0) {
         const archScale = (s.canyonWidth * 0.5 + 9.0) / 14;
         // Seat arch bases into canyon walls and follow banking tilt
@@ -4751,7 +4871,7 @@ export class TrackBuilder {
     this.buildPillarSlalomProps();
     this.buildHalfRockBarriers();
     this.buildWideOpenProps();
-    this.buildCatwalkOverpasses();
+    this.buildPrecisionGates();
     this.buildBarrierHurdles();
     this.buildRingGates();
     this.buildDebrisFields();
@@ -4922,7 +5042,7 @@ export class TrackBuilder {
     this.buildBlackIceOverlays();
     this.buildThermalAndMagmaOverlays();
     this.buildIonConduitOverlays();
-    this.buildGravelAndChicaneOverlays();
+    this.buildChicaneRibbonOverlays();
     this.buildObsidianTrenchOverlays();
     this.buildDeltaWaterAndTrackMarkers();
   }
@@ -5690,70 +5810,22 @@ export class TrackBuilder {
   }
 
   /**
-   * Biome-harmonized coarse pebbled gravel overlays, smooth firm S-chicane racing ribbon,
-   * and razor-sharp repeating rumble kerbs for `gravel_runoff` and `chicane_apron`.
+   * Smooth firm S-chicane racing ribbon and crisp repeating rumble kerbs along the steep 20m walls
+   * of `chicane_apron` (no gravel).
    */
-  private buildGravelAndChicaneOverlays(): void {
-    const gravelOut = this.createOverlayBuilder();
+  private buildChicaneRibbonOverlays(): void {
     const ribbonOut = this.createOverlayBuilder();
     const kerbOut = this.createOverlayBuilder();
     const pal = BIOME_PALETTES[this.biome];
 
-    // 1. Gravel Trap Runoff: pebbled gravel shoulders + crisp boundary rumble kerbs
-    for (const [start, end] of this.collectFeatureSpans((s) => s.feature === 'gravel_runoff')) {
-      for (const side of [-1, 1] as const) {
-        this.appendConformingStrip(gravelOut, start, end, 4, (s, r, rows) => {
-          const halfW = s.canyonWidth * 0.5;
-          const spanFade = Math.min(smooth01(r / 2.5), smooth01((rows - 1 - r) / 2.5));
-          return {
-            dLeft: side < 0 ? -halfW * 0.98 : halfW * 0.54,
-            dRight: side < 0 ? -halfW * 0.54 : halfW * 0.98,
-            lift: 0.1,
-            uvScale: 10,
-            spanAlpha: spanFade,
-            edgeFeatherLeft: side < 0 ? 0.14 : 0.08,
-            edgeFeatherRight: side < 0 ? 0.08 : 0.14,
-          };
-        });
-
-        this.appendConformingStrip(kerbOut, start, end, 2, (s, r, rows) => {
-          const halfW = s.canyonWidth * 0.5;
-          const kerbC = side * halfW * 0.54;
-          const spanFade = Math.min(smooth01(r / 2.0), smooth01((rows - 1 - r) / 2.0));
-          return {
-            dLeft: kerbC - 0.65,
-            dRight: kerbC + 0.65,
-            lift: 0.16,
-            uvMode: 'normalized',
-            spanAlpha: spanFade,
-          };
-        });
-      }
-    }
-
-    // 2. Chicane Apron: full pebbled gravel apron + smooth firm S-ribbon + crisp edge kerbs
     for (const [start, end] of this.collectFeatureSpans((s) => s.feature === 'chicane_apron')) {
-      this.appendConformingStrip(gravelOut, start, end, 14, (s, r, rows) => {
+      this.appendConformingStrip(ribbonOut, start, end, 8, (s, r, rows) => {
         const halfW = s.canyonWidth * 0.5;
         const spanFade = Math.min(smooth01(r / 2.5), smooth01((rows - 1 - r) / 2.5));
         return {
-          dLeft: -halfW * 0.97,
-          dRight: halfW * 0.97,
-          lift: 0.11,
-          uvScale: 10,
-          spanAlpha: spanFade,
-          edgeFeatherLeft: 0.08,
-          edgeFeatherRight: 0.08,
-        };
-      });
-
-      this.appendConformingStrip(ribbonOut, start, end, 8, (s, r, rows) => {
-        const ribC = chicaneApronCenter(s, 0);
-        const spanFade = Math.min(smooth01(r / 2.5), smooth01((rows - 1 - r) / 2.5));
-        return {
-          dLeft: ribC - CHICANE_APRON_RIBBON_HALF_W,
-          dRight: ribC + CHICANE_APRON_RIBBON_HALF_W,
-          lift: 0.15,
+          dLeft: -halfW + 0.25,
+          dRight: halfW - 0.25,
+          lift: 0.14,
           uvScale: 9,
           spanAlpha: spanFade,
           edgeFeatherLeft: 0.04,
@@ -5763,40 +5835,18 @@ export class TrackBuilder {
 
       for (const side of [-1, 1] as const) {
         this.appendConformingStrip(kerbOut, start, end, 2, (s, r, rows) => {
-          const ribC = chicaneApronCenter(s, 0);
-          const kerbC = ribC + side * (CHICANE_APRON_RIBBON_HALF_W + 0.35);
+          const halfW = s.canyonWidth * 0.5;
+          const kerbC = side * (halfW - 0.55);
           const spanFade = Math.min(smooth01(r / 2.0), smooth01((rows - 1 - r) / 2.0));
           return {
-            dLeft: kerbC - 0.58,
-            dRight: kerbC + 0.58,
-            lift: 0.19,
+            dLeft: kerbC - 0.55,
+            dRight: kerbC + 0.55,
+            lift: 0.18,
             uvMode: 'normalized',
             spanAlpha: spanFade,
           };
         });
       }
-    }
-
-    if (gravelOut.indices.length > 0) {
-      const gravelTex = getGravelTrapTextures();
-      const gravelMat = this.trackMat(
-        new THREE.MeshStandardMaterial({
-          color: getBiomeGravelColor(this.biome),
-          vertexColors: true,
-          map: gravelTex.map,
-          roughnessMap: gravelTex.roughnessMap,
-          bumpMap: gravelTex.bumpMap,
-          bumpScale: 0.62,
-          roughness: 0.96,
-          metalness: 0.03,
-          transparent: true,
-          depthWrite: false,
-          polygonOffset: true,
-          polygonOffsetFactor: -1,
-          polygonOffsetUnits: -2,
-        })
-      );
-      this.finalizeOverlayMesh(gravelOut, gravelMat, true, 1);
     }
 
     if (ribbonOut.indices.length > 0) {
@@ -6518,197 +6568,212 @@ export class TrackBuilder {
   }
 
   /**
-   * Over-Under Catwalk: builds a sleek narrow elevated center beam (+7.5m high, 11m wide)
-   * starting with a smooth 40m entry ramp and ending in a clean drop lip over the rougher
-   * lower canyon floor. Top deck triangles are inserted into `rampGrid`, so falling off the
-   * beam drops safely onto the lower floor instead of wrecking.
+   * Precision Highway Gate (Hard/Expert): builds massive fortified wall wings across the end of
+   * a wide empty plaza leaving a tight highway-style entrance of exactly pod width + 2m (6.2m)
+   * framed by glowing portal beacons and an overhead gantry beam.
    */
-  private buildCatwalkOverpasses(): void {
-    const rampTex = getRampDeckTextures();
-    const deckMat = this.trackMat(
-      new THREE.MeshStandardMaterial({
-        color: 0x334155,
-        map: rampTex.map,
-        roughnessMap: rampTex.roughnessMap,
-        bumpMap: rampTex.bumpMap,
-        bumpScale: 0.25,
-        emissive: 0x0284c7,
-        emissiveIntensity: 0.3,
-        flatShading: true,
-        roughness: 0.5,
-        side: THREE.DoubleSide,
-      })
-    );
-    const bodyMat = this.trackMat(
-      new THREE.MeshStandardMaterial({
-        color: 0x1e293b,
-        roughness: 0.78,
-        metalness: 0.35,
-        flatShading: true,
-        side: THREE.DoubleSide,
-      })
-    );
-    const railMat = this.trackMat(
-      new THREE.MeshStandardMaterial({
-        color: 0x38bdf8,
-        emissive: 0x38bdf8,
-        emissiveIntensity: 1.9,
-      })
-    );
+  private buildPrecisionGates(): void {
+    const pal = BIOME_PALETTES[this.biome];
+    const wallBodyMatrices: THREE.Matrix4[] = [];
+    const steelMatrices: THREE.Matrix4[] = [];
+    const gateBeaconMatrices: THREE.Matrix4[] = [];
+    const warnRailMatrices: THREE.Matrix4[] = [];
 
-    const railMatrices: THREE.Matrix4[] = [];
-    const strutMatrices: THREE.Matrix4[] = [];
+    for (const [start, end] of this.collectFeatureSpans((s) => s.feature === 'precision_gate')) {
+      const bounds = getPrecisionGateBounds(this.slices[start]);
+      if (!bounds) continue;
 
-    let i = 0;
-    while (i < this.slices.length) {
-      if (this.slices[i].feature !== 'catwalk_overpass') {
-        i++;
-        continue;
-      }
-      const start = i;
-      while (i < this.slices.length && this.slices[i].feature === 'catwalk_overpass') i++;
-      const end = i - 1;
-      const d0 = this.slices[start].distance;
-      const d1 = this.slices[end].distance;
-      const len = d1 - d0;
-      if (len < 90) continue;
+      const gStartIdx = this.sliceIndexAtDistance(bounds.gateStart, start);
+      const gEndIdx = Math.min(end, this.sliceIndexAtDistance(bounds.gateEnd, gStartIdx));
+      const gMidIdx = Math.floor((gStartIdx + gEndIdx) * 0.5);
+      const frontSlice = this.slices[gStartIdx];
+      const midSlice = this.slices[gMidIdx];
 
-      const cStart = this.sliceIndexAtDistance(d0 + 14, start);
-      const cEnd = Math.min(end, this.sliceIndexAtDistance(d1 - 24, cStart));
-      const rows = cEnd - cStart + 1;
-      if (rows < 4) continue;
+      const yaw = Math.atan2(-midSlice.tangent.x, -midSlice.tangent.z);
+      const wallDepth = Math.max(PRECISION_GATE_WALL_LEN_M, bounds.gateEnd - bounds.gateStart);
+      const wallH = PRECISION_GATE_WALL_HEIGHT_M;
+      const baseY = midSlice.center.y - 1.0;
+      const outerHalfW = frontSlice.canyonWidth * 0.5 + 16;
+      const wingLen = Math.max(6, outerHalfW - PRECISION_GATE_OPEN_HALF_W);
 
-      const topPos = new Float32Array(rows * 2 * 3);
-      const topUvs = new Float32Array(rows * 2 * 2);
-      const deckThick = 1.1;
-      const shellVerts: number[] = [];
-      const baseDist = this.slices[cStart].distance;
+      const fwdX = midSlice.right.z;
+      const fwdZ = -midSlice.right.x;
+      const frontCenterDist = bounds.gateStart - midSlice.distance;
+      const midOffset = (bounds.gateStart + bounds.gateEnd) * 0.5 - midSlice.distance;
 
-      const rampLen = Math.min(CATWALK_RAMP_LEN_M, Math.max(60, len * 0.42));
-      for (let r = 0; r < rows; r++) {
-        const s = this.slices[cStart + r];
-        const x = s.distance - baseDist;
-        const rampT = x < rampLen ? smooth01(x / rampLen) : 1;
-        const hOff = r === 0 ? -0.2 : lerp(-0.15, CATWALK_DECK_HEIGHT_M, rampT);
-        const hw = Math.min(CATWALK_HALF_WIDTH_M, s.canyonWidth * 0.24);
-        const bank = Math.tan(s.bankingRad) * 0.35;
-
-        for (let sideIdx = 0; sideIdx < 2; sideIdx++) {
-          const side = sideIdx === 0 ? -1 : 1;
-          const d = side * hw;
-          const wx = s.center.x + s.right.x * d;
-          const wz = s.center.z + s.right.z * d;
-          const wy = s.center.y + hOff + d * bank;
-          const vIdx = r * 2 + sideIdx;
-          topPos[vIdx * 3] = wx;
-          topPos[vIdx * 3 + 1] = wy;
-          topPos[vIdx * 3 + 2] = wz;
-          topUvs[vIdx * 2] = sideIdx * (hw * 2 / 6);
-          topUvs[vIdx * 2 + 1] = x / 6;
-        }
-      }
-
-      const topIndices: number[] = [];
-      const readTop = (idx: number, yOff = 0): [number, number, number] => [
-        topPos[idx * 3],
-        topPos[idx * 3 + 1] + yOff,
-        topPos[idx * 3 + 2],
-      ];
-      const pushQ = (
-        p0: [number, number, number],
-        p1: [number, number, number],
-        p2: [number, number, number],
-        p3: [number, number, number]
-      ): void => {
-        shellVerts.push(...p0, ...p1, ...p2, ...p1, ...p3, ...p2);
-      };
-
-      for (let r = 0; r < rows - 1; r++) {
-        const l0 = r * 2;
-        const r0 = l0 + 1;
-        const l1 = (r + 1) * 2;
-        const r1 = l1 + 1;
-
-        topIndices.push(l0, r0, l1, r0, r1, l1);
-        this.insertTriIntoGrid(this.rampGrid, topPos, l0, r0, l1);
-        this.insertTriIntoGrid(this.rampGrid, topPos, r0, r1, l1);
-
-        // Underside & side skirts
-        pushQ(readTop(l0, -deckThick), readTop(l1, -deckThick), readTop(r0, -deckThick), readTop(r1, -deckThick));
-        pushQ(readTop(l0), readTop(l1), readTop(l0, -deckThick), readTop(l1, -deckThick));
-        pushQ(readTop(r0), readTop(r0, -deckThick), readTop(r1), readTop(r1, -deckThick));
-
-        // Glowing side-rail segments along both edges of the beam
-        for (const [aIdx, bIdx] of [
-          [l0, l1],
-          [r0, r1],
-        ]) {
-          const ax = topPos[aIdx * 3], ay = topPos[aIdx * 3 + 1], az = topPos[aIdx * 3 + 2];
-          const bx = topPos[bIdx * 3], by = topPos[bIdx * 3 + 1], bz = topPos[bIdx * 3 + 2];
-          const dx = bx - ax, dy = by - ay, dz = bz - az;
-          const segLen = Math.hypot(dx, dy, dz);
-          if (segLen < 0.1) continue;
-          const yaw = Math.atan2(-dx, -dz);
-          const pitch = Math.atan2(dy, Math.hypot(dx, dz));
-          this.dummyObj.position.set((ax + bx) * 0.5, (ay + by) * 0.5 + 0.25, (az + bz) * 0.5);
+      // Left & right solid barrier wall wings spanning from outer canyon walls to ±3.1m
+      for (const side of [-1, 1] as const) {
+        const blockCount = Math.max(2, Math.ceil(wingLen / 12));
+        const blockW = wingLen / blockCount;
+        for (let b = 0; b < blockCount; b++) {
+          const lat = side * (PRECISION_GATE_OPEN_HALF_W + (b + 0.5) * blockW);
+          this.dummyObj.position.set(
+            midSlice.center.x + midSlice.right.x * lat + fwdX * midOffset,
+            baseY + wallH * 0.5,
+            midSlice.center.z + midSlice.right.z * lat + fwdZ * midOffset
+          );
           this.dummyObj.rotation.order = 'YXZ';
-          this.dummyObj.rotation.set(pitch, yaw, 0);
-          this.dummyObj.scale.set(0.38, 0.44, segLen + 0.1);
+          this.dummyObj.rotation.set(0, yaw, 0);
+          this.dummyObj.scale.set(blockW + 0.08, wallH, wallDepth);
           this.dummyObj.updateMatrix();
-          railMatrices.push(this.dummyObj.matrix.clone());
-        }
+          wallBodyMatrices.push(this.dummyObj.matrix.clone());
 
-        // Cantilevered wall struts every ~40m under the flat deck (keeps lower floor unobstructed)
-        const s = this.slices[cStart + r];
-        if (s.distance - baseDist > rampLen + 8 && r % 10 === 0) {
-          const hw = Math.min(CATWALK_HALF_WIDTH_M, s.canyonWidth * 0.24);
-          const wallSpan = Math.max(4, s.canyonWidth * 0.5 - hw + 2);
-          const yaw = Math.atan2(-s.tangent.x, -s.tangent.z);
-          for (const side of [-1, 1]) {
-            const midD = side * (hw + wallSpan * 0.5);
+          // Structural steel buttress rib on the front face between masonry segments
+          if (b > 0) {
+            const ribLat = side * (PRECISION_GATE_OPEN_HALF_W + b * blockW);
             this.dummyObj.position.set(
-              s.center.x + s.right.x * midD,
-              s.center.y + CATWALK_DECK_HEIGHT_M - 0.85,
-              s.center.z + s.right.z * midD
+              midSlice.center.x + midSlice.right.x * ribLat + fwdX * (frontCenterDist - 0.35),
+              baseY + wallH * 0.5,
+              midSlice.center.z + midSlice.right.z * ribLat + fwdZ * (frontCenterDist - 0.35)
             );
-            this.dummyObj.rotation.order = 'YXZ';
-            this.dummyObj.rotation.set(0, yaw, side * -0.14);
-            this.dummyObj.scale.set(wallSpan, 0.8, 1.4);
+            this.dummyObj.rotation.set(0, yaw, 0);
+            this.dummyObj.scale.set(1.1, wallH * 1.01, 1.0);
             this.dummyObj.updateMatrix();
-            strutMatrices.push(this.dummyObj.matrix.clone());
+            steelMatrices.push(this.dummyObj.matrix.clone());
           }
         }
+
+        // Reinforced steel gate pier right along the inner jamb (±3.1m)
+        const jambLat = side * (PRECISION_GATE_OPEN_HALF_W + 0.45);
+        this.dummyObj.position.set(
+          midSlice.center.x + midSlice.right.x * jambLat + fwdX * midOffset,
+          baseY + wallH * 0.51,
+          midSlice.center.z + midSlice.right.z * jambLat + fwdZ * midOffset
+        );
+        this.dummyObj.rotation.set(0, yaw, 0);
+        this.dummyObj.scale.set(0.95, wallH * 1.02, wallDepth + 0.5);
+        this.dummyObj.updateMatrix();
+        steelMatrices.push(this.dummyObj.matrix.clone());
+
+        // Tall glowing emerald-cyan vertical highway-lane beacon framing the exact 6.2m entrance
+        const beaconLat = side * (PRECISION_GATE_OPEN_HALF_W + 0.15);
+        this.dummyObj.position.set(
+          midSlice.center.x + midSlice.right.x * beaconLat + fwdX * (frontCenterDist - 0.45),
+          midSlice.center.y + PRECISION_GATE_LINTEL_CLEARANCE_M * 0.5,
+          midSlice.center.z + midSlice.right.z * beaconLat + fwdZ * (frontCenterDist - 0.45)
+        );
+        this.dummyObj.rotation.set(0, yaw, 0);
+        this.dummyObj.scale.set(0.38, PRECISION_GATE_LINTEL_CLEARANCE_M, 0.38);
+        this.dummyObj.updateMatrix();
+        gateBeaconMatrices.push(this.dummyObj.matrix.clone());
+
+        // Glowing amber/orange warning rails on the solid barrier wing face (unmistakable closed wall)
+        const railSpan = Math.max(4, frontSlice.canyonWidth * 0.5 - PRECISION_GATE_OPEN_HALF_W - 2.0);
+        const railMidLat = side * (PRECISION_GATE_OPEN_HALF_W + 1.5 + railSpan * 0.5);
+        for (const ry of [4.2, 8.6]) {
+          this.dummyObj.position.set(
+            midSlice.center.x + midSlice.right.x * railMidLat + fwdX * (frontCenterDist - 0.38),
+            midSlice.center.y + ry,
+            midSlice.center.z + midSlice.right.z * railMidLat + fwdZ * (frontCenterDist - 0.38)
+          );
+          this.dummyObj.rotation.set(0, yaw, 0);
+          this.dummyObj.scale.set(railSpan, 0.48, 0.34);
+          this.dummyObj.updateMatrix();
+          warnRailMatrices.push(this.dummyObj.matrix.clone());
+        }
       }
 
-      // Close far drop-off lip end cap
-      const lastL = (rows - 1) * 2;
-      const lastR = lastL + 1;
-      pushQ(readTop(lastL), readTop(lastR), readTop(lastL, -deckThick), readTop(lastR, -deckThick));
+      // Highway portal overhead gantry & lintel bridging over the 6.2m opening
+      const lintelH = wallH - PRECISION_GATE_LINTEL_CLEARANCE_M;
+      this.dummyObj.position.set(
+        midSlice.center.x + fwdX * midOffset,
+        midSlice.center.y + PRECISION_GATE_LINTEL_CLEARANCE_M + lintelH * 0.5,
+        midSlice.center.z + fwdZ * midOffset
+      );
+      this.dummyObj.rotation.set(0, yaw, 0);
+      this.dummyObj.scale.set(PRECISION_GATE_OPEN_HALF_W * 2 + 2.4, lintelH, wallDepth);
+      this.dummyObj.updateMatrix();
+      wallBodyMatrices.push(this.dummyObj.matrix.clone());
 
-      const topGeo = this.trackGeo(new THREE.BufferGeometry());
-      topGeo.setAttribute('position', new THREE.BufferAttribute(topPos, 3));
-      topGeo.setAttribute('uv', new THREE.BufferAttribute(topUvs, 2));
-      topGeo.setIndex(topIndices);
-      topGeo.computeVertexNormals();
-      const topMesh = new THREE.Mesh(topGeo, deckMat);
-      topMesh.matrixAutoUpdate = false;
-      this.group.add(topMesh);
+      // Steel gantry fascia beam above the opening
+      this.dummyObj.position.set(
+        midSlice.center.x + fwdX * (frontCenterDist - 0.35),
+        midSlice.center.y + PRECISION_GATE_LINTEL_CLEARANCE_M + 0.9,
+        midSlice.center.z + fwdZ * (frontCenterDist - 0.35)
+      );
+      this.dummyObj.rotation.set(0, yaw, 0);
+      this.dummyObj.scale.set(PRECISION_GATE_OPEN_HALF_W * 2 + 4.4, 1.8, 1.1);
+      this.dummyObj.updateMatrix();
+      steelMatrices.push(this.dummyObj.matrix.clone());
 
-      const shellGeo = this.trackGeo(new THREE.BufferGeometry());
-      shellGeo.setAttribute('position', new THREE.Float32BufferAttribute(shellVerts, 3));
-      shellGeo.computeVertexNormals();
-      const shellMesh = new THREE.Mesh(shellGeo, bodyMat);
-      shellMesh.matrixAutoUpdate = false;
-      this.group.add(shellMesh);
+      // Glowing overhead highway-gate open-lane clearance bar
+      this.dummyObj.position.set(
+        midSlice.center.x + fwdX * (frontCenterDist - 0.52),
+        midSlice.center.y + PRECISION_GATE_LINTEL_CLEARANCE_M + 0.25,
+        midSlice.center.z + fwdZ * (frontCenterDist - 0.52)
+      );
+      this.dummyObj.rotation.set(0, yaw, 0);
+      this.dummyObj.scale.set(PRECISION_GATE_OPEN_HALF_W * 2 + 0.4, 0.42, 0.42);
+      this.dummyObj.updateMatrix();
+      gateBeaconMatrices.push(this.dummyObj.matrix.clone());
+
+      // Register overhead lintel underside in ceilingGrid so flying pods can't pass through the lintel
+      const ceilY = midSlice.center.y + PRECISION_GATE_LINTEL_CLEARANCE_M;
+      const gW = PRECISION_GATE_OPEN_HALF_W + 1.0;
+      const p0x = midSlice.center.x - midSlice.right.x * gW + fwdX * frontCenterDist;
+      const p0z = midSlice.center.z - midSlice.right.z * gW + fwdZ * frontCenterDist;
+      const p1x = midSlice.center.x + midSlice.right.x * gW + fwdX * frontCenterDist;
+      const p1z = midSlice.center.z + midSlice.right.z * gW + fwdZ * frontCenterDist;
+      const backCenterDist = bounds.gateEnd - midSlice.distance;
+      const p2x = midSlice.center.x - midSlice.right.x * gW + fwdX * backCenterDist;
+      const p2z = midSlice.center.z - midSlice.right.z * gW + fwdZ * backCenterDist;
+      const p3x = midSlice.center.x + midSlice.right.x * gW + fwdX * backCenterDist;
+      const p3z = midSlice.center.z + midSlice.right.z * gW + fwdZ * backCenterDist;
+      const ceilPos = new Float32Array([
+        p0x, ceilY, p0z,
+        p1x, ceilY, p1z,
+        p2x, ceilY, p2z,
+        p3x, ceilY, p3z,
+      ]);
+      this.insertTriIntoGrid(this.ceilingGrid, ceilPos, 0, 1, 2);
+      this.insertTriIntoGrid(this.ceilingGrid, ceilPos, 1, 3, 2);
     }
 
-    if (railMatrices.length > 0) {
+    if (wallBodyMatrices.length > 0) {
       const boxGeo = this.trackGeo(new THREE.BoxGeometry(1, 1, 1));
-      this.createInstancedMesh(boxGeo, railMat, railMatrices);
-    }
-    if (strutMatrices.length > 0) {
-      const strutGeo = this.trackGeo(new THREE.BoxGeometry(1, 1, 1));
-      this.createInstancedMesh(strutGeo, bodyMat, strutMatrices);
+      const stoneTex = getStoneGateTextures();
+      const bodyColor = new THREE.Color(pal.sandstone).lerp(new THREE.Color(pal.terra), 0.48);
+      const bodyMat = this.trackMat(
+        new THREE.MeshStandardMaterial({
+          color: bodyColor,
+          map: stoneTex.map,
+          roughnessMap: stoneTex.roughnessMap,
+          bumpMap: stoneTex.bumpMap,
+          bumpScale: 0.42,
+          roughness: 0.9,
+          metalness: 0.08,
+        })
+      );
+      this.createInstancedMesh(boxGeo, bodyMat, wallBodyMatrices, undefined, true, true);
+
+      const steelMat = this.trackMat(
+        new THREE.MeshStandardMaterial({
+          color: 0x334155,
+          roughness: 0.42,
+          metalness: 0.68,
+        })
+      );
+      this.createInstancedMesh(boxGeo, steelMat, steelMatrices, undefined, true, true);
+
+      const gateBeaconMat = this.trackMat(
+        new THREE.MeshStandardMaterial({
+          color: 0x34d399,
+          emissive: 0x10b981,
+          emissiveIntensity: 2.1,
+          roughness: 0.2,
+        })
+      );
+      this.createInstancedMesh(boxGeo, gateBeaconMat, gateBeaconMatrices);
+
+      const warnRailMat = this.trackMat(
+        new THREE.MeshStandardMaterial({
+          color: TRACK_FEATURE_COLORS.cliffRim,
+          emissive: TRACK_FEATURE_COLORS.cliffRim,
+          emissiveIntensity: 1.4,
+          roughness: 0.25,
+        })
+      );
+      this.createInstancedMesh(boxGeo, warnRailMat, warnRailMatrices);
     }
   }
 
@@ -7346,6 +7411,11 @@ export class TrackBuilder {
     }
   }
 
+  /**
+   * Sculpted biome-native terrain launch ramp formed organically from the surrounding ground:
+   * smooth drivable incline matched to biome ground textures & palette, flanked by stratified
+   * natural rock/earth embankments and a rugged back escarpment embedded into the floor.
+   */
   private addLaunchRamp(
     s: SampledSlice,
     lateralOffset: number,
@@ -7353,93 +7423,177 @@ export class TrackBuilder {
     length: number,
     height: number
   ): void {
+    const pal = BIOME_PALETTES[this.biome];
     const cx = s.center.x + s.right.x * lateralOffset;
     const cz = s.center.z + s.right.z * lateralOffset;
-    const baseY = this.sampleGround(cx, s.center.y, cz).groundY - 0.2;
 
     const hw = width * 0.5;
     const hl = length * 0.5;
     const fwd = new THREE.Vector3(s.tangent.x, 0, s.tangent.z).normalize();
     const rgt = s.right;
 
-    const p00 = new THREE.Vector3(cx - rgt.x * hw - fwd.x * hl, baseY, cz - rgt.z * hw - fwd.z * hl);
-    const p10 = new THREE.Vector3(cx + rgt.x * hw - fwd.x * hl, baseY, cz + rgt.z * hw - fwd.z * hl);
-    const p01 = new THREE.Vector3(cx - rgt.x * hw + fwd.x * hl, baseY + height, cz - rgt.z * hw + fwd.z * hl);
-    const p11 = new THREE.Vector3(cx + rgt.x * hw + fwd.x * hl, baseY + height, cz + rgt.z * hw + fwd.z * hl);
-    const b01 = new THREE.Vector3(p01.x, baseY, p01.z);
-    const b11 = new THREE.Vector3(p11.x, baseY, p11.z);
+    const maxSideFlare = Math.min(6.5, height * 0.42 + 2.2);
+    const backDropRun = Math.min(5.2, height * 0.34 + 1.8);
 
-    const verts = new Float32Array([
-      p00.x, p00.y, p00.z, p10.x, p10.y, p10.z, p01.x, p01.y, p01.z,
-      p10.x, p10.y, p10.z, p11.x, p11.y, p11.z, p01.x, p01.y, p01.z,
-      p01.x, p01.y, p01.z, p11.x, p11.y, p11.z, b01.x, b01.y, b01.z,
-      p11.x, p11.y, p11.z, b11.x, b11.y, b11.z, b01.x, b01.y, b01.z,
-      p00.x, p00.y, p00.z, p01.x, p01.y, p01.z, b01.x, b01.y, b01.z,
-      p10.x, p10.y, p10.z, b11.x, b11.y, b11.z, p11.x, p11.y, p11.z,
-    ]);
+    const lenSteps = 10;
+    const backSteps = 3;
+    const totalRows = lenSteps + backSteps + 1; // 0..lenSteps = ramp incline, lenSteps+1.. = back cliff drop
+    const skirtCols = 3;
+    const deckCols = 6;
+    const totalCols = skirtCols * 2 + deckCols + 1;
 
-    const uMax = width / 6;
-    const vMax = length / 6;
-    const hMax = height / 6;
-    const rampUvs = new Float32Array([
-      0, 0, uMax, 0, 0, vMax,
-      uMax, 0, uMax, vMax, 0, vMax,
-      0, hMax, uMax, hMax, 0, 0,
-      uMax, hMax, uMax, 0, 0, 0,
-      0, 0, vMax, hMax, vMax, 0,
-      0, 0, vMax, 0, vMax, hMax,
-    ]);
+    const positions = new Float32Array(totalRows * totalCols * 3);
+    const colors = new Float32Array(totalRows * totalCols * 3);
+    const uvs = new Float32Array(totalRows * totalCols * 2);
+
+    const colGroove = new THREE.Color(pal.groove);
+    const colDirtEdge = new THREE.Color(pal.dirtEdge);
+    const colSandstone = new THREE.Color(pal.sandstone);
+    const colTerra = new THREE.Color(pal.terra);
+    const colWallStrata = new THREE.Color(pal.wallStrataTint);
+    const colRim = new THREE.Color(pal.rim);
+    const tmpCol = new THREE.Color();
+
+    for (let r = 0; r < totalRows; r++) {
+      const isBack = r > lenSteps;
+      const v = isBack ? 1.0 : r / lenSteps;
+      const backT = isBack ? (r - lenSteps) / backSteps : 0;
+      const along = isBack ? hl + backT * backDropRun : -hl + v * length;
+      const sideFlare = maxSideFlare * (0.3 + 0.7 * v);
+
+      // Vertical profile: linear incline up to launch lip, then steep stratified escarpment down into ground
+      const deckH = isBack ? lerp(height, -0.75, Math.pow(backT, 0.72)) : v * height;
+
+      for (let c = 0; c < totalCols; c++) {
+        let lat: number;
+        let skirtT = 0; // 0 on drivable deck, 0..1 on side embankment
+        if (c < skirtCols) {
+          skirtT = 1 - c / skirtCols;
+          lat = -hw - skirtT * sideFlare;
+        } else if (c > skirtCols + deckCols) {
+          skirtT = (c - (skirtCols + deckCols)) / skirtCols;
+          lat = hw + skirtT * sideFlare;
+        } else {
+          const deckU = (c - skirtCols) / deckCols; // 0..1 across drivable width
+          lat = -hw + deckU * width;
+          skirtT = 0;
+        }
+
+        const wx = cx + rgt.x * lat + fwd.x * along;
+        const wz = cz + rgt.z * lat + fwd.z * along;
+        const localGroundY = this.sampleGround(wx, s.center.y, wz).groundY;
+        const noise = (hash2D(wx * 0.09, wz * 0.09) - 0.5) * 2;
+        const macroFbm = fbm2D(wx * 0.028, wz * 0.028);
+
+        let hOff: number;
+        if (skirtT > 0) {
+          const skirtCurve = smooth01(skirtT);
+          const sculpt =
+            (macroFbm * 0.65 + noise * 0.35) *
+            Math.sin(Math.PI * skirtT) *
+            Math.min(1.5, Math.max(0.25, deckH * 0.22));
+          hOff = lerp(deckH, -0.55, skirtCurve) + sculpt;
+        } else if (isBack) {
+          const backSculpt =
+            (macroFbm * 0.7 + noise * 0.35) *
+            Math.sin(Math.PI * backT) *
+            Math.min(1.4, height * 0.2);
+          hOff = deckH + backSculpt;
+        } else {
+          // Clean smooth drivable incline, welded cleanly at the front base (r === 0)
+          hOff = r === 0 ? -0.12 : deckH;
+        }
+
+        const wy = localGroundY + hOff;
+        const idx = (r * totalCols + c) * 3;
+        positions[idx] = wx;
+        positions[idx + 1] = wy;
+        positions[idx + 2] = wz;
+
+        const uvIdx = (r * totalCols + c) * 2;
+        uvs[uvIdx] = (lateralOffset + lat) / 16;
+        uvs[uvIdx + 1] = (s.distance + along) / 16;
+
+        // Biome-matched vertex coloring with geological strata on embankments & back face
+        const band = 0.5 + 0.5 * Math.sin(wy * 0.42 + macroFbm * 2.6);
+        let ao = 1.0;
+        if (isBack && backT > 0.05) {
+          tmpCol
+            .copy(colTerra)
+            .lerp(colWallStrata, band * 0.55)
+            .lerp(colSandstone, (1 - backT) * 0.35)
+            .lerp(colDirtEdge, Math.pow(backT, 1.5) * 0.5);
+          ao = lerp(0.95, 0.78, backT);
+        } else if (skirtT > 0) {
+          tmpCol
+            .copy(colTerra)
+            .lerp(colWallStrata, band * 0.52)
+            .lerp(colSandstone, (1 - skirtT) * 0.45)
+            .lerp(colDirtEdge, Math.pow(skirtT, 1.2) * 0.68);
+          ao = lerp(0.96, 0.82, skirtT);
+        } else {
+          const edgeU = Math.min(1, Math.abs(lat) / Math.max(1, hw));
+          tmpCol
+            .copy(colGroove)
+            .lerp(colSandstone, 0.22 + v * 0.62)
+            .lerp(colDirtEdge, edgeU * edgeU * 0.36);
+          if (v > 0.78) {
+            tmpCol.lerp(colRim, smooth01((v - 0.78) / 0.22) * 0.32);
+          }
+        }
+
+        const colJitter = (hash2D(wx * 0.23, wz * 0.23) - 0.5) * 0.06;
+        tmpCol.offsetHSL(0, 0, colJitter);
+        tmpCol.multiplyScalar(ao);
+
+        colors[idx] = tmpCol.r;
+        colors[idx + 1] = tmpCol.g;
+        colors[idx + 2] = tmpCol.b;
+      }
+    }
+
+    const indices: number[] = [];
+    for (let r = 0; r < totalRows - 1; r++) {
+      for (let c = 0; c < totalCols - 1; c++) {
+        const a = r * totalCols + c;
+        const b = a + 1;
+        const d = (r + 1) * totalCols + c;
+        const e = d + 1;
+        indices.push(a, b, d, b, e, d);
+
+        // Insert drivable deck & side embankment triangles into rampGrid (exclude sheer back cliff face)
+        if (r < lenSteps) {
+          this.insertTriIntoGrid(this.rampGrid, positions, a, b, d);
+          this.insertTriIntoGrid(this.rampGrid, positions, b, e, d);
+        }
+      }
+    }
 
     const geo = this.trackGeo(new THREE.BufferGeometry());
-    geo.setAttribute('position', new THREE.BufferAttribute(verts, 3));
-    geo.setAttribute('uv', new THREE.BufferAttribute(rampUvs, 2));
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+    geo.setIndex(indices);
     geo.computeVertexNormals();
 
-    const rampTex = getRampDeckTextures();
+    const groundTex = getBiomeGroundTextures(this.biome);
     const rampMat = this.trackMat(
       new THREE.MeshStandardMaterial({
-        color: 0x334155,
-        map: rampTex.map,
-        roughnessMap: rampTex.roughnessMap,
-        bumpMap: rampTex.bumpMap,
-        bumpScale: 0.25,
-        emissive: 0x0284c7,
-        emissiveIntensity: 0.35,
-        flatShading: true,
-        roughness: 0.5,
-        side: THREE.DoubleSide,
+        vertexColors: true,
+        map: groundTex.map,
+        roughnessMap: groundTex.roughnessMap,
+        bumpMap: groundTex.bumpMap,
+        bumpScale: pal.bumpScale,
+        flatShading: false,
+        roughness: pal.roughness,
+        metalness: pal.metalness,
       })
     );
     const rampMesh = new THREE.Mesh(geo, rampMat);
+    rampMesh.receiveShadow = true;
+    rampMesh.castShadow = true;
     rampMesh.matrixAutoUpdate = false;
     this.group.add(rampMesh);
-
-    const railMat = this.trackMat(
-      new THREE.MeshStandardMaterial({
-        color: 0x38bdf8,
-        emissive: 0x38bdf8,
-        emissiveIntensity: 2.0,
-      })
-    );
-    const slopeLen = Math.hypot(length, height);
-    const pitch = Math.atan2(height, length);
-    const yaw = Math.atan2(-fwd.x, -fwd.z);
-    const railGeo = this.trackGeo(new THREE.BoxGeometry(0.45, 0.5, slopeLen));
-    for (const side of [-1, 1]) {
-      const rail = new THREE.Mesh(railGeo, railMat);
-      rail.position.set(
-        cx + rgt.x * side * (hw - 0.3),
-        baseY + height * 0.5 + 0.25,
-        cz + rgt.z * side * (hw - 0.3)
-      );
-      rail.rotation.order = 'YXZ';
-      rail.rotation.y = yaw;
-      rail.rotation.x = pitch;
-      this.group.add(rail);
-    }
-
-    this.insertTriIntoGrid(this.rampGrid, verts, 0, 1, 2);
-    this.insertTriIntoGrid(this.rampGrid, verts, 3, 4, 5);
   }
 
   private buildDecorativeProps(): void {

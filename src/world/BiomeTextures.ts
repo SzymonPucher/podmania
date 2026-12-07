@@ -478,10 +478,14 @@ export function computeSurfaceBaseColor(
         .lerp(_tmpSurfLerp.setHex(pal.groove), 0.35);
       break;
     case 'chicane_apron':
-    case 'gravel_runoff':
       target
-        .setHex(getBiomeGravelColor(biome))
-        .lerp(_tmpSurfLerp.setHex(pal.dirtEdge), 0.2);
+        .setHex(pal.groove)
+        .lerp(_tmpSurfLerp.setHex(TRACK_FEATURE_COLORS.bridgeDeck), 0.35);
+      break;
+    case 'precision_gate':
+      target
+        .setHex(pal.groove)
+        .lerp(_tmpSurfLerp.setHex(pal.sandstone), 0.22);
       break;
     case 'ion_conduit': {
       const railC = getIonConduitCenter(ctx.distance, halfW);

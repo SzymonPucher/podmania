@@ -129,8 +129,8 @@ export function computeSurfaceDebrisProfile(
         : makeSurfaceDebrisProfile(0.45, 0.8);
     }
 
-    case 'catwalk_overpass':
-      return makeSurfaceDebrisProfile(0.55 * biomeBase, 0.88);
+    case 'precision_gate':
+      return makeSurfaceDebrisProfile(0.65 * biomeBase, 0.9);
 
     case 'ion_conduit': {
       const railC = getIonConduitCenter(distance, halfW);

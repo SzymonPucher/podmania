@@ -53,22 +53,19 @@ export const TERRAIN_LABELS: Record<TrackFeature, string> = {
   kicker_rollers: 'Kicker Rollers',
   vent_floor: 'Geothermal Vent Floor',
   glide_valley: 'Glide Valley',
-  silt_flats: 'Silt Flats',
   gap_ramp: 'Gap Ramp',
-  gravel_runoff: 'Gravel Trap Runoff',
   rim_road: 'Rim Road',
   gully_dropin: 'Gully Drop-In',
   ice_bridge: 'Ice Bridge',
   rock_bridge_pair: 'Rock Bridge Pair',
   rhythm_doubles: 'Motocross Rhythm Doubles',
-  catwalk_overpass: 'Over-Under Catwalk',
   barrier_hurdle: 'Barrier Hurdle',
   split_grip_curve: 'Split-Grip Sweeper',
   thermal_stream: 'Scorched Thermal Stream',
-  wind_shear: 'Alternating Wind-Shear Slots',
   overhang_gate: 'Low-Overhang Gate',
   magma_wall_bend: 'Magma Wall Bend',
   chicane_apron: 'Chicane Apron',
+  precision_gate: 'Precision Highway Gate',
   cave_mouth_jump: 'Cave-Mouth Jump',
   ion_conduit: 'Ion Conduit Rail',
   obsidian_trench: 'Midnight Obsidian Trench',
@@ -169,23 +166,20 @@ const UNIVERSAL_TERRAINS: TrackFeature[] = [
   'crater_crossing',
   'pinch_chicane',
   'rhythm_doubles',
-  'catwalk_overpass',
   'barrier_hurdle',
-  'wind_shear',
   'overhang_gate',
   'cave_mouth_jump',
+  'precision_gate',
   'delta_fan',
   'bowl_arena',
   'island_split',
   'funnel_narrows',
-  'gravel_runoff',
   'gully_dropin',
   'chicane_apron',
   'rim_road',
   'rock_bridge_pair',
   'kicker_rollers',
   'glide_valley',
-  'silt_flats',
   'gap_ramp',
 ];
 
@@ -283,11 +277,17 @@ function appendTerrainSection(
 
     case 'ice_sheet':
     case 'split_grip_curve':
-    case 'gravel_runoff':
       push(-25, 0, -95, 42, 22, 4);
       push(-45, 0, -90, 44, 22, 6);
       push(-25, 0, -95, 42, 22, 4);
       push(0, 0, -95, 40, 22, 0);
+      break;
+
+    case 'crosswind_zone':
+      // 3x length exposed crosswind ridge (~855m) so players must actively fight strong gusts
+      for (let k = 0; k < 9; k++) {
+        push(0, 0, -95, 28, 14, 0);
+      }
       break;
 
     case 'magma_wall_bend':
@@ -386,10 +386,18 @@ function appendTerrainSection(
       break;
 
     case 'chicane_apron':
-      push(0, 0, -100, 56, 24, 0);
-      push(0, 0, -100, 56, 24, 0);
-      push(0, 0, -100, 56, 24, 0);
-      push(0, 0, -100, 56, 24, 0);
+      push(0, 0, -100, 32, 20, 0);
+      push(0, 0, -100, 32, 20, 0);
+      push(0, 0, -100, 32, 20, 0);
+      push(0, 0, -100, 32, 20, 0);
+      break;
+
+    case 'precision_gate':
+      // Wide empty plaza (140m) ending in a precision highway gate (pod width + 2m = 6.2m)
+      push(0, 0, -100, 140, 24, 0);
+      push(0, 0, -110, 140, 24, 0);
+      push(0, 0, -110, 140, 24, 0);
+      push(0, 0, -100, 140, 24, 0);
       break;
 
     case 'split_terrace':
@@ -451,12 +459,10 @@ function appendTerrainSection(
       push(0, 0, -100, 34, 28, 0);
       break;
 
-    case 'catwalk_overpass':
     case 'barrier_hurdle':
     case 'thermal_stream':
     case 'kicker_rollers':
     case 'glide_valley':
-    case 'silt_flats':
     case 'vent_floor':
       push(0, 0, -100, 34, 26, 0);
       push(0, 0, -100, 34, 26, 0);
@@ -464,7 +470,6 @@ function appendTerrainSection(
       push(0, 0, -100, 34, 26, 0);
       break;
 
-    case 'wind_shear':
     case 'pinch_chicane':
       push(0, 0, -100, 32, 28, 0);
       push(0, 0, -100, 32, 28, 0);
