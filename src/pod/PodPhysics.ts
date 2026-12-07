@@ -731,9 +731,14 @@ export class PodPhysics {
       }
     }
 
-    // Strong lateral crosswind gusts on exposed crosswind_zone ridges
+    // Fierce lateral crosswind gusts on exposed crosswind_zone ridges
     if (currentFeature === 'crosswind_zone' && driveEnabled) {
-      const gustAccel = getCrosswindAccel(nearestSlice);
+      const speedRamp = THREE.MathUtils.lerp(
+        0.35,
+        1.0,
+        THREE.MathUtils.clamp(s.vel.length() / 28.0, 0, 1)
+      );
+      const gustAccel = getCrosswindAccel(nearestSlice) * speedRamp;
       s.vel.x += nearestSlice.right.x * gustAccel * dt;
       s.vel.z += nearestSlice.right.z * gustAccel * dt;
     }
@@ -803,8 +808,8 @@ export class PodPhysics {
         terrainDragMult = 0.97;
         terrainGripMult = 1.1;
       } else if (currentFeature === 'crosswind_zone') {
-        // Slightly loosened lateral grip under gale-force crosswinds so players must actively counter-steer
-        terrainGripMult = 0.78;
+        // Loosened lateral grip under hurricane-force crosswinds so players must crab into the gale
+        terrainGripMult = 0.65;
       } else if (currentFeature === 'rhythm_doubles') {
         const along = relSliceX * nearestSlice.tangent.x + relSliceZ * nearestSlice.tangent.z;
         if (isRhythmDoubleTrough(nearestSlice, along)) {

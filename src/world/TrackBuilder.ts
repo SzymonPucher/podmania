@@ -242,13 +242,13 @@ export function getCraterCrossingRadial(slice: SampledSlice, along: number, late
 }
 
 /**
- * Strong lateral crosswind gust acceleration (m/s^2 along `slice.right`) inside `crosswind_zone`.
- * Surges deterministically by track distance (28..48 m/s^2, avg 38 m/s^2) so players must actively fight it.
+ * Fierce lateral crosswind gust acceleration (m/s^2 along `slice.right`) inside `crosswind_zone`.
+ * Surges deterministically by track distance (52..92 m/s^2, avg 72 m/s^2) so players must crab into the gale.
  */
 export function getCrosswindAccel(slice: SampledSlice): number {
   if (slice.feature !== 'crosswind_zone') return 0;
   const dir = slice.windDir ?? 1;
-  return dir * (38.0 + 10.0 * Math.sin(slice.distance * 0.028));
+  return dir * (72.0 + 20.0 * Math.sin(slice.distance * 0.028));
 }
 
 /** True on bottomless void-gap slices (original `void_gap` or the chasm of `cave_mouth_jump`). */
@@ -4532,19 +4532,19 @@ export class TrackBuilder {
             pylonCapMatrices
           );
         }
-      } else if (s.feature === 'crosswind_zone' && i % 2 === 0) {
+      } else if (s.feature === 'crosswind_zone') {
         const windDir = s.windDir ?? 1;
-        const lat = ((i % 10) / 10 - 0.5) * s.canyonWidth * 0.65;
+        const lat = ((i % 9) / 9 - 0.5) * s.canyonWidth * 0.72;
         this.dummyObj.position.set(
           s.center.x + s.right.x * lat,
-          s.center.y + 2.6 + (i % 3) * 1.5,
+          s.center.y + 2.2 + (i % 4) * 1.3,
           s.center.z + s.right.z * lat
         );
-        this.dummyObj.rotation.set(0, yaw + (windDir > 0 ? 0.14 : -0.14), 0);
-        this.dummyObj.scale.set(1.25, 1.15, 1.15);
+        this.dummyObj.rotation.set(0, yaw + (windDir > 0 ? 0.16 : -0.16), 0);
+        this.dummyObj.scale.set(1.5, 1.25, 1.25);
         this.dummyObj.updateMatrix();
         streakMatrices.push(this.dummyObj.matrix.clone());
-        streakSpeedDirs.push(windDir * (1.35 + hash2D(i, 41) * 0.6));
+        streakSpeedDirs.push(windDir * (1.9 + hash2D(i, 41) * 0.8));
       } else if (s.feature === 'rock_arch_sequence' && i % 9 === 0) {
         const archScale = (s.canyonWidth * 0.5 + 9.0) / 14;
         // Seat arch bases into canyon walls and follow banking tilt
@@ -4728,7 +4728,7 @@ export class TrackBuilder {
             uniform vec3 uColor;
             varying float vFade;
             void main() {
-              gl_FragColor = vec4(uColor, vFade * 0.48);
+              gl_FragColor = vec4(uColor, vFade * 0.62);
             }
           `,
         })
@@ -5471,11 +5471,11 @@ export class TrackBuilder {
       this.finalizeOverlayMesh(magmaFloorOut, this.createMagmaFissureMaterial(false), false, 1);
     }
 
-    // 3. Magma Wall Bend: glowing molten fissures draping the inside floor margin and lower cliff wall
+    // 3. Magma Wall Bend: full molten magma cliff face matching the middle section of hazard_pit
     const magmaWallOut = this.createOverlayBuilder();
     for (const [start, end] of this.collectFeatureSpans((s) => s.feature === 'magma_wall_bend')) {
       const magmaSide = this.slices[start].featSign ?? 1;
-      const latSteps = 8;
+      const latSteps = 12;
       const cols = latSteps + 1;
       const rows = end - start + 1;
       const baseVert = magmaWallOut.positions.length / 3;
@@ -5483,21 +5483,22 @@ export class TrackBuilder {
       for (let r = 0; r < rows; r++) {
         const s = this.slices[start + r];
         const halfW = s.canyonWidth * 0.5;
-        const spanFade = Math.min(smooth01(r / 3.0), smooth01((rows - 1 - r) / 3.0));
+        const spanFade = Math.min(smooth01(r / 2.5), smooth01((rows - 1 - r) / 2.5));
         for (let c = 0; c < cols; c++) {
-          const u = c / latSteps; // 0 = 5m into floor, 0.35 = wall crease, 1.0 = 13m up cliff wall
-          const wallOff = lerp(-5.2, 12.5, u);
+          const u = c / latSteps; // 0 = wall base crease, 1.0 = upper cliff rim
+          const wallOff = lerp(-0.4, 22.0, u);
           const d = magmaSide * (halfW + wallOff);
           const wx = s.center.x + s.right.x * d;
           const wz = s.center.z + s.right.z * d;
-          const g = this.sampleGround(wx, s.center.y + 38, wz);
-          const wy = (Number.isFinite(g.groundY) ? g.groundY : s.center.y) + 0.14;
-          // Push slightly inward along canyon floor/wall normal so fissures hug steep cliff faces cleanly
-          const pushIn = wallOff > 0 ? -magmaSide * 0.35 * smooth01(wallOff / 4.0) : 0;
+          const g = this.sampleGround(wx, s.center.y + 42, wz);
+          const wy = (Number.isFinite(g.groundY) ? g.groundY : s.center.y) + 0.16;
+          // Offset slightly inward along the canyon wall face so the molten sheet never z-fights
+          const pushIn = -magmaSide * 0.32 * smooth01((wallOff + 0.4) / 2.5);
 
           magmaWallOut.positions.push(wx + s.right.x * pushIn, wy, wz + s.right.z * pushIn);
-          magmaWallOut.uvs.push(u * 2.2, s.distance / 11);
-          const edgeFade = smooth01(u / 0.25) * (1 - smooth01((u - 0.68) / 0.32));
+          // Exact same UV mapping as hazard_pit (0..1 across width, s.distance along track)
+          magmaWallOut.uvs.push(u, s.distance);
+          const edgeFade = smooth01(u / 0.08) * (1 - smooth01((u - 0.88) / 0.12));
           magmaWallOut.colors.push(1, 1, 1, spanFade * edgeFade);
         }
       }
@@ -5518,8 +5519,53 @@ export class TrackBuilder {
     }
 
     if (magmaWallOut.indices.length > 0) {
-      const wallMat = this.createMagmaFissureMaterial(true);
-      wallMat.side = THREE.DoubleSide;
+      const wallMat = this.trackMat(
+        new THREE.ShaderMaterial({
+          transparent: true,
+          depthWrite: false,
+          fog: true,
+          side: THREE.DoubleSide,
+          polygonOffset: true,
+          polygonOffsetFactor: -2,
+          polygonOffsetUnits: -4,
+          uniforms: {
+            ...THREE.UniformsLib.fog,
+            uTime: { value: 0 },
+            uCoreColor: { value: new THREE.Color(0xff5a1f) },
+            uCrustColor: { value: new THREE.Color(0x2a0f0a) },
+          },
+          vertexShader: `
+            #include <fog_pars_vertex>
+            attribute vec4 color;
+            varying vec2 vUv;
+            varying vec4 vCol;
+            void main() {
+              vUv = uv;
+              vCol = color;
+              vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+              gl_Position = projectionMatrix * mvPosition;
+              #include <fog_vertex>
+            }
+          `,
+          fragmentShader: `
+            #include <fog_pars_fragment>
+            uniform float uTime;
+            uniform vec3 uCoreColor;
+            uniform vec3 uCrustColor;
+            varying vec2 vUv;
+            varying vec4 vCol;
+            void main() {
+              float edge = abs(vUv.x * 2.0 - 1.0);
+              float swirl = sin(vUv.y * 0.35 - uTime * 1.8 + sin(vUv.x * 7.0 + uTime * 0.9));
+              float veins = smoothstep(-0.15, 0.55, swirl + 0.45 * cos(vUv.y * 0.68 + vUv.x * 9.0 + uTime * 1.4));
+              vec3 col = mix(uCrustColor, uCoreColor * 1.55, veins * (1.0 - edge * 0.45));
+              gl_FragColor = vec4(col, vCol.a);
+              #include <fog_fragment>
+            }
+          `,
+        })
+      );
+      this.animatedShaderMaterials.push(wallMat);
       this.finalizeOverlayMesh(magmaWallOut, wallMat, false, 2);
     }
   }
