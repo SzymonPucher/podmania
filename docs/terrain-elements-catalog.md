@@ -1,6 +1,6 @@
 # Terrain & Track Element Catalog
 
-A catalog of the 35 terrain features and layout elements used across the 25 playable maps in Podmania, plus 33 newer elements (12 terrain/track, 5 wide-track, 5 split-route forks, 7 technique elements, 3 Starlight signature elements, and 1 Hard/Expert precision narrows) that only the developer test tracks use so far, based on [mapRegistry.ts](../src/maps/mapRegistry.ts), [TrackBuilder.ts](../src/world/TrackBuilder.ts), and [PodPhysics.ts](../src/pod/PodPhysics.ts).
+A catalog of the 35 terrain features and layout elements used across the 25 playable maps in Podmania, plus 34 newer elements (13 terrain/track including Hard/Expert Precision Narrows and Wreckage Debris Field V2, 5 wide-track, 5 split-route forks, 8 technique elements, and 3 Starlight signature elements) that only the developer test tracks use so far, based on [mapRegistry.ts](../src/maps/mapRegistry.ts), [TrackBuilder.ts](../src/world/TrackBuilder.ts), and [PodPhysics.ts](../src/pod/PodPhysics.ts).
 
 ## Maps Reference (Categorized by Difficulty)
 
