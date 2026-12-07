@@ -7,26 +7,31 @@
 ## 1. Repository, Geometry & Engineering Guardrails
 
 1. **Zero Base-Map Regressions:** **NEVER** modify any of the original 25 playable maps (`src/maps/map1_*.ts` – `src/maps/map25_*.ts`). Create all 15 new maps as new files `src/maps/map26_*.ts` – `src/maps/map40_*.ts` and register them in `src/maps/mapRegistry.ts` grouped alongside existing maps by difficulty tier.
-2. **Workspace Rules (`AGENTS.md`):**
+2. **Forbidden Terrains — DO NOT USE in New Maps (Maps 26–40):** Explicitly **avoid** the following three classic terrains anywhere in Maps 26–40 (never use them as main features, connectors, corner setups, or fork interiors):
+   - **Deep Silt Trench** (`silt_trench`)
+   - **Funnel Bottleneck** (`funnel_squeeze`) *(note: distinct from the new wide-track `funnel_narrows` element)*
+   - **Double-Apex Sweeper** (`double_apex`)
+3. **Workspace Rules (`AGENTS.md`):**
    - Run `npm run build` (`tsc --noEmit && vite build`) and verify zero errors before committing.
    - Commit every completed pack with **Conventional Commits** (e.g., `feat(maps): add expansion pack 1 (maps 26-28, 30-31)`) and push (`git add -A; git commit -m "..."; git push`).
    - Windows PowerShell 5.1 shell: use `;` and `$LASTEXITCODE` (never `&&` or `||`).
-3. **Headless Verification Required Per Pack:** After building each 5-map pack, run a headless verification script against the real `TrackBuilder`, `PodPhysics`, and `CheckpointSystem` confirming:
+4. **Headless Verification Required Per Pack:** After building each 5-map pack, run a headless verification script against the real `TrackBuilder`, `PodPhysics`, and `CheckpointSystem` confirming:
    - All **25 base maps + all new maps + all 7 dev maps** build with **0 NaN vertices**.
+   - **Zero forbidden terrains** (`silt_trench`, `funnel_squeeze`, `double_apex`) appear on any new map.
    - Every new map's curvature (`°/km`), elevation relief, loop closure (if `isLoop: true`), **built checkpoint distances (`track.checkpoints[i].distance`)** relative to forks/spans/shortcuts, **standstill (`0 km/h`) checkpoint-respawn clearance** across all `void_gap` leaps, **no-flare survivability** on Easy maps, **4-mod route balance** on all forks, and **autopilot finish times vs. Gold medals** (`~0.90–1.20×` Gold) behave cleanly with real physics.
-4. **Track Flow, Curvature & 3D Elevation Targets (CRITICAL — No Flat Drag Strips!):**
+5. **Track Flow, Curvature & 3D Elevation Targets (CRITICAL — No Flat Drag Strips!):**
    - Match the spatial DNA of the original 25 maps (median **`83°/km` heading change**, **`440 m` max straight**, **`81 m` elevation range**):
      - **Point-to-Point Maps:** Target **`65–110°/km`** of cumulative heading change and **`55–165 m`** of vertical elevation relief. Never lay out a track along a single axis (`x ≈ 0`). Keep pure straights **`<= 450–500 m`**, reserving straight corridors strictly for mandatory jump/bridge sightlines (`cave_mouth_jump`, `ice_bridge`, `void_gap` takeoff lips).
      - **Place Linear Elements Inside Bends:** Put `wind_shear`, `rhythm_doubles`, `lunar_craters`, `thermal_stream`, `catwalk_overpass`, and `dune_sea` on sweeping curves (`6–12°` per station), and place `ring_gates` / `barrier_hurdle` emerging out of S-bends or directional kinks so dual-turbine differential steering and line commitment matter continuously.
      - **Off-Axis Wide Elements:** Never place `delta_fan`, `dune_sea`, `island_split`, `bowl_arena`, or `funnel_narrows` on dead-straight centerlines. Enter them out of a sweeping bend and offset the exit corridor laterally so boulder fields and braided lanes cannot be straight-lined.
      - **3-Lap Circuits (Maps 26, 30, 33, 38):** Split **2 Counter-Clockwise (Maps 26 & 30)** and **2 Clockwise (Maps 33 & 38)** using GP circuit silhouettes (crescent kidney, Suzuka figure-8, angular hammerhead, folded hourglass) with `>= 120 m` lateral separation between parallel stretches. Every loop **MUST** include **`28–42 m` of 3D elevation change** AND **at least 1–2 airborne coast-and-flare opportunities per lap** (`humpback_crest`, `tabletop_jump`, `stepped_cascade`, or elevated overpass crest) so Podmania's core landing-boost skill shapes lap records alongside cornering.
-5. **Catmull-Rom Spline & Checkpoint Arc-Length Guardrails (CRITICAL):**
+6. **Catmull-Rom Spline & Checkpoint Arc-Length Guardrails (CRITICAL):**
    - **`getPointAt(u)` Arc-Length Drift:** `TrackBuilder.buildCheckpointList` places checkpoints at **`u = idx / (stations.length - 1)`** (or `idx / stations.length` on loops) using **uniform arc-length** `curve.getPointAt(u)`, **NOT** the exact world position of `stations[idx]`! Whenever one sector uses denser station spacing (`60–80 m`) than another (`130–150 m`), a checkpoint flagged on `stations[idx]` can shift **`50–180 m` earlier or later** along the track—sliding backward inside a preceding `fork` or forward onto a jump ramp!
      - Keep station-to-station chord spacing reasonably uniform (**`~100–130 m`**) outside special multi-station elements.
      - **Post-Fork Checkpoints:** **NEVER** allow a built checkpoint to land inside any `forks` route (`CheckpointSystem.update` only triggers within `canyonWidth * 0.78 ≈ 22 m` of the main-track gate center, making wide branches unfinishable!). Always place the post-fork `checkpoint: true` **2–3 stations (`>= 250–300 m`) after the `merge` station**, and verify in headless build checks that `cp.distance` is at least `80 m` past the fork merge slice.
      - **Never place a checkpoint inside:** `pinch_chicane`, `gully_dropin`, `bowl_arena`, `rock_bridge_pair`, `cave_mouth_jump`, any `forks` span, or between the upper entry and lower exit of an intentional vertical drop shortcut.
    - **Catmull-Rom Pre-Bend on Narrow Open Spans (`ice_bridge`):** Because Catmull-Rom tangents at station `i` point from `i - 1` toward `i + 1`, curving at station `i + 1` bends the spline *before* station `i` while still on the open-edge span. Always bracket **`ice_bridge`** (`13 m` wide, `0.38×` grip) with **2 collinear straight `normal` stations (`180–200 m` total)** on both entry and exit so curvature across the entire ice deck is strictly `0.0°`.
-6. **Element Span, Jump Clearance & Speed-Window Guardrails:**
+7. **Element Span, Jump Clearance & Speed-Window Guardrails:**
    - **Soft-Lock-Free `void_gap` Design (Maps 36, 39, 40):** `ion_conduit` reaches `~500 km/h` on a clean rail hold (`~400–430 km/h` if weaving slightly off-rail), and checkpoint respawns start from **`0 km/h`**. Never pair a wide `void_gap` with a flat `+2 m` lip! Always:
      1. Build **`jump_lip` with a `+5.0 to +6.0 m` rise over `70–80 m`** and drop the `landing_slope` **`-18 to -22 m`** below the lip;
      2. Cap main-track `voidGapLengthM` to **`85–92 m`** so a pod at **`~365–380 km/h`** (achievable off-rail or from a standstill respawn!) clears onto the upper landing deck with **zero soft-lock**, while holding `480–500 km/h` on `ion_conduit` flies deep down the `40–42 m`-wide `landing_slope` for a massive `2+ s` flare boost;
@@ -36,7 +41,7 @@
      - **`overhang_gate`** (`180–220 m` across 2–3 stations, `30 m` width) clips pods for `23–35%` hull even at `~250 km/h` on a flat straight. Always place a **medium-tight braking bend (`~200–225 km/h` natural exit)** immediately ahead of `overhang_gate` so hitting the safe under-arch speed is an intuitive cornering skill rather than staring at the speedometer.
    - **Easy-Tier `kicker_ramp` Survivability (No Mandatory Flare on Easy):** On Easy maps (Map 28), non-flaring beginners take `55%` hull per jump and wreck if the landing hill flattens too early. Use a gentler initial drop on station 1 (`~-14 m`) followed by a sustained, steep matched catch-slope (`-26 to -30 m` per `120 m` across 2–3 `44–46 m`-wide stations) before easing out gradually, keeping un-flared normal impact speed safe while still giving flaring pros huge `600+ km/h` boosts.
    - **Other Element Spans:** `catwalk_overpass` = `320–420 m` (`34 m` wide); `ring_gates` = `480–600 m` (`40 m` wide, 3–4 gates); `rock_bridge_pair` = `750–850 m` (`3+` `250 m` segments, `28 m` wide); `delta_fan` = `550–650 m` + `200 m` smooth exit taper (`170 → 120 → 74 → 38 m`); `bowl_arena` = `~420 m` at `60 m` base width; `crater_crossing` = `180–220 m` at `72 m` width.
-7. **Multi-Level Overpass & Vertical Drop-Shortcut Guardrails:**
+8. **Multi-Level Overpass & Vertical Drop-Shortcut Guardrails:**
    - **Vertical Clearance & Wall Non-Interference:** Crossings must keep **`40–55 m` vertical separation** (`findNearestSliceIndex` weights `dy² * 3.5`). Use an open-edge deck (`bridge_deck`, `cliff_shelf`, `spiral_helix`, `banked_corkscrew`) for the upper span and keep the lower crossed section's `wallHeight <= 18–20` (or `bridge_deck`) so lower canyon walls never poke through the upper deck.
    - **NEVER Cross Above Ceilinged Features:** `TrackBuilder.sampleCeilingLocal(x, z)` is purely **2D `(x, z)`**! An upper overpass must **never** cross above `cave`, `stalactite_corridor`, `overhang_gate`, `cave_mouth_jump`, or `ring_gates`.
    - **Intentional Legal Drop Shortcuts (Maps 34, 37, 40):** Under the `-100 m` kill-zone rule (`isAboveLowerTrack`), falling off an upper open edge onto a lower track section (`>= 20 m` below, `< 100 m` above lowest track point) lets you keep racing. For intentional shortcuts:
@@ -44,7 +49,7 @@
      - Align upper and lower headings within **`0–30°`** so landing at `350+ km/h` flows down-track instead of T-boning a side wall;
      - Leave **zero checkpoints** between the upper drop-off and the lower catch zone (`CheckpointSystem.update` is 2D `(x, z)` sequential—place the pre-drop checkpoint `>= 120 m` before the crossing and the post-drop checkpoint `>= 120 m` *past* the crossing!).
    - **Non-Shortcut 3D Figure-8 Overpasses (Map 30):** Place **1–2 checkpoints inside the loop between upper and lower crossings** so the overpass delivers Suzuka-style 3D elevation without skipping half the lap.
-8. **Physics-Grounded Medal Time Calibration:**
+9. **Physics-Grounded Medal Time Calibration:**
    - **Always set `medalsMs` from actual headless autopilot + flare test runs** (on the original 25 maps, clean flaring autopilot finishes at `0.88–1.21×` Gold on P2P and `1.09–1.20×` Gold on loops):
      - **3-Lap Loops:** Account for standing start, hairpins, gravel chicanes, and elevation (expected Gold baselines: `~100–106 s` on Map 26; `~126–136 s` on Map 30; `~160–172 s` on Map 33; `~128–138 s` on Map 38 — never compute loop Golds by dividing distance by `396 km/h`!).
      - **Easy Point-to-Point Maps (Maps 27–29):** Uncapped vector landing boosts push clean Stock runs to `550–680 km/h` peaks; target crisp Golds (`~29–34 s`) matching `~0.95–1.05×` clean flaring autopilot pace.
@@ -106,7 +111,7 @@ Every track chains elements so **trajectory, cornering angle, boost state, and 3
 | **Expert** | 6 | **+4** (`37–40`) | **10** | Map 38 (`glacier`, CW) | `skyway`, `glacier`, `badlands`, `starlight` |
 | **Total** | **25** | **+15** | **40** | **+4 (8 total, 2/tier)** | `glacier` 7, `starlight` 6, `badlands` 6, `skyway` 6, `desert` 5, `desert_geode` 5, `volcanic` 5 |
 
-- **New-to-Classic Ratio:** ~65–75% new elements per map (`Map 40` ~80%), with classic connectors providing breathers, elevation transitions, and corner setups.
+- **New-to-Classic Ratio:** ~65–75% new elements per map (`Map 40` ~80%), with classic connectors providing breathers, elevation transitions, and corner setups — **strictly excluding** Deep Silt Trench (`silt_trench`), Funnel Bottleneck (`funnel_squeeze`), and Double-Apex Sweeper (`double_apex`).
 - **100% Coverage:** Every single one of the **38 new elements** (14 terrain/track, 5 wide-track, 6 split-route forks, 9 technique, 4 Starlight) appears at least once across Maps 26–40.
 
 ---
@@ -166,7 +171,7 @@ Every track chains elements so **trajectory, cornering angle, boost state, and 3
   2. **Sector 1 — Sweeping Sky-Beam Overpass (`catwalk_overpass`, ~380 m, `34 m` wide, gentle `20°` left curve, `-12 m` slope):** Glide up the `115 m` S-ramp onto the `+6.0 m` elevated beam (`~459 km/h`); falling off lands safely on the lower canyon floor.
   3. **Sector 2 — Off-Axis Crystal Mesa Split (`island_split`, ~460 m, `100 → 160 → 100 m` wide, `-14 m` drop, exiting into a `55°` banked right bend narrowing to `40 m`):** Hop off the catwalk beam onto the central `9 m` mesa ramp for a big flare jump—then immediately carve a `55°` banked right canyon bend! *Checkpoint after bend.*
   4. **Sector 3 — Bent-Entry Sunburst Bowl Arena (`35°` left lead-in kink → `bowl_arena`, ~420 m, `60 m` base width, `-10 m` basin, NO checkpoint inside → off-axis right exit):** Entering out of a bend prevents straight-lining—rail the high-grip (`1.48×`) banked outer rim flat-out or dive into the sunken crystal boulder slalom for the shorter inside cut! *Checkpoint after exit.*
-  5. **Sector 4 — Downhill Double-Apex Finale (`double_apex`, ~440 m, `34 m` wide, `-14 m` drop, `12°` banked left twin-apex → `finish_basin`):** Flowing downhill twin-apex sweeper to the finish.
+  5. **Sector 4 — Downhill Geode Sweeper Finale (`normal`, ~440 m, `34 m` wide, `-14 m` drop, `12°` banked left-to-right canyon berms → `finish_basin`):** Flowing downhill banked canyon sweeper to the finish.
 
 ---
 
@@ -177,13 +182,13 @@ Every track chains elements so **trajectory, cornering angle, boost state, and 3
 - **File / ID:** `src/maps/map30_redrock_apex_gp.ts` | `id: 'map30_redrock_apex_gp'`
 - **Meta:** Medium • `badlands` • **3-Lap Loop** (`isLoop: true, laps: 3`) • **Counter-Clockwise Suzuka Figure-8 Overpass Layout (`42 m` elevation range)** • ~2,950 m/lap • **Target Medals:** Gold `~130 s` (`~43.3 s/lap`), Silver `~148 s`, Bronze `~225 s`
 - **Subtitle:** `3D Figure-8 Overpass, Split-Grip & Hairpin GP`
-- **Vibe & Core Combo:** Classic **counter-clockwise 3D Suzuka-inspired Figure-8 Grand Prix** (`42 m` vertical relief + **2 flare-boostable air moments per lap**): carve `split_grip_curve` (`~441 km/h` ice exit), climb onto an elevated **`bridge_deck` overpass crossing `42 m` above the lower infield straight**, launch over a downhill **`humpback_crest`** into `chicane_apron`, pivot around a **banked `180°` U-turn hairpin** (with a checkpoint inside the hairpin loop so all 3 laps race the full figure-8), pass **underneath your own overpass**, and rail `gravel_runoff` + `double_apex` to the line!
+- **Vibe & Core Combo:** Classic **counter-clockwise 3D Suzuka-inspired Figure-8 Grand Prix** (`42 m` vertical relief + **2 flare-boostable air moments per lap**): carve `split_grip_curve` (`~441 km/h` ice exit), climb onto an elevated **`bridge_deck` overpass crossing `42 m` above the lower infield straight**, launch over a downhill **`humpback_crest`** into `chicane_apron`, pivot around a **banked `180°` U-turn hairpin** (with a checkpoint inside the hairpin loop so all 3 laps race the full figure-8), pass **underneath your own overpass**, and rail `gravel_runoff` into a `tabletop_jump` and banked final sweeper to the line!
 - **Sector-by-Sector Layout:**
   1. **Start/Finish Straight (`finish_basin`, ~240 m, `34 m` wide, `y = 0`):** Fast GP grid into Turn 1.
   2. **Sector 1 — Climbing Split-Grip Left Sweeper (`split_grip_curve`, ~440 m, `42 m` wide, 110° left bend climbing `y: 0 → +22 m`):** Hook outer `1.38×` basalt, then cut onto `~441 km/h` inside ice climbing toward the overpass. *Checkpoint.*
   3. **Sector 2 — Figure-8 Viaduct Overpass & Downhill Crest (`bridge_deck`, ~340 m, `30 m` wide, peaking at `y = +28 m` crossing cleanly `42 m` above Sector 4's lower straight at `y = -14 m` → downhill `humpback_crest`, ~170 m, dropping `y: +24 → +4 m`):** Soar off the elevated viaduct crest for a crisp mid-lap coast-and-flare boost!
   4. **Sector 3 — Braking Chicane & Low-Basin 180° Hairpin (`chicane_apron`, ~360 m, `56 m` wide, `y = 0` → descending banked `180°` right-hand `normal` U-turn hairpin at `y = -14 m`, `26 m` wide, `-14°` banking):** Scrub flare speed through the S-chicane and wrap `180°` around the sunken badlands amphitheater. ***Checkpoint placed inside hairpin exit (`y = -14 m`)** so the figure-8 overpass preserves full lap routing.*
-  5. **Sector 4 — Underpass Straight, Runoff Sweeper & Double-Apex (`normal` straight at `y = -14 m`, `wallHeight: 18`, passing directly **beneath** Sector 2's `bridge_deck` → climbing `gravel_runoff` left sweeper, ~440 m, `42 m` wide, `y: -12 → 0 m` → *Checkpoint* → `double_apex` + `funnel_squeeze` → `finish_basin`):** Blast under the high skybridge, hold the firm racing line past `2.4×` shoulder gravel traps, and squeeze onto the main straight!
+  5. **Sector 4 — Underpass Straight, Runoff Sweeper & Tabletop Finale (`normal` straight at `y = -14 m`, `wallHeight: 18`, passing directly **beneath** Sector 2's `bridge_deck` → climbing `gravel_runoff` left sweeper, ~440 m, `42 m` wide, `y: -12 → 0 m` → *Checkpoint* → `tabletop_jump`, ~200 m, `34 m` wide → `14°` banked left `normal` final sweeper, ~200 m, `34 m` wide → `finish_basin`):** Blast under the high skybridge, hold the firm racing line past `2.4×` shoulder gravel traps, catch a second per-lap flare boost off the redrock tabletop, and carve the final banked sweeper onto the main straight!
 
 #### Map 31 — Obsidian Conduit Run
 - **File / ID:** `src/maps/map31_obsidian_conduit.ts` | `id: 'map31_obsidian_conduit'`
