@@ -6393,7 +6393,7 @@ export class TrackBuilder {
   /**
    * Weathered conductive-slate induction bed for `ion_conduit`:
    * softly feathered satin-metallic mineral strip blended into the surrounding lunar regolith
-   * with a restrained, non-directional ambient ionized shimmer (no arrows or sharp side rails).
+   * with gently forward-flowing crackling electric filaments (no arrows or sharp side rails).
    */
   private buildIonConduitOverlays(): void {
     const deckOut = this.createOverlayBuilder();
@@ -6456,8 +6456,8 @@ export class TrackBuilder {
           roughnessMap: conduitTex.roughnessMap,
           bumpMap: conduitTex.bumpMap,
           bumpScale: 0.22,
-          emissive: 0x1a2238,
-          emissiveIntensity: 0.07,
+          emissive: 0x1b274d,
+          emissiveIntensity: 0.1,
           roughness: 0.42,
           metalness: 0.54,
           envMapIntensity: 1.25,
@@ -6483,8 +6483,9 @@ export class TrackBuilder {
           uniforms: {
             ...THREE.UniformsLib.fog,
             uTime: { value: 0 },
-            uBaseTint: { value: new THREE.Color(0x4b587c) },
-            uSheenTint: { value: new THREE.Color(0x8fa3c9) },
+            uBaseTint: { value: new THREE.Color(0x3b4d8a) },
+            uArcTint: { value: new THREE.Color(0x6ba6f5) },
+            uSparkTint: { value: new THREE.Color(0xdbeafe) },
           },
           vertexShader: `
             #include <fog_pars_vertex>
@@ -6503,7 +6504,8 @@ export class TrackBuilder {
             #include <fog_pars_fragment>
             uniform float uTime;
             uniform vec3 uBaseTint;
-            uniform vec3 uSheenTint;
+            uniform vec3 uArcTint;
+            uniform vec3 uSparkTint;
             varying vec2 vUv;
             varying vec4 vCol;
 
@@ -6526,25 +6528,41 @@ export class TrackBuilder {
 
             void main() {
               float x = abs(vUv.x * 2.0 - 1.0);
-              float edgeNoise = (noise2(vec2(vUv.x * 3.5, vUv.y * 0.16)) - 0.5) * 0.22;
-              float lateralMask = 1.0 - smoothstep(0.26, 0.86, x + edgeNoise);
+              float edgeNoise = (noise2(vec2(vUv.x * 3.5, vUv.y * 0.16 - uTime * 0.35)) - 0.5) * 0.22;
+              float lateralMask = 1.0 - smoothstep(0.24, 0.85, x + edgeNoise);
 
-              // Subtle non-directional standing-wave mineral/ion shimmer (zero arrows)
-              float n1 = noise2(vec2(vUv.x * 5.2, vUv.y * 0.14 + uTime * 0.18));
-              float n2 = noise2(vec2(vUv.x * 9.5 + 4.1, vUv.y * 0.22 - uTime * 0.15));
-              float warp = (n1 - 0.5) * 0.26 + (n2 - 0.5) * 0.14;
+              // Gentle forward-flowing current (matching thermal_stream's vUv.y - uTime * speed)
+              float ySlow = vUv.y * 0.22 - uTime * 1.9;
+              float yFast = vUv.y * 0.52 - uTime * 4.2;
 
-              // Soft undulating longitudinal ion-flux veins woven through the recessed bed
-              float veins = 0.5 + 0.5 * cos((vUv.x * 2.0 - 1.0 + warp) * 9.424778);
-              veins = smoothstep(0.52, 0.96, veins);
+              // Domain-warped organic branching electric filaments (zero arrows)
+              float wA = noise2(vec2(vUv.x * 5.5, ySlow));
+              float wB = noise2(vec2(vUv.x * 10.5 + 3.7, yFast));
+              float warp = (wA - 0.5) * 1.35 + (wB - 0.5) * 0.55;
 
-              // Gentle breathing interference pattern so it hums in place rather than scrolling like a boost pad
-              float hum = 0.65 + 0.35 * sin(vUv.y * 0.11 + uTime * 0.65) * cos(vUv.y * 0.07 - uTime * 0.45);
-              float coreVeil = exp(-x * x * 3.2) * (0.45 + 0.55 * n1);
+              // Primary crackling electric arc strands drifting forward along the conduit
+              float nArc1 = noise2(vec2(vUv.x * 6.5 + warp, ySlow * 1.45 + wB * 0.6));
+              float ridge1 = 1.0 - abs(nArc1 * 2.0 - 1.0);
+              float arc1 = pow(clamp(ridge1, 0.0, 1.0), 7.0);
+              float halo1 = pow(clamp(ridge1, 0.0, 1.0), 2.4);
 
-              float highlight = clamp(veins * hum * 0.55 + coreVeil * 0.45, 0.0, 1.0);
-              vec3 col = mix(uBaseTint, uSheenTint, highlight);
-              float alpha = (0.14 * coreVeil + 0.24 * veins * hum) * lateralMask * vCol.a;
+              // Secondary finer electric tendrils flowing forward
+              float nArc2 = noise2(vec2(vUv.x * 13.0 - warp * 1.2 + 5.2, yFast * 1.15 - wA * 0.5));
+              float ridge2 = 1.0 - abs(nArc2 * 2.0 - 1.0);
+              float arc2 = pow(clamp(ridge2, 0.0, 1.0), 9.0);
+
+              // Forward-drifting current surge and subtle high-frequency electric crackle
+              float flowPulse = 0.68 + 0.32 * sin(vUv.y * 0.36 - uTime * 3.1 + wA * 2.4);
+              float crackle = 0.72 + 0.28 * sin(uTime * 13.0 + vUv.y * 0.9 + wB * 6.0);
+
+              float coreVeil = exp(-x * x * 2.8) * (0.42 + 0.58 * wA) * flowPulse;
+              float electricHalo = (halo1 * 0.55 + coreVeil * 0.45) * flowPulse;
+              float bolts = clamp((arc1 * 0.85 + arc2 * 0.70 + arc1 * arc2 * 1.2) * crackle, 0.0, 1.0);
+
+              vec3 col = mix(uBaseTint, uArcTint, clamp(electricHalo * 0.9 + bolts * 0.6, 0.0, 1.0));
+              col = mix(col, uSparkTint, smoothstep(0.22, 0.88, bolts));
+
+              float alpha = clamp(coreVeil * 0.18 + halo1 * 0.22 * flowPulse + bolts * 0.72, 0.0, 0.84) * lateralMask * vCol.a;
               gl_FragColor = vec4(col, alpha);
               #include <fog_fragment>
             }
