@@ -17,10 +17,10 @@ import {
   getBlackIceTextures,
   getFloatingRockTextures,
   getIonConduitCenter,
+  getIonConduitTextures,
   getLunarCraterSample,
   getObsidianGlassTextures,
   getRacingRibbonTextures,
-  getRampDeckTextures,
   getSiltRibbonCenter,
   getStoneGateTextures,
   getThermalStreamCenter,
@@ -3001,6 +3001,7 @@ export class TrackBuilder {
     const colBlackIceSheen = new THREE.Color(TRACK_FEATURE_COLORS.blackIceSheen);
     const colBiomeGravel = new THREE.Color(getBiomeGravelColor(this.biome));
     const colIceCurb = new THREE.Color(0x6da6cc);
+    const colIonBed = new THREE.Color(TRACK_FEATURE_COLORS.bridgeDeck).multiplyScalar(0.56);
     const tmpCol = new THREE.Color();
 
     const viaductBlend = new Float32Array(rows);
@@ -3327,15 +3328,16 @@ export class TrackBuilder {
             wy += uFloor * uFloor * 0.6 + bank + noise * 0.12;
             tmpCol.copy(colGroove).lerp(colSandstone, uFloor * 0.5);
           } else if (s.feature === 'ion_conduit') {
-            // Recessed metallic induction rail (3D metallic conduit & energy core sit on top) in powdery lunar regolith
+            // Gently recessed weathered induction channel embedded in powdery lunar regolith
             const railCenter = getIonConduitCenter(s.distance, halfW);
             const distRail = Math.abs(d - railCenter);
-            if (distRail <= ION_CONDUIT_HALF_WIDTH) {
-              wy += -0.22 + bank;
-              tmpCol.copy(colBridgeDeck).multiplyScalar(0.55);
-            } else {
-              wy += uFloor * uFloor * 0.65 + bank + noise * 0.16;
-              tmpCol.copy(colGroove).lerp(colBiomeGravel, 0.52).lerp(colDirtEdge, uFloor * 0.35);
+            const channelT = 1 - smooth01((distRail - (ION_CONDUIT_HALF_WIDTH - 0.6)) / 2.2);
+            const regolithY = uFloor * uFloor * 0.65 + noise * 0.16;
+            const channelY = -0.14 + noise * 0.03;
+            wy += lerp(regolithY, channelY, channelT) + bank;
+            tmpCol.copy(colGroove).lerp(colBiomeGravel, 0.52).lerp(colDirtEdge, uFloor * 0.35);
+            if (channelT > 0.001) {
+              tmpCol.lerp(colIonBed, channelT * 0.85);
             }
           } else if (s.feature === 'obsidian_trench') {
             // Sleek dark volcanic-glass canyon floor (glossy obsidian surface & glowing edge strips sit on top)
@@ -6389,81 +6391,76 @@ export class TrackBuilder {
   }
 
   /**
-   * Industrial 3D recessed metallic induction conduit rail for `ion_conduit`:
-   * textured dark titanium deck + sleek glowing side guide rails + animated cyan energy core.
+   * Weathered conductive-slate induction bed for `ion_conduit`:
+   * softly feathered satin-metallic mineral strip blended into the surrounding lunar regolith
+   * with a restrained, non-directional ambient ionized shimmer (no arrows or sharp side rails).
    */
   private buildIonConduitOverlays(): void {
     const deckOut = this.createOverlayBuilder();
-    const coreOut = this.createOverlayBuilder();
-    const railMatrices: THREE.Matrix4[] = [];
+    const shimmerOut = this.createOverlayBuilder();
+    const deckHalfW = ION_CONDUIT_HALF_WIDTH + 1.15;
+    const shimmerHalfW = ION_CONDUIT_HALF_WIDTH + 0.5;
 
     for (const [start, end] of this.collectFeatureSpans((s) => s.feature === 'ion_conduit')) {
-      this.appendConformingStrip(deckOut, start, end, 4, (s, r, rows) => {
-        const halfW = s.canyonWidth * 0.5;
-        const railC = getIonConduitCenter(s.distance, halfW);
-        const spanFade = Math.min(smooth01(r / 2.0), smooth01((rows - 1 - r) / 2.0));
-        return {
-          dLeft: railC - ION_CONDUIT_HALF_WIDTH,
-          dRight: railC + ION_CONDUIT_HALF_WIDTH,
-          lift: 0.08,
-          uvScale: 6,
-          spanAlpha: spanFade,
-        };
-      });
+      this.appendConformingStrip(
+        deckOut,
+        start,
+        end,
+        12,
+        (s, r, rows) => {
+          const halfW = s.canyonWidth * 0.5;
+          const railC = getIonConduitCenter(s.distance, halfW);
+          const spanFade = Math.min(smooth01(r / 3.5), smooth01((rows - 1 - r) / 3.5));
+          return {
+            dLeft: railC - deckHalfW,
+            dRight: railC + deckHalfW,
+            lift: 0.07,
+            uvScale: 8.5,
+            spanAlpha: spanFade,
+          };
+        },
+        (s, _d, u, _rowIdx, baseAlpha) => {
+          const edgeDist = Math.min(u, 1 - u);
+          // Organic lunar-dust drift along the strip shoulders so the border never looks razor-cut
+          const sidePhase = u < 0.5 ? 0.0 : 2.35;
+          const drift =
+            0.03 * Math.sin(s.distance * 0.085 + sidePhase) +
+            0.02 * Math.cos(s.distance * 0.21 - sidePhase * 0.7);
+          const softShoulder = smooth01((edgeDist - 0.02 + drift) / 0.24);
+          const outerClamp = smooth01(edgeDist / 0.06);
+          return baseAlpha * softShoulder * outerClamp;
+        }
+      );
 
-      this.appendConformingStrip(coreOut, start, end, 2, (s, r, rows) => {
+      this.appendConformingStrip(shimmerOut, start, end, 8, (s, r, rows) => {
         const halfW = s.canyonWidth * 0.5;
         const railC = getIonConduitCenter(s.distance, halfW);
-        const spanFade = Math.min(smooth01(r / 2.0), smooth01((rows - 1 - r) / 2.0));
+        const spanFade = Math.min(smooth01(r / 3.5), smooth01((rows - 1 - r) / 3.5));
         return {
-          dLeft: railC - 1.35,
-          dRight: railC + 1.35,
-          lift: 0.13,
+          dLeft: railC - shimmerHalfW,
+          dRight: railC + shimmerHalfW,
+          lift: 0.11,
           uvMode: 'normalized',
           spanAlpha: spanFade,
         };
       });
-
-      // Sleek continuous glowing side rails flanking the recessed conduit deck
-      for (let i = start; i < end; i++) {
-        const s0 = this.slices[i];
-        const s1 = this.slices[i + 1];
-        const c0 = getIonConduitCenter(s0.distance, s0.canyonWidth * 0.5);
-        const c1 = getIonConduitCenter(s1.distance, s1.canyonWidth * 0.5);
-        for (const side of [-1, 1] as const) {
-          const p0 = this.groundPointOnSlice(s0, c0 + side * (ION_CONDUIT_HALF_WIDTH - 0.12));
-          const p1 = this.groundPointOnSlice(s1, c1 + side * (ION_CONDUIT_HALF_WIDTH - 0.12));
-          const dx = p1.x - p0.x;
-          const dy = p1.y - p0.y;
-          const dz = p1.z - p0.z;
-          const segLen = Math.hypot(dx, dy, dz);
-          if (segLen < 0.1) continue;
-          const yaw = Math.atan2(-dx, -dz);
-          const pitch = Math.atan2(dy, Math.hypot(dx, dz));
-          this.dummyObj.position.set((p0.x + p1.x) * 0.5, (p0.y + p1.y) * 0.5 + 0.18, (p0.z + p1.z) * 0.5);
-          this.dummyObj.rotation.order = 'YXZ';
-          this.dummyObj.rotation.set(pitch, yaw, 0);
-          this.dummyObj.scale.set(0.32, 0.24, segLen + 0.12);
-          this.dummyObj.updateMatrix();
-          railMatrices.push(this.dummyObj.matrix.clone());
-        }
-      }
     }
 
     if (deckOut.indices.length > 0) {
-      const rampTex = getRampDeckTextures();
+      const conduitTex = getIonConduitTextures();
       const deckMat = this.trackMat(
         new THREE.MeshStandardMaterial({
-          color: 0x2a3652,
+          color: 0x323b54,
           vertexColors: true,
-          map: rampTex.map,
-          roughnessMap: rampTex.roughnessMap,
-          bumpMap: rampTex.bumpMap,
-          bumpScale: 0.26,
-          emissive: 0x1e3a8a,
-          emissiveIntensity: 0.22,
-          roughness: 0.38,
-          metalness: 0.62,
+          map: conduitTex.map,
+          roughnessMap: conduitTex.roughnessMap,
+          bumpMap: conduitTex.bumpMap,
+          bumpScale: 0.22,
+          emissive: 0x1a2238,
+          emissiveIntensity: 0.07,
+          roughness: 0.42,
+          metalness: 0.54,
+          envMapIntensity: 1.25,
           transparent: true,
           depthWrite: false,
           polygonOffset: true,
@@ -6474,8 +6471,8 @@ export class TrackBuilder {
       this.finalizeOverlayMesh(deckOut, deckMat, true, 1);
     }
 
-    if (coreOut.indices.length > 0) {
-      const coreMat = this.trackMat(
+    if (shimmerOut.indices.length > 0) {
+      const shimmerMat = this.trackMat(
         new THREE.ShaderMaterial({
           transparent: true,
           depthWrite: false,
@@ -6486,8 +6483,8 @@ export class TrackBuilder {
           uniforms: {
             ...THREE.UniformsLib.fog,
             uTime: { value: 0 },
-            uCoreColor: { value: new THREE.Color(0x38bdf8) },
-            uAccentColor: { value: new THREE.Color(0x818cf8) },
+            uBaseTint: { value: new THREE.Color(0x4b587c) },
+            uSheenTint: { value: new THREE.Color(0x8fa3c9) },
           },
           vertexShader: `
             #include <fog_pars_vertex>
@@ -6505,41 +6502,57 @@ export class TrackBuilder {
           fragmentShader: `
             #include <fog_pars_fragment>
             uniform float uTime;
-            uniform vec3 uCoreColor;
-            uniform vec3 uAccentColor;
+            uniform vec3 uBaseTint;
+            uniform vec3 uSheenTint;
             varying vec2 vUv;
             varying vec4 vCol;
+
+            float hash21(vec2 p) {
+              p = fract(p * vec2(127.1, 311.7));
+              p += dot(p, p + 34.23);
+              return fract(p.x * p.y);
+            }
+
+            float noise2(vec2 p) {
+              vec2 i = floor(p);
+              vec2 f = fract(p);
+              f = f * f * (3.0 - 2.0 * f);
+              return mix(
+                mix(hash21(i), hash21(i + vec2(1.0, 0.0)), f.x),
+                mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), f.x),
+                f.y
+              );
+            }
+
             void main() {
               float x = abs(vUv.x * 2.0 - 1.0);
-              // Crisp forward-sweeping chevron induction pulses along the conduit center
-              float chevPhase = fract((vUv.y - x * 2.1) * 0.14 - uTime * 1.15);
-              float chev = smoothstep(0.04, 0.14, chevPhase) * (1.0 - smoothstep(0.20, 0.34, chevPhase));
-              float wingMask = 1.0 - smoothstep(0.55, 0.88, x);
-              float spine = exp(-x * x * 12.0);
-              vec3 col = mix(uAccentColor, uCoreColor * 1.7, spine * 0.55 + chev * 0.72);
-              float alpha = (spine * 0.38 + chev * wingMask * 0.78) * vCol.a;
+              float edgeNoise = (noise2(vec2(vUv.x * 3.5, vUv.y * 0.16)) - 0.5) * 0.22;
+              float lateralMask = 1.0 - smoothstep(0.26, 0.86, x + edgeNoise);
+
+              // Subtle non-directional standing-wave mineral/ion shimmer (zero arrows)
+              float n1 = noise2(vec2(vUv.x * 5.2, vUv.y * 0.14 + uTime * 0.18));
+              float n2 = noise2(vec2(vUv.x * 9.5 + 4.1, vUv.y * 0.22 - uTime * 0.15));
+              float warp = (n1 - 0.5) * 0.26 + (n2 - 0.5) * 0.14;
+
+              // Soft undulating longitudinal ion-flux veins woven through the recessed bed
+              float veins = 0.5 + 0.5 * cos((vUv.x * 2.0 - 1.0 + warp) * 9.424778);
+              veins = smoothstep(0.52, 0.96, veins);
+
+              // Gentle breathing interference pattern so it hums in place rather than scrolling like a boost pad
+              float hum = 0.65 + 0.35 * sin(vUv.y * 0.11 + uTime * 0.65) * cos(vUv.y * 0.07 - uTime * 0.45);
+              float coreVeil = exp(-x * x * 3.2) * (0.45 + 0.55 * n1);
+
+              float highlight = clamp(veins * hum * 0.55 + coreVeil * 0.45, 0.0, 1.0);
+              vec3 col = mix(uBaseTint, uSheenTint, highlight);
+              float alpha = (0.14 * coreVeil + 0.24 * veins * hum) * lateralMask * vCol.a;
               gl_FragColor = vec4(col, alpha);
               #include <fog_fragment>
             }
           `,
         })
       );
-      this.animatedShaderMaterials.push(coreMat);
-      this.finalizeOverlayMesh(coreOut, coreMat, false, 2);
-    }
-
-    if (railMatrices.length > 0) {
-      const railGeo = this.trackGeo(new THREE.BoxGeometry(1, 1, 1));
-      const railMat = this.trackMat(
-        new THREE.MeshStandardMaterial({
-          color: 0x818cf8,
-          emissive: 0x6366f1,
-          emissiveIntensity: 1.55,
-          roughness: 0.24,
-          metalness: 0.45,
-        })
-      );
-      this.createInstancedMesh(railGeo, railMat, railMatrices);
+      this.animatedShaderMaterials.push(shimmerMat);
+      this.finalizeOverlayMesh(shimmerOut, shimmerMat, false, 2);
     }
   }
 

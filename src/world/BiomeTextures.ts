@@ -537,6 +537,7 @@ let cachedBlackIceTextures: SurfaceTextures | null = null;
 let cachedGravelTrapTextures: SurfaceTextures | null = null;
 let cachedObsidianGlassTextures: SurfaceTextures | null = null;
 let cachedRacingRibbonTextures: SurfaceTextures | null = null;
+let cachedIonConduitTextures: SurfaceTextures | null = null;
 
 function configureTileTexture(canvas: HTMLCanvasElement, isSRGB: boolean): THREE.CanvasTexture {
   const tex = new THREE.CanvasTexture(canvas);
@@ -1601,4 +1602,93 @@ export function getRacingRibbonTextures(): SurfaceTextures {
     bumpMap: configureTileTexture(bumpCanvas, false),
   };
   return cachedRacingRibbonTextures;
+}
+
+/**
+ * Seamless weathered conductive-slate / sintered-alloy bed texture triple for `ion_conduit`:
+ * subtle longitudinal brushed conductor grain, understated expansion seams, soft lunar-dust
+ * patina, and zero directional arrows or arcade boost markings.
+ */
+export function getIonConduitTextures(): SurfaceTextures {
+  if (cachedIonConduitTextures) return cachedIonConduitTextures;
+
+  const size = 512;
+  const { colorCanvas, cCtx, roughCanvas, rCtx, bumpCanvas, bCtx } = createCanvasTriple(size);
+  const rand = createSeededRand(8317);
+
+  paintOrganicBasePatches(size, rand, cCtx, rCtx, bCtx, {
+    baseColor: 'rgb(188, 194, 208)',
+    baseRough: 'rgb(122, 122, 122)',
+    patchCount: 135,
+    roughLow: 74,
+    roughHigh: 196,
+    bumpDelta: 16,
+  });
+
+  // Fine longitudinal brushed metallic-mineral grain (periodic across 512px)
+  for (let x = 0; x < size; x += 4) {
+    const phaseA = (x / size) * Math.PI * 2 * 16;
+    const phaseB = (x / size) * Math.PI * 2 * 5;
+    const wave = Math.sin(phaseA) * 0.55 + Math.cos(phaseB) * 0.45;
+    const shade = 186 + Math.round(wave * 18);
+    const bump = 128 + Math.round(wave * 16);
+    const rough = 114 - Math.round(wave * 24);
+    cCtx.fillStyle = `rgba(${shade}, ${shade + 4}, ${Math.min(255, shade + 12)}, 0.16)`;
+    cCtx.fillRect(x, 0, 4, size);
+    bCtx.fillStyle = `rgba(${bump}, ${bump}, ${bump}, 0.22)`;
+    bCtx.fillRect(x, 0, 4, size);
+    rCtx.fillStyle = `rgba(${rough}, ${rough}, ${rough}, 0.2)`;
+    rCtx.fillRect(x, 0, 4, size);
+  }
+
+  // Subtle recessed brushed conductor inlays running straight along the channel
+  for (const bandX of [64, 192, 320, 448]) {
+    cCtx.fillStyle = 'rgba(136, 144, 166, 0.22)';
+    cCtx.fillRect(bandX - 6, 0, 12, size);
+    rCtx.fillStyle = 'rgba(68, 68, 68, 0.42)';
+    rCtx.fillRect(bandX - 5, 0, 10, size);
+    bCtx.fillStyle = 'rgba(98, 98, 98, 0.32)';
+    bCtx.fillRect(bandX - 6, 0, 12, size);
+  }
+
+  // Fine longitudinal brushed scratches for tactile satin sheen
+  for (let i = 0; i < 220; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const h = 28 + rand() * 88;
+    const light = rand() > 0.48;
+    const shade = light ? 220 : 148;
+    drawWrapped(size, x, y, h, (wx, wy) => {
+      cCtx.fillStyle = `rgba(${shade}, ${shade + 4}, ${Math.min(255, shade + 12)}, 0.08)`;
+      cCtx.fillRect(wx, wy, 1.4, h);
+      rCtx.fillStyle = light ? 'rgba(66, 66, 66, 0.16)' : 'rgba(182, 182, 182, 0.14)';
+      rCtx.fillRect(wx, wy, 1.4, h);
+    });
+  }
+
+  // Understated transverse weathered expansion joints (non-directional)
+  for (let y = 0; y < size; y += 128) {
+    cCtx.fillStyle = 'rgba(96, 102, 120, 0.28)';
+    cCtx.fillRect(0, y, size, 2);
+    cCtx.fillStyle = 'rgba(218, 224, 240, 0.11)';
+    cCtx.fillRect(0, y + 2, size, 2);
+
+    bCtx.fillStyle = 'rgba(72, 72, 72, 0.46)';
+    bCtx.fillRect(0, y, size, 2);
+    bCtx.fillStyle = 'rgba(156, 156, 156, 0.24)';
+    bCtx.fillRect(0, y + 2, size, 2);
+
+    rCtx.fillStyle = 'rgba(195, 195, 195, 0.45)';
+    rCtx.fillRect(0, y, size, 3);
+  }
+
+  // Soft lunar regolith dust mottling & subtle starlight mineral flecks
+  paintMineralGrit(size, rand, cCtx, rCtx, bCtx, 1650, true);
+
+  cachedIonConduitTextures = {
+    map: configureTileTexture(colorCanvas, true),
+    roughnessMap: configureTileTexture(roughCanvas, false),
+    bumpMap: configureTileTexture(bumpCanvas, false),
+  };
+  return cachedIonConduitTextures;
 }
