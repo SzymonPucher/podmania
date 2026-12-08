@@ -1,6 +1,6 @@
 # Terrain & Track Element Catalog
 
-A catalog of the 35 terrain features and layout elements used across the 25 playable maps in Podmania, plus 34 newer elements (13 terrain/track including Hard/Expert Precision Narrows and Wreckage Debris Field V2, 5 wide-track, 5 split-route forks, 8 technique elements, and 3 Starlight signature elements) that only the developer test tracks use so far, based on [mapRegistry.ts](../src/maps/mapRegistry.ts), [TrackBuilder.ts](../src/world/TrackBuilder.ts), and [PodPhysics.ts](../src/pod/PodPhysics.ts).
+A catalog of the 35 terrain features and layout elements used across the 25 playable maps in Podmania, plus 37 newer elements (13 terrain/track including Hard/Expert Precision Narrows and Wreckage Debris Field V2, 5 wide-track, 8 split-route forks — 5 pod-modification forks & 3 risk-reward forks, 8 technique elements, and 3 Starlight signature elements) that only the developer test tracks use so far, based on [mapRegistry.ts](../src/maps/mapRegistry.ts), [TrackBuilder.ts](../src/world/TrackBuilder.ts), and [PodPhysics.ts](../src/pod/PodPhysics.ts).
 
 ## Maps Reference (Categorized by Difficulty)
 
@@ -86,7 +86,7 @@ A catalog of the 35 terrain features and layout elements used across the 25 play
 These elements are available for **new** maps only. None of the 25 maps above use them. You can try them on the developer test tracks via the Devmaps section (`?dev=true`) or URL parameters ([devTestMaps.ts](../src/maps/dev/devTestMaps.ts)):
 
 - `?devmap=<biome>` (e.g. `desert`, `volcanic`, `glacier`, `skyway`, `desert_geode`, `badlands`, `starlight`): biome devmaps containing every terrain available in that biome
-- `?devmap=dev_split_routes` (or `?devmap=split_routes`): all 5 split-route forks below in a single biome (`badlands`)
+- `?devmap=dev_split_routes` (or `?devmap=split_routes`): all 8 split-route forks below in a single biome (`badlands`)
 
 Runs on these tracks never save records or submit times to the leaderboards.
 
@@ -126,17 +126,32 @@ These need wide stations (`120–190m`). A map that uses any of them gets a fine
 
 ### Split routes (forks)
 
-A fork splits the track into two separate routes, each with its own floor and walls, that run up to a couple of hundred metres apart and then merge again. A rock island rises between them as they separate. Each fork is tuned so the routes favour different pod modifications. Maps without `forks` use exactly the old code path.
+A fork splits the track into two separate routes, each with its own floor and walls, that run up to a couple of hundred metres apart and then merge again. A rock island rises between them as they separate. Split routes come in two archetypes:
 
-**How to use in a map:** add an entry to `MapDefinition.forks` (`TrackForkDef`): `fromStation` and `toStation` are indices into the main `stations` (the main route between them is one route), `stations` are the branch's interior stations, and `mainFavors` / `branchFavors` name the pod each route favours. Make the first and last station of both routes `fork_mouth` and keep them about `25–30m` either side of the centre line, so the routes leave and rejoin smoothly. **Never put a checkpoint inside a fork** (respawn uses the checkpoint centre); put one on the main track after the merge.
+1. **Pod-Modification Forks (5 forks):** Each route promotes a specific pod modification (`none`/Stock, `nitro`, `cooled`, `flying`) so route choice depends on your pod loadout — and different pod mods hold the top time on different forks.
+2. **Risk-Reward Forks (3 forks):** Work for **any pod modification** — pitting a **faster, more difficult, riskier** cut (`'risky'`, crimson-red beacons; saves `~1.0–2.5 s` but risks `abyss_fall`, `wall_impact`, or heavy hull/heat damage on mistakes) against a **wider, forgiving, slower** safe detour (`'safe'`, lime-green beacons; `90–100%` hull guaranteed).
 
-| Fork | Main route | Branch route | Who wins where (autopilot, main minus branch) |
+Maps without `forks` use exactly the old code path.
+
+**How to use in a map:** add an entry to `MapDefinition.forks` (`TrackForkDef`): `fromStation` and `toStation` are indices into the main `stations` (the main route between them is one route), `stations` are the branch's interior stations, and `mainFavors` / `branchFavors` (`ForkRouteHint = PodModificationId | 'risky' | 'safe'`) tint the entrance pylons, glowing mouth guide strips, and each directional arm of the central splitter totem. Make the first and last station of both routes `fork_mouth` and keep them about `25–30 m` either side of the centre line, so the routes leave and rejoin smoothly. **Never put a checkpoint inside a fork** (respawn uses the checkpoint centre); put one on the main track at least `80–100 m` past the merge.
+
+#### Pod-Modification Forks (5)
+
+| Fork | Main route | Branch route | Verified 120 Hz balance (main minus branch) |
 | :--- | :--- | :--- | :--- |
-| **Switchback Kickers** (`fork_switchback_kickers`) | Short route with a tight S-bend that drops pods below `250 km/h`; nitro's double thrust gets back to speed fastest. | Kicker Valley: a long swing out to `420m` wide over **Kicker Rollers** (`kicker_rollers`, `1.6m` lips every `210m`) that each give stock a big vector landing boost. | Nitro −1.1s on main; stock +2.0s (takes the branch). |
-| **Furnace / Meltwater** (`fork_furnace_meltwater`) | Furnace Straight on **Vent Floor** (`vent_floor`): glowing basalt seams that add `+20%/s` engine heat, no hull damage. Cooled pods flush it with coolant. | Meltwater Bends: a gentle water ford curve. | Cooled −0.9s on main; the others are within `0.3s` or prefer the branch. |
-| **Glide / Ladder** (`fork_glide_ladder`) | **Glide Valley** (`glide_valley`): a lip, then a `22m`-deep valley with a rough, draggy floor (drag 3.0×, grip 0.85×). Flying pods thrust across it in the air. | Landing Ladder: a stepped cascade where stock collects landing boosts. | Flying −2.4s on main; stock +2.8s (takes the branch). |
-| **Twin Gaps** (`fork_twin_gaps`) | Chicane, then a **Gap Ramp** (`gap_ramp`, `40m` orange ramp, 0.14 takeoff) over a `100m` bottomless gap. Only nitro (or flying) clears it. | Runway: a long straight run-up to a gap ramp over a `150m` gap that any pod at full speed clears. | Nitro −2.6s and flying −3.1s on main; stock and cooled fall short and must take the runway. |
-| **Cavern / Cliffside Shelf** (`fork_cavern_shelf`) | Pitch-dark geothermal **Cavern** combining `cave`, low-ceiling `stalactite_corridor` curves, and a hot `vent_floor` core (`24–26m` wide) — shortest flat line with no jumps and no open drop-offs. | Slightly longer open-air outer rim combining exposed **Cliffside Shelf** ledges (`cliff_shelf`, open drop on outer right side) with sunlit **Kicker Rollers** (`kicker_rollers`) for chaining vector landing boosts. | Cooled holds full throttle cleanly through the dark geothermal cavern (`12.4s`, faster than Stock on Main); Stock wins the sunlit cliffside + kickers branch by `+2.7s`. |
+| **Switchback / Kickers** (`fork_switchback_kickers`) | Short climbing S-switchback canyon (`~905 m`, `+24 m` climb) where Nitro's `2×` exit punch owns the climbs. | Longer sweeping Kicker Valley (`~1,040 m`) with **Kicker Rollers** (`kicker_rollers`, `1.6 m` lips every `210 m`) where Stock chains `100%` vector landing boosts (`560+ km/h`). | Nitro `−1.3 s` on main (`11.5 s`, fastest overall); Stock `+0.7 s` on branch (`11.8 s`). |
+| **Furnace / Meltwater** (`fork_furnace_meltwater`) | Direct Furnace Core (`~835 m`) on superheated **Vent Floor** (`vent_floor`, `~441 km/h` stock / `~430 km/h` cooled, `+24%/s` heat soak). Cooled flushes heat and holds 100% flat-out. | Flowing Meltwater Bends (`~860 m`) through `water_ford` pools (`-26%/s` cooling, `1.22×` drag, zero overheat risk). | Cooled `−1.1 s` on main (`9.6 s`, fastest overall); Stock, Nitro & Flying all prefer branch by `+1.4 to +1.8 s`. |
+| **Glide / Ladder** (`fork_glide_ladder`) | **Glide Valley** (`glide_valley`, `~895 m`): launch lip over a `22 m`-deep rough floor (`3.0×` drag). Flying thrusts cleanly across in mid-air (`540+ km/h`). | Landing Ladder (`~895 m`): descending `stepped_cascade` where Stock chains 3–4 vector landing boosts (`615+ km/h`). | Flying `−1.1 s` on main (`9.6 s`); Stock `+1.4 s` on branch (`9.2 s`); Nitro & Cooled prefer branch (`+0.2–0.6 s`). |
+| **Twin Gaps** (`fork_twin_gaps`) | Short steep uphill climb (`+24 m`) into a **Gap Ramp** (`gap_ramp`, `40 m` concave ramp) over a `134 m` level bottomless void gap. Gravity scrubs base pods short; Nitro's `2×` uphill thrust and Flying's mid-air propulsion clear it fast. | Smooth diagonal full-speed Runway (`~1,000 m`) into a `gap_ramp` + `124 m` downhill void gap with a wide `38 m` landing runout clearable cleanly by Stock & Cooled. | Flying `−3.0 s` (`10.0 s`) & Nitro `−1.8 s` (`10.5 s`) on main; Stock & Cooled fall short on main and safely take branch. |
+| **Cavern / Cliffside Shelf** (`fork_cavern_shelf`) | Direct pitch-dark geothermal **Cavern** (`~875 m`) combining `cave`, low-ceiling `stalactite_corridor`, and superheated `vent_floor` (`24–25 m` wide, no jumps, no open cliffs). | Longer sunlit outer rim (`~930 m`) combining open-edge **Cliffside Shelf** ledges (`cliff_shelf`, abyss drop on right) with **Kicker Rollers** (`kicker_rollers`) for Stock boost chains. | Cooled `−0.6 s` on main (`10.4 s`, fastest overall); Stock `+0.5 s` on branch (`10.5 s`, trading cliff-edge abyss risk for speed); Flying prefers branch (`+0.5 s`). |
+
+#### Risk-Reward Forks (3 — Safe & Slower vs. Fast, Difficult & Riskier for All Mods)
+
+| Fork | Fast & Risky Main (`'risky'`, Crimson Red) | Safe & Slower Branch (`'safe'`, Safe Lime) | Verified 120 Hz trade (all 4 pod mods) |
+| :--- | :--- | :--- | :--- |
+| **Razor Bridge Cut** (`fork_abyss_shortcut`) | Direct straight-line `~805 m` viaduct across a narrow `15 m` `bridge_deck` and `22 m` `crumbling_bridge` (missing outer slabs drop into bottomless abyss; walled entry/exit collars keep alignment clean). | Wide `34 m` fully-walled, gently banked canyon arc (`~900 m`) with `water_ford` cooling and zero abyss drop-offs. | Risky saves **`1.1–1.8 s`** across all 4 mods (`80–92%` hull clean); drifting off-line triggers heavy damage or **`abyss_fall` / `cliff_impact` wreck**, while Safe finishes at `93–99%` hull. |
+| **Hurdle Gauntlet** (`fork_gauntlet_bypass`) | Direct downhill `~870 m` `barrier_hurdle` corridor with staggered steel blast walls, terrain-formed jump ramps, and tight bypass slits (`36 m` canyon). | Wide `34 m` obstacle-free banked canyon sweep (`~955 m`) with `water_ford` cooling and zero blast walls. | Risky saves **`1.5–2.4 s`** across all 4 mods (`83–98%` hull clean); hitting blast walls shreds hull (`26%`) or causes instant **`wall_impact` wreck**, while Safe stays at `88–95%` hull. |
+| **Acid Trench Cut** (`fork_hazard_cut`) | Direct `~755 m` plunge through a `gully_dropin` (`18 m` trench), narrow `26 m` `hazard_pit` (must hug raised perimeter ledges around central acid/lava pool), and slick `24 m` `off_camber` exit. | Wide `34 m` flat-banked high-road detour (`~835 m`) with cooling `water_ford` pools (`-26%/s` heat, zero hazards). | Risky saves **`0.9–2.9 s`** across all 4 mods; missing the drop flare or drifting into the central acid/lava pool drops hull to `~21%`, spikes heat to `92%`, or wrecks the pod, while Safe stays cool and clean (`~90%` hull, `18%` heat). |
 
 `fork_mouth` is a plain flat floor used for the stations where routes split and merge.
 

@@ -960,8 +960,11 @@ export class PodPhysics {
           terrainGripMult = 1.15;
         }
       } else if (currentFeature === 'vent_floor') {
-        // Furnace vent flats: no hull damage, but the heat soaks into both engines
-        const ventHeat = 20.0 * heatRateMult * dt;
+        // Superheated furnace vent basalt: fast (~441 km/h stock / ~430 km/h cooled), fierce +24%/s heat soak
+        terrainDragMult = 0.8;
+        terrainQuadDragMult = 0.84;
+        terrainGripMult = 1.08;
+        const ventHeat = 24.0 * heatRateMult * dt;
         s.heatLeft = Math.min(100, s.heatLeft + ventHeat);
         s.heatRight = Math.min(100, s.heatRight + ventHeat);
       } else if (currentFeature === 'glide_valley' && isGlideValleyFloor(nearestSlice)) {

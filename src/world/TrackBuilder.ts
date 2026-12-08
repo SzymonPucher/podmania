@@ -7,7 +7,7 @@ import type {
   TrackForkDef,
   TrackStationDef,
 } from '../types';
-import { getModificationById, POD_CONFIG } from '../pod/PodConfig';
+import { getForkRouteColor, POD_CONFIG } from '../pod/PodConfig';
 import { getTerrainLabel } from '../maps/dev/terrainCatalog';
 import {
   ASYM_FORK_DIVIDER_X,
@@ -714,6 +714,8 @@ export class TrackBuilder {
   private lastNearestD2 = 0;
   /** Parent main track when this TrackBuilder represents a split-route fork branch. */
   private readonly parentTrack: TrackBuilder | null = null;
+  /** Temporary reference to built terrain vertex positions for fork prow height queries. */
+  private terrainMeshPositions: Float32Array | null = null;
 
   private readonly groundGrid = new Map<number, Tri2D[]>();
   private readonly ceilingGrid = new Map<number, Tri2D[]>();
@@ -886,6 +888,8 @@ export class TrackBuilder {
     if (this.branches.length > 0) {
       this.buildForkPylons();
       this.buildForkChasmFloor();
+      this.terrainMeshPositions = null;
+      for (const b of this.branches) b.terrainMeshPositions = null;
     }
   }
 
@@ -1151,6 +1155,22 @@ export class TrackBuilder {
     this.group.add(new THREE.Mesh(geo, mat));
   }
 
+  /** Returns the highest built terrain vertex Y within `radius` meters of (x, z), or `fallbackY`. */
+  private sampleTerrainMaxY(x: number, z: number, radius: number, fallbackY: number): number {
+    const pos = this.terrainMeshPositions;
+    if (!pos) return fallbackY;
+    const r2 = radius * radius;
+    let maxY = fallbackY;
+    for (let i = 0; i < pos.length; i += 3) {
+      const dx = pos[i] - x;
+      const dz = pos[i + 2] - z;
+      if (dx * dx + dz * dz <= r2 && pos[i + 1] > maxY) {
+        maxY = pos[i + 1];
+      }
+    }
+    return maxY;
+  }
+
   /**
    * Custom visual framing for split-route fork entrances and exits:
    * - Color-tinted outer-wall approach & divergence pylons (tinted in each route's pod-mod color)
@@ -1165,7 +1185,16 @@ export class TrackBuilder {
     const groups = new Map<string, THREE.Matrix4[]>();
     const caps = new Map<string, THREE.Matrix4[]>();
     const splitterBaseMats: THREE.Matrix4[] = [];
-    const splitterChevronMats: THREE.Matrix4[] = [];
+    const splitterChevronGroups = new Map<string, THREE.Matrix4[]>();
+
+    const pushSplitterChevron = (color: string, mat: THREE.Matrix4): void => {
+      let arr = splitterChevronGroups.get(color);
+      if (!arr) {
+        arr = [];
+        splitterChevronGroups.set(color, arr);
+      }
+      arr.push(mat);
+    };
 
     const ensureColorGroup = (color: string): { baseOut: THREE.Matrix4[]; capOut: THREE.Matrix4[] } => {
       if (!groups.has(color)) {
@@ -1270,8 +1299,10 @@ export class TrackBuilder {
 
     for (const branch of this.branches) {
       const fork = branch.forkDef!;
-      const mainColor = getModificationById(fork.mainFavors).accentColor;
-      const branchColor = getModificationById(fork.branchFavors).accentColor;
+      const mainColor = getForkRouteColor(fork.mainFavors);
+      const branchColor = getForkRouteColor(fork.branchFavors);
+      const mainPylonH = fork.mainFavors === 'risky' ? 4.8 : 4.2;
+      const branchPylonH = fork.branchFavors === 'risky' ? 4.8 : 4.2;
 
       // Identify the main-track slice range belonging to this specific branch
       const mainIndices: number[] = [];
@@ -1309,10 +1340,14 @@ export class TrackBuilder {
       const brOuterSign = -brInnerSign;
 
       // 1. ENTRANCE — Outer-wall approach & route-colored pylons + floor guide strips
+      // Place approach pylons & guide strips on BOTH outer walls of the main approach straight
+      // before the split (mainColor on mainOuterSign, branchColor on brOuterSign) so both routes
+      // are equally visible from afar before the branch curves behind the canyon wall.
       if (mainSplitIdx >= 0) {
         const mFrom = Math.max(2, mainSplitIdx - 12);
         const mTo = Math.min(this.slices.length - 3, mainSplitIdx + 18);
         buildMouthGuideStrip(this, mFrom, mTo, mainOuterSign, mainColor, branch);
+        buildMouthGuideStrip(this, mFrom, Math.min(this.slices.length - 3, mainSplitIdx + 2), brOuterSign, branchColor, branch);
         for (let idx = mFrom; idx <= mTo; idx += 4) {
           const s = this.slices[idx];
           const yaw = Math.atan2(s.tangent.x, s.tangent.z);
@@ -1321,12 +1356,21 @@ export class TrackBuilder {
             s.center.x + s.right.x * off,
             s.center.y,
             s.center.z + s.right.z * off,
-            4.2,
+            mainPylonH,
             yaw,
             mainColor,
             branch,
             1.8
           );
+          // On the pre-split approach straight, also place branch-colored pylons along the opposite outer wall
+          if (idx <= mainSplitIdx && (s.forkGap ?? 0) < 3.5) {
+            const brAppOff = brOuterSign * (s.canyonWidth * 0.5 - 0.9);
+            const bx = s.center.x + s.right.x * brAppOff;
+            const bz = s.center.z + s.right.z * brAppOff;
+            const { baseOut, capOut } = ensureColorGroup(branchColor);
+            const g = this.sampleGround(bx, s.center.y + 8, bz);
+            this.pushPylonInstance(bx, g.groundY, bz, branchPylonH, yaw, baseOut, capOut);
+          }
         }
         // Inner rock-prow pylons ONLY once cleanly separated (walking FORWARD into main route)
         for (let step = 0; step < 4; step++) {
@@ -1361,7 +1405,7 @@ export class TrackBuilder {
             s.center.x + s.right.x * off,
             s.center.y,
             s.center.z + s.right.z * off,
-            4.2,
+            branchPylonH,
             yaw,
             branchColor,
             this,
@@ -1388,16 +1432,11 @@ export class TrackBuilder {
           );
         }
 
-        // Hero bifurcation splitter beacon sitting cleanly on the leading rock island prow
-        let prowIdx = -1;
-        for (let idx = brSplitIdx; idx < Math.min(branch.slices.length - 2, brSplitIdx + 16); idx++) {
-          if ((branch.slices[idx].forkGap ?? 0) >= 8.5) {
-            prowIdx = idx;
-            break;
-          }
-        }
-        if (prowIdx >= 0) {
-          const bs = branch.slices[prowIdx];
+        // Hero bifurcation splitter beacon standing proudly on the leading rock island prow:
+        // scan forward until the midpoint between both inner floor edges has clean >=2.2m clearance from both lanes
+        for (let idx = brSplitIdx; idx < Math.min(branch.slices.length - 2, brSplitIdx + 36); idx++) {
+          if ((branch.slices[idx].forkGap ?? 0) < 6.0) continue;
+          const bs = branch.slices[idx];
           const ms = this.slices[this.findNearestSliceIndex(bs.center.x, bs.center.z, bs.center.y)];
           const bEdgeX = bs.center.x + bs.right.x * brInnerSign * (bs.canyonWidth * 0.5);
           const bEdgeZ = bs.center.z + bs.right.z * brInnerSign * (bs.canyonWidth * 0.5);
@@ -1406,31 +1445,48 @@ export class TrackBuilder {
           const px = (bEdgeX + mEdgeX) * 0.5;
           const pz = (bEdgeZ + mEdgeZ) * 0.5;
           const py = (bs.center.y + ms.center.y) * 0.5;
-          if (isClearOfTrack(this, px, py, pz, 2.5) && isClearOfTrack(branch, px, py, pz, 2.5)) {
-            const avgTanX = bs.tangent.x + ms.tangent.x;
-            const avgTanZ = bs.tangent.z + ms.tangent.z;
-            const yaw = Math.atan2(avgTanX, avgTanZ);
-            const g = this.sampleGround(px, py + 10, pz);
-            const baseH = 6.2;
-            this.dummyObj.position.set(px, g.groundY + baseH * 0.5, pz);
-            this.dummyObj.rotation.set(0, yaw, 0);
-            this.dummyObj.scale.set(1, baseH, 1);
-            this.dummyObj.updateMatrix();
-            splitterBaseMats.push(this.dummyObj.matrix.clone());
-
-            // Twin angled luminous chevron arms pointing toward left & right routes
-            for (const armSign of [-1, 1]) {
-              this.dummyObj.position.set(
-                px + Math.cos(yaw) * armSign * 1.45,
-                g.groundY + baseH - 0.85,
-                pz - Math.sin(yaw) * armSign * 1.45
-              );
-              this.dummyObj.rotation.set(0, yaw + armSign * 0.35, -armSign * 0.12);
-              this.dummyObj.scale.set(2.4, 0.72, 0.42);
-              this.dummyObj.updateMatrix();
-              splitterChevronMats.push(this.dummyObj.matrix.clone());
-            }
+          if (!isClearOfTrack(this, px, py, pz, 2.2) || !isClearOfTrack(branch, px, py, pz, 2.2)) {
+            continue;
           }
+          const avgTanX = bs.tangent.x + ms.tangent.x;
+          const avgTanZ = bs.tangent.z + ms.tangent.z;
+          const yaw = Math.atan2(avgTanX, avgTanZ);
+          // Measure the exact built rock-prow peak Y from both main & branch terrain meshes
+          // so the splitter beacon always towers cleanly above the dividing rock ridge!
+          const rockPeakY = Math.max(
+            this.sampleTerrainMaxY(px, pz, 6.0, py),
+            branch.sampleTerrainMaxY(px, pz, 6.0, py)
+          );
+          const topY = Math.max(py + 10.5, rockPeakY + 5.2);
+          const baseH = Math.max(8.0, topY - py);
+          this.dummyObj.position.set(px, py + baseH * 0.5, pz);
+          this.dummyObj.rotation.set(0, yaw, 0);
+          this.dummyObj.scale.set(1.3, baseH, 1.3);
+          this.dummyObj.updateMatrix();
+          splitterBaseMats.push(this.dummyObj.matrix.clone());
+
+          // Twin angled luminous chevron arms pointing toward each route, tinted in its route color
+          const avgRightX = bs.right.x + ms.right.x;
+          const avgRightZ = bs.right.z + ms.right.z;
+          const avgRightLen = Math.hypot(avgRightX, avgRightZ) || 1;
+          const rx = avgRightX / avgRightLen;
+          const rz = avgRightZ / avgRightLen;
+          const armPairs: { dirSign: number; color: string }[] = [
+            { dirSign: mainOuterSign, color: mainColor },
+            { dirSign: brOuterSign, color: branchColor },
+          ];
+          for (const arm of armPairs) {
+            this.dummyObj.position.set(
+              px + rx * arm.dirSign * 2.4,
+              topY - 0.9,
+              pz + rz * arm.dirSign * 2.4
+            );
+            this.dummyObj.rotation.set(0, yaw - arm.dirSign * 0.35, arm.dirSign * 0.14);
+            this.dummyObj.scale.set(3.8, 1.25, 0.65);
+            this.dummyObj.updateMatrix();
+            pushSplitterChevron(arm.color, this.dummyObj.matrix.clone());
+          }
+          break;
         }
       }
 
@@ -1541,15 +1597,17 @@ export class TrackBuilder {
       this.createInstancedMesh(totemGeo, totemMat, splitterBaseMats);
 
       const chevGeo = this.trackGeo(new THREE.BoxGeometry(1, 1, 1));
-      const chevMat = this.trackMat(
-        new THREE.MeshStandardMaterial({
-          color: 0xfef08a,
-          emissive: 0xf59e0b,
-          emissiveIntensity: 2.0,
-          roughness: 0.2,
-        })
-      );
-      this.createInstancedMesh(chevGeo, chevMat, splitterChevronMats);
+      for (const [color, mats] of splitterChevronGroups) {
+        const chevMat = this.trackMat(
+          new THREE.MeshStandardMaterial({
+            color,
+            emissive: color,
+            emissiveIntensity: 1.9,
+            roughness: 0.2,
+          })
+        );
+        this.createInstancedMesh(chevGeo, chevMat, mats);
+      }
     }
   }
 
@@ -3052,8 +3110,8 @@ export class TrackBuilder {
           } else {
             let baseOuter = shelfOpenCol ? 46 : isCompactOpenEdge ? 18 : 68;
             if (forkInnerCol) {
-              // Split-route fork: stop at the middle of the island between the two routes
-              baseOuter = s.forkReach ?? 0;
+              // Split-route fork: never extend past the middle of the island between the two routes
+              baseOuter = Math.min(baseOuter, s.forkReach ?? 0);
             }
             const canyonD = Math.sign(latNorm) * (halfW + wallFrac * wallFrac * baseOuter);
             d = lerp(canyonD, viaductD, vBlend);
@@ -3565,7 +3623,7 @@ export class TrackBuilder {
             const hGlow = smooth01(1 - wallD / 16);
             tmpCol.lerp(colHazardLedge, hGlow * 0.72);
           }
-          if (forkInnerCol) {
+          if (forkInnerCol && !isViaductDeck && !openEdge && !shelfOpenCol) {
             // The dividing rock island prow rises smoothly only once the two routes have real
             // separation AND wall width (preventing paper-thin vertical rock fins at the mouth)
             const gapRise = smooth01(Math.max(0, (s.forkGap ?? 0) - 2) / 28);
@@ -3777,6 +3835,9 @@ export class TrackBuilder {
       this.group.add(mesh);
     }
 
+    if (this.parentTrack !== null || this.branches.length > 0) {
+      this.terrainMeshPositions = positions;
+    }
     this.buildUndersideTerrain(positions, cols, viaductBlend);
   }
 

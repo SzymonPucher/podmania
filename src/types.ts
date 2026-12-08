@@ -171,13 +171,23 @@ export interface MapDefinition {
   forks?: TrackForkDef[];
 }
 
+/**
+ * Route identity hint for a split-route fork arm:
+ * - A `PodModificationId` (`'none' | 'nitro' | 'cooled' | 'flying'`) when the route promotes a specific pod mod.
+ * - `'risky'` (faster, harder, wreck/damage hazard) or `'safe'` (slower, wider, forgiving) for risk-reward forks.
+ */
+export type ForkRouteHint = PodModificationId | 'risky' | 'safe';
+
 /** Split-route elements (see docs/terrain-elements-catalog.md). */
 export type ForkElementId =
   | 'fork_switchback_kickers'
   | 'fork_furnace_meltwater'
   | 'fork_glide_ladder'
   | 'fork_twin_gaps'
-  | 'fork_cavern_shelf';
+  | 'fork_cavern_shelf'
+  | 'fork_abyss_shortcut'
+  | 'fork_gauntlet_bypass'
+  | 'fork_hazard_cut';
 
 /**
  * A split-route element: the track forks at main station `fromStation`, the main stations
@@ -192,9 +202,9 @@ export interface TrackForkDef {
   toStation: number;
   /** Interior stations of the branch route (the fork/merge points are taken from the main track). */
   stations: TrackStationDef[];
-  /** Pod type each route is built for; tints the pylons at the fork mouth. */
-  mainFavors: PodModificationId;
-  branchFavors: PodModificationId;
+  /** Pod modification or risk/reward role each route promotes; tints the pylons, guide strips & splitter chevrons. */
+  mainFavors: ForkRouteHint;
+  branchFavors: ForkRouteHint;
 }
 
 export interface MapRecord {
