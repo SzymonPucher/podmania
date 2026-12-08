@@ -15,7 +15,7 @@ service cloud.firestore {
           && entry.displayName.size() <= 60
           && (entry.photoURL == null || (entry.photoURL is string && entry.photoURL.size() <= 512))
           && entry.maps is map
-          && entry.maps.size() <= 50;
+          && entry.maps.size() <= 100;
       }
 
       // Each signed-in pilot can ONLY create or update their own uid entry

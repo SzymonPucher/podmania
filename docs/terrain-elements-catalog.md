@@ -1,18 +1,27 @@
 # Terrain & Track Element Catalog
 
-A catalog of the 35 terrain features and layout elements used across the 25 playable maps in Podmania, plus 39 newer elements (13 terrain/track including Hard/Expert Precision Narrows and Wreckage Debris Field V2, 5 wide-track, 10 split-route forks — 4 mod-vs-stock, 3 direct mod-vs-mod & 3 risk-reward forks, 8 technique elements, and 3 Starlight signature elements) that only the developer test tracks use so far, based on [mapRegistry.ts](../src/maps/mapRegistry.ts), [TrackBuilder.ts](../src/world/TrackBuilder.ts), and [PodPhysics.ts](../src/pod/PodPhysics.ts).
+A catalog of the 35 classic terrain features and layout elements from the original 25 maps, plus the 39 newer elements (13 terrain/track including Hard/Expert Precision Narrows and Wreckage Debris Field V2, 5 wide-track, 10 split-route forks — 4 mod-vs-stock, 3 direct mod-vs-mod & 3 risk-reward forks, 8 technique elements, and 3 Starlight signature elements) now featured across the 60 playable maps (Maps 26–60, every new element used `>= 2×`) and developer test tracks, based on [mapRegistry.ts](../src/maps/mapRegistry.ts), [TrackBuilder.ts](../src/world/TrackBuilder.ts), and [PodPhysics.ts](../src/pod/PodPhysics.ts).
 
-## Maps Reference (Categorized by Difficulty)
+## Maps Reference (Categorized by Difficulty — 60 Playable Maps, 15 per Tier)
 
-### Easy (6 Maps)
+### Easy (15 Maps)
 - **Dustveil Gorge** — [map1_dustveil.ts](../src/maps/map1_dustveil.ts)
 - **Sunstone Arches** — [map6_sunstone_arches.ts](../src/maps/map6_sunstone_arches.ts)
 - **Oasis Mirage Circuit** *(3-Lap Loop)* — [map7_emerald_oasis_loop.ts](../src/maps/map7_emerald_oasis_loop.ts)
 - **Glacial U-Trough** — [map8_glacier_halfpipe.ts](../src/maps/map8_glacier_halfpipe.ts)
 - **Cloudspan Causeway** — [map9_cloudspan_causeway.ts](../src/maps/map9_cloudspan_causeway.ts)
 - **Amber Mesa Fork** — [map10_amber_mesa.ts](../src/maps/map10_amber_mesa.ts)
+- **Astral Basin Circuit** *(3-Lap Loop)* — [map26_astral_basin_loop.ts](../src/maps/map26_astral_basin_loop.ts)
+- **Mirage Delta Rally** — [map27_mirage_delta.ts](../src/maps/map27_mirage_delta.ts)
+- **Alpine Ski Jump** — [map28_alpine_ski_jump.ts](../src/maps/map28_alpine_ski_jump.ts)
+- **Sunburst Mesa Arena** — [map29_sunburst_mesa.ts](../src/maps/map29_sunburst_mesa.ts)
+- **Frosted Tarn Circuit** *(3-Lap Loop)* — [map30_frosted_tarn_loop.ts](../src/maps/map30_frosted_tarn_loop.ts)
+- **Crater Hop Basin** — [map31_crater_hop_basin.ts](../src/maps/map31_crater_hop_basin.ts)
+- **Ember Creek Run** — [map32_ember_creek_run.ts](../src/maps/map32_ember_creek_run.ts)
+- **Cloudcrest Glide Split** — [map33_cloudcrest_glide_split.ts](../src/maps/map33_cloudcrest_glide_split.ts)
+- **Twin-Canyon Crossroads** — [map34_twin_canyon_crossroads.ts](../src/maps/map34_twin_canyon_crossroads.ts)
 
-### Medium (7 Maps)
+### Medium (15 Maps)
 - **Frostspire Glacier** — [map3_frostspire.ts](../src/maps/map3_frostspire.ts)
 - **Zenith Skyway** — [map4_zenith_skyway.ts](../src/maps/map4_zenith_skyway.ts)
 - **Cinder Velodrome** *(3-Lap Loop)* — [map11_cinder_bowl_loop.ts](../src/maps/map11_cinder_bowl_loop.ts)
@@ -20,22 +29,48 @@ A catalog of the 35 terrain features and layout elements used across the 25 play
 - **Twin-Span Viaduct** — [map13_overpass_canyon.ts](../src/maps/map13_overpass_canyon.ts)
 - **Gale-Force Spire** — [map14_zephyr_ridge.ts](../src/maps/map14_zephyr_ridge.ts)
 - **Shattered Shale Run** — [map15_shale_cascade.ts](../src/maps/map15_shale_cascade.ts)
+- **Redrock Apex Grand Prix** *(3-Lap Figure-8 Overpass Loop)* — [map35_redrock_apex_gp.ts](../src/maps/map35_redrock_apex_gp.ts)
+- **Scrapyard Split Circuit** *(3-Lap Fork Loop)* — [map36_scrapyard_split_loop.ts](../src/maps/map36_scrapyard_split_loop.ts)
+- **Obsidian Conduit Run** — [map37_obsidian_conduit.ts](../src/maps/map37_obsidian_conduit.ts)
+- **Sandstone Funnel Rally** — [map38_sandstone_funnel.ts](../src/maps/map38_sandstone_funnel.ts)
+- **Amethyst Dune Split** — [map39_amethyst_dune_split.ts](../src/maps/map39_amethyst_dune_split.ts)
+- **Cinder Ridge Matchup** — [map40_cinder_ridge_matchup.ts](../src/maps/map40_cinder_ridge_matchup.ts)
+- **Crystal Ledge Switchback** — [map41_crystal_ledge_switchback.ts](../src/maps/map41_crystal_ledge_switchback.ts)
+- **Wreckage Canyon Slalom** — [map42_wreckage_canyon_slalom.ts](../src/maps/map42_wreckage_canyon_slalom.ts)
 
-### Hard (6 Maps)
+### Hard (15 Maps)
 - **Crimson Rift** — [map2_crimson_rift.ts](../src/maps/map2_crimson_rift.ts)
 - **Sunscorch Labyrinth** — [map5_dune_labyrinth.ts](../src/maps/map5_dune_labyrinth.ts)
 - **Sulfur Acid Caldera** — [map16_acid_caldera.ts](../src/maps/map16_acid_caldera.ts)
 - **Ion Conduit Ring** *(3-Lap Loop)* — [map17_reactor_gates_loop.ts](../src/maps/map17_reactor_gates_loop.ts)
 - **Widowmaker Spire** — [map18_widowmaker_helix.ts](../src/maps/map18_widowmaker_helix.ts)
 - **Great Rift Odyssey** *(3+ Min Continental Marathon)* — [map19_great_rift_odyssey.ts](../src/maps/map19_great_rift_odyssey.ts)
+- **Caldera Thermal Circuit** *(3-Lap Fork Loop)* — [map43_caldera_thermal_loop.ts](../src/maps/map43_caldera_thermal_loop.ts)
+- **Starlight Conduit Circuit** *(3-Lap Fork Loop)* — [map44_starlight_conduit_loop.ts](../src/maps/map44_starlight_conduit_loop.ts)
+- **Black-Ice Glacier Descent** — [map45_black_ice_descent.ts](../src/maps/map45_black_ice_descent.ts)
+- **Tempest Ridge Gauntlet** — [map46_tempest_ridge.ts](../src/maps/map46_tempest_ridge.ts)
+- **Eclipse Precision Rift** — [map47_eclipse_precision_rift.ts](../src/maps/map47_eclipse_precision_rift.ts)
+- **Nebula Corkscrew Viaduct** — [map48_nebula_corkscrew.ts](../src/maps/map48_nebula_corkscrew.ts)
+- **Geothermal Rift Split** — [map49_geothermal_rift_split.ts](../src/maps/map49_geothermal_rift_split.ts)
+- **Cloudleap Chasm** — [map50_cloudleap_chasm.ts](../src/maps/map50_cloudleap_chasm.ts)
+- **Acid Trench Risk-Run** — [map51_acid_trench_risk_run.ts](../src/maps/map51_acid_trench_risk_run.ts)
 
-### Expert (6 Maps)
+### Expert (15 Maps)
 - **Skyfall Ruined Viaduct** — [map20_skyfall_ruins.ts](../src/maps/map20_skyfall_ruins.ts)
 - **Pod Graveyard Gauntlet** — [map21_graveyard_gauntlet.ts](../src/maps/map21_graveyard_gauntlet.ts)
 - **Obsidian Vortex** — [map22_obsidian_vortex.ts](../src/maps/map22_obsidian_vortex.ts)
 - **Subzero Crevasse** — [map23_cryo_abyss_run.ts](../src/maps/map23_cryo_abyss_run.ts)
 - **Colossus Sky Grand Prix** *(3-Lap Loop • 3+ Min Marathon)* — [map24_colossus_grand_prix.ts](../src/maps/map24_colossus_grand_prix.ts)
 - **Trans-Planetary Crucible** *(3+ Min Ultimate Marathon)* — [map25_trans_planetary_marathon.ts](../src/maps/map25_trans_planetary_marathon.ts)
+- **Frostbite Razor Loop** *(3-Lap Loop)* — [map52_frostbite_razor_loop.ts](../src/maps/map52_frostbite_razor_loop.ts)
+- **Helix Drop Sanctuary** — [map53_helix_drop_sanctuary.ts](../src/maps/map53_helix_drop_sanctuary.ts)
+- **Crystal Abyss Circuit** *(3-Lap Fork Loop)* — [map54_crystal_abyss_loop.ts](../src/maps/map54_crystal_abyss_loop.ts)
+- **Abyssal Needle** — [map55_abyssal_needle.ts](../src/maps/map55_abyssal_needle.ts)
+- **Sunscorch Needle Run** — [map56_sunscorch_needle.ts](../src/maps/map56_sunscorch_needle.ts)
+- **Obsidian Razor Narrows** — [map57_obsidian_razor_narrows.ts](../src/maps/map57_obsidian_razor_narrows.ts)
+- **Magma Trench Reckoning** — [map58_magma_trench_reckoning.ts](../src/maps/map58_magma_trench_reckoning.ts)
+- **Crevasse Twin-Span** — [map59_crevasse_twin_span.ts](../src/maps/map59_crevasse_twin_span.ts)
+- **Supernova Crucible** *(3+ Min 60th-Map Grand Marathon)* — [map60_supernova_crucible.ts](../src/maps/map60_supernova_crucible.ts)
 
 ---
 
@@ -81,9 +116,9 @@ A catalog of the 35 terrain features and layout elements used across the 25 play
 
 ---
 
-## New Elements (added after the original 25 maps)
+## New Elements (added after the original 25 maps — featured >= 2× across Maps 26–60)
 
-These elements are available for **new** maps only. None of the 25 maps above use them. You can try them on the developer test tracks via the Devmaps section (`?dev=true`) or URL parameters ([devTestMaps.ts](../src/maps/dev/devTestMaps.ts)):
+None of the original 25 maps use these elements; every active new element now appears on **at least 2 distinct playable maps** across Maps 26–60, and can also be tested individually on the developer test tracks (`?dev=true` or `?devmap=<biome|dev_split_routes>`, [devTestMaps.ts](../src/maps/dev/devTestMaps.ts)):
 
 - `?devmap=<biome>` (e.g. `desert`, `volcanic`, `glacier`, `skyway`, `desert_geode`, `badlands`, `starlight`): biome devmaps containing every terrain available in that biome
 - `?devmap=dev_split_routes` (or `?devmap=split_routes`): all 10 split-route forks below in a single biome (`badlands`)
