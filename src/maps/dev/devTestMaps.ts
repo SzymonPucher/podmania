@@ -13,13 +13,15 @@ function st(
 }
 
 /**
- * Builds the split-route test track containing all 8 active split-route forks in a single biome:
- * - 5 Mod-Promoting Forks: Switchback / Kickers (Nitro vs Stock), Furnace / Meltwater (Cooled vs Others),
+ * Builds the split-route test track containing all 11 active split-route forks in a single biome:
+ * - 5 Mod-vs-Stock Forks: Switchback / Kickers (Nitro vs Stock), Furnace / Meltwater (Cooled vs Others),
  *   Glide / Ladder (Flying vs Stock), Twin Gaps (Nitro/Flying vs Stock/Cooled), and
  *   Cavern / Cliffside Shelf (Cooled vs Stock + cliff risk).
  * - 3 Risk-Reward Forks (Safe & Slower vs Fast, Difficult & Riskier for ANY pod mod):
  *   Razor Bridge Cut (abyss precision), Hurdle Gauntlet (blast-wall jump/slit collision risk), and
  *   Acid Trench Cut (gully drop, hazard-pit narrow ledges & off-camber exit).
+ * - 3 Direct Mod-vs-Mod Forks: Climb / Furnace (Nitro vs Cooled), Thermal / Glide (Cooled vs Flying),
+ *   and Glide / Switchback (Flying vs Nitro).
  * Checkpoints are placed on the main track well clear of every fork merge/split (never inside a fork).
  */
 function buildSplitRoutesTrack(): { stations: TrackStationDef[]; forks: TrackForkDef[] } {
@@ -171,8 +173,8 @@ function buildSplitRoutesTrack(): { stations: TrackStationDef[]; forks: TrackFor
   );
 
   // 4. Twin Gap Fork (Mod):
-  // left = Short Steep Uphill Abyss Gap (~905m, level 134m void gap — gravity scrubs base pods short while nitro 2x punch & flying mid-air thrust clear it fast),
-  // right = Smooth Diagonal Full-Speed Runway Mega-Gap (~960m, stock & cooled sail cleanly into wide merge)
+  // left = Short Steep Uphill Abyss Gap (~905m, level 126m void gap — steep +26m climb scrubs base pods short while nitro 2x punch & flying mid-air thrust clear it fast),
+  // right = Smooth Diagonal Full-Speed Runway Mega-Gap (~1000m, stock & cooled sail cleanly into wide merge)
   fork(
     'fork_twin_gaps',
     'nitro',
@@ -180,10 +182,10 @@ function buildSplitRoutesTrack(): { stations: TrackStationDef[]; forks: TrackFor
     st(0, -24, -3380, 28, 'fork_mouth'),
     [
       st(-24, -24, -3460, 30, 'fork_mouth'),
-      st(-54, -18, -3545, 30, 'normal', { bankingDeg: -8 }),
-      st(-46, -8, -3635, 30, 'normal', { bankingDeg: 8 }),
-      st(-46, 0, -3720, 28, 'gap_ramp'),
-      st(-46, 0, -3865, 28, 'void_gap', { voidGapLengthM: 134 }),
+      st(-54, -16, -3545, 30, 'normal', { bankingDeg: -8 }),
+      st(-46, -4, -3635, 30, 'normal', { bankingDeg: 8 }),
+      st(-46, 2, -3720, 28, 'gap_ramp'),
+      st(-46, 2, -3860, 28, 'void_gap', { voidGapLengthM: 124 }),
       st(-46, -4, -3965, 34, 'landing_slope'),
       st(-36, -18, -4065, 32, 'normal'),
       st(-20, -26, -4165, 32, 'fork_mouth'),
@@ -348,10 +350,120 @@ function buildSplitRoutesTrack(): { stations: TrackStationDef[]; forks: TrackFor
   add(
     st(0, -40, -8480, 28, 'fork_mouth', {
       checkpoint: true,
+      checkpointName: '9. Climb / Furnace (Nitro vs Cooled)',
+    })
+  );
+
+  // 9. Climb / Furnace Fork (Mod vs Mod: Nitro vs Cooled):
+  // left = short steep climbing S-switchbacks (~895m, nitro 2x exit punch owns the climbs),
+  // right = longer sweeping superheated vent_floor furnace bore (~985m, cooled holds 100% throttle while nitro/others overheat)
+  fork(
+    'fork_climb_furnace',
+    'nitro',
+    'cooled',
+    st(0, -40, -8580, 28, 'fork_mouth'),
+    [
+      st(-26, -40, -8655, 28, 'fork_mouth'),
+      st(-50, -35, -8740, 28, 'normal', { bankingDeg: 10 }),
+      st(-78, -26, -8830, 28, 'normal', { bankingDeg: 12 }),
+      st(-48, -18, -8925, 28, 'normal', { bankingDeg: -12 }),
+      st(-74, -16, -9025, 28, 'normal', { bankingDeg: 10 }),
+      st(-50, -27, -9130, 28, 'normal', { bankingDeg: -8 }),
+      st(-34, -36, -9240, 28, 'normal'),
+      st(-20, -40, -9345, 30, 'fork_mouth'),
+    ],
+    st(0, -40, -9440, 32, 'fork_mouth'),
+    [
+      st(26, -40, -8655, 28, 'fork_mouth'),
+      st(92, -40, -8740, 30, 'vent_floor', { bankingDeg: -6 }),
+      st(152, -40, -8855, 30, 'vent_floor'),
+      st(176, -40, -8995, 30, 'vent_floor'),
+      st(154, -40, -9135, 30, 'vent_floor'),
+      st(96, -40, -9255, 30, 'vent_floor', { bankingDeg: 6 }),
+      st(30, -40, -9360, 30, 'fork_mouth'),
+    ]
+  );
+  add(
+    st(0, -40, -9550, 28, 'fork_mouth', {
+      checkpoint: true,
+      checkpointName: '10. Thermal / Glide (Cooled vs Flying)',
+    })
+  );
+
+  // 10. Thermal / Glide Fork (Mod vs Mod: Cooled vs Flying):
+  // left = direct superheated vent_floor descent (~885m, cooled blasts flat-out while flying overheats),
+  // right = aerial glide_valley canyon (~895m, flying fires thrusters mid-air while cooled drops into 3.0x drag floor)
+  fork(
+    'fork_thermal_glide',
+    'cooled',
+    'flying',
+    st(0, -40, -9650, 28, 'fork_mouth'),
+    [
+      st(-25, -40, -9730, 28, 'fork_mouth'),
+      st(-46, -43, -9825, 28, 'vent_floor'),
+      st(-52, -47, -9945, 28, 'vent_floor'),
+      st(-52, -51, -10065, 28, 'vent_floor'),
+      st(-52, -55, -10185, 28, 'vent_floor'),
+      st(-46, -60, -10305, 28, 'vent_floor'),
+      st(-26, -64, -10425, 28, 'fork_mouth'),
+    ],
+    st(0, -64, -10520, 28, 'fork_mouth'),
+    [
+      st(26, -40, -9730, 28, 'fork_mouth'),
+      st(62, -40, -9820, 30, 'normal'),
+      st(70, -40, -9910, 34, 'glide_valley'),
+      st(70, -42, -10030, 36, 'glide_valley'),
+      st(70, -44, -10150, 36, 'glide_valley'),
+      st(70, -46, -10270, 34, 'glide_valley'),
+      st(52, -58, -10370, 30, 'normal'),
+      st(26, -64, -10445, 28, 'fork_mouth'),
+    ]
+  );
+  add(
+    st(0, -64, -10630, 28, 'fork_mouth', {
+      checkpoint: true,
+      checkpointName: '11. Glide / Switchback (Flying vs Nitro)',
+    })
+  );
+
+  // 11. Glide / Switchback Fork (Mod vs Mod: Flying vs Nitro):
+  // left = sweeping aerial glide_valley canyon (~1035m, flying thrusts cleanly mid-air over 3.0x drag floor),
+  // right = compact tight climbing hairpin sprint (~885m, nitro 2x punch shreds every apex while flying lacks air time)
+  fork(
+    'fork_glide_switchback',
+    'flying',
+    'nitro',
+    st(0, -64, -10730, 28, 'fork_mouth'),
+    [
+      st(-28, -64, -10805, 28, 'fork_mouth'),
+      st(-94, -64, -10885, 32, 'normal', { bankingDeg: 6 }),
+      st(-158, -64, -10985, 34, 'glide_valley'),
+      st(-182, -66, -11110, 36, 'glide_valley'),
+      st(-182, -68, -11240, 36, 'glide_valley'),
+      st(-158, -70, -11365, 34, 'glide_valley'),
+      st(-96, -82, -11475, 32, 'normal', { bankingDeg: -8 }),
+      st(-32, -88, -11560, 30, 'fork_mouth'),
+    ],
+    st(0, -88, -11630, 32, 'fork_mouth'),
+    [
+      st(26, -64, -10815, 28, 'fork_mouth'),
+      st(46, -59, -10910, 28, 'normal', { bankingDeg: -10 }),
+      st(70, -52, -11010, 28, 'normal', { bankingDeg: -12 }),
+      st(42, -52, -11115, 28, 'normal', { bankingDeg: 12 }),
+      st(64, -62, -11225, 28, 'normal', { bankingDeg: -10 }),
+      st(44, -74, -11340, 28, 'normal', { bankingDeg: 8 }),
+      st(30, -83, -11450, 28, 'normal'),
+      st(18, -88, -11545, 30, 'fork_mouth'),
+    ]
+  );
+
+  add(
+    st(0, -88, -11740, 28, 'fork_mouth', {
+      checkpoint: true,
       checkpointName: 'Finish Basin',
     }),
-    st(0, -40, -8580, 30, 'finish_basin'),
-    st(0, -40, -8680, 32, 'finish_basin')
+    st(0, -88, -11840, 30, 'finish_basin'),
+    st(0, -88, -11940, 32, 'finish_basin')
   );
 
   return { stations, forks };
@@ -362,9 +474,9 @@ const SPLIT_ROUTES_TRACK = buildSplitRoutesTrack();
 export const DEV_SPLIT_ROUTES: MapDefinition = {
   id: 'dev_split_routes',
   name: 'Split Routes Devmap',
-  subtitle: 'Devmap • 8 Split Routes',
+  subtitle: 'Devmap • 11 Split Routes',
   description:
-    'Developer test track with all 8 split-route forks in a single biome: 5 pod-modification forks (Switchback/Kickers, Furnace/Meltwater, Glide/Ladder, Twin Gaps, Cavern/Shelf) and 3 risk-reward forks (Razor Bridge Cut, Hurdle Gauntlet, Acid Trench Cut). Pylons, guide strips & splitter chevrons tint in each route’s pod-mod or Risky (red) / Safe (lime) color.',
+    'Developer test track with all 11 split-route forks in a single biome: 5 mod-vs-stock forks, 3 risk-reward forks (Risky red vs Safe lime), and 3 direct mod-vs-mod forks (Nitro vs Cooled, Cooled vs Flying, Flying vs Nitro). Pylons, guide strips & dual-colored splitter chevrons tint in each route’s color.',
   playable: false,
   difficulty: 'hard',
   biome: 'badlands',
@@ -390,7 +502,7 @@ export const DEV_MAP_CARDS: DevMapCardEntry[] = [
   {
     map: DEV_SPLIT_ROUTES,
     label: 'Split Routes',
-    subtitle: 'All 8 split-route forks: 5 mod-promoting + 3 risky-vs-safe splits',
+    subtitle: 'All 11 split-route forks: 5 mod-vs-stock, 3 mod-vs-mod & 3 risky-vs-safe',
     color: '#14b8a6',
   },
 ];

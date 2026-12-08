@@ -185,6 +185,9 @@ export type ForkElementId =
   | 'fork_glide_ladder'
   | 'fork_twin_gaps'
   | 'fork_cavern_shelf'
+  | 'fork_climb_furnace'
+  | 'fork_thermal_glide'
+  | 'fork_glide_switchback'
   | 'fork_abyss_shortcut'
   | 'fork_gauntlet_bypass'
   | 'fork_hazard_cut';
