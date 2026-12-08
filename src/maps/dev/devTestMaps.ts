@@ -13,10 +13,9 @@ function st(
 }
 
 /**
- * Builds the split-route test track containing all 11 active split-route forks in a single biome:
- * - 5 Mod-vs-Stock Forks: Switchback / Kickers (Nitro vs Stock), Furnace / Meltwater (Cooled vs Others),
- *   Glide / Ladder (Flying vs Stock), Twin Gaps (Nitro/Flying vs Stock/Cooled), and
- *   Cavern / Cliffside Shelf (Cooled vs Stock + cliff risk).
+ * Builds the split-route test track containing all 10 active split-route forks in a single biome:
+ * - 4 Mod-vs-Stock Forks: Switchback / Kickers (Nitro vs Stock), Glide / Ladder (Flying vs Stock),
+ *   Twin Gaps (Nitro/Flying vs Stock/Cooled), and Cavern / Cliffside Shelf (Cooled vs Stock + cliff risk).
  * - 3 Risk-Reward Forks (Safe & Slower vs Fast, Difficult & Riskier for ANY pod mod):
  *   Razor Bridge Cut (abyss precision), Hurdle Gauntlet (blast-wall jump/slit collision risk), and
  *   Acid Trench Cut (gully drop, hazard-pit narrow ledges & off-camber exit).
@@ -62,8 +61,8 @@ function buildSplitRoutesTrack(): { stations: TrackStationDef[]; forks: TrackFor
   );
 
   // 1. Switchback Ridge Fork (Mod):
-  // left = short climbing S-switchbacks (~845m, nitro 2x exit punch owns the climbs),
-  // right = longer sweeping kicker-roller valley (~1055m, stock chains 100% landing boosts with smooth banked merge)
+  // left = short climbing S-switchbacks (~905m, nitro 2x exit punch owns the climbs),
+  // right = longer sweeping kicker-roller valley (~1040m, stock chains 100% landing boosts with smooth banked merge)
   fork(
     'fork_switchback_kickers',
     'nitro',
@@ -96,374 +95,338 @@ function buildSplitRoutesTrack(): { stations: TrackStationDef[]; forks: TrackFor
   add(
     st(0, 0, -1170, 28, 'fork_mouth', {
       checkpoint: true,
-      checkpointName: '2. Furnace / Meltwater (Cooled vs Others)',
+      checkpointName: '2. Glide / Ladder (Flying vs Stock)',
     })
   );
 
-  // 2. Furnace Fork (Mod):
-  // left = Superheated Furnace Straight (cooled holds 100% flat-out at ~430 km/h),
-  // right = Flowing Meltwater Bends (others stay cool at 100% hull & beat overheating Main)
-  fork(
-    'fork_furnace_meltwater',
-    'cooled',
-    'none',
-    st(0, 0, -1270, 28, 'fork_mouth'),
-    [
-      st(-25, 0, -1350, 28, 'fork_mouth'),
-      st(-46, 0, -1440, 28, 'vent_floor'),
-      st(-52, 0, -1560, 28, 'vent_floor'),
-      st(-52, 0, -1680, 28, 'vent_floor'),
-      st(-52, 0, -1800, 28, 'vent_floor'),
-      st(-46, 0, -1920, 28, 'vent_floor'),
-      st(-25, 0, -2010, 28, 'fork_mouth'),
-    ],
-    st(0, 0, -2090, 28, 'fork_mouth'),
-    [
-      st(28, 0, -1350, 28, 'fork_mouth'),
-      st(72, 0, -1445, 32, 'normal', { bankingDeg: -6 }),
-      st(104, -2, -1560, 34, 'water_ford', { bankingDeg: 4 }),
-      st(112, -3, -1680, 34, 'water_ford', { bankingDeg: 4 }),
-      st(104, -2, -1800, 34, 'water_ford', { bankingDeg: 4 }),
-      st(72, -1, -1915, 32, 'normal', { bankingDeg: 6 }),
-      st(28, 0, -2010, 28, 'fork_mouth'),
-    ]
-  );
-  add(
-    st(0, 0, -2200, 28, 'fork_mouth', {
-      checkpoint: true,
-      checkpointName: '3. Glide / Ladder (Flying vs Stock)',
-    })
-  );
-
-  // 3. Glide Fork (Mod):
+  // 2. Glide Fork (Mod):
   // left = Glide Canyon (flying fires thrusters mid-air over 3.0x drag valley floor),
   // right = Landing Ladder (stock chains 100% vector landing boosts down stepped cascade)
   fork(
     'fork_glide_ladder',
     'flying',
     'none',
-    st(0, 0, -2300, 28, 'fork_mouth'),
+    st(0, 0, -1270, 28, 'fork_mouth'),
     [
-      st(-26, 0, -2380, 28, 'fork_mouth'),
-      st(-62, 0, -2470, 30, 'normal'),
-      st(-70, 0, -2560, 34, 'glide_valley'),
-      st(-70, -2, -2680, 36, 'glide_valley'),
-      st(-70, -4, -2800, 36, 'glide_valley'),
-      st(-70, -6, -2920, 34, 'glide_valley'),
-      st(-52, -18, -3020, 30, 'normal'),
-      st(-26, -24, -3095, 28, 'fork_mouth'),
+      st(-26, 0, -1350, 28, 'fork_mouth'),
+      st(-62, 0, -1440, 30, 'normal'),
+      st(-70, 0, -1530, 34, 'glide_valley'),
+      st(-70, -2, -1650, 36, 'glide_valley'),
+      st(-70, -4, -1770, 36, 'glide_valley'),
+      st(-70, -6, -1890, 34, 'glide_valley'),
+      st(-52, -18, -1990, 30, 'normal'),
+      st(-26, -24, -2065, 28, 'fork_mouth'),
     ],
-    st(0, -24, -3170, 28, 'fork_mouth'),
+    st(0, -24, -2140, 28, 'fork_mouth'),
     [
-      st(28, 0, -2380, 28, 'fork_mouth'),
-      st(62, 0, -2465, 30, 'normal'),
-      st(74, -2, -2560, 32, 'stepped_cascade'),
-      st(78, -8, -2675, 32, 'stepped_cascade'),
-      st(78, -14, -2790, 32, 'stepped_cascade'),
-      st(72, -20, -2905, 32, 'stepped_cascade'),
-      st(54, -24, -3010, 30, 'normal'),
-      st(26, -24, -3095, 28, 'fork_mouth'),
+      st(28, 0, -1350, 28, 'fork_mouth'),
+      st(62, 0, -1435, 30, 'normal'),
+      st(74, -2, -1530, 32, 'stepped_cascade'),
+      st(78, -8, -1645, 32, 'stepped_cascade'),
+      st(78, -14, -1760, 32, 'stepped_cascade'),
+      st(72, -20, -1875, 32, 'stepped_cascade'),
+      st(54, -24, -1980, 30, 'normal'),
+      st(26, -24, -2065, 28, 'fork_mouth'),
     ]
   );
   add(
-    st(0, -24, -3280, 28, 'fork_mouth', {
+    st(0, -24, -2250, 28, 'fork_mouth', {
       checkpoint: true,
-      checkpointName: '4. Twin Gaps (Nitro/Flying vs Stock)',
+      checkpointName: '3. Twin Gaps (Nitro/Flying vs Stock)',
     })
   );
 
-  // 4. Twin Gap Fork (Mod):
-  // left = Short Steep Uphill Abyss Gap (~905m, level 126m void gap — steep +26m climb scrubs base pods short while nitro 2x punch & flying mid-air thrust clear it fast),
+  // 3. Twin Gap Fork (Mod):
+  // left = Short Steep Uphill Abyss Gap (~905m, level 124m void gap — steep +26m climb scrubs base pods short while nitro 2x punch & flying mid-air thrust clear it fast),
   // right = Smooth Diagonal Full-Speed Runway Mega-Gap (~1000m, stock & cooled sail cleanly into wide merge)
   fork(
     'fork_twin_gaps',
     'nitro',
     'none',
-    st(0, -24, -3380, 28, 'fork_mouth'),
+    st(0, -24, -2350, 28, 'fork_mouth'),
     [
-      st(-24, -24, -3460, 30, 'fork_mouth'),
-      st(-54, -16, -3545, 30, 'normal', { bankingDeg: -8 }),
-      st(-46, -4, -3635, 30, 'normal', { bankingDeg: 8 }),
-      st(-46, 2, -3720, 28, 'gap_ramp'),
-      st(-46, 2, -3860, 28, 'void_gap', { voidGapLengthM: 124 }),
-      st(-46, -4, -3965, 34, 'landing_slope'),
-      st(-36, -18, -4065, 32, 'normal'),
-      st(-20, -26, -4165, 32, 'fork_mouth'),
+      st(-24, -24, -2430, 30, 'fork_mouth'),
+      st(-54, -16, -2515, 30, 'normal', { bankingDeg: -8 }),
+      st(-46, -4, -2605, 30, 'normal', { bankingDeg: 8 }),
+      st(-46, 2, -2690, 28, 'gap_ramp'),
+      st(-46, 2, -2830, 28, 'void_gap', { voidGapLengthM: 118 }),
+      st(-46, -4, -2935, 34, 'landing_slope'),
+      st(-36, -18, -3035, 32, 'normal'),
+      st(-20, -26, -3135, 32, 'fork_mouth'),
     ],
-    st(0, -30, -4270, 34, 'fork_mouth'),
+    st(0, -30, -3240, 34, 'fork_mouth'),
     [
-      st(28, -24, -3455, 30, 'fork_mouth'),
-      st(104, -24, -3525, 32, 'normal', { bankingDeg: -8 }),
-      st(178, -24, -3615, 32, 'normal', { bankingDeg: -4 }),
-      st(196, -24, -3715, 32, 'gap_ramp'),
-      st(186, -24, -3800, 32, 'gap_ramp'),
-      st(162, -28, -3920, 34, 'void_gap', { voidGapLengthM: 124 }),
-      st(128, -33, -4035, 38, 'landing_slope'),
-      st(78, -32, -4130, 36, 'normal', { bankingDeg: 10 }),
-      st(28, -30, -4205, 34, 'fork_mouth'),
+      st(28, -24, -2425, 30, 'fork_mouth'),
+      st(104, -24, -2495, 32, 'normal', { bankingDeg: -8 }),
+      st(178, -24, -2585, 32, 'normal', { bankingDeg: -4 }),
+      st(196, -24, -2685, 32, 'gap_ramp'),
+      st(186, -24, -2770, 32, 'gap_ramp'),
+      st(162, -28, -2890, 34, 'void_gap', { voidGapLengthM: 124 }),
+      st(128, -33, -3005, 38, 'landing_slope'),
+      st(78, -32, -3100, 36, 'normal', { bankingDeg: 10 }),
+      st(28, -30, -3175, 34, 'fork_mouth'),
     ]
   );
   add(
-    st(0, -30, -4380, 28, 'fork_mouth', {
+    st(0, -30, -3350, 28, 'fork_mouth', {
       checkpoint: true,
-      checkpointName: '5. Cavern / Cliffside Shelf (Cooled vs Stock)',
+      checkpointName: '4. Cavern / Cliffside Shelf (Cooled vs Stock)',
     })
   );
 
-  // 5. Cavern / Cliffside Shelf Fork (Mod + Cliff Risk):
+  // 4. Cavern / Cliffside Shelf Fork (Mod + Cliff Risk):
   // left = tight direct pitch-dark geothermal cavern (~875m, cooled blasts flat-out through vent_floor),
   // right = longer sunlit exposed cliffside shelf + kicker rollers (~930m, stock chains boosts along open abyss)
   fork(
     'fork_cavern_shelf',
     'cooled',
     'none',
-    st(0, -30, -4480, 28, 'fork_mouth'),
+    st(0, -30, -3450, 28, 'fork_mouth'),
     [
-      st(-25, -30, -4560, 28, 'fork_mouth'),
-      st(-42, -30, -4650, 24, 'cave'),
-      st(-46, -30, -4750, 24, 'stalactite_corridor'),
-      st(-46, -30, -4860, 25, 'vent_floor'),
-      st(-46, -30, -4970, 25, 'vent_floor'),
-      st(-46, -30, -5080, 25, 'vent_floor'),
-      st(-42, -30, -5180, 24, 'stalactite_corridor'),
-      st(-25, -30, -5265, 28, 'fork_mouth'),
+      st(-25, -30, -3530, 28, 'fork_mouth'),
+      st(-42, -30, -3620, 24, 'cave'),
+      st(-46, -30, -3720, 24, 'stalactite_corridor'),
+      st(-46, -30, -3830, 25, 'vent_floor'),
+      st(-46, -30, -3940, 25, 'vent_floor'),
+      st(-46, -30, -4050, 25, 'vent_floor'),
+      st(-42, -30, -4150, 24, 'stalactite_corridor'),
+      st(-25, -30, -4235, 28, 'fork_mouth'),
     ],
-    st(0, -30, -5345, 28, 'fork_mouth'),
+    st(0, -30, -4315, 28, 'fork_mouth'),
     [
-      st(28, -30, -4560, 28, 'fork_mouth'),
-      st(82, -30, -4645, 26, 'cliff_shelf', { wallHeight: 44, bankingDeg: 5, shelfOpenSide: 'right' }),
-      st(136, -30, -4760, 30, 'kicker_rollers'),
-      st(156, -30, -4895, 32, 'kicker_rollers'),
-      st(140, -30, -5030, 30, 'kicker_rollers'),
-      st(88, -30, -5155, 26, 'cliff_shelf', { wallHeight: 44, bankingDeg: 5, shelfOpenSide: 'right' }),
-      st(28, -30, -5265, 28, 'fork_mouth'),
+      st(28, -30, -3530, 28, 'fork_mouth'),
+      st(82, -30, -3615, 26, 'cliff_shelf', { wallHeight: 44, bankingDeg: 5, shelfOpenSide: 'right' }),
+      st(136, -30, -3730, 30, 'kicker_rollers'),
+      st(156, -30, -3865, 32, 'kicker_rollers'),
+      st(140, -30, -4000, 30, 'kicker_rollers'),
+      st(88, -30, -4125, 26, 'cliff_shelf', { wallHeight: 44, bankingDeg: 5, shelfOpenSide: 'right' }),
+      st(28, -30, -4235, 28, 'fork_mouth'),
     ]
   );
   add(
-    st(0, -30, -5455, 28, 'fork_mouth', {
+    st(0, -30, -4425, 28, 'fork_mouth', {
       checkpoint: true,
-      checkpointName: '6. Razor Bridge Cut (Risky vs Safe)',
+      checkpointName: '5. Razor Bridge Cut (Risky vs Safe)',
     })
   );
 
-  // 6. Abyss Shortcut Fork (Risk-Reward, All Mods):
+  // 5. Abyss Shortcut Fork (Risk-Reward, All Mods):
   // left = straight narrow 15m bridge & crumbling center-spine viaduct (~805m, fast ~415 km/h, abyss wreck if off-line),
-  // right = wide 34m flat walled canyon arc with shallow water (~925m, safe 100% hull, ~1.2-2.2s slower)
+  // right = wide 34m flat walled canyon arc with shallow water (~900m, safe 100% hull, ~1.0-2.9s slower)
   fork(
     'fork_abyss_shortcut',
     'risky',
     'safe',
-    st(0, -30, -5555, 28, 'fork_mouth'),
+    st(0, -30, -4525, 28, 'fork_mouth'),
     [
-      st(-26, -30, -5635, 26, 'fork_mouth'),
-      st(-42, -30, -5720, 22, 'normal'),
-      st(-42, -30, -5810, 15, 'bridge_deck', { wallHeight: 14 }),
-      st(-42, -30, -5910, 22, 'crumbling_bridge', { wallHeight: 14 }),
-      st(-42, -30, -6010, 22, 'crumbling_bridge', { wallHeight: 14 }),
-      st(-42, -30, -6100, 15, 'bridge_deck', { wallHeight: 14 }),
-      st(-42, -30, -6190, 22, 'normal'),
-      st(-26, -30, -6270, 26, 'fork_mouth'),
+      st(-26, -30, -4605, 26, 'fork_mouth'),
+      st(-42, -30, -4690, 22, 'normal'),
+      st(-42, -30, -4780, 15, 'bridge_deck', { wallHeight: 14 }),
+      st(-42, -30, -4880, 22, 'crumbling_bridge', { wallHeight: 14 }),
+      st(-42, -30, -4980, 22, 'crumbling_bridge', { wallHeight: 14 }),
+      st(-42, -30, -5070, 15, 'bridge_deck', { wallHeight: 14 }),
+      st(-42, -30, -5160, 22, 'normal'),
+      st(-26, -30, -5240, 26, 'fork_mouth'),
     ],
-    st(0, -30, -6350, 28, 'fork_mouth'),
+    st(0, -30, -5320, 28, 'fork_mouth'),
     [
-      st(28, -30, -5630, 30, 'fork_mouth'),
-      st(94, -30, -5720, 34, 'normal', { bankingDeg: -8 }),
-      st(162, -30, -5825, 34, 'water_ford', { bankingDeg: -4 }),
-      st(194, -30, -5950, 34, 'water_ford', { bankingDeg: 6 }),
-      st(168, -30, -6075, 34, 'water_ford', { bankingDeg: 8 }),
-      st(98, -30, -6180, 34, 'normal', { bankingDeg: 8 }),
-      st(30, -30, -6270, 30, 'fork_mouth'),
+      st(28, -30, -4600, 30, 'fork_mouth'),
+      st(94, -30, -4690, 34, 'normal', { bankingDeg: -8 }),
+      st(162, -30, -4795, 34, 'water_ford', { bankingDeg: -4 }),
+      st(194, -30, -4920, 34, 'water_ford', { bankingDeg: 6 }),
+      st(168, -30, -5045, 34, 'water_ford', { bankingDeg: 8 }),
+      st(98, -30, -5150, 34, 'normal', { bankingDeg: 8 }),
+      st(30, -30, -5240, 30, 'fork_mouth'),
     ]
   );
   add(
-    st(0, -30, -6460, 28, 'fork_mouth', {
+    st(0, -30, -5430, 28, 'fork_mouth', {
       checkpoint: true,
-      checkpointName: '7. Hurdle Gauntlet (Risky vs Safe)',
+      checkpointName: '6. Hurdle Gauntlet (Risky vs Safe)',
     })
   );
 
-  // 7. Gauntlet Bypass Fork (Risk-Reward, All Mods):
-  // left = direct downhill blast-wall hurdle gauntlet (~825m, jump ramps & tight slits, fast if threaded, wreck/damage on wall hits),
-  // right = wide obstacle-free banked canyon sweep (~965m, safe, slower, 100% hull guaranteed)
+  // 6. Gauntlet Bypass Fork (Risk-Reward, All Mods):
+  // left = direct downhill blast-wall hurdle gauntlet (~865m, jump ramps & tight slits, fast if threaded, wreck/damage on wall hits),
+  // right = wide obstacle-free banked canyon sweep (~955m, safe, slower, 100% hull guaranteed)
   fork(
     'fork_gauntlet_bypass',
     'risky',
     'safe',
-    st(0, -30, -6560, 28, 'fork_mouth'),
+    st(0, -30, -5530, 28, 'fork_mouth'),
     [
-      st(-25, -30, -6640, 30, 'fork_mouth'),
-      st(-42, -31, -6725, 36, 'normal'),
-      st(-42, -33, -6830, 36, 'barrier_hurdle'),
-      st(-42, -35, -6935, 36, 'barrier_hurdle'),
-      st(-42, -37, -7040, 36, 'barrier_hurdle'),
-      st(-42, -38, -7145, 36, 'barrier_hurdle'),
-      st(-42, -39, -7250, 36, 'barrier_hurdle'),
-      st(-25, -40, -7335, 30, 'fork_mouth'),
+      st(-25, -30, -5610, 30, 'fork_mouth'),
+      st(-42, -31, -5695, 36, 'normal'),
+      st(-42, -33, -5800, 36, 'barrier_hurdle'),
+      st(-42, -35, -5905, 36, 'barrier_hurdle'),
+      st(-42, -37, -6010, 36, 'barrier_hurdle'),
+      st(-42, -38, -6115, 36, 'barrier_hurdle'),
+      st(-42, -39, -6220, 36, 'barrier_hurdle'),
+      st(-25, -40, -6305, 30, 'fork_mouth'),
     ],
-    st(0, -40, -7415, 28, 'fork_mouth'),
+    st(0, -40, -6385, 28, 'fork_mouth'),
     [
-      st(28, -30, -6640, 30, 'fork_mouth'),
-      st(92, -31, -6740, 34, 'normal', { bankingDeg: -8 }),
-      st(162, -33, -6860, 34, 'water_ford', { bankingDeg: -4 }),
-      st(196, -35, -6995, 34, 'water_ford', { bankingDeg: 6 }),
-      st(168, -37, -7130, 34, 'water_ford', { bankingDeg: 8 }),
-      st(96, -39, -7250, 34, 'normal', { bankingDeg: 8 }),
-      st(30, -40, -7340, 30, 'fork_mouth'),
+      st(28, -30, -5610, 30, 'fork_mouth'),
+      st(92, -31, -5710, 34, 'normal', { bankingDeg: -8 }),
+      st(162, -33, -5830, 34, 'water_ford', { bankingDeg: -4 }),
+      st(196, -35, -5965, 34, 'water_ford', { bankingDeg: 6 }),
+      st(168, -37, -6100, 34, 'water_ford', { bankingDeg: 8 }),
+      st(96, -39, -6220, 34, 'normal', { bankingDeg: 8 }),
+      st(30, -40, -6310, 30, 'fork_mouth'),
     ]
   );
   add(
-    st(0, -40, -7525, 28, 'fork_mouth', {
+    st(0, -40, -6495, 28, 'fork_mouth', {
       checkpoint: true,
-      checkpointName: '8. Acid Trench Cut (Risky vs Safe)',
+      checkpointName: '7. Acid Trench Cut (Risky vs Safe)',
     })
   );
 
-  // 8. Hazard Cut Fork (Risk-Reward, All Mods):
+  // 7. Hazard Cut Fork (Risk-Reward, All Mods):
   // left = gully drop-in + narrow acid/lava perimeter ledges + slick off-camber exit (~755m, fast, hull/heat/wall risk),
-  // right = wide flat-banked high-road detour with cooling water ford (~920m, safe, slower, 100% hull & cools engines)
+  // right = wide flat-banked high-road detour with cooling water ford (~835m, safe, slower, 100% hull & cools engines)
   fork(
     'fork_hazard_cut',
     'risky',
     'safe',
-    st(0, -40, -7625, 28, 'fork_mouth'),
+    st(0, -40, -6595, 28, 'fork_mouth'),
     [
-      st(-25, -40, -7705, 28, 'fork_mouth'),
-      st(-42, -40, -7795, 26, 'gully_dropin'),
-      st(-46, -40, -7895, 26, 'gully_dropin'),
-      st(-46, -40, -8000, 26, 'hazard_pit'),
-      st(-46, -40, -8105, 26, 'hazard_pit'),
-      st(-42, -40, -8205, 24, 'off_camber', { bankingDeg: -10 }),
-      st(-25, -40, -8290, 28, 'fork_mouth'),
+      st(-25, -40, -6675, 28, 'fork_mouth'),
+      st(-42, -40, -6765, 26, 'gully_dropin'),
+      st(-46, -40, -6865, 26, 'gully_dropin'),
+      st(-46, -40, -6970, 26, 'hazard_pit'),
+      st(-46, -40, -7075, 26, 'hazard_pit'),
+      st(-42, -40, -7175, 24, 'off_camber', { bankingDeg: -10 }),
+      st(-25, -40, -7260, 28, 'fork_mouth'),
     ],
-    st(0, -40, -8370, 28, 'fork_mouth'),
+    st(0, -40, -7340, 28, 'fork_mouth'),
     [
-      st(28, -40, -7700, 30, 'fork_mouth'),
-      st(88, -40, -7790, 34, 'normal', { bankingDeg: -8 }),
-      st(146, -40, -7900, 34, 'water_ford', { bankingDeg: -4 }),
-      st(172, -40, -8020, 34, 'water_ford', { bankingDeg: 6 }),
-      st(146, -40, -8140, 34, 'water_ford', { bankingDeg: 8 }),
-      st(88, -40, -8240, 34, 'normal', { bankingDeg: 8 }),
-      st(28, -40, -8305, 30, 'fork_mouth'),
+      st(28, -40, -6670, 30, 'fork_mouth'),
+      st(88, -40, -6760, 34, 'normal', { bankingDeg: -8 }),
+      st(146, -40, -6870, 34, 'water_ford', { bankingDeg: -4 }),
+      st(172, -40, -6990, 34, 'water_ford', { bankingDeg: 6 }),
+      st(146, -40, -7110, 34, 'water_ford', { bankingDeg: 8 }),
+      st(88, -40, -7210, 34, 'normal', { bankingDeg: 8 }),
+      st(28, -40, -7275, 30, 'fork_mouth'),
     ]
   );
-
   add(
-    st(0, -40, -8480, 28, 'fork_mouth', {
+    st(0, -40, -7450, 28, 'fork_mouth', {
       checkpoint: true,
-      checkpointName: '9. Climb / Furnace (Nitro vs Cooled)',
+      checkpointName: '8. Climb / Furnace (Nitro vs Cooled)',
     })
   );
 
-  // 9. Climb / Furnace Fork (Mod vs Mod: Nitro vs Cooled):
+  // 8. Climb / Furnace Fork (Mod vs Mod: Nitro vs Cooled):
   // left = short steep climbing S-switchbacks (~895m, nitro 2x exit punch owns the climbs),
-  // right = longer sweeping superheated vent_floor furnace bore (~985m, cooled holds 100% throttle while nitro/others overheat)
+  // right = longer sweeping superheated vent_floor furnace bore (~945m, cooled holds 100% throttle while nitro/others overheat)
   fork(
     'fork_climb_furnace',
     'nitro',
     'cooled',
-    st(0, -40, -8580, 28, 'fork_mouth'),
+    st(0, -40, -7550, 28, 'fork_mouth'),
     [
-      st(-26, -40, -8655, 28, 'fork_mouth'),
-      st(-50, -35, -8740, 28, 'normal', { bankingDeg: 10 }),
-      st(-78, -26, -8830, 28, 'normal', { bankingDeg: 12 }),
-      st(-48, -18, -8925, 28, 'normal', { bankingDeg: -12 }),
-      st(-74, -16, -9025, 28, 'normal', { bankingDeg: 10 }),
-      st(-50, -27, -9130, 28, 'normal', { bankingDeg: -8 }),
-      st(-34, -36, -9240, 28, 'normal'),
-      st(-20, -40, -9345, 30, 'fork_mouth'),
+      st(-26, -40, -7625, 28, 'fork_mouth'),
+      st(-50, -35, -7710, 28, 'normal', { bankingDeg: 10 }),
+      st(-78, -26, -7800, 28, 'normal', { bankingDeg: 12 }),
+      st(-48, -18, -7895, 28, 'normal', { bankingDeg: -12 }),
+      st(-74, -16, -7995, 28, 'normal', { bankingDeg: 10 }),
+      st(-50, -27, -8100, 28, 'normal', { bankingDeg: -8 }),
+      st(-34, -36, -8210, 28, 'normal'),
+      st(-20, -40, -8315, 30, 'fork_mouth'),
     ],
-    st(0, -40, -9440, 32, 'fork_mouth'),
+    st(0, -40, -8410, 32, 'fork_mouth'),
     [
-      st(26, -40, -8655, 28, 'fork_mouth'),
-      st(92, -40, -8740, 30, 'vent_floor', { bankingDeg: -6 }),
-      st(152, -40, -8855, 30, 'vent_floor'),
-      st(176, -40, -8995, 30, 'vent_floor'),
-      st(154, -40, -9135, 30, 'vent_floor'),
-      st(96, -40, -9255, 30, 'vent_floor', { bankingDeg: 6 }),
-      st(30, -40, -9360, 30, 'fork_mouth'),
+      st(26, -40, -7625, 28, 'fork_mouth'),
+      st(92, -40, -7710, 30, 'vent_floor', { bankingDeg: -6 }),
+      st(152, -40, -7825, 30, 'vent_floor'),
+      st(176, -40, -7965, 30, 'vent_floor'),
+      st(154, -40, -8105, 30, 'vent_floor'),
+      st(96, -40, -8225, 30, 'vent_floor', { bankingDeg: 6 }),
+      st(30, -40, -8330, 30, 'fork_mouth'),
     ]
   );
   add(
-    st(0, -40, -9550, 28, 'fork_mouth', {
+    st(0, -40, -8520, 28, 'fork_mouth', {
       checkpoint: true,
-      checkpointName: '10. Thermal / Glide (Cooled vs Flying)',
+      checkpointName: '9. Thermal / Glide (Cooled vs Flying)',
     })
   );
 
-  // 10. Thermal / Glide Fork (Mod vs Mod: Cooled vs Flying):
-  // left = direct superheated vent_floor descent (~885m, cooled blasts flat-out while flying overheats),
+  // 9. Thermal / Glide Fork (Mod vs Mod: Cooled vs Flying):
+  // left = direct superheated vent_floor descent (~880m, cooled blasts flat-out while flying overheats),
   // right = aerial glide_valley canyon (~895m, flying fires thrusters mid-air while cooled drops into 3.0x drag floor)
   fork(
     'fork_thermal_glide',
     'cooled',
     'flying',
-    st(0, -40, -9650, 28, 'fork_mouth'),
+    st(0, -40, -8620, 28, 'fork_mouth'),
     [
-      st(-25, -40, -9730, 28, 'fork_mouth'),
-      st(-46, -43, -9825, 28, 'vent_floor'),
-      st(-52, -47, -9945, 28, 'vent_floor'),
-      st(-52, -51, -10065, 28, 'vent_floor'),
-      st(-52, -55, -10185, 28, 'vent_floor'),
-      st(-46, -60, -10305, 28, 'vent_floor'),
-      st(-26, -64, -10425, 28, 'fork_mouth'),
+      st(-25, -40, -8700, 28, 'fork_mouth'),
+      st(-46, -43, -8795, 28, 'vent_floor'),
+      st(-52, -47, -8915, 28, 'vent_floor'),
+      st(-52, -51, -9035, 28, 'vent_floor'),
+      st(-52, -55, -9155, 28, 'vent_floor'),
+      st(-46, -60, -9275, 28, 'vent_floor'),
+      st(-26, -64, -9395, 28, 'fork_mouth'),
     ],
-    st(0, -64, -10520, 28, 'fork_mouth'),
+    st(0, -64, -9490, 28, 'fork_mouth'),
     [
-      st(26, -40, -9730, 28, 'fork_mouth'),
-      st(62, -40, -9820, 30, 'normal'),
-      st(70, -40, -9910, 34, 'glide_valley'),
-      st(70, -42, -10030, 36, 'glide_valley'),
-      st(70, -44, -10150, 36, 'glide_valley'),
-      st(70, -46, -10270, 34, 'glide_valley'),
-      st(52, -58, -10370, 30, 'normal'),
-      st(26, -64, -10445, 28, 'fork_mouth'),
+      st(26, -40, -8700, 28, 'fork_mouth'),
+      st(62, -40, -8790, 30, 'normal'),
+      st(70, -40, -8880, 34, 'glide_valley'),
+      st(70, -42, -9000, 36, 'glide_valley'),
+      st(70, -44, -9120, 36, 'glide_valley'),
+      st(70, -46, -9240, 34, 'glide_valley'),
+      st(52, -58, -9340, 30, 'normal'),
+      st(26, -64, -9415, 28, 'fork_mouth'),
     ]
   );
   add(
-    st(0, -64, -10630, 28, 'fork_mouth', {
+    st(0, -64, -9600, 28, 'fork_mouth', {
       checkpoint: true,
-      checkpointName: '11. Glide / Switchback (Flying vs Nitro)',
+      checkpointName: '10. Glide / Switchback (Flying vs Nitro)',
     })
   );
 
-  // 11. Glide / Switchback Fork (Mod vs Mod: Flying vs Nitro):
-  // left = sweeping aerial glide_valley canyon (~1035m, flying thrusts cleanly mid-air over 3.0x drag floor),
-  // right = compact tight climbing hairpin sprint (~885m, nitro 2x punch shreds every apex while flying lacks air time)
+  // 10. Glide / Switchback Fork (Mod vs Mod: Flying vs Nitro):
+  // left = sweeping aerial glide_valley canyon (~1000m, flying thrusts cleanly mid-air over 3.0x drag floor),
+  // right = compact tight climbing hairpin sprint (~925m, nitro 2x punch shreds every apex while flying lacks air time)
   fork(
     'fork_glide_switchback',
     'flying',
     'nitro',
-    st(0, -64, -10730, 28, 'fork_mouth'),
+    st(0, -64, -9700, 28, 'fork_mouth'),
     [
-      st(-28, -64, -10805, 28, 'fork_mouth'),
-      st(-94, -64, -10885, 32, 'normal', { bankingDeg: 6 }),
-      st(-158, -64, -10985, 34, 'glide_valley'),
-      st(-182, -66, -11110, 36, 'glide_valley'),
-      st(-182, -68, -11240, 36, 'glide_valley'),
-      st(-158, -70, -11365, 34, 'glide_valley'),
-      st(-96, -82, -11475, 32, 'normal', { bankingDeg: -8 }),
-      st(-32, -88, -11560, 30, 'fork_mouth'),
+      st(-28, -64, -9775, 28, 'fork_mouth'),
+      st(-94, -64, -9855, 32, 'normal', { bankingDeg: 6 }),
+      st(-158, -64, -9955, 34, 'glide_valley'),
+      st(-182, -66, -10080, 36, 'glide_valley'),
+      st(-182, -68, -10210, 36, 'glide_valley'),
+      st(-158, -70, -10335, 34, 'glide_valley'),
+      st(-96, -82, -10445, 32, 'normal', { bankingDeg: -8 }),
+      st(-32, -88, -10530, 30, 'fork_mouth'),
     ],
-    st(0, -88, -11630, 32, 'fork_mouth'),
+    st(0, -88, -10600, 32, 'fork_mouth'),
     [
-      st(26, -64, -10815, 28, 'fork_mouth'),
-      st(46, -59, -10910, 28, 'normal', { bankingDeg: -10 }),
-      st(70, -52, -11010, 28, 'normal', { bankingDeg: -12 }),
-      st(42, -52, -11115, 28, 'normal', { bankingDeg: 12 }),
-      st(64, -62, -11225, 28, 'normal', { bankingDeg: -10 }),
-      st(44, -74, -11340, 28, 'normal', { bankingDeg: 8 }),
-      st(30, -83, -11450, 28, 'normal'),
-      st(18, -88, -11545, 30, 'fork_mouth'),
+      st(26, -64, -9785, 28, 'fork_mouth'),
+      st(46, -59, -9880, 28, 'normal', { bankingDeg: -10 }),
+      st(70, -52, -9980, 28, 'normal', { bankingDeg: -12 }),
+      st(42, -52, -10085, 28, 'normal', { bankingDeg: 12 }),
+      st(64, -62, -10195, 28, 'normal', { bankingDeg: -10 }),
+      st(44, -74, -10310, 28, 'normal', { bankingDeg: 8 }),
+      st(30, -83, -10420, 28, 'normal'),
+      st(18, -88, -10515, 30, 'fork_mouth'),
     ]
   );
 
   add(
-    st(0, -88, -11740, 28, 'fork_mouth', {
+    st(0, -88, -10710, 28, 'fork_mouth', {
       checkpoint: true,
       checkpointName: 'Finish Basin',
     }),
-    st(0, -88, -11840, 30, 'finish_basin'),
-    st(0, -88, -11940, 32, 'finish_basin')
+    st(0, -88, -10810, 30, 'finish_basin'),
+    st(0, -88, -10910, 32, 'finish_basin')
   );
 
   return { stations, forks };
@@ -474,9 +437,9 @@ const SPLIT_ROUTES_TRACK = buildSplitRoutesTrack();
 export const DEV_SPLIT_ROUTES: MapDefinition = {
   id: 'dev_split_routes',
   name: 'Split Routes Devmap',
-  subtitle: 'Devmap • 11 Split Routes',
+  subtitle: 'Devmap • 10 Split Routes',
   description:
-    'Developer test track with all 11 split-route forks in a single biome: 5 mod-vs-stock forks, 3 risk-reward forks (Risky red vs Safe lime), and 3 direct mod-vs-mod forks (Nitro vs Cooled, Cooled vs Flying, Flying vs Nitro). Pylons, guide strips & dual-colored splitter chevrons tint in each route’s color.',
+    'Developer test track with all 10 split-route forks in a single biome: 4 mod-vs-stock forks, 3 risk-reward forks (Risky red vs Safe lime), and 3 direct mod-vs-mod forks (Nitro vs Cooled, Cooled vs Flying, Flying vs Nitro). Pylons, guide strips & dual-colored splitter chevrons tint in each route’s color.',
   playable: false,
   difficulty: 'hard',
   biome: 'badlands',
@@ -502,7 +465,7 @@ export const DEV_MAP_CARDS: DevMapCardEntry[] = [
   {
     map: DEV_SPLIT_ROUTES,
     label: 'Split Routes',
-    subtitle: 'All 11 split-route forks: 5 mod-vs-stock, 3 mod-vs-mod & 3 risky-vs-safe',
+    subtitle: 'All 10 split-route forks: 4 mod-vs-stock, 3 mod-vs-mod & 3 risky-vs-safe',
     color: '#14b8a6',
   },
 ];

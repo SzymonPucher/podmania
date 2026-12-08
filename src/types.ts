@@ -181,7 +181,6 @@ export type ForkRouteHint = PodModificationId | 'risky' | 'safe';
 /** Split-route elements (see docs/terrain-elements-catalog.md). */
 export type ForkElementId =
   | 'fork_switchback_kickers'
-  | 'fork_furnace_meltwater'
   | 'fork_glide_ladder'
   | 'fork_twin_gaps'
   | 'fork_cavern_shelf'

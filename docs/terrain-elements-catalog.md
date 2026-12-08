@@ -1,6 +1,6 @@
 # Terrain & Track Element Catalog
 
-A catalog of the 35 terrain features and layout elements used across the 25 playable maps in Podmania, plus 40 newer elements (13 terrain/track including Hard/Expert Precision Narrows and Wreckage Debris Field V2, 5 wide-track, 11 split-route forks — 5 mod-vs-stock, 3 direct mod-vs-mod & 3 risk-reward forks, 8 technique elements, and 3 Starlight signature elements) that only the developer test tracks use so far, based on [mapRegistry.ts](../src/maps/mapRegistry.ts), [TrackBuilder.ts](../src/world/TrackBuilder.ts), and [PodPhysics.ts](../src/pod/PodPhysics.ts).
+A catalog of the 35 terrain features and layout elements used across the 25 playable maps in Podmania, plus 39 newer elements (13 terrain/track including Hard/Expert Precision Narrows and Wreckage Debris Field V2, 5 wide-track, 10 split-route forks — 4 mod-vs-stock, 3 direct mod-vs-mod & 3 risk-reward forks, 8 technique elements, and 3 Starlight signature elements) that only the developer test tracks use so far, based on [mapRegistry.ts](../src/maps/mapRegistry.ts), [TrackBuilder.ts](../src/world/TrackBuilder.ts), and [PodPhysics.ts](../src/pod/PodPhysics.ts).
 
 ## Maps Reference (Categorized by Difficulty)
 
@@ -86,7 +86,7 @@ A catalog of the 35 terrain features and layout elements used across the 25 play
 These elements are available for **new** maps only. None of the 25 maps above use them. You can try them on the developer test tracks via the Devmaps section (`?dev=true`) or URL parameters ([devTestMaps.ts](../src/maps/dev/devTestMaps.ts)):
 
 - `?devmap=<biome>` (e.g. `desert`, `volcanic`, `glacier`, `skyway`, `desert_geode`, `badlands`, `starlight`): biome devmaps containing every terrain available in that biome
-- `?devmap=dev_split_routes` (or `?devmap=split_routes`): all 11 split-route forks below in a single biome (`badlands`)
+- `?devmap=dev_split_routes` (or `?devmap=split_routes`): all 10 split-route forks below in a single biome (`badlands`)
 
 Runs on these tracks never save records or submit times to the leaderboards.
 
@@ -128,7 +128,7 @@ These need wide stations (`120–190m`). A map that uses any of them gets a fine
 
 A fork splits the track into two separate routes, each with its own floor and walls, that run up to a couple of hundred metres apart and then merge again. A rock island rises between them as they separate. Split routes come in three archetypes:
 
-1. **Mod-vs-Stock Forks (5 forks):** Pit a specialized pod modification (`nitro`, `cooled`, `flying`) against `none` (Stock) landing-boost chains or cooling detours.
+1. **Mod-vs-Stock Forks (4 forks):** Pit a specialized pod modification (`nitro`, `cooled`, `flying`) against `none` (Stock) landing-boost chains or sweeping runways.
 2. **Direct Mod-vs-Mod Forks (3 forks):** Complete the remaining modification matchups — **Nitro vs. Cooled** (`fork_climb_furnace`), **Cooled vs. Flying** (`fork_thermal_glide`), and **Flying vs. Nitro** (`fork_glide_switchback`) — where each route directly promotes one of two non-Stock mods.
 3. **Risk-Reward Forks (3 forks):** Work for **any pod modification** — pitting a **faster, more difficult, riskier** cut (`'risky'`, crimson-red beacons; saves `~1.0–2.5 s` but risks `abyss_fall`, `wall_impact`, or heavy hull/heat damage on mistakes) against a **wider, forgiving, slower** safe detour (`'safe'`, lime-green beacons; `90–100%` hull guaranteed).
 
@@ -136,14 +136,13 @@ Maps without `forks` use exactly the old code path.
 
 **How to use in a map:** add an entry to `MapDefinition.forks` (`TrackForkDef`): `fromStation` and `toStation` are indices into the main `stations` (the main route between them is one route), `stations` are the branch's interior stations, and `mainFavors` / `branchFavors` (`ForkRouteHint = PodModificationId | 'risky' | 'safe'`) tint the entrance pylons, glowing mouth guide strips, and each directional arm of the central splitter totem. Make the first and last station of both routes `fork_mouth` and keep them about `25–30 m` either side of the centre line, so the routes leave and rejoin smoothly. **Never put a checkpoint inside a fork** (respawn uses the checkpoint centre); put one on the main track at least `80–100 m` past the merge.
 
-#### Mod-vs-Stock Forks (5)
+#### Mod-vs-Stock Forks (4)
 
 | Fork | Main route | Branch route | Verified 120 Hz balance (main minus branch) |
 | :--- | :--- | :--- | :--- |
 | **Switchback / Kickers** (`fork_switchback_kickers`) | Short climbing S-switchback canyon (`~905 m`, `+24 m` climb) where Nitro's `2×` exit punch owns the climbs. | Longer sweeping Kicker Valley (`~1,040 m`) with **Kicker Rollers** (`kicker_rollers`, `1.6 m` lips every `210 m`) where Stock chains `100%` vector landing boosts (`560+ km/h`). | Nitro `−1.2 s` on main (`11.6 s`, fastest overall); Stock `+0.7 s` on branch (`11.8 s`). |
-| **Furnace / Meltwater** (`fork_furnace_meltwater`) | Direct Furnace Core (`~835 m`) on superheated **Vent Floor** (`vent_floor`, `~441 km/h` stock / `~430 km/h` cooled, `+24%/s` heat soak). Cooled flushes heat and holds 100% flat-out. | Flowing Meltwater Bends (`~860 m`) through `water_ford` pools (`-26%/s` cooling, `1.22×` drag, zero overheat risk). | Cooled `−1.1 s` on main (`9.6 s`, fastest overall); Stock, Nitro & Flying all prefer branch by `+1.4 to +1.8 s`. |
 | **Glide / Ladder** (`fork_glide_ladder`) | **Glide Valley** (`glide_valley`, `~895 m`): launch lip over a `22 m`-deep rough floor (`3.0×` drag). Flying thrusts cleanly across in mid-air (`500+ km/h`). | Landing Ladder (`~895 m`): descending `stepped_cascade` where Stock chains 3–4 vector landing boosts (`615+ km/h`). | Flying `−0.8 s` on main (`9.8 s`); Stock `+2.5 s` on branch (`9.3 s`); Nitro & Cooled prefer branch (`+0.3–0.8 s`). |
-| **Twin Gaps** (`fork_twin_gaps`) | Short steep uphill climb (`+26 m`) into a **Gap Ramp** (`gap_ramp`, `40 m` concave ramp) over a `124 m` bottomless void gap. Steep climb scrubs base pods short; Nitro's `2×` uphill thrust and Flying's mid-air propulsion clear it fast. | Smooth diagonal full-speed Runway (`~1,000 m`) into a `gap_ramp` + `124 m` downhill void gap with a wide `38 m` landing runout clearable cleanly by Stock & Cooled. | Nitro `−2.1 s` (`10.4 s`) & Flying `−1.9 s` (`11.2 s`) on main; Stock & Cooled fall short on main and safely take branch. |
+| **Twin Gaps** (`fork_twin_gaps`) | Short steep uphill climb (`+26 m`) into a **Gap Ramp** (`gap_ramp`, `40 m` concave ramp) over a `118 m` bottomless void gap. Steep climb scrubs base pods short; Nitro's `2×` uphill thrust and Flying's mid-air propulsion clear it fast. | Smooth diagonal full-speed Runway (`~1,000 m`) into a `gap_ramp` + `124 m` downhill void gap with a wide `38 m` landing runout clearable cleanly by Stock & Cooled. | Nitro `−1.8 s` (`10.4 s`) & Flying `−1.9 s` (`11.1 s`) on main; Stock & Cooled fall short on main and safely take branch. |
 | **Cavern / Cliffside Shelf** (`fork_cavern_shelf`) | Direct pitch-dark geothermal **Cavern** (`~875 m`) combining `cave`, low-ceiling `stalactite_corridor`, and superheated `vent_floor` (`24–25 m` wide, no jumps, no open cliffs). | Longer sunlit outer rim (`~930 m`) combining open-edge **Cliffside Shelf** ledges (`cliff_shelf`, abyss drop on right) with **Kicker Rollers** (`kicker_rollers`) for Stock boost chains. | Cooled `−0.6 s` on main (`10.4 s`, fastest overall); Stock `+0.6 s` on branch (`10.5 s`, trading cliff-edge abyss risk for speed); Flying prefers branch (`+0.5 s`). |
 
 #### Direct Mod-vs-Mod Forks (3 — Nitro / Cooled / Flying Pairwise Matchups)
