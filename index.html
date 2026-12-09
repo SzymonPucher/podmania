@@ -2490,30 +2490,32 @@
         justify-content: center;
         gap: 6px;
         color: #ffffff;
-        text-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
-        border: 1px solid rgba(255, 255, 255, 0.16);
+        text-shadow:
+          0 1px 3px rgba(0, 0, 0, 0.96),
+          0 0 10px rgba(0, 0, 0, 0.72);
+        border: 1px solid rgba(255, 255, 255, 0.2);
         transition:
           transform 0.16s cubic-bezier(0.22, 1, 0.36, 1),
-          box-shadow 0.24s ease,
-          border-color 0.22s ease,
-          filter 0.18s ease;
+          box-shadow 0.26s ease,
+          border-color 0.24s ease,
+          filter 0.2s ease;
       }
 
       .btn-race-label,
       .btn-race-arrow {
         position: relative;
-        z-index: 2;
-        transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), letter-spacing 0.22s ease;
+        z-index: 4;
+        transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), letter-spacing 0.22s ease, color 0.22s ease, text-shadow 0.22s ease;
       }
 
       .btn-race-arrow {
         font-size: 15px;
         line-height: 1;
-        opacity: 0.85;
+        opacity: 0.9;
       }
 
       .btn-race:hover:not(:disabled) .btn-race-label {
-        letter-spacing: 0.1em;
+        letter-spacing: 0.11em;
       }
 
       .btn-race:hover:not(:disabled) .btn-race-arrow {
@@ -2522,256 +2524,517 @@
       }
 
       .btn-race-fx,
-      .btn-race::before,
-      .btn-race::after {
-        content: '';
+      .btn-race-svg {
         position: absolute;
         inset: 0;
+        width: 100%;
+        height: 100%;
         pointer-events: none;
+        display: block;
+      }
+
+      .btn-race-fx {
         z-index: 1;
-        opacity: 0;
-        transition: opacity 0.24s ease;
       }
 
-      /* Biome Elemental Race Button Base Colors & Kinetic Hover Ignition */
-      @keyframes raceFxRise {
-        0% { background-position: 0% 100%, 0% 100%; }
-        100% { background-position: 0% -100%, 24px -120%; }
+      .btn-race-svg {
+        z-index: 2;
       }
 
-      @keyframes raceFxDriftRight {
-        0% { background-position: 0% 50%, -60px 50%; }
-        100% { background-position: 180px 50%, 140px 50%; }
+      /* =====================================================================
+       * Heavy Biome-Themed Race Button Keyframes
+       * ===================================================================== */
+      @keyframes raceScrollX {
+        from { background-position-x: 0px; }
+        to { background-position-x: 240px; }
       }
 
-      @keyframes raceFxGlint {
+      @keyframes raceScrollXReverse {
+        from { background-position-x: 0px; }
+        to { background-position-x: -240px; }
+      }
+
+      @keyframes raceFreezeSnap {
+        0% { transform: translateY(-1px) translateX(0); }
+        25% { transform: translateY(-1px) translateX(-1.5px); }
+        50% { transform: translateY(-1px) translateX(1.5px); }
+        75% { transform: translateY(-1px) translateX(-0.8px); }
+        100% { transform: translateY(-1px) translateX(0); }
+      }
+
+      @keyframes raceIceSheen {
         0% { transform: translateX(-145%) skewX(-24deg); }
-        100% { transform: translateX(210%) skewX(-24deg); }
+        100% { transform: translateX(220%) skewX(-24deg); }
       }
 
-      @keyframes raceFxFrostDrift {
-        0% { background-position: 0% 0%, 0% 0%; }
-        100% { background-position: 36px 28px, -24px 36px; }
+      @keyframes raceEmberFloat {
+        0% { transform: translateY(4px) scale(0.9); opacity: 0; }
+        20% { opacity: 1; }
+        80% { opacity: 0.85; }
+        100% { transform: translateY(-42px) translateX(8px) scale(0.4); opacity: 0; }
       }
 
-      @keyframes raceFxPrismLeft {
+      @keyframes raceAcidBubble {
+        0% { transform: translateY(4px) scale(0.5); opacity: 0; }
+        25% { opacity: 0.92; }
+        85% { transform: translateY(-34px) scale(1.1); opacity: 0.78; }
+        100% { transform: translateY(-40px) scale(1.45); opacity: 0; }
+      }
+
+      @keyframes raceCloudScroll {
+        0% { transform: translateX(0); }
+        100% { transform: translateX(-56px); }
+      }
+
+      @keyframes raceWarpBlast {
+        0% { transform: translateX(0) scaleX(0.6); opacity: 0; }
+        18% { opacity: 1; }
+        75% { transform: translateX(260px) scaleX(1.9); opacity: 0.95; }
+        100% { transform: translateX(310px) scaleX(1.2); opacity: 0; }
+      }
+
+      @keyframes raceSparkleTwinkle {
+        0%, 100% { opacity: 0.25; transform: scale(0.65); }
+        50% { opacity: 1; transform: scale(1.2); }
+      }
+
+      @keyframes raceGeodeSweep {
         0% { transform: translateX(-140%) skewX(-26deg); }
-        100% { transform: translateX(210%) skewX(-26deg); }
+        100% { transform: translateX(220%) skewX(-26deg); }
       }
 
-      @keyframes raceFxPrismRight {
-        0% { transform: translateX(210%) skewX(26deg); }
-        100% { transform: translateX(-140%) skewX(26deg); }
+      @keyframes raceSandGust {
+        0% { transform: translateX(-120%) skewX(-22deg); }
+        100% { transform: translateX(220%) skewX(-22deg); }
       }
 
-      @keyframes raceFxWarp {
-        0% { transform: translateX(-120%) scaleX(0.7); }
-        50% { transform: translateX(20%) scaleX(1.35); }
-        100% { transform: translateX(170%) scaleX(0.8); }
-      }
-
-      /* 1. Glacier — Frozen rim crystallization + drifting ice crystals + glacial prism glint */
-      .map-card.biome-glacier .btn-race {
-        background: linear-gradient(135deg, #0369a1 0%, #0ea5e9 100%);
-      }
-      .map-card.biome-glacier .btn-race:hover:not(:disabled) {
-        transform: translateY(-1px);
-        border-color: rgba(224, 242, 254, 0.85);
-        box-shadow:
-          inset 0 0 14px rgba(224, 247, 255, 0.72),
-          0 4px 20px rgba(56, 189, 248, 0.52);
-      }
-      .map-card.biome-glacier .btn-race .btn-race-fx {
-        background-image:
-          radial-gradient(circle 1.6px at 18% 32%, rgba(255, 255, 255, 0.92), transparent),
-          radial-gradient(circle 1.2px at 48% 68%, rgba(224, 242, 254, 0.85), transparent),
-          radial-gradient(circle 1.8px at 78% 26%, rgba(255, 255, 255, 0.9), transparent),
-          radial-gradient(circle 1.3px at 88% 72%, rgba(186, 230, 253, 0.85), transparent);
-        background-size: 72px 44px, 56px 44px;
-      }
-      .map-card.biome-glacier .btn-race::after {
-        width: 46%;
-        background: linear-gradient(90deg, transparent, rgba(224, 248, 255, 0.65), transparent);
-      }
-      .map-card.biome-glacier .btn-race:hover:not(:disabled) .btn-race-fx {
-        opacity: 1;
-        animation: raceFxFrostDrift 1.6s linear infinite;
-      }
-      .map-card.biome-glacier .btn-race:hover:not(:disabled)::after {
-        opacity: 1;
-        animation: raceFxGlint 1.3s ease-in-out infinite;
-      }
-
-      /* 2. Volcanic — Afterburner under-flame + rising incandescent fire embers */
+      /* =====================================================================
+       * 1. VOLCANIC — Real Flowing Molten Lava + Drifting Basalt Crust + Embers
+       * ===================================================================== */
       .map-card.biome-volcanic .btn-race {
-        background: linear-gradient(135deg, #c2410c 0%, #ef4444 100%);
+        background: #240908;
+        border-color: rgba(255, 115, 36, 0.62);
+        box-shadow:
+          inset 0 0 12px rgba(255, 69, 0, 0.35),
+          0 4px 14px rgba(185, 28, 28, 0.36);
       }
+
+      .map-card.biome-volcanic .btn-fx-lava-flow {
+        background-image: var(--race-tex-lava, linear-gradient(90deg, #7f1d1d, #ea580c, #fbbf24, #dc2626));
+        background-size: 240px 100%;
+        background-repeat: repeat-x;
+        filter: saturate(1.15) brightness(0.92);
+        animation: raceScrollX 7s linear infinite;
+        transition: filter 0.25s ease;
+      }
+
+      .map-card.biome-volcanic .btn-fx-lava-crust {
+        background-image: var(--race-tex-lava-crust, none);
+        background-size: 240px 100%;
+        background-repeat: repeat-x;
+        opacity: 0.85;
+        animation: raceScrollX 11.5s linear infinite;
+        transition: opacity 0.25s ease;
+      }
+
       .map-card.biome-volcanic .btn-race:hover:not(:disabled) {
         transform: translateY(-1px);
-        border-color: rgba(253, 186, 116, 0.85);
+        border-color: rgba(254, 215, 102, 0.95);
         box-shadow:
-          inset 0 -10px 18px rgba(254, 240, 138, 0.42),
-          0 4px 22px rgba(249, 115, 22, 0.58);
-      }
-      .map-card.biome-volcanic .btn-race::before {
-        background: radial-gradient(ellipse 90% 65% at 50% 108%, rgba(254, 240, 138, 0.55), rgba(249, 115, 22, 0.25) 48%, transparent 75%);
-      }
-      .map-card.biome-volcanic .btn-race .btn-race-fx {
-        background-image:
-          radial-gradient(circle 1.8px at 14% 75%, #fef08a, transparent),
-          radial-gradient(circle 1.4px at 36% 45%, #fde047, transparent),
-          radial-gradient(circle 2px at 64% 82%, #fef9c3, transparent),
-          radial-gradient(circle 1.5px at 84% 38%, #fdba74, transparent);
-        background-size: 64px 42px, 48px 42px;
-      }
-      .map-card.biome-volcanic .btn-race:hover:not(:disabled)::before,
-      .map-card.biome-volcanic .btn-race:hover:not(:disabled) .btn-race-fx {
-        opacity: 1;
-      }
-      .map-card.biome-volcanic .btn-race:hover:not(:disabled) .btn-race-fx {
-        animation: raceFxRise 1.15s linear infinite;
+          inset 0 0 18px rgba(254, 240, 138, 0.52),
+          0 0 22px rgba(255, 86, 20, 0.72),
+          0 6px 26px rgba(220, 38, 38, 0.5);
       }
 
-      /* 3. Desert — Sunlit canyon gold + blowing sand-dust gusts & solar flare */
-      .map-card.biome-desert .btn-race {
-        background: linear-gradient(135deg, #b45309 0%, #f59e0b 100%);
-      }
-      .map-card.biome-desert .btn-race:hover:not(:disabled) {
-        transform: translateY(-1px);
-        border-color: rgba(254, 243, 199, 0.78);
-        box-shadow:
-          inset 0 1px 0 rgba(254, 243, 199, 0.55),
-          0 4px 20px rgba(245, 158, 11, 0.52);
-      }
-      .map-card.biome-desert .btn-race .btn-race-fx {
-        background-image:
-          linear-gradient(90deg, transparent 0%, rgba(254, 243, 199, 0.34) 45%, transparent 100%),
-          radial-gradient(circle 1.4px at 22% 40%, rgba(254, 243, 199, 0.85), transparent),
-          radial-gradient(circle 1.1px at 66% 68%, rgba(253, 230, 138, 0.75), transparent);
-        background-size: 120px 100%, 54px 40px, 44px 40px;
-      }
-      .map-card.biome-desert .btn-race:hover:not(:disabled) .btn-race-fx {
-        opacity: 1;
-        animation: raceFxDriftRight 1.1s linear infinite;
+      .map-card.biome-volcanic .btn-race:hover:not(:disabled) .btn-fx-lava-flow {
+        filter: saturate(1.38) brightness(1.18);
+        animation-duration: 2.1s;
       }
 
-      /* 4. Skyway — High-velocity Mach slipstream air trails + golden leading edge */
-      .map-card.biome-skyway .btn-race {
-        background: linear-gradient(135deg, #1d4ed8 0%, #0ea5e9 100%);
-      }
-      .map-card.biome-skyway .btn-race:hover:not(:disabled) {
-        transform: translateY(-2px);
-        border-color: rgba(191, 219, 254, 0.85);
-        box-shadow:
-          inset -8px 0 16px rgba(254, 240, 138, 0.38),
-          0 6px 22px rgba(56, 189, 248, 0.54);
-      }
-      .map-card.biome-skyway .btn-race .btn-race-fx {
-        background-image:
-          linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.55) 55%, transparent 100%),
-          linear-gradient(90deg, transparent 0%, rgba(186, 230, 253, 0.45) 50%, transparent 100%);
-        background-size: 86px 2px, 110px 1.5px;
-        background-repeat: repeat-x;
-        background-position: 0 26%, 40px 74%;
-      }
-      .map-card.biome-skyway .btn-race:hover:not(:disabled) .btn-race-fx {
-        opacity: 1;
-        animation: raceFxDriftRight 0.65s linear infinite;
+      .map-card.biome-volcanic .btn-race:hover:not(:disabled) .btn-fx-lava-crust {
+        opacity: 0.58;
+        animation-duration: 3.4s;
       }
 
-      /* 5. Desert Geode — Turning gemstone dual prismatic refraction beams (amethyst + teal) */
-      .map-card.biome-desert_geode .btn-race {
-        background: linear-gradient(135deg, #6d28d9 0%, #a855f7 100%);
-      }
-      .map-card.biome-desert_geode .btn-race:hover:not(:disabled) {
-        transform: translateY(-1px);
-        border-color: rgba(233, 213, 255, 0.85);
-        box-shadow:
-          inset 0 0 12px rgba(94, 234, 212, 0.42),
-          0 4px 22px rgba(168, 85, 247, 0.56);
-      }
-      .map-card.biome-desert_geode .btn-race::before {
-        width: 44%;
-        background: linear-gradient(90deg, transparent, rgba(245, 208, 254, 0.62), transparent);
-      }
-      .map-card.biome-desert_geode .btn-race::after {
-        width: 38%;
-        background: linear-gradient(90deg, transparent, rgba(94, 234, 212, 0.58), transparent);
-      }
-      .map-card.biome-desert_geode .btn-race:hover:not(:disabled)::before {
-        opacity: 1;
-        animation: raceFxPrismLeft 1.25s ease-in-out infinite;
-      }
-      .map-card.biome-desert_geode .btn-race:hover:not(:disabled)::after {
-        opacity: 1;
-        animation: raceFxPrismRight 1.45s ease-in-out infinite;
+      .map-card.biome-volcanic .lava-sparks .ember {
+        fill: #fef08a;
+        opacity: 0;
+        filter: drop-shadow(0 0 3px #f97316);
       }
 
-      /* 6. Badlands — Pressurized caustic sulfur-lime vent bubbles & toxic underglow */
-      .map-card.biome-badlands .btn-race {
-        background: linear-gradient(135deg, #3f6212 0%, #65a30d 100%);
+      .map-card.biome-volcanic .btn-race:hover:not(:disabled) .lava-sparks .ember {
+        animation: raceEmberFloat 1.15s ease-out infinite;
       }
-      .map-card.biome-badlands .btn-race:hover:not(:disabled) {
-        transform: translateY(-1px);
-        border-color: rgba(217, 249, 157, 0.82);
+      .map-card.biome-volcanic .lava-sparks .e1 { animation-delay: 0s; }
+      .map-card.biome-volcanic .lava-sparks .e2 { animation-delay: 0.22s; }
+      .map-card.biome-volcanic .lava-sparks .e3 { animation-delay: 0.48s; }
+      .map-card.biome-volcanic .lava-sparks .e4 { animation-delay: 0.14s; }
+      .map-card.biome-volcanic .lava-sparks .e5 { animation-delay: 0.66s; }
+      .map-card.biome-volcanic .lava-sparks .e6 { animation-delay: 0.38s; }
+
+      /* =====================================================================
+       * 2. GLACIER — Literally Freezes Over (Icicles + Ice Cracks + Frost Crust)
+       * ===================================================================== */
+      .map-card.biome-glacier .btn-race {
+        background: linear-gradient(150deg, #0b3c60 0%, #0e6b9c 55%, #072947 100%);
+        border-color: rgba(125, 211, 252, 0.56);
         box-shadow:
-          inset 0 -10px 16px rgba(190, 242, 100, 0.45),
-          0 4px 20px rgba(132, 204, 22, 0.52);
-      }
-      .map-card.biome-badlands .btn-race .btn-race-fx {
-        background-image:
-          radial-gradient(circle 2.2px at 20% 78%, rgba(217, 249, 157, 0.85), transparent),
-          radial-gradient(circle 1.6px at 52% 62%, rgba(190, 242, 100, 0.8), transparent),
-          radial-gradient(circle 2.5px at 80% 74%, rgba(236, 252, 203, 0.82), transparent);
-        background-size: 68px 44px, 52px 44px;
-      }
-      .map-card.biome-badlands .btn-race:hover:not(:disabled) .btn-race-fx {
-        opacity: 1;
-        animation: raceFxRise 1.3s linear infinite;
+          inset 0 1px 0 rgba(224, 247, 255, 0.45),
+          0 4px 14px rgba(14, 165, 233, 0.28);
       }
 
-      /* 7. Starlight — Hyper-drive cyan/indigo ion warp-streak ignition */
-      .map-card.biome-starlight .btn-race {
-        background: linear-gradient(135deg, #3730a3 0%, #6366f1 100%);
-      }
-      .map-card.biome-starlight .btn-race:hover:not(:disabled) {
-        transform: translateY(-1px);
-        border-color: rgba(165, 180, 252, 0.9);
-        box-shadow:
-          inset 0 0 14px rgba(56, 189, 248, 0.45),
-          0 4px 24px rgba(99, 102, 241, 0.62);
-      }
-      .map-card.biome-starlight .btn-race .btn-race-fx {
-        background-image:
-          radial-gradient(circle 1.2px at 15% 28%, #e0f2fe, transparent),
-          radial-gradient(circle 1.5px at 45% 74%, #a5b4fc, transparent),
-          radial-gradient(circle 1.3px at 78% 35%, #ffffff, transparent);
-        background-size: 76px 42px;
-      }
-      .map-card.biome-starlight .btn-race::after {
-        width: 55%;
+      .map-card.biome-glacier .btn-fx-glacier-sheen {
+        width: 48%;
         background: linear-gradient(
           90deg,
           transparent 0%,
-          rgba(56, 189, 248, 0.35) 35%,
-          rgba(224, 242, 254, 0.85) 55%,
-          rgba(129, 140, 248, 0.4) 75%,
+          rgba(224, 248, 255, 0.72) 50%,
           transparent 100%
         );
+        opacity: 0;
       }
-      .map-card.biome-starlight .btn-race:hover:not(:disabled) .btn-race-fx {
-        opacity: 0.9;
+
+      .map-card.biome-glacier .ice-icicles {
+        fill: rgba(224, 248, 255, 0.88);
+        transform-box: fill-box;
+        transform-origin: top center;
+        transform: scaleY(0.18);
+        opacity: 0.25;
+        transition: transform 0.34s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.28s ease;
       }
-      .map-card.biome-starlight .btn-race:hover:not(:disabled)::after {
+
+      .map-card.biome-glacier .ice-crack-path {
+        stroke: rgba(224, 248, 255, 0.92);
+        stroke-width: 1.35;
+        stroke-dasharray: 96;
+        stroke-dashoffset: 96;
+        transition: stroke-dashoffset 0.38s cubic-bezier(0.16, 1, 0.3, 1);
+      }
+
+      .map-card.biome-glacier .ice-ferns {
+        stroke: rgba(224, 248, 255, 0.85);
+        stroke-width: 1.15;
+        opacity: 0.12;
+        transition: opacity 0.32s ease;
+      }
+
+      .map-card.biome-glacier .btn-race:hover:not(:disabled) {
+        background: linear-gradient(150deg, #1b6b98 0%, #4ec3f7 52%, #0c4d78 100%);
+        border-color: rgba(240, 249, 255, 0.96);
+        box-shadow:
+          inset 0 0 18px rgba(224, 248, 255, 0.92),
+          inset 0 2px 0 rgba(255, 255, 255, 0.95),
+          0 0 24px rgba(125, 211, 252, 0.72);
+        animation: raceFreezeSnap 0.24s ease-out 1;
+        transform: translateY(-1px);
+      }
+
+      .map-card.biome-glacier .btn-race:hover:not(:disabled) .ice-icicles {
+        transform: scaleY(1);
+        opacity: 0.92;
+      }
+
+      .map-card.biome-glacier .btn-race:hover:not(:disabled) .ice-crack-path {
+        stroke-dashoffset: 0;
+      }
+
+      .map-card.biome-glacier .btn-race:hover:not(:disabled) .ice-ferns {
+        opacity: 0.92;
+      }
+
+      .map-card.biome-glacier .btn-race:hover:not(:disabled) .btn-fx-glacier-sheen {
         opacity: 1;
-        animation: raceFxWarp 0.85s cubic-bezier(0.2, 0.8, 0.3, 1) infinite;
+        animation: raceIceSheen 1.25s ease-in-out infinite;
       }
+
+      .map-card.biome-glacier .btn-race:hover:not(:disabled) .btn-race-label,
+      .map-card.biome-glacier .btn-race:hover:not(:disabled) .btn-race-arrow {
+        color: #f0f9ff;
+        text-shadow:
+          0 1px 4px rgba(3, 24, 46, 0.95),
+          0 0 12px rgba(186, 230, 253, 0.9);
+      }
+
+      /* =====================================================================
+       * 3. DESERT — Moving Wind-Rippled Sandstone & Blazing Sandstorm Gust
+       * ===================================================================== */
+      .map-card.biome-desert .btn-race {
+        background: #5c280c;
+        border-color: rgba(251, 191, 36, 0.56);
+        box-shadow:
+          inset 0 1px 0 rgba(254, 243, 199, 0.35),
+          0 4px 14px rgba(180, 83, 9, 0.32);
+      }
+
+      .map-card.biome-desert .btn-fx-desert-sand {
+        background-image: var(--race-tex-desert, linear-gradient(135deg, #b45309, #f59e0b));
+        background-size: 240px 100%;
+        background-repeat: repeat-x;
+        filter: brightness(0.92);
+        animation: raceScrollX 10s linear infinite;
+        transition: filter 0.22s ease;
+      }
+
+      .map-card.biome-desert .btn-fx-desert-gust {
+        width: 65%;
+        background: linear-gradient(
+          90deg,
+          transparent 0%,
+          rgba(254, 243, 199, 0.45) 48%,
+          rgba(253, 230, 138, 0.2) 72%,
+          transparent 100%
+        );
+        opacity: 0;
+      }
+
+      .map-card.biome-desert .btn-race:hover:not(:disabled) {
+        transform: translateY(-1px);
+        border-color: rgba(254, 243, 199, 0.9);
+        box-shadow:
+          inset 0 0 14px rgba(254, 240, 138, 0.42),
+          0 0 22px rgba(245, 158, 11, 0.62);
+      }
+
+      .map-card.biome-desert .btn-race:hover:not(:disabled) .btn-fx-desert-sand {
+        filter: brightness(1.12) saturate(1.18);
+        animation-duration: 1.8s;
+      }
+
+      .map-card.biome-desert .btn-race:hover:not(:disabled) .btn-fx-desert-gust {
+        opacity: 1;
+        animation: raceSandGust 0.9s linear infinite;
+      }
+
+      /* =====================================================================
+       * 4. SKYWAY — Racing Cloud Sea + Supersonic Mach Wind-Streaks + Lift
+       * ===================================================================== */
+      .map-card.biome-skyway .btn-race {
+        background: linear-gradient(170deg, #1644a8 0%, #2478d4 58%, #63b5ec 100%);
+        border-color: rgba(186, 230, 253, 0.56);
+        box-shadow:
+          inset 0 1px 0 rgba(254, 243, 199, 0.48),
+          0 4px 14px rgba(37, 99, 235, 0.3);
+      }
+
+      .map-card.biome-skyway .sky-clouds-track path {
+        fill: rgba(255, 250, 238, 0.34);
+        transition: fill 0.25s ease;
+      }
+
+      .map-card.biome-skyway .btn-fx-skyway-wind {
+        background-image:
+          linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.7) 50%, transparent 100%),
+          linear-gradient(90deg, transparent 0%, rgba(254, 240, 138, 0.55) 50%, transparent 100%);
+        background-size: 92px 2px, 128px 1.5px;
+        background-repeat: repeat-x;
+        background-position: 0 24%, 44px 66%;
+        opacity: 0;
+        transition: opacity 0.22s ease;
+      }
+
+      .map-card.biome-skyway .btn-race:hover:not(:disabled) {
+        transform: translateY(-2.5px);
+        border-color: rgba(254, 243, 199, 0.92);
+        box-shadow:
+          inset -10px 0 18px rgba(254, 240, 138, 0.42),
+          0 8px 24px rgba(56, 189, 248, 0.58);
+      }
+
+      .map-card.biome-skyway .btn-race:hover:not(:disabled) .sky-clouds-track path {
+        fill: rgba(255, 251, 240, 0.62);
+      }
+
+      .map-card.biome-skyway .btn-race:hover:not(:disabled) .sky-clouds-track {
+        animation: raceCloudScroll 1.2s linear infinite;
+      }
+
+      .map-card.biome-skyway .btn-race:hover:not(:disabled) .btn-fx-skyway-wind {
+        opacity: 1;
+        animation: raceScrollX 0.55s linear infinite;
+      }
+
+      /* =====================================================================
+       * 5. DESERT GEODE — Growing Glowing Amethyst & Teal Crystal Clusters
+       * ===================================================================== */
+      .map-card.biome-desert_geode .btn-race {
+        background: linear-gradient(135deg, #3b1366 0%, #6d28d9 52%, #4a1d6e 100%);
+        border-color: rgba(216, 180, 254, 0.56);
+        box-shadow:
+          inset 0 0 12px rgba(168, 85, 247, 0.34),
+          0 4px 14px rgba(109, 40, 217, 0.36);
+      }
+
+      .map-card.biome-desert_geode .geode-cluster-left {
+        transform-origin: left bottom;
+        transform: scale(0.74);
+        opacity: 0.72;
+        transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s ease, filter 0.25s ease;
+      }
+
+      .map-card.biome-desert_geode .geode-cluster-right {
+        transform-origin: right bottom;
+        transform: scale(0.74);
+        opacity: 0.72;
+        transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s ease, filter 0.25s ease;
+      }
+
+      .map-card.biome-desert_geode .crys-amethyst { fill: #c084fc; }
+      .map-card.biome-desert_geode .crys-highlight { fill: rgba(245, 208, 254, 0.55); }
+      .map-card.biome-desert_geode .crys-teal { fill: #2dd4bf; }
+
+      .map-card.biome-desert_geode .geode-sparkles .sparkle {
+        fill: #f5d0fe;
+        opacity: 0;
+        transform-box: fill-box;
+        transform-origin: center;
+      }
+
+      .map-card.biome-desert_geode .btn-fx-geode-prism {
+        width: 46%;
+        background: linear-gradient(
+          90deg,
+          transparent 0%,
+          rgba(233, 213, 255, 0.55) 38%,
+          rgba(94, 234, 212, 0.62) 66%,
+          transparent 100%
+        );
+        opacity: 0;
+      }
+
+      .map-card.biome-desert_geode .btn-race:hover:not(:disabled) {
+        transform: translateY(-1px);
+        border-color: rgba(245, 208, 254, 0.92);
+        box-shadow:
+          inset 0 0 16px rgba(94, 234, 212, 0.45),
+          0 0 24px rgba(192, 132, 252, 0.68);
+      }
+
+      .map-card.biome-desert_geode .btn-race:hover:not(:disabled) .geode-cluster-left,
+      .map-card.biome-desert_geode .btn-race:hover:not(:disabled) .geode-cluster-right {
+        transform: scale(1.06);
+        opacity: 1;
+        filter: drop-shadow(0 0 6px rgba(216, 180, 254, 0.85));
+      }
+
+      .map-card.biome-desert_geode .btn-race:hover:not(:disabled) .geode-sparkles .sparkle {
+        animation: raceSparkleTwinkle 0.9s ease-in-out infinite;
+      }
+      .map-card.biome-desert_geode .geode-sparkles .s2 { animation-delay: 0.3s; }
+      .map-card.biome-desert_geode .geode-sparkles .s3 { animation-delay: 0.58s; }
+
+      .map-card.biome-desert_geode .btn-race:hover:not(:disabled) .btn-fx-geode-prism {
+        opacity: 1;
+        animation: raceGeodeSweep 1.15s ease-in-out infinite;
+      }
+
+      /* =====================================================================
+       * 6. BADLANDS — Churning Toxic Acid Veins + Rising Caustic Bubbles
+       * ===================================================================== */
+      .map-card.biome-badlands .btn-race {
+        background: #1a2410;
+        border-color: rgba(163, 230, 53, 0.54);
+        box-shadow:
+          inset 0 0 12px rgba(132, 204, 22, 0.28),
+          0 4px 14px rgba(77, 124, 15, 0.32);
+      }
+
+      .map-card.biome-badlands .btn-fx-badlands-acid {
+        background-image: var(--race-tex-badlands, linear-gradient(135deg, #3f6212, #84cc16));
+        background-size: 240px 100%;
+        background-repeat: repeat-x;
+        filter: brightness(0.86);
+        animation: raceScrollXReverse 8s linear infinite;
+        transition: filter 0.24s ease;
+      }
+
+      .map-card.biome-badlands .acid-bubbles .bubble {
+        fill: rgba(217, 249, 157, 0.45);
+        stroke: #ecfccb;
+        stroke-width: 1;
+        opacity: 0;
+      }
+
+      .map-card.biome-badlands .btn-race:hover:not(:disabled) {
+        transform: translateY(-1px);
+        border-color: rgba(217, 249, 157, 0.94);
+        box-shadow:
+          inset 0 -10px 18px rgba(190, 242, 100, 0.52),
+          0 0 22px rgba(132, 204, 22, 0.68);
+      }
+
+      .map-card.biome-badlands .btn-race:hover:not(:disabled) .btn-fx-badlands-acid {
+        filter: brightness(1.16) saturate(1.28);
+        animation-duration: 2.3s;
+      }
+
+      .map-card.biome-badlands .btn-race:hover:not(:disabled) .acid-bubbles .bubble {
+        animation: raceAcidBubble 1.15s ease-in infinite;
+      }
+      .map-card.biome-badlands .acid-bubbles .b1 { animation-delay: 0s; }
+      .map-card.biome-badlands .acid-bubbles .b2 { animation-delay: 0.26s; }
+      .map-card.biome-badlands .acid-bubbles .b3 { animation-delay: 0.52s; }
+      .map-card.biome-badlands .acid-bubbles .b4 { animation-delay: 0.16s; }
+      .map-card.biome-badlands .acid-bubbles .b5 { animation-delay: 0.72s; }
+
+      /* =====================================================================
+       * 7. STARLIGHT — Glowing Ion Conduit Rails + Hyperspace Warp Jump Streaks
+       * ===================================================================== */
+      .map-card.biome-starlight .btn-race {
+        background: radial-gradient(ellipse 110% 140% at 50% 50%, #272469 0%, #0d102c 76%, #06081a 100%);
+        border-color: rgba(129, 140, 248, 0.65);
+        box-shadow:
+          inset 0 2px 0 rgba(56, 189, 248, 0.55),
+          inset 0 -2px 0 rgba(129, 140, 248, 0.55),
+          0 4px 16px rgba(67, 56, 202, 0.42);
+      }
+
+      .map-card.biome-starlight .btn-fx-starlight-rails {
+        background-image:
+          radial-gradient(circle 1.1px at 14% 30%, #ffffff, transparent),
+          radial-gradient(circle 1.3px at 38% 72%, #7dd3fc, transparent),
+          radial-gradient(circle 1.1px at 66% 24%, #c7d2fe, transparent),
+          radial-gradient(circle 1.4px at 86% 64%, #ffffff, transparent);
+        background-size: 96px 44px;
+        opacity: 0.85;
+      }
+
+      .map-card.biome-starlight .warp-streaks .warp-line {
+        stroke: #bae6fd;
+        stroke-width: 1.7;
+        opacity: 0;
+        filter: drop-shadow(0 0 4px #38bdf8);
+      }
+      .map-card.biome-starlight .warp-streaks .w2,
+      .map-card.biome-starlight .warp-streaks .w4 {
+        stroke: #a5b4fc;
+        stroke-width: 1.4;
+      }
+
+      .map-card.biome-starlight .btn-race:hover:not(:disabled) {
+        transform: translateY(-1px);
+        background: radial-gradient(ellipse 120% 150% at 50% 50%, #4338ca 0%, #191c52 72%, #090c26 100%);
+        border-color: rgba(125, 211, 252, 0.96);
+        box-shadow:
+          inset 0 2px 8px rgba(56, 189, 248, 0.85),
+          inset 0 -2px 8px rgba(165, 180, 252, 0.85),
+          0 0 26px rgba(99, 102, 241, 0.78),
+          0 0 14px rgba(56, 189, 248, 0.55);
+      }
+
+      .map-card.biome-starlight .btn-race:hover:not(:disabled) .warp-streaks .warp-line {
+        animation: raceWarpBlast 0.65s cubic-bezier(0.2, 0.8, 0.3, 1) infinite;
+      }
+      .map-card.biome-starlight .warp-streaks .w1 { animation-delay: 0s; }
+      .map-card.biome-starlight .warp-streaks .w2 { animation-delay: 0.14s; }
+      .map-card.biome-starlight .warp-streaks .w3 { animation-delay: 0.32s; }
+      .map-card.biome-starlight .warp-streaks .w4 { animation-delay: 0.46s; }
+      .map-card.biome-starlight .warp-streaks .w5 { animation-delay: 0.24s; }
 
       @media (prefers-reduced-motion: reduce) {
         .map-card-actions .btn-race,
+        .map-card-actions .btn-race *,
         .map-card-actions .btn-race::before,
-        .map-card-actions .btn-race::after,
-        .map-card-actions .btn-race-fx {
+        .map-card-actions .btn-race::after {
           animation: none !important;
         }
       }
