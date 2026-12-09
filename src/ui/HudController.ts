@@ -13,8 +13,14 @@ import {
   TOUCH_SLIDER_TOP_FRAC,
   TOUCH_SLIDER_ZERO_FRAC,
 } from '../core/InputManager';
-import { DIFFICULTY_TIERS, getMapById, MAP_REGISTRY } from '../maps/mapRegistry';
+import {
+  DIFFICULTY_TIERS,
+  getMapById,
+  getMapDisplayName,
+  MAP_REGISTRY,
+} from '../maps/mapRegistry';
 import { DEV_MAP_CARDS } from '../maps/dev/devTestMaps';
+import { BIOME_TILE_META, renderBiomeTileArtSvg } from './BiomeTileArt';
 import {
   getHullPerformanceScale,
   getModificationById,
@@ -130,6 +136,8 @@ export class HudController {
   private readonly wizardMapModPillEl = document.getElementById('wizard-map-mod-pill')!;
   private readonly wizardMapDiffPillEl = document.getElementById('wizard-map-diff-pill')!;
   private readonly wizardMapTitleEl = document.getElementById('wizard-map-title')!;
+  private readonly wizardMapProgressEl = document.getElementById('wizard-map-progress')!;
+  private readonly wizardMapTierTabsEl = document.getElementById('wizard-map-tier-tabs')!;
   private readonly diffWizardGridEl = document.getElementById('difficulty-wizard-grid')!;
   private readonly devmapSectionEl = document.getElementById('devmap-section')!;
   private readonly devmapWizardGridEl = document.getElementById('devmap-wizard-grid')!;
@@ -953,6 +961,7 @@ export class HudController {
       'menu-modal-wizard',
       screen === 'pod' || screen === 'difficulty' || screen === 'map'
     );
+    this.menuModalCardEl.classList.toggle('menu-modal-map', screen === 'map');
     this.menuModalCardEl.classList.toggle('menu-modal-options', screen === 'options');
     this.menuModalCardEl.classList.toggle('menu-modal-updates', screen === 'updates');
     this.menuScreenHomeEl.classList.toggle('hidden', screen !== 'home');
@@ -1171,18 +1180,51 @@ export class HudController {
     this.wizardMapDiffPillEl.textContent = tier.label;
     this.wizardMapDiffPillEl.style.borderColor = tier.color;
     this.wizardMapDiffPillEl.style.color = tier.color;
-    this.wizardMapTitleEl.textContent = `Step 3 — Select ${tier.label} Track (${tierMaps.length})`;
+    this.wizardMapTitleEl.textContent = `Step 3 — ${tier.label} (1–${tierMaps.length})`;
+
+    const earnedStars = tierMaps.reduce((sum, m) => sum + storage.getMapBestStars(m.id), 0);
+    const maxTierStars = tierMaps.length * 3;
+    const completedCount = tierMaps.filter((m) => storage.getMapRecord(m.id).bestTimeMs !== null).length;
+    this.wizardMapProgressEl.innerHTML = `<span class="lb-stars-summary">★ ${earnedStars}<span class="lb-stars-max">/${maxTierStars}</span></span><span>·</span><span>${completedCount}/${tierMaps.length}</span>`;
+
+    // Quick tier switcher tabs (Easy / Medium / Hard / Expert)
+    this.wizardMapTierTabsEl.innerHTML = '';
+    for (const t of DIFFICULTY_TIERS) {
+      const tabBtn = document.createElement('button');
+      tabBtn.type = 'button';
+      tabBtn.role = 'tab';
+      const isActive = t.id === tier.id;
+      tabBtn.className = `map-tier-tab${isActive ? ' active' : ''}`;
+      tabBtn.setAttribute('aria-selected', isActive ? 'true' : 'false');
+      tabBtn.style.setProperty('--tab-color', t.color);
+      tabBtn.textContent = t.label;
+      tabBtn.addEventListener('click', () => {
+        if (this.activeDifficultyFilter === t.id) return;
+        this.activeDifficultyFilter = t.id;
+        if (this.lastStorage) {
+          this.renderFilteredMapGrid(this.lastStorage);
+        }
+      });
+      this.wizardMapTierTabsEl.appendChild(tabBtn);
+    }
 
     const gridEl = document.createElement('div');
     gridEl.className = 'map-grid';
 
-    for (const map of tierMaps) {
+    tierMaps.forEach((map, idx) => {
+      const trackNum = idx + 1;
+      const displayLabel = `${tier.label} ${trackNum}`;
+      const biome = map.biome ?? 'desert';
+      const biomeMeta = BIOME_TILE_META[biome];
       const record = storage.getMapRecord(map.id);
       const bestStars = storage.getMapBestStars(map.id);
       const wr = this.worldRecords[map.id];
 
-      const card = document.createElement('div');
-      card.className = `map-card ${map.playable ? 'selected-playable' : ''}`;
+      const tile = document.createElement('div');
+      tile.className = `map-tile biome-${biome}${bestStars === 3 ? ' is-mastered' : ''}`;
+      tile.style.setProperty('--tier-color', tier.color);
+      tile.dataset.biome = biome;
+      tile.title = `${displayLabel} • ${biomeMeta.label}`;
 
       const starsHtml = this.renderMasteryStarsHtml(bestStars);
       const pbText = record.bestTimeMs !== null ? formatTimeMs(record.bestTimeMs) : '--:--.---';
@@ -1190,62 +1232,79 @@ export class HudController {
       const laps = map.laps ?? 1;
       const isMarathon = (map.medalsMs?.gold ?? 0) >= 180000;
 
-      const badges: string[] = [
-        `<span class="map-pill" style="border-color: ${tier.color}; color: ${tier.color};">${tier.label}</span>`,
-      ];
+      const flags: string[] = [];
       if (map.isLoop || laps > 1) {
-        badges.push(`<span class="map-pill map-pill-loop">${laps}-Lap Loop</span>`);
+        flags.push(`<span class="map-flag-pill map-flag-loop" title="${laps}-Lap Loop">↻ ${laps}L</span>`);
       }
       if (isMarathon) {
-        badges.push(`<span class="map-pill map-pill-marathon">3+ Min Epic</span>`);
+        flags.push(`<span class="map-flag-pill map-flag-marathon" title="3+ Min Epic">3m+</span>`);
       }
 
       const wrHtml = wr
-        ? `<div class="map-wr-row"><span>🥇 #1: <strong>${this.escapeHtml(wr.displayName)}</strong></span><span><strong>${formatTimeMs(wr.bestTimeMs)}</strong></span></div>`
+        ? `<div class="map-tile-wr" title="#1 ${this.escapeHtml(wr.displayName)} — ${formatTimeMs(wr.bestTimeMs)}"><span class="map-tile-wr-pilot">🥇 ${this.escapeHtml(wr.displayName)}</span><strong>${formatTimeMs(wr.bestTimeMs)}</strong></div>`
         : '';
 
-      let statusHtml = '';
-      if (!map.playable) {
-        statusHtml = `<button class="btn btn-secondary" disabled>Coming Soon</button>`;
-      } else {
-        statusHtml = `<button class="btn btn-primary" data-map-id="${map.id}">Launch Time Trial</button>`;
-      }
+      const playBtnHtml = map.playable
+        ? `<button type="button" class="btn map-tile-play-btn" data-map-id="${map.id}" aria-label="Launch ${this.escapeHtml(displayLabel)}">▶ Race</button>`
+        : `<button type="button" class="btn btn-secondary map-tile-play-btn" disabled>Soon</button>`;
 
-      card.innerHTML = `
-        <div>
-          <div class="map-badges-row">${badges.join('')}</div>
-          <div class="map-title-tag">${map.subtitle}</div>
-          <h3>${map.name}</h3>
-          <p>${map.description}</p>
+      const artSvg = renderBiomeTileArtSvg(biome, `${tier.id}-${trackNum}`, trackNum);
+
+      tile.innerHTML = `
+        <div class="map-tile-art">${artSvg}</div>
+        <div class="map-tile-top">
+          <span class="map-biome-badge">${biomeMeta.iconSvg}<span>${biomeMeta.label}</span></span>
+          ${flags.length > 0 ? `<div class="map-tile-flags">${flags.join('')}</div>` : ''}
         </div>
-        <div>
-          <div class="map-stats">
-            <span>★★★: <strong>${threeStarText}</strong></span>
-            <span>Best: <strong>${pbText}</strong></span>
-            <span>Mastery: ${starsHtml}</span>
+        <div class="map-tile-hero">
+          <div class="map-tile-id">
+            <span class="map-tile-tier">${tier.label}</span>
+            <span class="map-tile-num">${trackNum}</span>
           </div>
-          ${wrHtml}
-          <div class="map-card-actions">
-            ${statusHtml}
-            <button type="button" class="btn btn-secondary btn-map-lb" data-lb-map-id="${map.id}" title="View Track Rankings">🏆</button>
+          <div class="map-tile-stars">${starsHtml}</div>
+        </div>
+        <div class="map-tile-bottom">
+          <div class="map-tile-telemetry">
+            <div class="map-tile-times">
+              <div class="map-tile-time-col">
+                <span class="map-tile-time-lbl">Best</span>
+                <strong>${pbText}</strong>
+              </div>
+              <div class="map-tile-time-col align-right">
+                <span class="map-tile-time-lbl">★★★</span>
+                <strong>${threeStarText}</strong>
+              </div>
+            </div>
+            ${wrHtml}
+          </div>
+          <div class="map-tile-actions">
+            ${playBtnHtml}
+            <button type="button" class="btn map-tile-lb-btn" data-lb-map-id="${map.id}" title="${this.escapeHtml(displayLabel)} Rankings" aria-label="${this.escapeHtml(displayLabel)} Rankings">🏆</button>
           </div>
         </div>
       `;
 
-      const playBtn = card.querySelector<HTMLButtonElement>('button[data-map-id]');
+      const playBtn = tile.querySelector<HTMLButtonElement>('button[data-map-id]');
       if (playBtn) {
-        playBtn.addEventListener('click', () => this.actions.onSelectMap(map.id));
+        playBtn.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          this.actions.onSelectMap(map.id);
+        });
       }
-      const lbBtn = card.querySelector<HTMLButtonElement>('button[data-lb-map-id]');
+      const lbBtn = tile.querySelector<HTMLButtonElement>('button[data-lb-map-id]');
       if (lbBtn) {
-        lbBtn.addEventListener('click', () => {
+        lbBtn.addEventListener('click', (ev) => {
+          ev.stopPropagation();
           this.lbReturnScreen = 'map';
           this.actions.onOpenLeaderboards(map.id);
         });
       }
+      if (map.playable) {
+        tile.addEventListener('click', () => this.actions.onSelectMap(map.id));
+      }
 
-      gridEl.appendChild(card);
-    }
+      gridEl.appendChild(tile);
+    });
 
     this.mapGridEl.appendChild(gridEl);
   }
@@ -1469,7 +1528,7 @@ export class HudController {
     for (const m of maps) {
       const opt = document.createElement('option');
       opt.value = m.id;
-      opt.textContent = m.name;
+      opt.textContent = getMapDisplayName(m);
       this.lbMapSelectEl.appendChild(opt);
     }
   }

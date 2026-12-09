@@ -165,3 +165,33 @@ export const MAP_REGISTRY: MapDefinition[] = [
 export function getMapById(id: string): MapDefinition {
   return MAP_REGISTRY.find((m) => m.id === id) ?? MAP1_DUSTVEIL;
 }
+
+/**
+ * Returns the 1-based track index (1..15) of a map within its difficulty tier.
+ * Falls back to 1 if the map is not in the playable registry.
+ */
+export function getMapTierNumber(mapId: string): number {
+  const target = MAP_REGISTRY.find((m) => m.id === mapId);
+  if (!target) return 1;
+  const diff = target.difficulty ?? 'easy';
+  let idx = 0;
+  for (const m of MAP_REGISTRY) {
+    if ((m.difficulty ?? 'easy') === diff) {
+      idx += 1;
+      if (m.id === mapId) return idx;
+    }
+  }
+  return 1;
+}
+
+/**
+ * Returns the localized-friendly numbered display label for a map,
+ * e.g. "Easy 8" or "Expert 13".
+ */
+export function getMapDisplayName(map: MapDefinition): string {
+  const diff = map.difficulty ?? 'easy';
+  const tier = DIFFICULTY_TIERS.find((t) => t.id === diff);
+  const tierLabel = tier ? tier.label : diff.charAt(0).toUpperCase() + diff.slice(1);
+  const num = getMapTierNumber(map.id);
+  return `${tierLabel} ${num}`;
+}

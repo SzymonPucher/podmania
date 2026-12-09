@@ -5,7 +5,7 @@ import {
   type Firestore,
 } from 'firebase/firestore';
 import { getFirebaseDb, isFirebaseConfigured } from './FirebaseClient';
-import { MAP_REGISTRY } from '../maps/mapRegistry';
+import { getMapDisplayName, MAP_REGISTRY } from '../maps/mapRegistry';
 import {
   computeMasteryStars,
   computeScore,
@@ -555,7 +555,7 @@ export class LeaderboardService {
         const rec = item.tracksByMap.get(m.id);
         return {
           mapId: m.id,
-          mapName: m.name,
+          mapName: getMapDisplayName(m),
           difficulty: m.difficulty ?? 'easy',
           rank: rec ? rec.rank : null,
           bestTimeMs: rec ? rec.bestTimeMs : null,
