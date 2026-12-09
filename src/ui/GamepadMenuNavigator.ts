@@ -390,7 +390,6 @@ export class GamepadMenuNavigator {
           id: 'menu-map',
           elId: 'menu-screen-map',
           defaultSelector: 'button[data-map-id], #btn-map-back',
-          hasTabs: true,
         },
         {
           id: 'menu-leaderboard',
@@ -658,21 +657,6 @@ export class GamepadMenuNavigator {
       const nextTab = tabs[(curIdx + delta + tabs.length) % tabs.length];
       nextTab.click();
       this.setFocus(nextTab);
-      return;
-    }
-
-    if (context.id === 'menu-map') {
-      const tabs = Array.from(
-        document.querySelectorAll<HTMLButtonElement>('#wizard-map-tier-tabs .map-tier-tab')
-      );
-      if (tabs.length <= 1) return;
-      const curIdx = Math.max(
-        0,
-        tabs.findIndex((t) => t.classList.contains('active'))
-      );
-      const nextTab = tabs[(curIdx + delta + tabs.length) % tabs.length];
-      nextTab.click();
-      this.focusDefaultInContext(context);
       return;
     }
 

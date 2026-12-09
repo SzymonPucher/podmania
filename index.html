@@ -736,10 +736,6 @@
         text-align: left;
       }
 
-      #menu-modal-card.menu-modal-map {
-        max-width: 1180px;
-      }
-
       @media (hover: hover) and (pointer: fine) and (min-width: 769px) and (min-height: 541px) {
         #menu-modal-card.menu-modal-wizard {
           align-self: flex-start;
@@ -1749,483 +1745,253 @@
         color: #fef08a;
       }
 
-      /* Step 3 Re-imagined Biome Map Selector */
-      .map-selector-toolbar {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        gap: 12px;
-        flex-wrap: wrap;
-        margin-bottom: 14px;
-      }
-
-      .map-selector-heading {
-        display: flex;
-        align-items: center;
-        gap: 10px;
-        flex-wrap: wrap;
-      }
-
-      .map-tier-progress {
-        display: inline-flex;
-        align-items: center;
-        gap: 8px;
-        font-size: 11.5px;
-        font-weight: 700;
-        color: var(--text-muted);
-        padding: 3px 10px;
-        border-radius: 999px;
-        background: rgba(255, 255, 255, 0.05);
-        border: 1px solid rgba(255, 255, 255, 0.12);
-        font-variant-numeric: tabular-nums;
-      }
-
-      .map-tier-tabs {
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        flex-wrap: wrap;
-      }
-
-      .map-tier-tab {
-        cursor: pointer;
-        border-radius: 999px;
-        padding: 5px 12px;
-        font-size: 11.5px;
-        font-weight: 800;
-        letter-spacing: 0.07em;
-        text-transform: uppercase;
-        background: rgba(255, 255, 255, 0.05);
-        border: 1px solid rgba(255, 255, 255, 0.14);
-        color: var(--text-muted);
-        transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease, transform 0.08s ease;
-      }
-
-      .map-tier-tab:hover {
-        color: var(--text-main);
-        border-color: var(--tab-color, rgba(255, 255, 255, 0.35));
-        background: rgba(255, 255, 255, 0.09);
-      }
-
-      .map-tier-tab.active {
-        color: #fff;
-        border-color: var(--tab-color, var(--accent-amber));
-        background: color-mix(in srgb, var(--tab-color, #f59e0b) 24%, rgba(15, 23, 42, 0.85));
-        box-shadow: 0 0 14px color-mix(in srgb, var(--tab-color, #f59e0b) 32%, transparent);
-      }
-
       .map-grid {
         display: grid;
-        grid-template-columns: repeat(5, minmax(0, 1fr));
-        gap: 11px;
-        margin-bottom: 4px;
+        grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+        gap: 16px;
+        margin-bottom: 20px;
       }
 
-      @media (max-width: 1020px) {
-        .map-grid {
-          grid-template-columns: repeat(3, minmax(0, 1fr));
-        }
-      }
-
-      @media (max-width: 640px) {
-        .map-grid {
-          grid-template-columns: repeat(2, minmax(0, 1fr));
-          gap: 10px;
-        }
-      }
-
-      .map-tile {
+      .map-card {
         position: relative;
         overflow: hidden;
         isolation: isolate;
-        border-radius: 14px;
-        padding: 9px 11px 9px;
-        min-height: 164px;
+        background-color: rgba(13, 19, 30, 0.92);
+        background-size: cover;
+        background-position: center;
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        border-radius: 12px;
+        padding: 16px;
         display: flex;
         flex-direction: column;
         justify-content: space-between;
-        gap: 7px;
-        cursor: pointer;
-        border: 1px solid rgba(255, 255, 255, 0.18);
-        background: rgba(15, 23, 42, 0.92);
-        transition: transform 0.14s ease, border-color 0.16s ease, box-shadow 0.18s ease, filter 0.15s ease;
+        gap: 12px;
+        transition: transform 0.14s ease, border-color 0.16s ease, box-shadow 0.18s ease;
       }
 
-      .map-tile::after {
+      .map-card::before {
         content: '';
         position: absolute;
         inset: 0;
         z-index: 0;
         pointer-events: none;
         background: linear-gradient(
-          180deg,
-          rgba(7, 11, 18, 0.18) 0%,
-          rgba(7, 11, 18, 0.14) 38%,
-          rgba(7, 11, 18, 0.62) 100%
+          165deg,
+          rgba(7, 11, 18, 0.56) 0%,
+          rgba(7, 11, 18, 0.42) 44%,
+          rgba(7, 11, 18, 0.78) 100%
         );
       }
 
-      .map-tile:hover {
-        transform: translateY(-3px);
-        border-color: var(--biome-accent, rgba(255, 255, 255, 0.55));
+      .map-card > * {
+        position: relative;
+        z-index: 1;
+      }
+
+      .map-card.selected-playable {
+        border-color: rgba(245, 158, 11, 0.65);
+      }
+
+      .map-card:hover {
+        transform: translateY(-2px);
+      }
+
+      /* Elemental Biome Card Accents & Borders */
+      .map-card.biome-glacier {
+        border-color: rgba(125, 211, 252, 0.58);
         box-shadow:
+          inset 0 1px 0 rgba(224, 247, 255, 0.52),
+          inset 0 0 28px rgba(56, 189, 248, 0.14),
+          0 8px 22px rgba(0, 0, 0, 0.36);
+      }
+      .map-card.biome-glacier::before {
+        background: linear-gradient(
+          165deg,
+          rgba(6, 22, 38, 0.5) 0%,
+          rgba(6, 20, 36, 0.36) 44%,
+          rgba(5, 16, 28, 0.76) 100%
+        );
+      }
+      .map-card.biome-glacier:hover {
+        border-color: rgba(186, 230, 253, 0.85);
+        box-shadow:
+          inset 0 1px 0 rgba(224, 247, 255, 0.65),
+          0 12px 28px rgba(0, 0, 0, 0.45),
+          0 0 22px rgba(56, 189, 248, 0.28);
+      }
+
+      .map-card.biome-volcanic {
+        border-color: rgba(255, 107, 43, 0.62);
+        box-shadow:
+          inset 0 -16px 28px rgba(255, 69, 0, 0.24),
+          inset 0 1px 0 rgba(251, 146, 60, 0.32),
+          0 8px 22px rgba(0, 0, 0, 0.42);
+      }
+      .map-card.biome-volcanic::before {
+        background: linear-gradient(
+          165deg,
+          rgba(14, 6, 8, 0.54) 0%,
+          rgba(16, 6, 8, 0.34) 44%,
+          rgba(14, 5, 6, 0.76) 100%
+        );
+      }
+      .map-card.biome-volcanic:hover {
+        border-color: rgba(251, 146, 60, 0.88);
+        box-shadow:
+          inset 0 -18px 30px rgba(255, 69, 0, 0.32),
           0 12px 28px rgba(0, 0, 0, 0.5),
-          0 0 22px color-mix(in srgb, var(--biome-accent, #38bdf8) 32%, transparent);
+          0 0 24px rgba(249, 115, 22, 0.32);
       }
 
-      .map-tile.is-mastered {
-        border-color: rgba(251, 191, 36, 0.72);
-      }
-
-      .map-tile-art {
-        position: absolute;
-        inset: 0;
-        z-index: 0;
-        pointer-events: none;
-        overflow: hidden;
-      }
-
-      .map-tile-art-svg {
-        width: 100%;
-        height: 100%;
-        display: block;
-      }
-
-      /* Biome Themes */
-      .map-tile.biome-glacier {
-        --biome-accent: #7dd3fc;
-        --biome-badge-bg: rgba(12, 74, 110, 0.72);
-        --biome-badge-border: rgba(186, 230, 253, 0.45);
-        --biome-btn-bg: linear-gradient(135deg, #0ea5e9, #0284c7);
-        background: linear-gradient(155deg, #104266 0%, #0c2b48 54%, #081c30 100%);
-        border-color: rgba(125, 211, 252, 0.46);
+      .map-card.biome-desert {
+        border-color: rgba(245, 158, 11, 0.56);
         box-shadow:
-          inset 0 1px 0 rgba(224, 247, 255, 0.48),
-          inset 0 -18px 28px rgba(56, 189, 248, 0.14),
-          0 8px 20px rgba(0, 0, 0, 0.34);
+          inset 0 1px 0 rgba(253, 230, 138, 0.4),
+          inset 0 -14px 24px rgba(180, 83, 9, 0.16),
+          0 8px 22px rgba(0, 0, 0, 0.38);
       }
-
-      .map-tile.biome-volcanic {
-        --biome-accent: #fb923c;
-        --biome-badge-bg: rgba(124, 29, 18, 0.78);
-        --biome-badge-border: rgba(251, 146, 60, 0.5);
-        --biome-btn-bg: linear-gradient(135deg, #f97316, #dc2626);
-        background: linear-gradient(158deg, #271014 0%, #1c0c0f 56%, #3e140e 100%);
-        border-color: rgba(255, 107, 43, 0.48);
+      .map-card.biome-desert::before {
+        background: linear-gradient(
+          165deg,
+          rgba(26, 12, 5, 0.54) 0%,
+          rgba(26, 12, 5, 0.38) 44%,
+          rgba(18, 8, 4, 0.78) 100%
+        );
+      }
+      .map-card.biome-desert:hover {
+        border-color: rgba(251, 191, 36, 0.84);
         box-shadow:
-          inset 0 -18px 28px rgba(255, 69, 0, 0.26),
-          inset 0 1px 0 rgba(251, 146, 60, 0.24),
-          0 8px 20px rgba(0, 0, 0, 0.42);
+          0 12px 28px rgba(0, 0, 0, 0.46),
+          0 0 22px rgba(245, 158, 11, 0.26);
       }
 
-      .map-tile.biome-desert {
-        --biome-accent: #fbbf24;
-        --biome-badge-bg: rgba(120, 53, 15, 0.72);
-        --biome-badge-border: rgba(251, 191, 36, 0.45);
-        --biome-btn-bg: linear-gradient(135deg, #f59e0b, #d97706);
-        background: linear-gradient(155deg, #643318 0%, #422010 56%, #28130a 100%);
-        border-color: rgba(245, 158, 11, 0.45);
+      .map-card.biome-skyway {
+        border-color: rgba(147, 197, 253, 0.56);
         box-shadow:
-          inset 0 1px 0 rgba(253, 230, 138, 0.36),
-          inset 0 -14px 22px rgba(180, 83, 9, 0.2),
-          0 8px 20px rgba(0, 0, 0, 0.36);
+          inset 0 1px 0 rgba(254, 243, 199, 0.44),
+          inset 0 -14px 24px rgba(96, 165, 250, 0.16),
+          0 8px 22px rgba(0, 0, 0, 0.34);
       }
-
-      .map-tile.biome-desert_geode {
-        --biome-accent: #d8b4fe;
-        --biome-badge-bg: rgba(76, 29, 149, 0.74);
-        --biome-badge-border: rgba(216, 180, 254, 0.48);
-        --biome-btn-bg: linear-gradient(135deg, #a855f7, #7c3aed);
-        background: linear-gradient(155deg, #3c195c 0%, #271242 54%, #45211e 100%);
-        border-color: rgba(192, 132, 252, 0.48);
+      .map-card.biome-skyway::before {
+        background: linear-gradient(
+          165deg,
+          rgba(10, 22, 46, 0.54) 0%,
+          rgba(12, 24, 48, 0.4) 44%,
+          rgba(8, 16, 32, 0.78) 100%
+        );
+      }
+      .map-card.biome-skyway:hover {
+        border-color: rgba(191, 219, 254, 0.86);
         box-shadow:
-          inset 0 1px 0 rgba(233, 213, 255, 0.34),
-          inset 0 -16px 26px rgba(168, 85, 247, 0.22),
-          0 8px 20px rgba(0, 0, 0, 0.38);
+          0 12px 28px rgba(0, 0, 0, 0.44),
+          0 0 22px rgba(96, 165, 250, 0.28);
       }
 
-      .map-tile.biome-skyway {
-        --biome-accent: #93c5fd;
-        --biome-badge-bg: rgba(30, 64, 175, 0.68);
-        --biome-badge-border: rgba(147, 197, 253, 0.48);
-        --biome-btn-bg: linear-gradient(135deg, #3b82f6, #0284c7);
-        background: linear-gradient(155deg, #1b4182 0%, #17315c 56%, #10203a 100%);
-        border-color: rgba(147, 197, 253, 0.46);
+      .map-card.biome-desert_geode {
+        border-color: rgba(192, 132, 252, 0.58);
         box-shadow:
-          inset 0 1px 0 rgba(254, 243, 199, 0.36),
-          inset 0 -14px 24px rgba(96, 165, 250, 0.18),
-          0 8px 20px rgba(0, 0, 0, 0.34);
+          inset 0 1px 0 rgba(233, 213, 255, 0.4),
+          inset 0 -16px 26px rgba(168, 85, 247, 0.2),
+          0 8px 22px rgba(0, 0, 0, 0.4);
       }
-
-      .map-tile.biome-badlands {
-        --biome-accent: #bef264;
-        --biome-badge-bg: rgba(54, 83, 20, 0.78);
-        --biome-badge-border: rgba(163, 230, 53, 0.46);
-        --biome-btn-bg: linear-gradient(135deg, #65a30d, #4d7c0f);
-        background: linear-gradient(155deg, #27341a 0%, #1a2413 58%, #121a0e 100%);
-        border-color: rgba(132, 204, 22, 0.46);
+      .map-card.biome-desert_geode::before {
+        background: linear-gradient(
+          165deg,
+          rgba(18, 8, 30, 0.54) 0%,
+          rgba(20, 10, 34, 0.36) 44%,
+          rgba(14, 7, 24, 0.78) 100%
+        );
+      }
+      .map-card.biome-desert_geode:hover {
+        border-color: rgba(216, 180, 254, 0.86);
         box-shadow:
-          inset 0 -16px 26px rgba(132, 204, 22, 0.2),
-          inset 0 1px 0 rgba(190, 242, 100, 0.26),
-          0 8px 20px rgba(0, 0, 0, 0.38);
+          0 12px 28px rgba(0, 0, 0, 0.48),
+          0 0 22px rgba(192, 132, 252, 0.3);
       }
 
-      .map-tile.biome-starlight {
-        --biome-accent: #a5b4fc;
-        --biome-badge-bg: rgba(49, 46, 129, 0.76);
-        --biome-badge-border: rgba(165, 180, 252, 0.48);
-        --biome-btn-bg: linear-gradient(135deg, #6366f1, #0284c7);
-        background: linear-gradient(155deg, #0f1438 0%, #151a48 55%, #090d22 100%);
-        border-color: rgba(129, 140, 248, 0.5);
+      .map-card.biome-badlands {
+        border-color: rgba(132, 204, 22, 0.54);
         box-shadow:
-          inset 0 1px 0 rgba(199, 210, 254, 0.32),
-          inset 0 -16px 26px rgba(99, 102, 241, 0.22),
-          0 8px 20px rgba(0, 0, 0, 0.42);
+          inset 0 -16px 26px rgba(132, 204, 22, 0.18),
+          inset 0 1px 0 rgba(190, 242, 100, 0.3),
+          0 8px 22px rgba(0, 0, 0, 0.4);
+      }
+      .map-card.biome-badlands::before {
+        background: linear-gradient(
+          165deg,
+          rgba(10, 16, 8, 0.56) 0%,
+          rgba(10, 16, 8, 0.36) 44%,
+          rgba(8, 12, 6, 0.78) 100%
+        );
+      }
+      .map-card.biome-badlands:hover {
+        border-color: rgba(190, 242, 100, 0.82);
+        box-shadow:
+          0 12px 28px rgba(0, 0, 0, 0.48),
+          0 0 22px rgba(132, 204, 22, 0.28);
       }
 
-      /* Subtle atmospheric SVG animations */
-      @keyframes tileLavaBreath {
-        0%, 100% { opacity: 0.84; }
-        50% { opacity: 1; }
+      .map-card.biome-starlight {
+        border-color: rgba(129, 140, 248, 0.58);
+        box-shadow:
+          inset 0 1px 0 rgba(199, 210, 254, 0.36),
+          inset 0 -16px 26px rgba(99, 102, 241, 0.2),
+          0 8px 22px rgba(0, 0, 0, 0.44);
+      }
+      .map-card.biome-starlight::before {
+        background: linear-gradient(
+          165deg,
+          rgba(5, 7, 20, 0.48) 0%,
+          rgba(6, 9, 24, 0.32) 44%,
+          rgba(5, 7, 18, 0.76) 100%
+        );
+      }
+      .map-card.biome-starlight:hover {
+        border-color: rgba(165, 180, 252, 0.88);
+        box-shadow:
+          0 12px 28px rgba(0, 0, 0, 0.52),
+          0 0 24px rgba(129, 140, 248, 0.3);
       }
 
-      @keyframes tileAcidBreath {
-        0%, 100% { opacity: 0.78; }
-        50% { opacity: 1; }
-      }
-
-      @keyframes tileStarTwinkle {
-        0%, 100% { opacity: 0.78; }
-        50% { opacity: 1; }
-      }
-
-      .map-tile .art-lava-pulse {
-        animation: tileLavaBreath 3.2s ease-in-out infinite;
-      }
-
-      .map-tile .art-acid-pulse {
-        animation: tileAcidBreath 3.8s ease-in-out infinite;
-      }
-
-      .map-tile .art-star-twinkle {
-        animation: tileStarTwinkle 4.4s ease-in-out infinite;
-      }
-
-      @media (prefers-reduced-motion: reduce) {
-        .map-tile .art-lava-pulse,
-        .map-tile .art-acid-pulse,
-        .map-tile .art-star-twinkle {
-          animation: none !important;
-        }
-      }
-
-      /* Tile Interior */
-      .map-tile-top {
-        position: relative;
-        z-index: 1;
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        gap: 6px;
-        min-height: 20px;
-      }
-
-      .map-biome-badge {
-        display: inline-flex;
-        align-items: center;
-        gap: 4px;
-        padding: 2px 7px;
-        border-radius: 999px;
-        font-size: 9.5px;
-        font-weight: 800;
-        letter-spacing: 0.07em;
-        text-transform: uppercase;
-        color: #f8fafc;
-        background: var(--biome-badge-bg, rgba(15, 23, 42, 0.72));
-        border: 1px solid var(--biome-badge-border, rgba(255, 255, 255, 0.25));
+      .map-pill-biome {
+        background: rgba(7, 11, 18, 0.55);
+        border-color: rgba(255, 255, 255, 0.26);
+        color: #e2e8f0;
         backdrop-filter: blur(4px);
-        white-space: nowrap;
       }
 
-      .map-biome-badge svg {
-        color: var(--biome-accent, #fff);
-        flex-shrink: 0;
-      }
-
-      .map-tile-flags {
-        display: inline-flex;
-        align-items: center;
-        gap: 4px;
-        flex-shrink: 0;
-      }
-
-      .map-flag-pill {
-        font-size: 9.5px;
-        font-weight: 800;
-        letter-spacing: 0.05em;
-        text-transform: uppercase;
-        padding: 2px 6px;
-        border-radius: 999px;
+      .map-card .map-pill {
+        background: rgba(7, 11, 18, 0.56);
         backdrop-filter: blur(4px);
-        white-space: nowrap;
       }
 
-      .map-flag-loop {
-        background: rgba(14, 116, 144, 0.74);
-        border: 1px solid rgba(125, 211, 252, 0.55);
-        color: #e0f2fe;
+      .map-card .map-title-tag {
+        text-shadow: 0 1px 6px rgba(0, 0, 0, 0.9);
       }
 
-      .map-flag-marathon {
-        background: rgba(161, 98, 7, 0.76);
-        border: 1px solid rgba(251, 191, 36, 0.6);
-        color: #fef08a;
+      .map-card h3 {
+        margin: 0;
+        font-size: 18px;
+        text-shadow: 0 2px 8px rgba(0, 0, 0, 0.88);
       }
 
-      .map-tile-hero {
-        position: relative;
-        z-index: 1;
-        display: flex;
-        align-items: flex-end;
-        justify-content: space-between;
-        gap: 6px;
-        padding: 4px 2px 2px;
+      .map-card p {
+        margin: 4px 0 0;
+        font-size: 13px;
+        color: #d7e2f0;
+        line-height: 1.45;
+        text-shadow: 0 1px 6px rgba(0, 0, 0, 0.92);
       }
 
-      .map-tile-id {
-        display: flex;
-        flex-direction: column;
-        line-height: 1;
-      }
-
-      .map-tile-tier {
-        font-size: 10px;
-        font-weight: 800;
-        letter-spacing: 0.14em;
-        text-transform: uppercase;
-        color: var(--tier-color, var(--accent-amber));
-        text-shadow: 0 1px 6px rgba(0, 0, 0, 0.85);
-        margin-bottom: 2px;
-      }
-
-      .map-tile-num {
-        font-size: 38px;
-        font-weight: 900;
-        letter-spacing: -0.02em;
-        line-height: 0.92;
-        color: #ffffff;
-        font-variant-numeric: tabular-nums;
-        text-shadow:
-          0 2px 12px rgba(0, 0, 0, 0.75),
-          0 0 18px color-mix(in srgb, var(--biome-accent, #38bdf8) 38%, transparent);
-      }
-
-      .map-tile-stars {
-        font-size: 16px;
-        letter-spacing: 1px;
-        filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.75));
-        padding-bottom: 3px;
-      }
-
-      .map-tile-bottom {
-        position: relative;
-        z-index: 1;
-        display: flex;
-        flex-direction: column;
-        gap: 7px;
-      }
-
-      .map-tile-telemetry {
-        background: rgba(6, 10, 18, 0.62);
-        border: 1px solid rgba(255, 255, 255, 0.12);
-        border-radius: 9px;
-        padding: 6px 8px;
-        backdrop-filter: blur(4px);
-        display: flex;
-        flex-direction: column;
-        gap: 3px;
-        font-variant-numeric: tabular-nums;
-      }
-
-      .map-tile-times {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        gap: 6px;
-        font-size: 11px;
-        color: #cbd5e1;
-      }
-
-      .map-tile-times strong {
-        color: #f8fafc;
-        font-weight: 800;
-      }
-
-      .map-tile-time-col {
-        display: flex;
-        flex-direction: column;
-        line-height: 1.2;
-      }
-
-      .map-tile-time-col.align-right {
-        text-align: right;
-      }
-
-      .map-tile-time-lbl {
-        font-size: 9px;
-        font-weight: 700;
-        letter-spacing: 0.08em;
-        text-transform: uppercase;
-        color: #94a3b8;
-      }
-
-      .map-tile-wr {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        gap: 6px;
-        padding-top: 3px;
-        border-top: 1px solid rgba(255, 255, 255, 0.08);
-        font-size: 10.5px;
-        color: var(--accent-gold);
-      }
-
-      .map-tile-wr-pilot {
-        min-width: 0;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-      }
-
-      .map-tile-actions {
-        display: flex;
-        gap: 6px;
-        align-items: center;
-      }
-
-      .map-tile-play-btn {
-        flex: 1;
-        padding: 7px 10px;
-        font-size: 11.5px;
-        border-radius: 8px;
-        background: var(--biome-btn-bg, linear-gradient(135deg, #f59e0b, #ea580c));
-        color: #ffffff;
-        box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35);
-      }
-
-      .map-tile-lb-btn {
-        padding: 7px 9px;
+      .map-stats {
         font-size: 12px;
-        border-radius: 8px;
-        background: rgba(15, 23, 42, 0.72);
-        border: 1px solid rgba(255, 255, 255, 0.22);
-        color: var(--text-main);
-        line-height: 1;
-      }
-
-      .map-tile-lb-btn:hover {
-        background: rgba(30, 41, 59, 0.9);
-        border-color: var(--accent-gold);
+        color: #cbd5e1;
+        font-variant-numeric: tabular-nums;
+        display: flex;
+        justify-content: space-between;
+        border-top: 1px solid rgba(255, 255, 255, 0.14);
+        padding-top: 8px;
+        text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
       }
 
       .btn {
@@ -3965,44 +3731,32 @@
           padding-top: 6px;
           font-size: 11px;
         }
-        .map-selector-toolbar {
-          margin-bottom: 8px;
+        .map-grid {
+          grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+          gap: 10px;
+          margin-bottom: 6px;
+        }
+        .map-card {
+          padding: 10px 12px;
+          gap: 8px;
+        }
+        .map-card h3 {
+          font-size: 14.5px;
+        }
+        .map-card p {
+          font-size: 11.5px;
+          line-height: 1.35;
+        }
+        .map-stats {
+          font-size: 11px;
+        }
+        .map-card-actions {
+          margin-top: 8px;
           gap: 6px;
         }
-        .map-tier-tab {
-          padding: 3px 9px;
-          font-size: 10.5px;
-        }
-        .map-grid {
-          grid-template-columns: repeat(3, minmax(0, 1fr));
-          gap: 8px;
-          margin-bottom: 4px;
-        }
-        .map-tile {
-          min-height: 138px;
-          padding: 8px 9px;
-          gap: 5px;
-          border-radius: 11px;
-        }
-        .map-tile-num {
-          font-size: 28px;
-        }
-        .map-tile-stars {
-          font-size: 13px;
-        }
-        .map-tile-telemetry {
-          padding: 4px 6px;
-        }
-        .map-tile-times {
-          font-size: 10px;
-        }
-        .map-tile-play-btn {
-          padding: 5px 8px;
-          font-size: 10.5px;
-        }
-        .map-tile-lb-btn {
-          padding: 5px 7px;
-          font-size: 11px;
+        .map-card-actions .btn {
+          padding: 7px 10px;
+          font-size: 12px;
         }
         .htp-card {
           width: 100%;
@@ -4574,14 +4328,6 @@
       body.gamepad-nav-active .difficulty-card.gp-focused {
         transform: translateY(-3px);
         border-color: var(--accent-amber);
-      }
-
-      body.gamepad-nav-active .map-tile:has(.gp-focused) {
-        transform: translateY(-3px);
-        border-color: var(--accent-amber);
-        box-shadow:
-          0 0 0 2px rgba(245, 158, 11, 0.45),
-          0 12px 28px rgba(0, 0, 0, 0.52);
       }
 
       body.gamepad-nav-active input.audio-range.gp-focused {
@@ -5602,12 +5348,8 @@
                 <span class="mod-badge-tag" id="wizard-map-diff-pill">Easy</span>
               </div>
             </div>
-            <div class="map-selector-toolbar">
-              <div class="map-selector-heading">
-                <span class="menu-section-title" id="wizard-map-title">Step 3 — Easy (1–15)</span>
-                <span class="map-tier-progress" id="wizard-map-progress"></span>
-              </div>
-              <div class="map-tier-tabs" id="wizard-map-tier-tabs" role="tablist" aria-label="Difficulty tiers"></div>
+            <div class="menu-section-header">
+              <span class="menu-section-title" id="wizard-map-title">Step 3 — Select Track</span>
             </div>
             <div id="map-grid"></div>
           </div>
