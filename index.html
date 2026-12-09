@@ -1207,310 +1207,268 @@
       }
 
       /* =====================================================================
-       * Step 2 — Full-Bleed Cinematic Horizontal Division Strips
+       * Unified Race Setup — Difficulty Tabs & Devmap Cards
        * ===================================================================== */
-      .difficulty-wizard-grid {
-        display: grid;
-        grid-template-columns: 1fr;
-        gap: 12px;
-        margin-bottom: 8px;
+      .race-setup-header {
+        margin-bottom: 12px;
+        padding-bottom: 10px;
       }
 
-      .devmap-section .difficulty-wizard-grid {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
+      .race-setup-title {
+        font-size: 13px;
+        letter-spacing: 0.14em;
+        color: #f8fafc;
+      }
+
+      .race-stars-pill {
+        border-color: rgba(250, 204, 21, 0.45);
+        color: #fde047;
+        background: rgba(250, 204, 21, 0.08);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .setup-tracks-section {
+        display: flex;
+        flex-direction: column;
+      }
+
+      .setup-section-divider {
+        height: 1px;
+        margin: 14px 0;
+        border: 0;
+        background: linear-gradient(
+          90deg,
+          rgba(255, 255, 255, 0.04) 0%,
+          rgba(255, 255, 255, 0.16) 50%,
+          rgba(255, 255, 255, 0.04) 100%
+        );
+      }
+
+      .setup-difficulty-block {
+        display: flex;
+        flex-direction: column;
+      }
+
+      .setup-maps-block {
+        display: flex;
+        flex-direction: column;
+      }
+
+      .diff-tabs-bar {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+        gap: 6px;
+        padding: 5px;
+        border-radius: 12px;
+        background: rgba(7, 11, 20, 0.78);
+        border: 1px solid rgba(255, 255, 255, 0.11);
+      }
+
+      .diff-tab-btn {
+        position: relative;
+        overflow: hidden;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 10px 13px;
+        border-radius: 9px;
+        border: 1px solid transparent;
+        background: transparent;
+        color: #94a3b8;
+        cursor: pointer;
+        text-align: left;
+        font: inherit;
+        transition:
+          background-color 0.16s ease,
+          border-color 0.16s ease,
+          color 0.16s ease,
+          box-shadow 0.2s ease;
+      }
+
+      .diff-tab-btn::after {
+        content: '';
+        position: absolute;
+        left: 10px;
+        right: 10px;
+        bottom: 0;
+        height: 2.5px;
+        border-radius: 999px;
+        background: var(--tier-color, #38bdf8);
+        opacity: 0;
+        transform: scaleX(0.35);
+        transition: opacity 0.18s ease, transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+      }
+
+      .diff-tab-btn:hover {
+        background: rgba(255, 255, 255, 0.05);
+        color: #e2e8f0;
+      }
+
+      .diff-tab-btn.active {
+        background: linear-gradient(
+          180deg,
+          color-mix(in srgb, var(--tier-color, #38bdf8) 17%, rgba(15, 23, 42, 0.92)),
+          rgba(11, 18, 32, 0.96)
+        );
+        border-color: color-mix(in srgb, var(--tier-color, #38bdf8) 56%, rgba(255, 255, 255, 0.12));
+        color: #f8fafc;
+        box-shadow:
+          0 6px 18px rgba(0, 0, 0, 0.35),
+          0 0 18px color-mix(in srgb, var(--tier-color, #38bdf8) 18%, transparent);
+      }
+
+      .diff-tab-btn.active::after {
+        opacity: 1;
+        transform: scaleX(1);
+        box-shadow: 0 0 10px var(--tier-color, #38bdf8);
+      }
+
+      .diff-tab-head {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        min-width: 0;
+      }
+
+      .diff-tab-dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 999px;
+        flex-shrink: 0;
+        background: var(--tier-color, #38bdf8);
+        opacity: 0.6;
+        transition: opacity 0.16s ease, box-shadow 0.16s ease;
+      }
+
+      .diff-tab-btn:hover .diff-tab-dot,
+      .diff-tab-btn.active .diff-tab-dot {
+        opacity: 1;
+        box-shadow: 0 0 9px var(--tier-color, #38bdf8);
+      }
+
+      .diff-tab-label {
+        font-size: 14px;
+        font-weight: 900;
+        letter-spacing: 0.03em;
+      }
+
+      .diff-tab-meta {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        font-size: 11px;
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+
+      .diff-tab-stars {
+        color: #fde047;
+      }
+
+      .diff-tab-btn:not(.active) .diff-tab-stars {
+        opacity: 0.78;
+      }
+
+      .diff-tab-cleared {
+        color: #94a3b8;
+        font-size: 10.5px;
+      }
+
+      .diff-tier-summary {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin: 8px 2px 0;
+        font-size: 12px;
+        color: #94a3b8;
+        line-height: 1.4;
+      }
+
+      .diff-tier-summary::before {
+        content: '';
+        width: 6px;
+        height: 6px;
+        border-radius: 999px;
+        flex-shrink: 0;
+        background: var(--tier-color, #38bdf8);
+        box-shadow: 0 0 8px var(--tier-color, #38bdf8);
       }
 
       @media (max-width: 680px) {
-        .devmap-section .difficulty-wizard-grid {
+        .diff-tabs-bar {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        .diff-tab-btn {
+          padding: 9px 10px;
+        }
+        .diff-tab-cleared {
+          display: none;
+        }
+      }
+
+      .devmap-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px;
+      }
+
+      @media (max-width: 680px) {
+        .devmap-grid {
           grid-template-columns: 1fr;
         }
       }
 
-      .difficulty-card {
-        position: relative;
-        overflow: hidden;
-        min-height: 108px;
-        background: #090f1c;
-        border: 1px solid rgba(255, 255, 255, 0.14);
-        border-left: 4px solid var(--tier-color, #38bdf8);
-        border-radius: 14px;
-        padding: 0;
+      .devmap-card {
         display: flex;
         flex-direction: column;
-        justify-content: center;
-        cursor: pointer;
-        text-align: left;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 16px;
+        border-radius: 13px;
+        background: rgba(11, 18, 32, 0.85);
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        border-left: 3px solid var(--tier-color, #a78bfa);
         color: inherit;
         font: inherit;
-        isolation: isolate;
-        transform: translateZ(0);
-        box-shadow: 0 10px 26px rgba(0, 0, 0, 0.36);
-        transition:
-          border-color 0.18s ease,
-          transform 0.16s cubic-bezier(0.22, 1, 0.36, 1),
-          box-shadow 0.22s ease;
+        text-align: left;
+        cursor: pointer;
+        transition: border-color 0.16s ease, transform 0.14s ease, box-shadow 0.2s ease;
       }
 
-      .difficulty-card:hover {
-        border-color: var(--tier-color, rgba(255, 255, 255, 0.5));
+      .devmap-card:hover {
+        border-color: var(--tier-color, #a78bfa);
         transform: translateY(-2px);
-        box-shadow:
-          0 16px 34px rgba(0, 0, 0, 0.52),
-          0 0 26px color-mix(in srgb, var(--tier-color, #38bdf8) 26%, transparent);
+        box-shadow: 0 12px 26px rgba(0, 0, 0, 0.42);
       }
 
-      /* Devmap cards in ?dev=true keep simple padded layout */
-      .devmap-section .difficulty-card {
-        min-height: 0;
-        padding: 16px;
-        gap: 12px;
-        justify-content: space-between;
-      }
-
-      .diff-strip-bg {
-        position: absolute;
-        inset: 0;
-        z-index: 0;
-        background-size: cover;
-        background-repeat: no-repeat;
-        will-change: transform;
-        backface-visibility: hidden;
-        transition: transform 0.48s cubic-bezier(0.22, 1, 0.36, 1), filter 0.32s ease;
-      }
-
-      .diff-strip-bg::after {
-        content: '';
-        position: absolute;
-        inset: -1px;
-        pointer-events: none;
-        background: linear-gradient(
-          90deg,
-          rgba(7, 11, 20, 0.95) 0%,
-          rgba(7, 11, 20, 0.88) 36%,
-          rgba(7, 11, 20, 0.54) 56%,
-          rgba(7, 11, 20, 0.22) 74%,
-          rgba(7, 11, 20, 0.62) 100%
-        );
-      }
-
-      .difficulty-card:hover .diff-strip-bg {
-        transform: scale(1.045) translateZ(0);
-        filter: brightness(1.09) saturate(1.1);
-      }
-
-      .diff-strip-content {
-        position: relative;
-        z-index: 1;
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 20px;
-        padding: 16px 22px;
-        min-height: 108px;
-      }
-
-      .diff-strip-left {
-        display: flex;
-        align-items: center;
-        gap: 18px;
-        min-width: 0;
-        flex: 1;
-      }
-
-      .diff-strip-num {
-        font-size: 36px;
-        font-weight: 900;
-        line-height: 1;
-        letter-spacing: -0.04em;
-        font-variant-numeric: tabular-nums;
-        color: color-mix(in srgb, var(--tier-color, #38bdf8) 78%, #ffffff);
-        opacity: 0.92;
-        min-width: 46px;
-        text-shadow: 0 2px 16px color-mix(in srgb, var(--tier-color, #38bdf8) 42%, transparent);
-      }
-
-      .diff-strip-copy {
-        min-width: 0;
-        max-width: 520px;
-      }
-
-      .diff-strip-title-line {
-        display: flex;
-        align-items: baseline;
-        gap: 10px;
-        flex-wrap: wrap;
-      }
-
-      .difficulty-card h3 {
-        margin: 0;
-        font-size: 22px;
-        font-weight: 900;
-        letter-spacing: 0.03em;
+      .devmap-card h3 {
+        margin: 8px 0 4px;
+        font-size: 16px;
         color: #f8fafc;
-        text-shadow: 0 2px 10px rgba(0, 0, 0, 0.72);
       }
 
-      .diff-strip-rank {
-        font-size: 10.5px;
-        font-weight: 800;
-        letter-spacing: 0.14em;
-        text-transform: uppercase;
-        color: var(--tier-color, #38bdf8);
-        text-shadow: 0 1px 8px rgba(0, 0, 0, 0.75);
+      .devmap-card p {
+        margin: 0;
+        font-size: 12.5px;
+        color: var(--text-muted);
+        line-height: 1.42;
       }
 
-      .difficulty-card p {
-        margin: 5px 0 0;
-        font-size: 13px;
-        color: #cbd5e1;
-        line-height: 1.44;
-        text-shadow: 0 1px 6px rgba(0, 0, 0, 0.78);
-      }
-
-      .diff-strip-right {
-        display: flex;
-        align-items: center;
-        gap: 14px;
-        flex-shrink: 0;
-        padding: 9px 14px;
-        border-radius: 12px;
-        background: rgba(7, 12, 22, 0.74);
-        border: 1px solid rgba(255, 255, 255, 0.12);
-        backdrop-filter: blur(8px);
-      }
-
-      .diff-ring-wrap {
-        position: relative;
-        width: 46px;
-        height: 46px;
-        flex-shrink: 0;
-        display: grid;
-        place-items: center;
-      }
-
-      .diff-ring-svg {
-        width: 46px;
-        height: 46px;
-        transform: rotate(-90deg);
-      }
-
-      .diff-ring-track {
-        fill: none;
-        stroke: rgba(255, 255, 255, 0.14);
-        stroke-width: 3.5;
-      }
-
-      .diff-ring-fill {
-        fill: none;
-        stroke: var(--tier-color, #38bdf8);
-        stroke-width: 3.5;
-        stroke-linecap: round;
-        filter: drop-shadow(0 0 4px color-mix(in srgb, var(--tier-color, #38bdf8) 55%, transparent));
-        transition: stroke-dashoffset 0.4s ease;
-      }
-
-      .diff-ring-val {
-        position: absolute;
-        font-size: 10.5px;
-        font-weight: 900;
-        color: #fef08a;
-        font-variant-numeric: tabular-nums;
-      }
-
-      .diff-strip-stats {
-        display: flex;
-        flex-direction: column;
-        gap: 2px;
-        font-variant-numeric: tabular-nums;
-        min-width: 90px;
-      }
-
-      .diff-strip-stars-text {
-        font-size: 12px;
-        color: #e2e8f0;
-      }
-
-      .diff-strip-stars-text strong {
-        color: #fde047;
-      }
-
-      .diff-strip-cleared {
-        font-size: 11px;
-        color: #94a3b8;
-        font-weight: 600;
-      }
-
-      .diff-strip-enter {
-        display: inline-flex;
-        align-items: center;
-        gap: 5px;
-        padding: 7px 12px;
-        border-radius: 9px;
-        font-size: 12px;
-        font-weight: 900;
-        letter-spacing: 0.06em;
-        text-transform: uppercase;
-        color: var(--tier-color, #f8fafc);
-        background: color-mix(in srgb, var(--tier-color, #38bdf8) 14%, rgba(15, 23, 42, 0.85));
-        border: 1px solid color-mix(in srgb, var(--tier-color, #38bdf8) 42%, transparent);
-        transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease;
-      }
-
-      .difficulty-card:hover .diff-strip-enter {
-        background: color-mix(in srgb, var(--tier-color, #38bdf8) 28%, rgba(15, 23, 42, 0.85));
-        border-color: var(--tier-color, #38bdf8);
-        color: #ffffff;
-      }
-
-      .diff-cta-arrow {
-        display: inline-block;
-        transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
-      }
-
-      .difficulty-card:hover .diff-cta-arrow {
-        transform: translateX(4px);
-      }
-
-      @media (max-width: 780px) {
-        .diff-strip-content {
-          flex-direction: column;
-          align-items: stretch;
-          gap: 12px;
-          padding: 14px 16px;
-        }
-        .diff-strip-bg::after {
-          background: linear-gradient(
-            180deg,
-            rgba(7, 11, 20, 0.84) 0%,
-            rgba(7, 11, 20, 0.62) 55%,
-            rgba(7, 11, 20, 0.9) 100%
-          );
-        }
-        .diff-strip-num {
-          font-size: 26px;
-          min-width: 34px;
-        }
-        .diff-strip-right {
-          justify-content: space-between;
-        }
-      }
-
-      .difficulty-card-meta {
+      .devmap-card-meta {
         display: flex;
         justify-content: space-between;
         align-items: center;
         gap: 8px;
         border-top: 1px solid rgba(255, 255, 255, 0.09);
-        padding-top: 10px;
+        padding-top: 9px;
         font-size: 12px;
         color: var(--text-muted);
-        font-variant-numeric: tabular-nums;
       }
 
-      .devmap-section {
-        margin-top: 22px;
-        padding-top: 16px;
-        border-top: 1px solid rgba(255, 255, 255, 0.08);
+      .devmap-card-meta strong {
+        color: var(--tier-color, #a78bfa);
       }
 
       .pause-teleport-row {
@@ -1797,152 +1755,45 @@
       }
 
       /* =====================================================================
-       * Step 1 — Live Interactive 3D Podracer Garage Showroom
+       * Unified Race Setup — Compact Top Pod Loadout Tabs & Spec Strip
        * ===================================================================== */
-      .pod-showroom-layout {
-        display: grid;
-        grid-template-columns: minmax(0, 1.32fr) minmax(0, 1fr);
-        gap: 18px;
-        align-items: stretch;
-        margin-bottom: 6px;
+      .setup-pod-block {
+        margin-bottom: 0;
       }
 
-      @media (max-width: 820px) {
-        .pod-showroom-layout {
-          grid-template-columns: 1fr;
-          gap: 14px;
-        }
-      }
-
-      .pod-showroom-stage {
-        position: relative;
-        min-height: 416px;
-        border-radius: 16px;
-        overflow: hidden;
-        background:
-          radial-gradient(
-            ellipse 76% 58% at 50% 62%,
-            color-mix(in srgb, var(--mod-accent, #38bdf8) 18%, transparent),
-            transparent 72%
-          ),
-          radial-gradient(circle at 50% 24%, rgba(30, 41, 59, 0.52), #050912 80%);
-        border: 1px solid rgba(255, 255, 255, 0.13);
-        box-shadow:
-          inset 0 1px 0 rgba(255, 255, 255, 0.08),
-          0 16px 36px rgba(0, 0, 0, 0.45);
-        isolation: isolate;
-      }
-
-      .pod-showroom-canvas {
-        position: absolute;
-        inset: 0;
-        width: 100%;
-        height: 100%;
-        display: block;
-        cursor: grab;
-        touch-action: pan-y;
-      }
-
-      .pod-showroom-canvas:active {
-        cursor: grabbing;
-      }
-
-      .pod-showroom-hud-top {
-        position: absolute;
-        top: 14px;
-        left: 16px;
-        right: 16px;
-        z-index: 2;
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        gap: 10px;
-        pointer-events: none;
-      }
-
-      .pod-showroom-tag {
+      .setup-bar-label {
         font-size: 10px;
-        font-weight: 900;
+        font-weight: 800;
         letter-spacing: 0.13em;
         text-transform: uppercase;
-        padding: 4px 10px;
-        border-radius: 999px;
-        color: var(--mod-accent, var(--accent-amber));
-        background: rgba(7, 11, 20, 0.78);
-        border: 1px solid color-mix(in srgb, var(--mod-accent, #f59e0b) 48%, rgba(255, 255, 255, 0.15));
-        backdrop-filter: blur(6px);
-      }
-
-      .pod-showroom-drag-hint {
-        font-size: 10px;
-        font-weight: 700;
-        letter-spacing: 0.09em;
-        text-transform: uppercase;
-        color: rgba(203, 213, 225, 0.74);
-        padding: 4px 9px;
-        border-radius: 999px;
-        background: rgba(7, 11, 20, 0.56);
-        border: 1px solid rgba(255, 255, 255, 0.09);
-        backdrop-filter: blur(4px);
-      }
-
-      .pod-showroom-hud-bottom {
-        position: absolute;
-        left: 0;
-        right: 0;
-        bottom: 0;
-        z-index: 2;
-        padding: 36px 18px 16px;
-        pointer-events: none;
-        background: linear-gradient(
-          180deg,
-          transparent 0%,
-          rgba(5, 9, 18, 0.74) 44%,
-          rgba(5, 9, 18, 0.96) 100%
-        );
-      }
-
-      .pod-showroom-hud-bottom h3 {
-        margin: 0;
-        font-size: 22px;
-        font-weight: 900;
-        letter-spacing: 0.02em;
-        color: #f8fafc;
-        text-shadow: 0 2px 12px rgba(0, 0, 0, 0.7);
-      }
-
-      .pod-showroom-hud-bottom p {
-        margin: 5px 0 0;
-        font-size: 12.5px;
-        color: #cbd5e1;
-        line-height: 1.45;
-        max-width: 48ch;
-      }
-
-      .pod-showroom-panel {
-        display: flex;
-        flex-direction: column;
-        gap: 12px;
-        min-width: 0;
+        color: #64748b;
+        margin: 0 0 6px 2px;
       }
 
       .mod-grid {
         display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 10px;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 9px;
         margin: 0;
+      }
+
+      @media (max-width: 780px) {
+        .mod-grid {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 8px;
+        }
       }
 
       .mod-card {
         position: relative;
         overflow: hidden;
         background: rgba(13, 20, 35, 0.78);
-        border: 1px solid rgba(255, 255, 255, 0.13);
-        border-radius: 12px;
-        padding: 13px 14px;
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        border-radius: 11px;
+        padding: 10px 12px;
         display: flex;
         flex-direction: column;
-        gap: 6px;
+        gap: 4px;
         cursor: pointer;
         text-align: left;
         color: inherit;
@@ -1955,10 +1806,10 @@
       }
 
       .mod-card:hover {
-        border-color: color-mix(in srgb, var(--mod-accent, #38bdf8) 72%, rgba(255, 255, 255, 0.2));
-        background: color-mix(in srgb, var(--mod-accent, #38bdf8) 9%, rgba(13, 20, 35, 0.9));
-        transform: translateY(-2px);
-        box-shadow: 0 10px 22px rgba(0, 0, 0, 0.38);
+        border-color: color-mix(in srgb, var(--mod-accent, #38bdf8) 70%, rgba(255, 255, 255, 0.2));
+        background: color-mix(in srgb, var(--mod-accent, #38bdf8) 9%, rgba(13, 20, 35, 0.92));
+        transform: translateY(-1px);
+        box-shadow: 0 8px 18px rgba(0, 0, 0, 0.34);
       }
 
       .mod-card.selected {
@@ -1969,82 +1820,99 @@
             color-mix(in srgb, var(--mod-accent, #f59e0b) 20%, transparent),
             transparent 72%
           ),
-          rgba(13, 20, 35, 0.94);
+          rgba(13, 20, 35, 0.95);
         box-shadow:
           0 0 0 1px var(--mod-accent, var(--accent-amber)),
-          0 12px 24px rgba(0, 0, 0, 0.44),
-          0 0 20px color-mix(in srgb, var(--mod-accent, #f59e0b) 22%, transparent);
+          0 8px 20px rgba(0, 0, 0, 0.4),
+          0 0 18px color-mix(in srgb, var(--mod-accent, #f59e0b) 20%, transparent);
       }
 
       .mod-card-top {
         display: flex;
         align-items: center;
-        gap: 7px;
-        min-height: 16px;
+        gap: 6px;
+        min-height: 15px;
       }
 
       .mod-card-dot {
-        width: 8px;
-        height: 8px;
+        width: 7px;
+        height: 7px;
         border-radius: 999px;
         flex-shrink: 0;
         background: var(--mod-accent, var(--accent-amber));
-        opacity: 0.65;
+        opacity: 0.62;
         transition: opacity 0.16s ease, box-shadow 0.16s ease;
       }
 
       .mod-card:hover .mod-card-dot,
       .mod-card.selected .mod-card-dot {
         opacity: 1;
-        box-shadow: 0 0 10px var(--mod-accent, var(--accent-amber));
+        box-shadow: 0 0 9px var(--mod-accent, var(--accent-amber));
       }
 
       .mod-card-tag {
-        font-size: 9.5px;
+        font-size: 9px;
         font-weight: 800;
-        letter-spacing: 0.11em;
+        letter-spacing: 0.1em;
         text-transform: uppercase;
         color: var(--mod-accent, var(--accent-amber));
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
       }
 
       .mod-card h3 {
         margin: 0;
-        font-size: 15px;
+        font-size: 14px;
         font-weight: 800;
-        line-height: 1.22;
+        line-height: 1.2;
         color: #f8fafc;
       }
 
       .pod-spec-sheet {
-        flex: 1;
+        margin-top: 8px;
+        display: grid;
+        grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+        gap: 6px 18px;
+        align-items: start;
+        padding: 9px 13px;
+        border-radius: 10px;
+        background: rgba(8, 13, 24, 0.74);
+        border: 1px solid rgba(255, 255, 255, 0.09);
+        border-left: 3px solid var(--mod-accent, var(--accent-amber));
+        font-size: 11.5px;
+        line-height: 1.38;
+      }
+
+      @media (max-width: 740px) {
+        .pod-spec-sheet {
+          grid-template-columns: 1fr;
+          gap: 5px;
+        }
+      }
+
+      .pod-spec-col {
         display: flex;
         flex-direction: column;
-        justify-content: center;
-        gap: 9px;
-        padding: 15px 16px;
-        border-radius: 12px;
-        background: rgba(8, 13, 24, 0.82);
-        border: 1px solid rgba(255, 255, 255, 0.11);
-        border-left: 3px solid var(--mod-accent, var(--accent-amber));
-        font-size: 12.5px;
-        line-height: 1.44;
+        gap: 4px;
+        min-width: 0;
       }
 
       .mod-effect-pro,
       .mod-effect-con {
         display: flex;
         align-items: flex-start;
-        gap: 9px;
+        gap: 7px;
       }
 
       .spec-glyph {
         display: inline-grid;
         place-items: center;
-        width: 18px;
-        height: 18px;
-        border-radius: 5px;
+        width: 15px;
+        height: 15px;
+        border-radius: 4px;
         flex-shrink: 0;
-        font-size: 13px;
+        font-size: 11.5px;
         font-weight: 900;
         line-height: 1;
         margin-top: 1px;
@@ -2066,41 +1934,6 @@
       .mod-effect-con .spec-glyph {
         background: rgba(248, 113, 113, 0.16);
         color: #f87171;
-      }
-
-      .btn.btn-primary.pod-continue-btn {
-        width: 100%;
-        padding: 14px 18px;
-        border-radius: 12px;
-        font-size: 14px;
-        font-weight: 900;
-        letter-spacing: 0.08em;
-        text-transform: uppercase;
-        color: #060b14;
-        border: 1px solid color-mix(in srgb, var(--mod-accent, #f59e0b) 80%, #ffffff);
-        background: linear-gradient(
-          135deg,
-          color-mix(in srgb, var(--mod-accent, #f59e0b) 72%, #ffffff) 0%,
-          var(--mod-accent, #f59e0b) 100%
-        );
-        box-shadow:
-          0 10px 24px rgba(0, 0, 0, 0.36),
-          0 0 22px color-mix(in srgb, var(--mod-accent, #f59e0b) 28%, transparent);
-        transition: transform 0.15s ease, filter 0.18s ease, box-shadow 0.2s ease;
-      }
-
-      .btn.btn-primary.pod-continue-btn:hover {
-        transform: translateY(-2px);
-        filter: brightness(1.06);
-        box-shadow:
-          0 14px 28px rgba(0, 0, 0, 0.44),
-          0 0 28px color-mix(in srgb, var(--mod-accent, #f59e0b) 42%, transparent);
-      }
-
-      @media (max-width: 820px) {
-        .pod-showroom-stage {
-          min-height: 290px;
-        }
       }
 
       .brand-title {
@@ -4653,111 +4486,60 @@
         .menu-section-title {
           font-size: 11px;
         }
-        .pod-showroom-layout {
-          grid-template-columns: minmax(0, 1.18fr) minmax(0, 1fr);
-          gap: 10px;
+        .setup-pod-block {
+          margin-bottom: 0;
         }
-        .pod-showroom-stage {
-          min-height: 232px;
+        .setup-section-divider {
+          margin: 8px 0;
         }
-        .pod-showroom-hud-top {
-          top: 8px;
-          left: 10px;
-          right: 10px;
-        }
-        .pod-showroom-hud-bottom {
-          padding: 20px 12px 10px;
-        }
-        .pod-showroom-hud-bottom h3 {
-          font-size: 16px;
-        }
-        .pod-showroom-hud-bottom p {
-          font-size: 10.5px;
-          line-height: 1.3;
-        }
-        .pod-showroom-panel {
-          gap: 7px;
+        .setup-bar-label {
+          font-size: 9px;
+          margin-bottom: 4px;
         }
         .mod-grid {
-          grid-template-columns: repeat(2, minmax(0, 1fr));
+          grid-template-columns: repeat(4, minmax(0, 1fr));
           gap: 6px;
         }
         .mod-card {
-          padding: 7px 9px;
-          gap: 3px;
+          padding: 6px 8px;
+          gap: 2px;
         }
         .mod-card h3 {
-          font-size: 12px;
-        }
-        .pod-spec-sheet {
-          padding: 8px 10px;
-          gap: 4px;
-          font-size: 10.5px;
-          line-height: 1.3;
-        }
-        .spec-glyph {
-          width: 15px;
-          height: 15px;
-          font-size: 11px;
-        }
-        .pod-continue-btn {
-          padding: 8px 12px;
           font-size: 11.5px;
         }
-        .difficulty-wizard-grid {
-          grid-template-columns: 1fr;
-          gap: 7px;
-          margin-bottom: 4px;
-        }
-        .difficulty-card {
-          min-height: 68px;
-        }
-        .diff-strip-content {
-          flex-direction: row;
-          align-items: center;
-          padding: 8px 13px;
-          min-height: 68px;
-          gap: 12px;
-        }
-        .diff-strip-num {
-          font-size: 22px;
-          min-width: 28px;
-        }
-        .difficulty-card h3 {
-          font-size: 15px;
-        }
-        .difficulty-card p {
-          font-size: 10.5px;
+        .pod-spec-sheet {
+          margin-top: 5px;
+          padding: 6px 9px;
+          gap: 4px 12px;
+          font-size: 10px;
           line-height: 1.28;
         }
-        .diff-strip-right {
-          padding: 5px 9px;
-          gap: 8px;
+        .spec-glyph {
+          width: 13px;
+          height: 13px;
+          font-size: 10px;
         }
-        .diff-ring-wrap,
-        .diff-ring-svg {
-          width: 34px;
-          height: 34px;
+        .diff-tabs-bar {
+          grid-template-columns: repeat(4, minmax(0, 1fr));
+          padding: 4px;
+          gap: 4px;
         }
-        .diff-ring-val {
-          font-size: 9px;
+        .diff-tab-btn {
+          padding: 6px 8px;
         }
-        .diff-strip-stats {
-          min-width: 70px;
+        .diff-tab-label {
+          font-size: 12px;
         }
-        .diff-strip-stars-text {
+        .diff-tab-meta {
+          font-size: 10px;
+          gap: 4px;
+        }
+        .diff-tab-cleared {
+          display: none;
+        }
+        .diff-tier-summary {
+          margin: 5px 2px 0;
           font-size: 10.5px;
-        }
-        .diff-strip-cleared {
-          font-size: 9.5px;
-        }
-        .diff-strip-enter {
-          padding: 5px 8px;
-          font-size: 10.5px;
-        }
-        .difficulty-card-meta {
-          padding-top: 6px;
-          font-size: 11px;
         }
         .map-grid {
           grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
@@ -6325,86 +6107,34 @@
             </div>
           </div>
 
-          <!-- Wizard Step 1: Choose Pod -->
-          <div id="menu-screen-pod" class="hidden">
-            <div class="wizard-header">
-              <button type="button" class="btn btn-secondary btn-fullscreen-menu" id="btn-pod-back">← Back</button>
-              <div class="wizard-steps" aria-label="Setup steps">
-                <span class="wizard-step active">1. Pod</span>
-                <span class="wizard-step-sep">›</span>
-                <span class="wizard-step">2. Difficulty</span>
-                <span class="wizard-step-sep">›</span>
-                <span class="wizard-step">3. Track</span>
-              </div>
-              <span class="mod-badge-tag" id="menu-selected-mod-pill">Equipped: Unmodified Pod</span>
-            </div>
-            <div class="menu-section-header">
-              <span class="menu-section-title">Step 1 — Choose Your Pod</span>
-            </div>
-            <div class="pod-showroom-layout">
-              <div class="pod-showroom-stage" id="pod-showroom-stage">
-                <div class="pod-showroom-hud-top">
-                  <span class="pod-showroom-tag" id="pod-showroom-tag">Stock Loadout</span>
-                  <span class="pod-showroom-drag-hint">↻ Drag to orbit 3D</span>
-                </div>
-                <div class="pod-showroom-hud-bottom">
-                  <h3 id="pod-showroom-name">Unmodified Pod</h3>
-                  <p id="pod-showroom-summary">Factory-spec twin-turbine podracer with zero weight penalties.</p>
-                </div>
-              </div>
-              <div class="pod-showroom-panel">
-                <div class="mod-grid" id="mod-grid"></div>
-                <div class="pod-spec-sheet" id="pod-spec-sheet"></div>
-                <button type="button" class="btn btn-primary pod-continue-btn" id="btn-pod-continue">Continue with Stock Pod »</button>
-              </div>
-            </div>
-          </div>
-
-          <!-- Wizard Step 2: Choose Difficulty -->
-          <div id="menu-screen-difficulty" class="hidden">
-            <div class="wizard-header">
-              <button type="button" class="btn btn-secondary btn-fullscreen-menu" id="btn-diff-back">← Back</button>
-              <div class="wizard-steps" aria-label="Setup steps">
-                <span class="wizard-step done">1. Pod</span>
-                <span class="wizard-step-sep">›</span>
-                <span class="wizard-step active">2. Difficulty</span>
-                <span class="wizard-step-sep">›</span>
-                <span class="wizard-step">3. Track</span>
-              </div>
-              <span class="mod-badge-tag" id="wizard-diff-mod-pill">Stock Pod</span>
-            </div>
-            <div class="menu-section-header">
-              <span class="menu-section-title">Step 2 — Choose Map Difficulty</span>
-            </div>
-            <div class="difficulty-wizard-grid" id="difficulty-wizard-grid"></div>
-            <div class="devmap-section hidden" id="devmap-section">
-              <div class="menu-section-header">
-                <span class="menu-section-title">Devmaps — Biome Terrain Showcases</span>
-              </div>
-              <div class="difficulty-wizard-grid" id="devmap-wizard-grid"></div>
-            </div>
-          </div>
-
-          <!-- Wizard Step 3: Choose Map -->
+          <!-- Unified Race Setup: Pod Tabs + Difficulty Tabs + Tracks Grid -->
           <div id="menu-screen-map" class="hidden">
-            <div class="wizard-header">
+            <div class="wizard-header race-setup-header">
               <button type="button" class="btn btn-secondary btn-fullscreen-menu" id="btn-map-back">← Back</button>
-              <div class="wizard-steps" aria-label="Setup steps">
-                <span class="wizard-step done">1. Pod</span>
-                <span class="wizard-step-sep">›</span>
-                <span class="wizard-step done">2. Difficulty</span>
-                <span class="wizard-step-sep">›</span>
-                <span class="wizard-step active">3. Track</span>
-              </div>
-              <div class="wizard-pills">
-                <span class="mod-badge-tag" id="wizard-map-mod-pill">Stock Pod</span>
-                <span class="mod-badge-tag" id="wizard-map-diff-pill">Easy</span>
-              </div>
+              <span class="menu-section-title race-setup-title">Race Setup</span>
+              <span class="mod-badge-tag race-stars-pill" id="wizard-total-stars-pill">★ 0 / 180 Stars</span>
             </div>
-            <div class="menu-section-header">
-              <span class="menu-section-title" id="wizard-map-title">Step 3 — Select Track</span>
+
+            <div class="setup-pod-block">
+              <div class="setup-bar-label">Pod Loadout</div>
+              <div class="mod-grid" id="mod-grid" role="tablist" aria-label="Pod loadout"></div>
+              <div class="pod-spec-sheet" id="pod-spec-sheet"></div>
             </div>
-            <div id="map-grid"></div>
+
+            <hr class="setup-section-divider" aria-hidden="true" />
+
+            <div class="setup-difficulty-block">
+              <div class="setup-bar-label">Difficulty</div>
+              <div class="diff-tabs-bar" id="difficulty-tabs" role="tablist" aria-label="Track difficulty"></div>
+              <div class="diff-tier-summary" id="diff-tier-summary"></div>
+            </div>
+
+            <hr class="setup-section-divider" aria-hidden="true" />
+
+            <div class="setup-maps-block">
+              <div class="setup-bar-label">Map Select</div>
+              <div id="map-grid"></div>
+            </div>
           </div>
 
           <!-- Leaderboards Screen -->

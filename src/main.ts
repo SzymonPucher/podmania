@@ -229,7 +229,7 @@ class PodManiaApp {
       onBackToMenu: () =>
         this.showMenu(
           this.raceState === 'FINISHED' || this.raceState === 'PAUSED'
-            ? (this.isDevMap ? 'difficulty' : 'map')
+            ? 'map'
             : 'home'
         ),
       onToggleFullscreen: () => this.fullscreen.toggle(),

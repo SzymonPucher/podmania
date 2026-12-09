@@ -380,16 +380,11 @@ export class GamepadMenuNavigator {
       }> = [
         { id: 'menu-home', elId: 'menu-screen-home', defaultSelector: '#btn-menu-start' },
         { id: 'menu-options', elId: 'menu-screen-options', defaultSelector: '#slider-menu-sfx' },
-        { id: 'menu-pod', elId: 'menu-screen-pod', defaultSelector: '.mod-card.selected, .mod-card' },
-        {
-          id: 'menu-difficulty',
-          elId: 'menu-screen-difficulty',
-          defaultSelector: '.difficulty-card',
-        },
         {
           id: 'menu-map',
           elId: 'menu-screen-map',
-          defaultSelector: 'button[data-map-id], #btn-map-back',
+          defaultSelector: 'button[data-map-id], .diff-tab-btn.active, .mod-card.selected',
+          hasTabs: true,
         },
         {
           id: 'menu-leaderboard',
@@ -649,6 +644,21 @@ export class GamepadMenuNavigator {
   private switchTab(context: ActiveContext, delta: 1 | -1): void {
     if (context.id === 'how-to-play') {
       const tabs = Array.from(document.querySelectorAll<HTMLButtonElement>('#htp-tabs .htp-tab'));
+      if (tabs.length <= 1) return;
+      const curIdx = Math.max(
+        0,
+        tabs.findIndex((t) => t.classList.contains('active'))
+      );
+      const nextTab = tabs[(curIdx + delta + tabs.length) % tabs.length];
+      nextTab.click();
+      this.setFocus(nextTab);
+      return;
+    }
+
+    if (context.id === 'menu-map') {
+      const tabs = Array.from(
+        document.querySelectorAll<HTMLButtonElement>('#difficulty-tabs .diff-tab-btn')
+      );
       if (tabs.length <= 1) return;
       const curIdx = Math.max(
         0,
