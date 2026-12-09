@@ -287,62 +287,61 @@ export function ensureRaceButtonTextures(): void {
 
   const root = document.documentElement.style;
 
-  // 1. Volcanic Layer A: Seamless incandescent flowing molten magma rivers
+  // 1. Volcanic Layer A: Seamless rich dark-crimson & burnt-orange molten lava (controlled brightness for text legibility)
   const lavaFlowUrl = buildSeamlessTexture(240, 56, (u, v) => {
     const warp = seamlessFbmX(u, v, 1.4, 2.2, 17, 3) * 0.42;
     const n1 = seamlessFbmX((u + warp * 0.35) % 1, v + warp * 0.65, 2.2, 3.2, 41, 4);
     const n2 = seamlessFbmX((u - warp * 0.25 + 1) % 1, v * 1.4 - warp * 0.4, 3.4, 4.4, 83, 3);
 
-    // Ridge-like incandescent lava veins flowing horizontally
     const ridge = 1 - Math.abs(n1 * 2 - 1);
-    const heat = clamp01(Math.pow(ridge, 1.65) * 0.8 + n2 * 0.42);
-    const core = clamp01((heat - 0.68) * 3.1);
+    const heat = clamp01(Math.pow(ridge, 1.9) * 0.72 + n2 * 0.32);
+    const core = clamp01((heat - 0.74) * 3.0);
 
-    // Deep charred volcanic crimson -> glowing magma orange -> white-hot yellow core
-    let r = lerp(52, 248, clamp01(heat * 1.35));
-    let g = lerp(10, 128, Math.pow(heat, 1.5));
-    let b = lerp(8, 22, Math.pow(heat, 2.2));
+    // Rich dark obsidian-crimson base -> glowing deep magma orange -> warm gold core veins
+    let r = lerp(32, 212, clamp01(heat * 1.25));
+    let g = lerp(8, 86, Math.pow(heat, 1.6));
+    let b = lerp(8, 16, Math.pow(heat, 2.2));
 
-    r = lerp(r, 255, core);
-    g = lerp(g, 238, core * 0.92);
-    b = lerp(b, 130, core * 0.78);
+    r = lerp(r, 248, core * 0.85);
+    g = lerp(g, 172, core * 0.8);
+    b = lerp(b, 48, core * 0.65);
 
     return [r, g, b, 255];
   });
 
-  // 2. Volcanic Layer B: Semi-transparent drifting charred basalt crust plates over lava
+  // 2. Volcanic Layer B: Dark charred basalt crust plates floating over molten veins
   const lavaCrustUrl = buildSeamlessTexture(240, 56, (u, v) => {
     const n = seamlessFbmX(u, v, 2.8, 3.8, 211, 4);
-    const crust = smoothstep((n - 0.46) / 0.22);
-    const edgeGlow = clamp01(1 - Math.abs(n - 0.5) * 10);
-    const r = lerp(255, 24, crust) * (1 - edgeGlow * 0.2) + edgeGlow * 90;
-    const g = lerp(90, 11, crust) + edgeGlow * 26;
-    const b = lerp(12, 12, crust);
-    const a = crust * 208 + edgeGlow * 64;
+    const crust = smoothstep((n - 0.42) / 0.22);
+    const edgeGlow = clamp01(1 - Math.abs(n - 0.48) * 10);
+    const r = lerp(215, 22, crust) + edgeGlow * 55;
+    const g = lerp(68, 10, crust) + edgeGlow * 18;
+    const b = lerp(10, 12, crust);
+    const a = crust * 224 + edgeGlow * 48;
     return [r, g, b, a];
   });
 
-  // 3. Desert: Seamless wind-rippled sandstone & blowing golden sand gusts
+  // 3. Desert: Seamless deep warm sandstone & subtle wind-rippled dunes
   const desertSandUrl = buildSeamlessTexture(240, 56, (u, v) => {
-    const warp = seamlessFbmX(u, v, 1.5, 2.2, 307, 3) * 0.5;
-    const dune = Math.sin((v * 5.5 + u * 4 + warp * 3.2) * Math.PI) * 0.5 + 0.5;
-    const grain = seamlessFbmX(u, v, 7.0, 9.0, 419, 3);
-    const shade = clamp01(dune * 0.62 + grain * 0.38);
-    const r = lerp(122, 238, shade);
-    const g = lerp(58, 158, shade);
-    const b = lerp(22, 74, shade);
+    const warp = seamlessFbmX(u, v, 1.5, 2.2, 307, 3) * 0.45;
+    const dune = Math.sin((v * 5.0 + u * 4 + warp * 2.8) * Math.PI) * 0.5 + 0.5;
+    const grain = seamlessFbmX(u, v, 6.5, 8.0, 419, 3);
+    const shade = clamp01(dune * 0.58 + grain * 0.42);
+    const r = lerp(96, 186, shade);
+    const g = lerp(46, 106, shade);
+    const b = lerp(18, 42, shade);
     return [r, g, b, 255];
   });
 
-  // 4. Badlands: Seamless cracked weathered shale with glowing acid-lime sulfur rivers
+  // 4. Badlands: Seamless dark olive-slate shale with subtle glowing acid-lime fissures
   const badlandsAcidUrl = buildSeamlessTexture(240, 56, (u, v) => {
-    const warp = seamlessFbmX(u, v, 1.6, 2.4, 521, 3) * 0.4;
+    const warp = seamlessFbmX(u, v, 1.6, 2.4, 521, 3) * 0.38;
     const n = seamlessFbmX((u + warp * 0.3) % 1, v + warp * 0.5, 2.6, 3.6, 613, 4);
-    const fissure = clamp01(Math.pow(1 - Math.abs(n * 2 - 1), 2.4));
-    const core = clamp01((fissure - 0.55) * 2.5);
-    const r = lerp(34, 168, fissure) + core * 52;
-    const g = lerp(48, 224, fissure) + core * 31;
-    const b = lerp(22, 42, fissure) + core * 48;
+    const fissure = clamp01(Math.pow(1 - Math.abs(n * 2 - 1), 2.8));
+    const core = clamp01((fissure - 0.6) * 2.4);
+    const r = lerp(24, 96, fissure) + core * 48;
+    const g = lerp(36, 148, fissure) + core * 46;
+    const b = lerp(16, 28, fissure) + core * 22;
     return [r, g, b, 255];
   });
 
@@ -363,23 +362,19 @@ export function renderRaceButtonFxHtml(biome: MapBiome): string {
       return `
         <span class="btn-race-fx btn-fx-glacier-sheen" aria-hidden="true"></span>
         <svg class="btn-race-svg btn-svg-glacier" viewBox="0 0 220 44" preserveAspectRatio="none" aria-hidden="true">
-          <!-- Hanging icicles crystallizing along top rim on hover -->
-          <path class="ice-icicles" d="M0,0 L220,0 L220,7 L212,16 L205,6 L195,19 L188,6 L176,14 L169,5 L156,18 L149,6 L136,12 L129,5 L116,17 L109,5 L95,14 L88,6 L74,20 L66,6 L52,13 L45,5 L31,18 L24,6 L12,15 L5,5 L0,10 Z" />
-          <!-- Jagged ice cracks snapping outward on freeze -->
+          <!-- Delicate frost icicle teeth tucked neatly along top 9px (clear of center text) -->
+          <path class="ice-icicles" d="M0,0 L220,0 L220,4 L212,10 L206,3 L194,11 L188,3 L172,8 L166,3 L148,9 L142,3 L124,7 L118,2 L98,7 L92,3 L74,10 L68,3 L50,8 L44,3 L28,11 L22,3 L10,9 L4,3 L0,6 Z" />
+          <!-- Subtle edge-only hairline ice fractures (never crossing center label) -->
           <g class="ice-cracks" fill="none" stroke-linecap="round" stroke-linejoin="round">
-            <path class="ice-crack-path" d="M0,26 L22,20 L38,29 L58,19 L74,25" />
-            <path class="ice-crack-path" d="M22,20 L31,8" />
-            <path class="ice-crack-path" d="M220,16 L196,24 L178,15 L158,27 L142,21" />
-            <path class="ice-crack-path" d="M196,24 L188,37" />
-            <path class="ice-crack-path" d="M64,44 L80,34 L98,39" />
-            <path class="ice-crack-path" d="M164,44 L148,35 L134,40" />
+            <path class="ice-crack-path" d="M0,24 L18,19 L30,27 L44,21" />
+            <path class="ice-crack-path" d="M18,19 L25,9" />
+            <path class="ice-crack-path" d="M220,18 L200,24 L188,17 L174,25" />
+            <path class="ice-crack-path" d="M200,24 L193,36" />
           </g>
-          <!-- Corner frost fern crystals -->
+          <!-- Delicate frost crystals in corners -->
           <g class="ice-ferns" fill="none" stroke-linecap="round">
-            <path d="M2,42 L18,28 M9,36 L8,29 M13,32 L20,33 M14,31 L14,24" />
-            <path d="M218,42 L202,28 M211,36 L212,29 M207,32 L200,33 M206,31 L206,24" />
-            <path d="M2,2 L16,14 M8,7 L15,6 M11,10 L10,16" />
-            <path d="M218,2 L204,14 M212,7 L205,6 M209,10 L210,16" />
+            <path d="M2,42 L15,31 M8,37 L7,31 M11,34 L17,35" />
+            <path d="M218,42 L205,31 M212,37 L213,31 M209,34 L203,35" />
           </g>
         </svg>
       `;
@@ -390,12 +385,10 @@ export function renderRaceButtonFxHtml(biome: MapBiome): string {
         <span class="btn-race-fx btn-fx-lava-crust" aria-hidden="true"></span>
         <svg class="btn-race-svg btn-svg-volcanic" viewBox="0 0 220 44" preserveAspectRatio="none" aria-hidden="true">
           <g class="lava-sparks">
-            <circle class="ember e1" cx="24" cy="40" r="1.9" />
-            <circle class="ember e2" cx="58" cy="42" r="1.4" />
-            <circle class="ember e3" cx="96" cy="41" r="2.1" />
-            <circle class="ember e4" cx="138" cy="43" r="1.5" />
-            <circle class="ember e5" cx="174" cy="40" r="2.0" />
-            <circle class="ember e6" cx="202" cy="42" r="1.4" />
+            <circle class="ember e1" cx="22" cy="40" r="1.5" />
+            <circle class="ember e2" cx="62" cy="42" r="1.2" />
+            <circle class="ember e3" cx="164" cy="41" r="1.6" />
+            <circle class="ember e4" cx="198" cy="42" r="1.3" />
           </g>
         </svg>
       `;
@@ -411,7 +404,7 @@ export function renderRaceButtonFxHtml(biome: MapBiome): string {
         <span class="btn-race-fx btn-fx-skyway-wind" aria-hidden="true"></span>
         <svg class="btn-race-svg btn-svg-skyway" viewBox="0 0 220 44" preserveAspectRatio="none" aria-hidden="true">
           <g class="sky-clouds-track">
-            <path d="M-20,44 Q-5,30 14,35 Q30,24 52,33 Q72,27 92,36 Q114,25 138,34 Q158,28 178,35 Q198,25 222,35 Q236,30 245,44 Z" />
+            <path d="M-20,44 Q-4,35 14,38 Q30,32 52,37 Q74,34 94,39 Q116,33 140,38 Q162,34 182,38 Q202,32 224,38 Q238,35 246,44 Z" />
           </g>
         </svg>
       `;
@@ -420,23 +413,18 @@ export function renderRaceButtonFxHtml(biome: MapBiome): string {
       return `
         <span class="btn-race-fx btn-fx-geode-prism" aria-hidden="true"></span>
         <svg class="btn-race-svg btn-svg-geode" viewBox="0 0 220 44" preserveAspectRatio="none" aria-hidden="true">
-          <!-- Left crystal cluster sprouting inward on hover -->
+          <!-- Compact crystal tips tucked cleanly in far left & right corners -->
           <g class="geode-cluster-left">
-            <polygon class="crys-amethyst" points="0,44 0,10 22,22 14,44" />
-            <polygon class="crys-highlight" points="0,10 12,24 6,44 0,44" />
-            <polygon class="crys-teal" points="10,44 26,18 36,28 24,44" />
+            <polygon class="crys-amethyst" points="0,44 0,16 15,26 10,44" />
+            <polygon class="crys-teal" points="8,44 19,24 26,32 18,44" />
           </g>
-          <!-- Right crystal cluster sprouting inward on hover -->
           <g class="geode-cluster-right">
-            <polygon class="crys-amethyst" points="220,44 220,8 196,22 204,44" />
-            <polygon class="crys-highlight" points="220,8 206,24 212,44 220,44" />
-            <polygon class="crys-teal" points="210,44 194,18 184,28 196,44" />
+            <polygon class="crys-amethyst" points="220,44 220,14 204,26 210,44" />
+            <polygon class="crys-teal" points="212,44 201,24 194,32 202,44" />
           </g>
-          <!-- Sparkling 4-point crystal glints -->
           <g class="geode-sparkles">
-            <path class="sparkle s1" d="M26,13 L27.3,16.7 L31,18 L27.3,19.3 L26,23 L24.7,19.3 L21,18 L24.7,16.7 Z" />
-            <path class="sparkle s2" d="M194,12 L195.2,15.2 L198.5,16.4 L195.2,17.6 L194,20.8 L192.8,17.6 L189.5,16.4 L192.8,15.2 Z" />
-            <path class="sparkle s3" d="M110,6 L110.9,8.6 L113.5,9.5 L110.9,10.4 L110,13 L109.1,10.4 L106.5,9.5 L109.1,8.6 Z" />
+            <path class="sparkle s1" d="M21,17 L22,19.8 L24.8,20.8 L22,21.8 L21,24.6 L20,21.8 L17.2,20.8 L20,19.8 Z" />
+            <path class="sparkle s2" d="M199,16 L200,18.6 L202.6,19.6 L200,20.6 L199,23.2 L198,20.6 L195.4,19.6 L198,18.6 Z" />
           </g>
         </svg>
       `;
@@ -446,11 +434,10 @@ export function renderRaceButtonFxHtml(biome: MapBiome): string {
         <span class="btn-race-fx btn-fx-badlands-acid" aria-hidden="true"></span>
         <svg class="btn-race-svg btn-svg-badlands" viewBox="0 0 220 44" preserveAspectRatio="none" aria-hidden="true">
           <g class="acid-bubbles">
-            <circle class="bubble b1" cx="22" cy="40" r="3.2" />
-            <circle class="bubble b2" cx="62" cy="42" r="2.2" />
-            <circle class="bubble b3" cx="104" cy="41" r="3.6" />
-            <circle class="bubble b4" cx="152" cy="42" r="2.6" />
-            <circle class="bubble b5" cx="192" cy="40" r="3.0" />
+            <circle class="bubble b1" cx="20" cy="40" r="2.4" />
+            <circle class="bubble b2" cx="54" cy="42" r="1.8" />
+            <circle class="bubble b3" cx="168" cy="41" r="2.6" />
+            <circle class="bubble b4" cx="198" cy="42" r="2.0" />
           </g>
         </svg>
       `;
@@ -460,11 +447,9 @@ export function renderRaceButtonFxHtml(biome: MapBiome): string {
         <span class="btn-race-fx btn-fx-starlight-rails" aria-hidden="true"></span>
         <svg class="btn-race-svg btn-svg-starlight" viewBox="0 0 220 44" preserveAspectRatio="none" aria-hidden="true">
           <g class="warp-streaks" stroke-linecap="round">
-            <line class="warp-line w1" x1="-30" y1="9" x2="22" y2="9" />
-            <line class="warp-line w2" x1="-50" y1="18" x2="18" y2="18" />
-            <line class="warp-line w3" x1="-25" y1="29" x2="36" y2="29" />
-            <line class="warp-line w4" x1="-60" y1="36" x2="14" y2="36" />
-            <line class="warp-line w5" x1="-40" y1="14" x2="8" y2="14" />
+            <line class="warp-line w1" x1="-30" y1="8" x2="14" y2="8" />
+            <line class="warp-line w2" x1="-45" y1="36" x2="10" y2="36" />
+            <line class="warp-line w3" x1="-25" y1="14" x2="22" y2="14" />
           </g>
         </svg>
       `;
