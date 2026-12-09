@@ -2788,16 +2788,17 @@
         align-items: center;
         justify-content: center;
         gap: 8px;
-        color: #07101c;
+        color: #e2e8f0;
         font-weight: 900;
         font-size: 14px;
         letter-spacing: 0.14em;
         text-transform: uppercase;
         text-shadow: none;
-        background: #e2e8f0;
-        border: 1px solid #f8fafc;
+        background: #1b2434;
+        border: 1px solid rgba(255, 255, 255, 0.16);
         box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
         transition:
+          color 0.25s ease,
           background-color 0.25s ease,
           border-color 0.25s ease,
           transform 0.16s cubic-bezier(0.22, 1, 0.36, 1),
@@ -2831,6 +2832,7 @@
       }
 
       .map-card-actions .btn-race:hover:not(:disabled) {
+        color: #07101c;
         border-color: color-mix(in srgb, var(--race-a) 60%, #ffffff);
         box-shadow: 0 6px 20px color-mix(in srgb, var(--race-a) 50%, transparent);
         transform: translateY(-1px);
