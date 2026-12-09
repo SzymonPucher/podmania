@@ -1206,48 +1206,262 @@
         flex-wrap: wrap;
       }
 
+      /* =====================================================================
+       * Step 2 — Reimagined Campaign Difficulty Tier Showcase (2x2 Triptych)
+       * ===================================================================== */
       .difficulty-wizard-grid {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-        gap: 14px;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 16px;
         margin-bottom: 8px;
       }
 
+      @media (max-width: 680px) {
+        .difficulty-wizard-grid {
+          grid-template-columns: 1fr;
+          gap: 12px;
+        }
+      }
+
       .difficulty-card {
-        background: rgba(255, 255, 255, 0.035);
+        --tier-surface: #0e1523;
+        position: relative;
+        overflow: hidden;
+        background: var(--tier-surface);
         border: 1px solid rgba(255, 255, 255, 0.14);
-        border-radius: 12px;
-        padding: 16px;
+        border-radius: 14px;
+        padding: 0;
         display: flex;
         flex-direction: column;
         justify-content: space-between;
-        gap: 12px;
         cursor: pointer;
         text-align: left;
         color: inherit;
         font: inherit;
-        transition: border-color 0.14s ease, background-color 0.14s ease, transform 0.1s ease, box-shadow 0.14s ease;
+        box-shadow: 0 10px 26px rgba(0, 0, 0, 0.36);
+        transition:
+          border-color 0.18s ease,
+          transform 0.16s cubic-bezier(0.22, 1, 0.36, 1),
+          box-shadow 0.22s ease;
       }
 
+      .difficulty-card.tier-easy { --tier-surface: #0a1617; }
+      .difficulty-card.tier-medium { --tier-surface: #0b1424; }
+      .difficulty-card.tier-hard { --tier-surface: #18120c; }
+      .difficulty-card.tier-expert { --tier-surface: #190d11; }
+
       .difficulty-card:hover {
-        border-color: var(--tier-color, rgba(255, 255, 255, 0.35));
-        background: rgba(255, 255, 255, 0.065);
-        transform: translateY(-2px);
+        border-color: var(--tier-color, rgba(255, 255, 255, 0.45));
+        transform: translateY(-3px);
+        box-shadow:
+          0 16px 34px rgba(0, 0, 0, 0.5),
+          0 0 24px color-mix(in srgb, var(--tier-color, #38bdf8) 28%, transparent);
+      }
+
+      /* Devmap cards in ?dev=true keep simple padded layout */
+      .devmap-section .difficulty-card {
+        padding: 16px;
+        gap: 12px;
+      }
+
+      .diff-card-mosaic {
+        position: relative;
+        height: 118px;
+        overflow: hidden;
+        flex-shrink: 0;
+        background: var(--tier-surface);
+        isolation: isolate;
+        transform: translateZ(0);
+      }
+
+      .diff-mosaic-slices {
+        position: absolute;
+        inset: 0 0 2px 0;
+        will-change: transform;
+        backface-visibility: hidden;
+        transition: transform 0.42s cubic-bezier(0.22, 1, 0.36, 1), filter 0.3s ease;
+      }
+
+      .difficulty-card:hover .diff-mosaic-slices {
+        transform: scale(1.05) translateZ(0);
+        filter: brightness(1.08) saturate(1.08);
+      }
+
+      .diff-mosaic-slice {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        background-size: cover;
+        background-position: center;
+      }
+
+      .diff-mosaic-slice-1 {
+        left: 0;
+        width: 41%;
+        clip-path: polygon(0 0, 100% 0, 82% 100%, 0 100%);
+      }
+
+      .diff-mosaic-slice-2 {
+        left: 33.5%;
+        width: 41%;
+        clip-path: polygon(18% 0, 100% 0, 82% 100%, 0 100%);
+      }
+
+      .diff-mosaic-slice-3 {
+        right: 0;
+        width: 34.5%;
+        clip-path: polygon(22% 0, 100% 0, 100% 100%, 0 100%);
+      }
+
+      .diff-card-mosaic::after {
+        content: '';
+        position: absolute;
+        inset: -1px -1px -2px -1px;
+        z-index: 1;
+        pointer-events: none;
+        background:
+          linear-gradient(
+            180deg,
+            rgba(6, 10, 18, 0.46) 0%,
+            rgba(6, 10, 18, 0.08) 38%,
+            rgba(6, 10, 18, 0.24) 68%,
+            var(--tier-surface) 92%,
+            var(--tier-surface) 100%
+          );
+      }
+
+      .diff-mosaic-top {
+        position: relative;
+        z-index: 2;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 8px;
+        padding: 10px 14px 0;
+      }
+
+      .diff-mosaic-top .map-pill {
+        background: rgba(7, 11, 18, 0.74);
+        backdrop-filter: blur(6px);
+      }
+
+      .diff-tier-code {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 10px;
+        font-weight: 900;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        color: #e2e8f0;
+        padding: 3px 9px;
+        border-radius: 999px;
+        background: rgba(7, 11, 18, 0.74);
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        backdrop-filter: blur(6px);
+      }
+
+      .diff-pips {
+        display: inline-flex;
+        align-items: center;
+        gap: 3px;
+      }
+
+      .diff-pip {
+        width: 8px;
+        height: 6px;
+        border-radius: 1.5px;
+        transform: skewX(-18deg);
+        background: rgba(255, 255, 255, 0.18);
+      }
+
+      .diff-pip.filled {
+        background: var(--tier-color, var(--accent-amber));
+        box-shadow: 0 0 8px var(--tier-color, var(--accent-amber));
+      }
+
+      .diff-card-body {
+        position: relative;
+        z-index: 1;
+        background: var(--tier-surface);
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 8px 18px 16px;
+      }
+
+      .diff-card-title-row {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 10px;
+        flex-wrap: wrap;
       }
 
       .difficulty-card h3 {
         margin: 0;
-        font-size: 20px;
+        font-size: 22px;
         font-weight: 900;
         letter-spacing: 0.04em;
         color: var(--tier-color, var(--text-main));
       }
 
+      .diff-rank-tag {
+        font-size: 10.5px;
+        font-weight: 800;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: #cbd5e1;
+        opacity: 0.85;
+      }
+
       .difficulty-card p {
-        margin: 4px 0 0;
-        font-size: 12.5px;
+        margin: 5px 0 0;
+        font-size: 13px;
         color: var(--text-muted);
-        line-height: 1.45;
+        line-height: 1.48;
+      }
+
+      .diff-progress-block {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+
+      .diff-progress-labels {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        font-size: 12px;
+        color: var(--text-muted);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .diff-completed-count {
+        font-size: 11.5px;
+        font-weight: 700;
+        color: #cbd5e1;
+      }
+
+      .diff-progress-track {
+        height: 6px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.09);
+        overflow: hidden;
+      }
+
+      .diff-progress-fill {
+        height: 100%;
+        border-radius: 999px;
+        background: linear-gradient(
+          90deg,
+          color-mix(in srgb, var(--tier-color, #38bdf8) 72%, #fff),
+          var(--tier-color, #38bdf8)
+        );
+        box-shadow: 0 0 10px color-mix(in srgb, var(--tier-color, #38bdf8) 55%, transparent);
+        transition: width 0.35s ease;
       }
 
       .difficulty-card-meta {
@@ -1255,11 +1469,31 @@
         justify-content: space-between;
         align-items: center;
         gap: 8px;
-        border-top: 1px solid rgba(255, 255, 255, 0.08);
+        border-top: 1px solid rgba(255, 255, 255, 0.09);
         padding-top: 10px;
         font-size: 12px;
         color: var(--text-muted);
         font-variant-numeric: tabular-nums;
+      }
+
+      .diff-enter-cta {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        font-size: 12px;
+        font-weight: 800;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--tier-color, var(--text-main));
+      }
+
+      .diff-cta-arrow {
+        display: inline-block;
+        transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+      }
+
+      .difficulty-card:hover .diff-cta-arrow {
+        transform: translateX(4px);
       }
 
       .devmap-section {
@@ -1551,51 +1785,157 @@
         }
       }
 
+      /* =====================================================================
+       * Step 1 — Reimagined Pod Engineering Hangar Bay
+       * ===================================================================== */
       .mod-grid {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-        gap: 12px;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 14px;
         margin-bottom: 8px;
       }
 
+      @media (max-width: 960px) {
+        .mod-grid {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+      }
+
+      @media (max-width: 540px) {
+        .mod-grid {
+          grid-template-columns: 1fr;
+        }
+      }
+
       .mod-card {
-        background: rgba(255, 255, 255, 0.035);
+        --mod-surface: #0d1422;
+        position: relative;
+        overflow: hidden;
+        background: var(--mod-surface);
         border: 1px solid rgba(255, 255, 255, 0.14);
-        border-radius: 12px;
-        padding: 13px 14px;
+        border-radius: 14px;
+        padding: 0;
         display: flex;
         flex-direction: column;
-        gap: 8px;
         cursor: pointer;
         text-align: left;
         color: inherit;
         font: inherit;
-        transition: border-color 0.14s ease, background-color 0.14s ease, transform 0.1s ease, box-shadow 0.14s ease;
+        box-shadow: 0 10px 26px rgba(0, 0, 0, 0.34);
+        transition:
+          border-color 0.18s ease,
+          transform 0.16s cubic-bezier(0.22, 1, 0.36, 1),
+          box-shadow 0.22s ease;
       }
 
+      .mod-card.mod-type-none { --mod-surface: #0e1420; }
+      .mod-card.mod-type-nitro { --mod-surface: #17100c; }
+      .mod-card.mod-type-cooled { --mod-surface: #0a1522; }
+      .mod-card.mod-type-flying { --mod-surface: #0a1715; }
+
       .mod-card:hover {
-        border-color: rgba(255, 255, 255, 0.32);
-        background: rgba(255, 255, 255, 0.06);
-        transform: translateY(-2px);
+        border-color: var(--mod-accent, rgba(255, 255, 255, 0.42));
+        transform: translateY(-3px);
+        box-shadow:
+          0 16px 32px rgba(0, 0, 0, 0.48),
+          0 0 22px color-mix(in srgb, var(--mod-accent, #38bdf8) 26%, transparent);
       }
 
       .mod-card.selected {
         border-color: var(--mod-accent, var(--accent-amber));
-        background: rgba(255, 255, 255, 0.08);
-        box-shadow: 0 0 0 1px var(--mod-accent, var(--accent-amber)), 0 10px 24px rgba(0, 0, 0, 0.35);
+        box-shadow:
+          0 0 0 1px var(--mod-accent, var(--accent-amber)),
+          0 14px 30px rgba(0, 0, 0, 0.45),
+          0 0 24px color-mix(in srgb, var(--mod-accent, #f59e0b) 24%, transparent);
+      }
+
+      .mod-hangar-stage {
+        position: relative;
+        padding: 10px 12px 6px;
+        background:
+          radial-gradient(
+            ellipse 76% 72% at 50% 58%,
+            color-mix(in srgb, var(--mod-accent, #38bdf8) 20%, transparent),
+            transparent 74%
+          ),
+          linear-gradient(rgba(148, 163, 184, 0.06) 1px, transparent 1px),
+          linear-gradient(90deg, rgba(148, 163, 184, 0.06) 1px, transparent 1px),
+          #070c15;
+        background-size: 100% 100%, 16px 16px, 16px 16px, 100% 100%;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+        overflow: hidden;
+      }
+
+      .mod-hangar-stage::after {
+        content: '';
+        position: absolute;
+        inset: auto 0 0 0;
+        height: 22px;
+        pointer-events: none;
+        background: linear-gradient(180deg, transparent, var(--mod-surface));
+      }
+
+      .pod-blueprint-svg {
+        display: block;
+        width: 100%;
+        height: 112px;
+        position: relative;
+        z-index: 1;
+      }
+
+      .pod-craft-group {
+        transition: transform 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+      }
+
+      .mod-card:hover .pod-craft-group,
+      .mod-card.selected .pod-craft-group {
+        transform: translateY(-4px);
+      }
+
+      .pod-plumes,
+      .pod-afterburner,
+      .pod-cryo-mist,
+      .pod-aero-glow {
+        opacity: 0.55;
+        transition: opacity 0.28s ease, transform 0.3s ease;
+        transform-box: fill-box;
+        transform-origin: center top;
+      }
+
+      .mod-card:hover .pod-plumes,
+      .mod-card.selected .pod-plumes {
+        opacity: 0.95;
+        transform: scaleY(1.16);
+      }
+
+      .mod-card:hover .pod-afterburner,
+      .mod-card.selected .pod-afterburner {
+        opacity: 1;
+        transform: scaleY(1.22);
+      }
+
+      .mod-card:hover .pod-cryo-mist,
+      .mod-card.selected .pod-cryo-mist,
+      .mod-card:hover .pod-aero-glow,
+      .mod-card.selected .pod-aero-glow {
+        opacity: 1;
       }
 
       .mod-card-top {
+        position: relative;
+        z-index: 2;
         display: flex;
         justify-content: space-between;
         align-items: center;
-        gap: 8px;
+        gap: 6px;
+        min-height: 18px;
+        margin-bottom: 2px;
       }
 
       .mod-card-tag {
-        font-size: 10px;
+        font-size: 9.5px;
         font-weight: 800;
-        letter-spacing: 0.12em;
+        letter-spacing: 0.11em;
         text-transform: uppercase;
         color: var(--mod-accent, var(--accent-amber));
       }
@@ -1603,25 +1943,100 @@
       .mod-equipped-pill {
         font-size: 9px;
         font-weight: 900;
-        letter-spacing: 0.1em;
+        letter-spacing: 0.09em;
         text-transform: uppercase;
         padding: 2px 7px;
         border-radius: 999px;
         background: var(--mod-accent, var(--accent-amber));
-        color: #0b1018;
+        color: #090e17;
       }
 
-      .mod-card h3 {
+      .mod-card-body {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        padding: 10px 14px 13px;
+      }
+
+      .mod-card-head h3 {
         margin: 0;
         font-size: 16px;
         line-height: 1.2;
+        color: #f8fafc;
+      }
+
+      .mod-card-role {
+        margin-top: 2px;
+        font-size: 10px;
+        font-weight: 800;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        color: var(--mod-accent, var(--accent-amber));
+        opacity: 0.9;
       }
 
       .mod-card-summary {
-        margin: 0;
-        font-size: 12px;
+        margin: 6px 0 0;
+        font-size: 11.5px;
         color: var(--text-muted);
-        line-height: 1.4;
+        line-height: 1.42;
+      }
+
+      .mod-stat-bars {
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+        padding: 8px 9px;
+        border-radius: 8px;
+        background: rgba(255, 255, 255, 0.03);
+        border: 1px solid rgba(255, 255, 255, 0.07);
+      }
+
+      .mod-stat-row {
+        display: grid;
+        grid-template-columns: 64px 1fr;
+        align-items: center;
+        gap: 7px;
+      }
+
+      .mod-stat-label {
+        font-size: 9.5px;
+        font-weight: 700;
+        letter-spacing: 0.05em;
+        text-transform: uppercase;
+        color: #94a3b8;
+        white-space: nowrap;
+      }
+
+      .mod-stat-track {
+        position: relative;
+        height: 5px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.1);
+        overflow: hidden;
+      }
+
+      .mod-stat-fill {
+        position: absolute;
+        left: 0;
+        top: 0;
+        bottom: 0;
+        border-radius: 999px;
+        background: var(--mod-accent, var(--accent-amber));
+      }
+
+      .mod-stat-boost {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        border-radius: 0 999px 999px 0;
+        background: repeating-linear-gradient(
+          -45deg,
+          rgba(255, 255, 255, 0.85) 0 3px,
+          var(--mod-accent, #f97316) 3px 6px
+        );
+        opacity: 0.92;
       }
 
       .mod-effects {
@@ -1630,8 +2045,9 @@
         gap: 4px;
         border-top: 1px solid rgba(255, 255, 255, 0.08);
         padding-top: 8px;
-        font-size: 11.5px;
-        line-height: 1.35;
+        font-size: 11px;
+        line-height: 1.38;
+        flex: 1;
       }
 
       .mod-effect-pro {
@@ -1640,6 +2056,29 @@
 
       .mod-effect-con {
         color: #fca5a5;
+      }
+
+      .mod-card-cta {
+        margin-top: 2px;
+        padding-top: 8px;
+        border-top: 1px solid rgba(255, 255, 255, 0.08);
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        font-size: 11px;
+        font-weight: 800;
+        letter-spacing: 0.09em;
+        text-transform: uppercase;
+        color: var(--mod-accent, var(--accent-amber));
+      }
+
+      .mod-cta-arrow {
+        font-size: 14px;
+        transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+      }
+
+      .mod-card:hover .mod-cta-arrow {
+        transform: translateX(4px);
       }
 
       .brand-title {
@@ -4193,42 +4632,61 @@
           font-size: 11px;
         }
         .mod-grid {
-          grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+          grid-template-columns: repeat(2, minmax(0, 1fr));
           gap: 8px;
           margin-bottom: 4px;
         }
         .mod-card {
-          padding: 9px 10px;
-          gap: 5px;
+          padding: 0;
         }
-        .mod-card h3 {
+        .mod-hangar-stage {
+          padding: 6px 8px 4px;
+        }
+        .pod-blueprint-svg {
+          height: 68px;
+        }
+        .mod-card-body {
+          padding: 7px 10px 9px;
+          gap: 6px;
+        }
+        .mod-card-head h3 {
           font-size: 13.5px;
         }
         .mod-card-summary {
-          font-size: 11px;
+          font-size: 10.5px;
           line-height: 1.3;
+        }
+        .mod-stat-bars {
+          padding: 5px 7px;
+          gap: 3px;
         }
         .mod-effects {
           padding-top: 5px;
           gap: 2px;
-          font-size: 10.5px;
+          font-size: 10px;
           line-height: 1.3;
         }
         .difficulty-wizard-grid {
-          grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+          grid-template-columns: repeat(2, minmax(0, 1fr));
           gap: 8px;
           margin-bottom: 4px;
         }
         .difficulty-card {
-          padding: 10px 12px;
-          gap: 8px;
+          padding: 0;
+        }
+        .diff-card-mosaic {
+          height: 68px;
+        }
+        .diff-card-body {
+          padding: 6px 11px 9px;
+          gap: 6px;
         }
         .difficulty-card h3 {
           font-size: 16px;
         }
         .difficulty-card p {
           font-size: 11px;
-          line-height: 1.35;
+          line-height: 1.32;
         }
         .difficulty-card-meta {
           padding-top: 6px;

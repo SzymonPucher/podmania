@@ -26,6 +26,11 @@ import {
   renderRaceButtonFxHtml,
 } from './BiomeTileArt';
 import {
+  POD_VISUAL_PROFILES,
+  renderPodBlueprintSvg,
+  TIER_SHOWCASE_META,
+} from './WizardArt';
+import {
   getHullPerformanceScale,
   getModificationById,
   POD_CONFIG,
@@ -1018,10 +1023,28 @@ export class HudController {
     this.modGridEl.innerHTML = '';
     for (const mod of POD_MODIFICATIONS) {
       const isSelected = mod.id === selectedMod;
+      const profile = POD_VISUAL_PROFILES[mod.id];
       const card = document.createElement('button');
       card.type = 'button';
-      card.className = `mod-card ${isSelected ? 'selected' : ''}`;
+      card.className = `mod-card mod-type-${mod.id}${isSelected ? ' selected' : ''}`;
       card.style.setProperty('--mod-accent', mod.accentColor);
+
+      const statBarsHtml = profile.stats
+        .map((s) => {
+          const boostSeg = s.boostValue
+            ? `<span class="mod-stat-boost" style="left:${s.value}%;width:${s.boostValue}%;"></span>`
+            : '';
+          return `
+            <div class="mod-stat-row">
+              <span class="mod-stat-label">${s.label}</span>
+              <span class="mod-stat-track">
+                <span class="mod-stat-fill" style="width:${s.value}%;"></span>
+                ${boostSeg}
+              </span>
+            </div>
+          `;
+        })
+        .join('');
 
       const bonusesHtml = mod.bonuses
         .map((b) => `<div class="mod-effect-pro">+ ${b}</div>`)
@@ -1031,15 +1054,28 @@ export class HudController {
         .join('');
 
       card.innerHTML = `
-        <div class="mod-card-top">
-          <span class="mod-card-tag">${mod.tag}</span>
-          ${isSelected ? '<span class="mod-equipped-pill">Equipped</span>' : ''}
+        <div class="mod-hangar-stage">
+          <div class="mod-card-top">
+            <span class="mod-card-tag">${mod.tag}</span>
+            ${isSelected ? '<span class="mod-equipped-pill">Equipped</span>' : ''}
+          </div>
+          ${renderPodBlueprintSvg(mod.id)}
         </div>
-        <h3>${mod.name}</h3>
-        <p class="mod-card-summary">${mod.summary}</p>
-        <div class="mod-effects">
-          ${bonusesHtml}
-          ${drawbacksHtml}
+        <div class="mod-card-body">
+          <div class="mod-card-head">
+            <h3>${mod.name}</h3>
+            <div class="mod-card-role">${profile.role}</div>
+            <p class="mod-card-summary">${mod.summary}</p>
+          </div>
+          <div class="mod-stat-bars">${statBarsHtml}</div>
+          <div class="mod-effects">
+            ${bonusesHtml}
+            ${drawbacksHtml}
+          </div>
+          <div class="mod-card-cta">
+            <span>${isSelected ? 'Equipped' : 'Select Loadout'}</span>
+            <span class="mod-cta-arrow" aria-hidden="true">»</span>
+          </div>
         </div>
       `;
 
@@ -1066,26 +1102,65 @@ export class HudController {
       const tierMaps = MAP_REGISTRY.filter((m) => (m.difficulty ?? 'easy') === tier.id);
       if (tierMaps.length === 0) continue;
 
+      const meta = TIER_SHOWCASE_META[tier.id];
       const earnedStars = tierMaps.reduce(
         (sum, m) => sum + storage.getMapBestStars(m.id),
         0
       );
       const maxTierStars = tierMaps.length * 3;
+      const starPct = maxTierStars > 0 ? Math.round((earnedStars / maxTierStars) * 100) : 0;
+      const completedCount = tierMaps.filter(
+        (m) => storage.getMapRecord(m.id).bestTimeMs !== null
+      ).length;
+      const perfectedCount = tierMaps.filter(
+        (m) => storage.getMapBestStars(m.id) === 3
+      ).length;
+
+      const mosaicPanelsHtml = meta.previewMapIds
+        .map((mapId, idx) => {
+          const previewMap = getMapById(mapId);
+          const asset = getMapBannerAsset(previewMap.id, previewMap.biome ?? 'desert', idx + 1);
+          return `<div class="diff-mosaic-slice diff-mosaic-slice-${idx + 1}" style="background-image: url('${asset.url}');"></div>`;
+        })
+        .join('');
+
+      const pipsHtml = Array.from({ length: 4 }, (_, i) =>
+        `<span class="diff-pip${i < meta.pips ? ' filled' : ''}"></span>`
+      ).join('');
 
       const card = document.createElement('button');
       card.type = 'button';
-      card.className = 'difficulty-card';
+      card.className = `difficulty-card tier-${tier.id}`;
       card.style.setProperty('--tier-color', tier.color);
       card.innerHTML = `
-        <div>
-          <div class="map-badges-row">
+        <div class="diff-card-mosaic">
+          <div class="diff-mosaic-slices">${mosaicPanelsHtml}</div>
+          <div class="diff-mosaic-top">
+            <span class="diff-tier-code">${meta.code} <span class="diff-pips" aria-label="Difficulty ${meta.pips} of 4">${pipsHtml}</span></span>
             <span class="map-pill" style="border-color: ${tier.color}; color: ${tier.color};">${tierMaps.length} Tracks</span>
           </div>
-          <h3>${tier.label}</h3>
-          <p>${tier.subtitle}</p>
         </div>
-        <div class="difficulty-card-meta">
-          <span>Mastery: <strong class="lb-stars-summary">★ ${earnedStars}<span class="lb-stars-max">/${maxTierStars}</span></strong></span>
+        <div class="diff-card-body">
+          <div>
+            <div class="diff-card-title-row">
+              <h3>${tier.label}</h3>
+              <span class="diff-rank-tag">${meta.rankTitle}</span>
+            </div>
+            <p>${meta.description}</p>
+          </div>
+          <div class="diff-progress-block">
+            <div class="diff-progress-labels">
+              <span>Mastery <strong class="lb-stars-summary">★ ${earnedStars}<span class="lb-stars-max">/${maxTierStars}</span></strong></span>
+              <span class="diff-completed-count">${completedCount}/${tierMaps.length} Cleared</span>
+            </div>
+            <div class="diff-progress-track">
+              <div class="diff-progress-fill" style="width:${starPct}%;"></div>
+            </div>
+          </div>
+          <div class="difficulty-card-meta">
+            <span>${perfectedCount > 0 ? `★★★ ${perfectedCount}/${tierMaps.length} Perfected` : `Tracks 1–${tierMaps.length}`}</span>
+            <span class="diff-enter-cta">Select Track <span class="diff-cta-arrow" aria-hidden="true">»</span></span>
+          </div>
         </div>
       `;
 
