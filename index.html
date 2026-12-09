@@ -1207,37 +1207,43 @@
       }
 
       /* =====================================================================
-       * Step 2 — Reimagined Campaign Difficulty Tier Showcase (2x2 Triptych)
+       * Step 2 — Full-Bleed Cinematic Horizontal Division Strips
        * ===================================================================== */
       .difficulty-wizard-grid {
         display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 16px;
+        grid-template-columns: 1fr;
+        gap: 12px;
         margin-bottom: 8px;
       }
 
+      .devmap-section .difficulty-wizard-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+
       @media (max-width: 680px) {
-        .difficulty-wizard-grid {
+        .devmap-section .difficulty-wizard-grid {
           grid-template-columns: 1fr;
-          gap: 12px;
         }
       }
 
       .difficulty-card {
-        --tier-surface: #0e1523;
         position: relative;
         overflow: hidden;
-        background: var(--tier-surface);
+        min-height: 108px;
+        background: #090f1c;
         border: 1px solid rgba(255, 255, 255, 0.14);
+        border-left: 4px solid var(--tier-color, #38bdf8);
         border-radius: 14px;
         padding: 0;
         display: flex;
         flex-direction: column;
-        justify-content: space-between;
+        justify-content: center;
         cursor: pointer;
         text-align: left;
         color: inherit;
         font: inherit;
+        isolation: isolate;
+        transform: translateZ(0);
         box-shadow: 0 10px 26px rgba(0, 0, 0, 0.36);
         transition:
           border-color 0.18s ease,
@@ -1245,157 +1251,92 @@
           box-shadow 0.22s ease;
       }
 
-      .difficulty-card.tier-easy { --tier-surface: #0a1617; }
-      .difficulty-card.tier-medium { --tier-surface: #0b1424; }
-      .difficulty-card.tier-hard { --tier-surface: #18120c; }
-      .difficulty-card.tier-expert { --tier-surface: #190d11; }
-
       .difficulty-card:hover {
-        border-color: var(--tier-color, rgba(255, 255, 255, 0.45));
-        transform: translateY(-3px);
+        border-color: var(--tier-color, rgba(255, 255, 255, 0.5));
+        transform: translateY(-2px);
         box-shadow:
-          0 16px 34px rgba(0, 0, 0, 0.5),
-          0 0 24px color-mix(in srgb, var(--tier-color, #38bdf8) 28%, transparent);
+          0 16px 34px rgba(0, 0, 0, 0.52),
+          0 0 26px color-mix(in srgb, var(--tier-color, #38bdf8) 26%, transparent);
       }
 
       /* Devmap cards in ?dev=true keep simple padded layout */
       .devmap-section .difficulty-card {
+        min-height: 0;
         padding: 16px;
         gap: 12px;
+        justify-content: space-between;
       }
 
-      .diff-card-mosaic {
-        position: relative;
-        height: 118px;
-        overflow: hidden;
-        flex-shrink: 0;
-        background: var(--tier-surface);
-        isolation: isolate;
-        transform: translateZ(0);
-      }
-
-      .diff-mosaic-slices {
+      .diff-strip-bg {
         position: absolute;
-        inset: 0 0 2px 0;
+        inset: 0;
+        z-index: 0;
+        background-size: cover;
+        background-repeat: no-repeat;
         will-change: transform;
         backface-visibility: hidden;
-        transition: transform 0.42s cubic-bezier(0.22, 1, 0.36, 1), filter 0.3s ease;
+        transition: transform 0.48s cubic-bezier(0.22, 1, 0.36, 1), filter 0.32s ease;
       }
 
-      .difficulty-card:hover .diff-mosaic-slices {
-        transform: scale(1.05) translateZ(0);
-        filter: brightness(1.08) saturate(1.08);
-      }
-
-      .diff-mosaic-slice {
-        position: absolute;
-        top: 0;
-        bottom: 0;
-        background-size: cover;
-        background-position: center;
-      }
-
-      .diff-mosaic-slice-1 {
-        left: 0;
-        width: 41%;
-        clip-path: polygon(0 0, 100% 0, 82% 100%, 0 100%);
-      }
-
-      .diff-mosaic-slice-2 {
-        left: 33.5%;
-        width: 41%;
-        clip-path: polygon(18% 0, 100% 0, 82% 100%, 0 100%);
-      }
-
-      .diff-mosaic-slice-3 {
-        right: 0;
-        width: 34.5%;
-        clip-path: polygon(22% 0, 100% 0, 100% 100%, 0 100%);
-      }
-
-      .diff-card-mosaic::after {
+      .diff-strip-bg::after {
         content: '';
         position: absolute;
-        inset: -1px -1px -2px -1px;
-        z-index: 1;
+        inset: -1px;
         pointer-events: none;
-        background:
-          linear-gradient(
-            180deg,
-            rgba(6, 10, 18, 0.46) 0%,
-            rgba(6, 10, 18, 0.08) 38%,
-            rgba(6, 10, 18, 0.24) 68%,
-            var(--tier-surface) 92%,
-            var(--tier-surface) 100%
-          );
+        background: linear-gradient(
+          90deg,
+          rgba(7, 11, 20, 0.95) 0%,
+          rgba(7, 11, 20, 0.88) 36%,
+          rgba(7, 11, 20, 0.54) 56%,
+          rgba(7, 11, 20, 0.22) 74%,
+          rgba(7, 11, 20, 0.62) 100%
+        );
       }
 
-      .diff-mosaic-top {
-        position: relative;
-        z-index: 2;
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        gap: 8px;
-        padding: 10px 14px 0;
+      .difficulty-card:hover .diff-strip-bg {
+        transform: scale(1.045) translateZ(0);
+        filter: brightness(1.09) saturate(1.1);
       }
 
-      .diff-mosaic-top .map-pill {
-        background: rgba(7, 11, 18, 0.74);
-        backdrop-filter: blur(6px);
-      }
-
-      .diff-tier-code {
-        display: inline-flex;
-        align-items: center;
-        gap: 8px;
-        font-size: 10px;
-        font-weight: 900;
-        letter-spacing: 0.14em;
-        text-transform: uppercase;
-        color: #e2e8f0;
-        padding: 3px 9px;
-        border-radius: 999px;
-        background: rgba(7, 11, 18, 0.74);
-        border: 1px solid rgba(255, 255, 255, 0.16);
-        backdrop-filter: blur(6px);
-      }
-
-      .diff-pips {
-        display: inline-flex;
-        align-items: center;
-        gap: 3px;
-      }
-
-      .diff-pip {
-        width: 8px;
-        height: 6px;
-        border-radius: 1.5px;
-        transform: skewX(-18deg);
-        background: rgba(255, 255, 255, 0.18);
-      }
-
-      .diff-pip.filled {
-        background: var(--tier-color, var(--accent-amber));
-        box-shadow: 0 0 8px var(--tier-color, var(--accent-amber));
-      }
-
-      .diff-card-body {
+      .diff-strip-content {
         position: relative;
         z-index: 1;
-        background: var(--tier-surface);
-        flex: 1;
         display: flex;
-        flex-direction: column;
+        align-items: center;
         justify-content: space-between;
-        gap: 12px;
-        padding: 8px 18px 16px;
+        gap: 20px;
+        padding: 16px 22px;
+        min-height: 108px;
       }
 
-      .diff-card-title-row {
+      .diff-strip-left {
+        display: flex;
+        align-items: center;
+        gap: 18px;
+        min-width: 0;
+        flex: 1;
+      }
+
+      .diff-strip-num {
+        font-size: 36px;
+        font-weight: 900;
+        line-height: 1;
+        letter-spacing: -0.04em;
+        font-variant-numeric: tabular-nums;
+        color: color-mix(in srgb, var(--tier-color, #38bdf8) 78%, #ffffff);
+        opacity: 0.92;
+        min-width: 46px;
+        text-shadow: 0 2px 16px color-mix(in srgb, var(--tier-color, #38bdf8) 42%, transparent);
+      }
+
+      .diff-strip-copy {
+        min-width: 0;
+        max-width: 520px;
+      }
+
+      .diff-strip-title-line {
         display: flex;
         align-items: baseline;
-        justify-content: space-between;
         gap: 10px;
         flex-wrap: wrap;
       }
@@ -1404,64 +1345,154 @@
         margin: 0;
         font-size: 22px;
         font-weight: 900;
-        letter-spacing: 0.04em;
-        color: var(--tier-color, var(--text-main));
+        letter-spacing: 0.03em;
+        color: #f8fafc;
+        text-shadow: 0 2px 10px rgba(0, 0, 0, 0.72);
       }
 
-      .diff-rank-tag {
+      .diff-strip-rank {
         font-size: 10.5px;
         font-weight: 800;
-        letter-spacing: 0.12em;
+        letter-spacing: 0.14em;
         text-transform: uppercase;
-        color: #cbd5e1;
-        opacity: 0.85;
+        color: var(--tier-color, #38bdf8);
+        text-shadow: 0 1px 8px rgba(0, 0, 0, 0.75);
       }
 
       .difficulty-card p {
         margin: 5px 0 0;
         font-size: 13px;
-        color: var(--text-muted);
-        line-height: 1.48;
+        color: #cbd5e1;
+        line-height: 1.44;
+        text-shadow: 0 1px 6px rgba(0, 0, 0, 0.78);
       }
 
-      .diff-progress-block {
+      .diff-strip-right {
         display: flex;
-        flex-direction: column;
-        gap: 6px;
-      }
-
-      .diff-progress-labels {
-        display: flex;
-        justify-content: space-between;
         align-items: center;
-        font-size: 12px;
-        color: var(--text-muted);
+        gap: 14px;
+        flex-shrink: 0;
+        padding: 9px 14px;
+        border-radius: 12px;
+        background: rgba(7, 12, 22, 0.74);
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        backdrop-filter: blur(8px);
+      }
+
+      .diff-ring-wrap {
+        position: relative;
+        width: 46px;
+        height: 46px;
+        flex-shrink: 0;
+        display: grid;
+        place-items: center;
+      }
+
+      .diff-ring-svg {
+        width: 46px;
+        height: 46px;
+        transform: rotate(-90deg);
+      }
+
+      .diff-ring-track {
+        fill: none;
+        stroke: rgba(255, 255, 255, 0.14);
+        stroke-width: 3.5;
+      }
+
+      .diff-ring-fill {
+        fill: none;
+        stroke: var(--tier-color, #38bdf8);
+        stroke-width: 3.5;
+        stroke-linecap: round;
+        filter: drop-shadow(0 0 4px color-mix(in srgb, var(--tier-color, #38bdf8) 55%, transparent));
+        transition: stroke-dashoffset 0.4s ease;
+      }
+
+      .diff-ring-val {
+        position: absolute;
+        font-size: 10.5px;
+        font-weight: 900;
+        color: #fef08a;
         font-variant-numeric: tabular-nums;
       }
 
-      .diff-completed-count {
-        font-size: 11.5px;
-        font-weight: 700;
-        color: #cbd5e1;
+      .diff-strip-stats {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        font-variant-numeric: tabular-nums;
+        min-width: 90px;
       }
 
-      .diff-progress-track {
-        height: 6px;
-        border-radius: 999px;
-        background: rgba(255, 255, 255, 0.09);
-        overflow: hidden;
+      .diff-strip-stars-text {
+        font-size: 12px;
+        color: #e2e8f0;
       }
 
-      .diff-progress-fill {
-        height: 100%;
-        border-radius: 999px;
-        background: linear-gradient(
-          90deg,
-          color-mix(in srgb, var(--tier-color, #38bdf8) 72%, #fff),
-          var(--tier-color, #38bdf8)
-        );
-        box-shadow: 0 0 10px color-mix(in srgb, var(--tier-color, #38bdf8) 55%, transparent);
-        transition: width 0.35s ease;
+      .diff-strip-stars-text strong {
+        color: #fde047;
+      }
+
+      .diff-strip-cleared {
+        font-size: 11px;
+        color: #94a3b8;
+        font-weight: 600;
+      }
+
+      .diff-strip-enter {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 7px 12px;
+        border-radius: 9px;
+        font-size: 12px;
+        font-weight: 900;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: var(--tier-color, #f8fafc);
+        background: color-mix(in srgb, var(--tier-color, #38bdf8) 14%, rgba(15, 23, 42, 0.85));
+        border: 1px solid color-mix(in srgb, var(--tier-color, #38bdf8) 42%, transparent);
+        transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease;
+      }
+
+      .difficulty-card:hover .diff-strip-enter {
+        background: color-mix(in srgb, var(--tier-color, #38bdf8) 28%, rgba(15, 23, 42, 0.85));
+        border-color: var(--tier-color, #38bdf8);
+        color: #ffffff;
+      }
+
+      .diff-cta-arrow {
+        display: inline-block;
+        transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+      }
+
+      .difficulty-card:hover .diff-cta-arrow {
+        transform: translateX(4px);
+      }
+
+      @media (max-width: 780px) {
+        .diff-strip-content {
+          flex-direction: column;
+          align-items: stretch;
+          gap: 12px;
+          padding: 14px 16px;
+        }
+        .diff-strip-bg::after {
+          background: linear-gradient(
+            180deg,
+            rgba(7, 11, 20, 0.84) 0%,
+            rgba(7, 11, 20, 0.62) 55%,
+            rgba(7, 11, 20, 0.9) 100%
+          );
+        }
+        .diff-strip-num {
+          font-size: 26px;
+          min-width: 34px;
+        }
+        .diff-strip-right {
+          justify-content: space-between;
+        }
       }
 
       .difficulty-card-meta {
@@ -1474,26 +1505,6 @@
         font-size: 12px;
         color: var(--text-muted);
         font-variant-numeric: tabular-nums;
-      }
-
-      .diff-enter-cta {
-        display: inline-flex;
-        align-items: center;
-        gap: 5px;
-        font-size: 12px;
-        font-weight: 800;
-        letter-spacing: 0.08em;
-        text-transform: uppercase;
-        color: var(--tier-color, var(--text-main));
-      }
-
-      .diff-cta-arrow {
-        display: inline-block;
-        transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
-      }
-
-      .difficulty-card:hover .diff-cta-arrow {
-        transform: translateX(4px);
       }
 
       .devmap-section {
@@ -1786,150 +1797,206 @@
       }
 
       /* =====================================================================
-       * Step 1 — Reimagined Pod Engineering Hangar Bay
+       * Step 1 — Live Interactive 3D Podracer Garage Showroom
        * ===================================================================== */
-      .mod-grid {
+      .pod-showroom-layout {
         display: grid;
-        grid-template-columns: repeat(4, minmax(0, 1fr));
-        gap: 14px;
-        margin-bottom: 8px;
+        grid-template-columns: minmax(0, 1.32fr) minmax(0, 1fr);
+        gap: 18px;
+        align-items: stretch;
+        margin-bottom: 6px;
       }
 
-      @media (max-width: 960px) {
-        .mod-grid {
-          grid-template-columns: repeat(2, minmax(0, 1fr));
-        }
-      }
-
-      @media (max-width: 540px) {
-        .mod-grid {
+      @media (max-width: 820px) {
+        .pod-showroom-layout {
           grid-template-columns: 1fr;
+          gap: 14px;
         }
       }
 
-      .mod-card {
-        --mod-surface: #0d1422;
+      .pod-showroom-stage {
         position: relative;
+        min-height: 416px;
+        border-radius: 16px;
         overflow: hidden;
-        background: var(--mod-surface);
-        border: 1px solid rgba(255, 255, 255, 0.14);
-        border-radius: 14px;
-        padding: 0;
-        display: flex;
-        flex-direction: column;
-        cursor: pointer;
-        text-align: left;
-        color: inherit;
-        font: inherit;
-        box-shadow: 0 10px 26px rgba(0, 0, 0, 0.34);
-        transition:
-          border-color 0.18s ease,
-          transform 0.16s cubic-bezier(0.22, 1, 0.36, 1),
-          box-shadow 0.22s ease;
-      }
-
-      .mod-card.mod-type-none { --mod-surface: #0e1420; }
-      .mod-card.mod-type-nitro { --mod-surface: #17100c; }
-      .mod-card.mod-type-cooled { --mod-surface: #0a1522; }
-      .mod-card.mod-type-flying { --mod-surface: #0a1715; }
-
-      .mod-card:hover {
-        border-color: var(--mod-accent, rgba(255, 255, 255, 0.42));
-        transform: translateY(-3px);
-        box-shadow:
-          0 16px 32px rgba(0, 0, 0, 0.48),
-          0 0 22px color-mix(in srgb, var(--mod-accent, #38bdf8) 26%, transparent);
-      }
-
-      .mod-card.selected {
-        border-color: var(--mod-accent, var(--accent-amber));
-        box-shadow:
-          0 0 0 1px var(--mod-accent, var(--accent-amber)),
-          0 14px 30px rgba(0, 0, 0, 0.45),
-          0 0 24px color-mix(in srgb, var(--mod-accent, #f59e0b) 24%, transparent);
-      }
-
-      .mod-hangar-stage {
-        position: relative;
-        padding: 10px 12px 6px;
         background:
           radial-gradient(
-            ellipse 76% 72% at 50% 58%,
-            color-mix(in srgb, var(--mod-accent, #38bdf8) 20%, transparent),
-            transparent 74%
+            ellipse 76% 58% at 50% 62%,
+            color-mix(in srgb, var(--mod-accent, #38bdf8) 18%, transparent),
+            transparent 72%
           ),
-          linear-gradient(rgba(148, 163, 184, 0.06) 1px, transparent 1px),
-          linear-gradient(90deg, rgba(148, 163, 184, 0.06) 1px, transparent 1px),
-          #070c15;
-        background-size: 100% 100%, 16px 16px, 16px 16px, 100% 100%;
-        border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-        overflow: hidden;
+          radial-gradient(circle at 50% 24%, rgba(30, 41, 59, 0.52), #050912 80%);
+        border: 1px solid rgba(255, 255, 255, 0.13);
+        box-shadow:
+          inset 0 1px 0 rgba(255, 255, 255, 0.08),
+          0 16px 36px rgba(0, 0, 0, 0.45);
+        isolation: isolate;
       }
 
-      .mod-hangar-stage::after {
-        content: '';
+      .pod-showroom-canvas {
         position: absolute;
-        inset: auto 0 0 0;
-        height: 22px;
-        pointer-events: none;
-        background: linear-gradient(180deg, transparent, var(--mod-surface));
-      }
-
-      .pod-blueprint-svg {
-        display: block;
+        inset: 0;
         width: 100%;
-        height: 112px;
-        position: relative;
-        z-index: 1;
+        height: 100%;
+        display: block;
+        cursor: grab;
+        touch-action: pan-y;
       }
 
-      .pod-craft-group {
-        transition: transform 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+      .pod-showroom-canvas:active {
+        cursor: grabbing;
       }
 
-      .mod-card:hover .pod-craft-group,
-      .mod-card.selected .pod-craft-group {
-        transform: translateY(-4px);
-      }
-
-      .pod-plumes,
-      .pod-afterburner,
-      .pod-cryo-mist,
-      .pod-aero-glow {
-        opacity: 0.55;
-        transition: opacity 0.28s ease, transform 0.3s ease;
-        transform-box: fill-box;
-        transform-origin: center top;
-      }
-
-      .mod-card:hover .pod-plumes,
-      .mod-card.selected .pod-plumes {
-        opacity: 0.95;
-        transform: scaleY(1.16);
-      }
-
-      .mod-card:hover .pod-afterburner,
-      .mod-card.selected .pod-afterburner {
-        opacity: 1;
-        transform: scaleY(1.22);
-      }
-
-      .mod-card:hover .pod-cryo-mist,
-      .mod-card.selected .pod-cryo-mist,
-      .mod-card:hover .pod-aero-glow,
-      .mod-card.selected .pod-aero-glow {
-        opacity: 1;
-      }
-
-      .mod-card-top {
-        position: relative;
+      .pod-showroom-hud-top {
+        position: absolute;
+        top: 14px;
+        left: 16px;
+        right: 16px;
         z-index: 2;
         display: flex;
         justify-content: space-between;
         align-items: center;
+        gap: 10px;
+        pointer-events: none;
+      }
+
+      .pod-showroom-tag {
+        font-size: 10px;
+        font-weight: 900;
+        letter-spacing: 0.13em;
+        text-transform: uppercase;
+        padding: 4px 10px;
+        border-radius: 999px;
+        color: var(--mod-accent, var(--accent-amber));
+        background: rgba(7, 11, 20, 0.78);
+        border: 1px solid color-mix(in srgb, var(--mod-accent, #f59e0b) 48%, rgba(255, 255, 255, 0.15));
+        backdrop-filter: blur(6px);
+      }
+
+      .pod-showroom-drag-hint {
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: 0.09em;
+        text-transform: uppercase;
+        color: rgba(203, 213, 225, 0.74);
+        padding: 4px 9px;
+        border-radius: 999px;
+        background: rgba(7, 11, 20, 0.56);
+        border: 1px solid rgba(255, 255, 255, 0.09);
+        backdrop-filter: blur(4px);
+      }
+
+      .pod-showroom-hud-bottom {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        z-index: 2;
+        padding: 36px 18px 16px;
+        pointer-events: none;
+        background: linear-gradient(
+          180deg,
+          transparent 0%,
+          rgba(5, 9, 18, 0.74) 44%,
+          rgba(5, 9, 18, 0.96) 100%
+        );
+      }
+
+      .pod-showroom-hud-bottom h3 {
+        margin: 0;
+        font-size: 22px;
+        font-weight: 900;
+        letter-spacing: 0.02em;
+        color: #f8fafc;
+        text-shadow: 0 2px 12px rgba(0, 0, 0, 0.7);
+      }
+
+      .pod-showroom-hud-bottom p {
+        margin: 5px 0 0;
+        font-size: 12.5px;
+        color: #cbd5e1;
+        line-height: 1.45;
+        max-width: 48ch;
+      }
+
+      .pod-showroom-panel {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        min-width: 0;
+      }
+
+      .mod-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+        margin: 0;
+      }
+
+      .mod-card {
+        position: relative;
+        overflow: hidden;
+        background: rgba(13, 20, 35, 0.78);
+        border: 1px solid rgba(255, 255, 255, 0.13);
+        border-radius: 12px;
+        padding: 13px 14px;
+        display: flex;
+        flex-direction: column;
         gap: 6px;
-        min-height: 18px;
-        margin-bottom: 2px;
+        cursor: pointer;
+        text-align: left;
+        color: inherit;
+        font: inherit;
+        transition:
+          border-color 0.16s ease,
+          background-color 0.16s ease,
+          transform 0.14s cubic-bezier(0.22, 1, 0.36, 1),
+          box-shadow 0.2s ease;
+      }
+
+      .mod-card:hover {
+        border-color: color-mix(in srgb, var(--mod-accent, #38bdf8) 72%, rgba(255, 255, 255, 0.2));
+        background: color-mix(in srgb, var(--mod-accent, #38bdf8) 9%, rgba(13, 20, 35, 0.9));
+        transform: translateY(-2px);
+        box-shadow: 0 10px 22px rgba(0, 0, 0, 0.38);
+      }
+
+      .mod-card.selected {
+        border-color: var(--mod-accent, var(--accent-amber));
+        background:
+          radial-gradient(
+            circle at 14% 20%,
+            color-mix(in srgb, var(--mod-accent, #f59e0b) 20%, transparent),
+            transparent 72%
+          ),
+          rgba(13, 20, 35, 0.94);
+        box-shadow:
+          0 0 0 1px var(--mod-accent, var(--accent-amber)),
+          0 12px 24px rgba(0, 0, 0, 0.44),
+          0 0 20px color-mix(in srgb, var(--mod-accent, #f59e0b) 22%, transparent);
+      }
+
+      .mod-card-top {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        min-height: 16px;
+      }
+
+      .mod-card-dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 999px;
+        flex-shrink: 0;
+        background: var(--mod-accent, var(--accent-amber));
+        opacity: 0.65;
+        transition: opacity 0.16s ease, box-shadow 0.16s ease;
+      }
+
+      .mod-card:hover .mod-card-dot,
+      .mod-card.selected .mod-card-dot {
+        opacity: 1;
+        box-shadow: 0 0 10px var(--mod-accent, var(--accent-amber));
       }
 
       .mod-card-tag {
@@ -1940,145 +2007,100 @@
         color: var(--mod-accent, var(--accent-amber));
       }
 
-      .mod-equipped-pill {
-        font-size: 9px;
-        font-weight: 900;
-        letter-spacing: 0.09em;
-        text-transform: uppercase;
-        padding: 2px 7px;
-        border-radius: 999px;
-        background: var(--mod-accent, var(--accent-amber));
-        color: #090e17;
-      }
-
-      .mod-card-body {
-        flex: 1;
-        display: flex;
-        flex-direction: column;
-        gap: 10px;
-        padding: 10px 14px 13px;
-      }
-
-      .mod-card-head h3 {
+      .mod-card h3 {
         margin: 0;
-        font-size: 16px;
-        line-height: 1.2;
+        font-size: 15px;
+        font-weight: 800;
+        line-height: 1.22;
         color: #f8fafc;
       }
 
-      .mod-card-role {
-        margin-top: 2px;
-        font-size: 10px;
-        font-weight: 800;
-        letter-spacing: 0.1em;
-        text-transform: uppercase;
-        color: var(--mod-accent, var(--accent-amber));
-        opacity: 0.9;
-      }
-
-      .mod-card-summary {
-        margin: 6px 0 0;
-        font-size: 11.5px;
-        color: var(--text-muted);
-        line-height: 1.42;
-      }
-
-      .mod-stat-bars {
-        display: flex;
-        flex-direction: column;
-        gap: 5px;
-        padding: 8px 9px;
-        border-radius: 8px;
-        background: rgba(255, 255, 255, 0.03);
-        border: 1px solid rgba(255, 255, 255, 0.07);
-      }
-
-      .mod-stat-row {
-        display: grid;
-        grid-template-columns: 64px 1fr;
-        align-items: center;
-        gap: 7px;
-      }
-
-      .mod-stat-label {
-        font-size: 9.5px;
-        font-weight: 700;
-        letter-spacing: 0.05em;
-        text-transform: uppercase;
-        color: #94a3b8;
-        white-space: nowrap;
-      }
-
-      .mod-stat-track {
-        position: relative;
-        height: 5px;
-        border-radius: 999px;
-        background: rgba(255, 255, 255, 0.1);
-        overflow: hidden;
-      }
-
-      .mod-stat-fill {
-        position: absolute;
-        left: 0;
-        top: 0;
-        bottom: 0;
-        border-radius: 999px;
-        background: var(--mod-accent, var(--accent-amber));
-      }
-
-      .mod-stat-boost {
-        position: absolute;
-        top: 0;
-        bottom: 0;
-        border-radius: 0 999px 999px 0;
-        background: repeating-linear-gradient(
-          -45deg,
-          rgba(255, 255, 255, 0.85) 0 3px,
-          var(--mod-accent, #f97316) 3px 6px
-        );
-        opacity: 0.92;
-      }
-
-      .mod-effects {
-        display: flex;
-        flex-direction: column;
-        gap: 4px;
-        border-top: 1px solid rgba(255, 255, 255, 0.08);
-        padding-top: 8px;
-        font-size: 11px;
-        line-height: 1.38;
+      .pod-spec-sheet {
         flex: 1;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        gap: 9px;
+        padding: 15px 16px;
+        border-radius: 12px;
+        background: rgba(8, 13, 24, 0.82);
+        border: 1px solid rgba(255, 255, 255, 0.11);
+        border-left: 3px solid var(--mod-accent, var(--accent-amber));
+        font-size: 12.5px;
+        line-height: 1.44;
+      }
+
+      .mod-effect-pro,
+      .mod-effect-con {
+        display: flex;
+        align-items: flex-start;
+        gap: 9px;
+      }
+
+      .spec-glyph {
+        display: inline-grid;
+        place-items: center;
+        width: 18px;
+        height: 18px;
+        border-radius: 5px;
+        flex-shrink: 0;
+        font-size: 13px;
+        font-weight: 900;
+        line-height: 1;
+        margin-top: 1px;
       }
 
       .mod-effect-pro {
-        color: #6ee7b7;
+        color: #a7f3d0;
+      }
+
+      .mod-effect-pro .spec-glyph {
+        background: rgba(52, 211, 153, 0.16);
+        color: #34d399;
       }
 
       .mod-effect-con {
-        color: #fca5a5;
+        color: #fecaca;
       }
 
-      .mod-card-cta {
-        margin-top: 2px;
-        padding-top: 8px;
-        border-top: 1px solid rgba(255, 255, 255, 0.08);
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        font-size: 11px;
-        font-weight: 800;
-        letter-spacing: 0.09em;
-        text-transform: uppercase;
-        color: var(--mod-accent, var(--accent-amber));
+      .mod-effect-con .spec-glyph {
+        background: rgba(248, 113, 113, 0.16);
+        color: #f87171;
       }
 
-      .mod-cta-arrow {
+      .btn.btn-primary.pod-continue-btn {
+        width: 100%;
+        padding: 14px 18px;
+        border-radius: 12px;
         font-size: 14px;
-        transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+        font-weight: 900;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: #060b14;
+        border: 1px solid color-mix(in srgb, var(--mod-accent, #f59e0b) 80%, #ffffff);
+        background: linear-gradient(
+          135deg,
+          color-mix(in srgb, var(--mod-accent, #f59e0b) 72%, #ffffff) 0%,
+          var(--mod-accent, #f59e0b) 100%
+        );
+        box-shadow:
+          0 10px 24px rgba(0, 0, 0, 0.36),
+          0 0 22px color-mix(in srgb, var(--mod-accent, #f59e0b) 28%, transparent);
+        transition: transform 0.15s ease, filter 0.18s ease, box-shadow 0.2s ease;
       }
 
-      .mod-card:hover .mod-cta-arrow {
-        transform: translateX(4px);
+      .btn.btn-primary.pod-continue-btn:hover {
+        transform: translateY(-2px);
+        filter: brightness(1.06);
+        box-shadow:
+          0 14px 28px rgba(0, 0, 0, 0.44),
+          0 0 28px color-mix(in srgb, var(--mod-accent, #f59e0b) 42%, transparent);
+      }
+
+      @media (max-width: 820px) {
+        .pod-showroom-stage {
+          min-height: 290px;
+        }
       }
 
       .brand-title {
@@ -4631,62 +4653,107 @@
         .menu-section-title {
           font-size: 11px;
         }
-        .mod-grid {
-          grid-template-columns: repeat(2, minmax(0, 1fr));
-          gap: 8px;
-          margin-bottom: 4px;
+        .pod-showroom-layout {
+          grid-template-columns: minmax(0, 1.18fr) minmax(0, 1fr);
+          gap: 10px;
         }
-        .mod-card {
-          padding: 0;
+        .pod-showroom-stage {
+          min-height: 232px;
         }
-        .mod-hangar-stage {
-          padding: 6px 8px 4px;
+        .pod-showroom-hud-top {
+          top: 8px;
+          left: 10px;
+          right: 10px;
         }
-        .pod-blueprint-svg {
-          height: 68px;
+        .pod-showroom-hud-bottom {
+          padding: 20px 12px 10px;
         }
-        .mod-card-body {
-          padding: 7px 10px 9px;
-          gap: 6px;
+        .pod-showroom-hud-bottom h3 {
+          font-size: 16px;
         }
-        .mod-card-head h3 {
-          font-size: 13.5px;
-        }
-        .mod-card-summary {
+        .pod-showroom-hud-bottom p {
           font-size: 10.5px;
           line-height: 1.3;
         }
-        .mod-stat-bars {
-          padding: 5px 7px;
+        .pod-showroom-panel {
+          gap: 7px;
+        }
+        .mod-grid {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 6px;
+        }
+        .mod-card {
+          padding: 7px 9px;
           gap: 3px;
         }
-        .mod-effects {
-          padding-top: 5px;
-          gap: 2px;
-          font-size: 10px;
+        .mod-card h3 {
+          font-size: 12px;
+        }
+        .pod-spec-sheet {
+          padding: 8px 10px;
+          gap: 4px;
+          font-size: 10.5px;
           line-height: 1.3;
         }
+        .spec-glyph {
+          width: 15px;
+          height: 15px;
+          font-size: 11px;
+        }
+        .pod-continue-btn {
+          padding: 8px 12px;
+          font-size: 11.5px;
+        }
         .difficulty-wizard-grid {
-          grid-template-columns: repeat(2, minmax(0, 1fr));
-          gap: 8px;
+          grid-template-columns: 1fr;
+          gap: 7px;
           margin-bottom: 4px;
         }
         .difficulty-card {
-          padding: 0;
+          min-height: 68px;
         }
-        .diff-card-mosaic {
-          height: 68px;
+        .diff-strip-content {
+          flex-direction: row;
+          align-items: center;
+          padding: 8px 13px;
+          min-height: 68px;
+          gap: 12px;
         }
-        .diff-card-body {
-          padding: 6px 11px 9px;
-          gap: 6px;
+        .diff-strip-num {
+          font-size: 22px;
+          min-width: 28px;
         }
         .difficulty-card h3 {
-          font-size: 16px;
+          font-size: 15px;
         }
         .difficulty-card p {
-          font-size: 11px;
-          line-height: 1.32;
+          font-size: 10.5px;
+          line-height: 1.28;
+        }
+        .diff-strip-right {
+          padding: 5px 9px;
+          gap: 8px;
+        }
+        .diff-ring-wrap,
+        .diff-ring-svg {
+          width: 34px;
+          height: 34px;
+        }
+        .diff-ring-val {
+          font-size: 9px;
+        }
+        .diff-strip-stats {
+          min-width: 70px;
+        }
+        .diff-strip-stars-text {
+          font-size: 10.5px;
+        }
+        .diff-strip-cleared {
+          font-size: 9.5px;
+        }
+        .diff-strip-enter {
+          padding: 5px 8px;
+          font-size: 10.5px;
         }
         .difficulty-card-meta {
           padding-top: 6px;
@@ -6274,7 +6341,23 @@
             <div class="menu-section-header">
               <span class="menu-section-title">Step 1 — Choose Your Pod</span>
             </div>
-            <div class="mod-grid" id="mod-grid"></div>
+            <div class="pod-showroom-layout">
+              <div class="pod-showroom-stage" id="pod-showroom-stage">
+                <div class="pod-showroom-hud-top">
+                  <span class="pod-showroom-tag" id="pod-showroom-tag">Stock Loadout</span>
+                  <span class="pod-showroom-drag-hint">↻ Drag to orbit 3D</span>
+                </div>
+                <div class="pod-showroom-hud-bottom">
+                  <h3 id="pod-showroom-name">Unmodified Pod</h3>
+                  <p id="pod-showroom-summary">Factory-spec twin-turbine podracer with zero weight penalties.</p>
+                </div>
+              </div>
+              <div class="pod-showroom-panel">
+                <div class="mod-grid" id="mod-grid"></div>
+                <div class="pod-spec-sheet" id="pod-spec-sheet"></div>
+                <button type="button" class="btn btn-primary pod-continue-btn" id="btn-pod-continue">Continue with Stock Pod »</button>
+              </div>
+            </div>
           </div>
 
           <!-- Wizard Step 2: Choose Difficulty -->

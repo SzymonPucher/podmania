@@ -25,11 +25,8 @@ import {
   getMapBannerAsset,
   renderRaceButtonFxHtml,
 } from './BiomeTileArt';
-import {
-  POD_VISUAL_PROFILES,
-  renderPodBlueprintSvg,
-  TIER_SHOWCASE_META,
-} from './WizardArt';
+import { PodShowroomRenderer } from './PodShowroomRenderer';
+import { TIER_DIVISION_META } from './WizardArt';
 import {
   getHullPerformanceScale,
   getModificationById,
@@ -46,6 +43,7 @@ import type {
   MapDefinition,
   MapDifficulty,
   MasteryStars,
+  PodModificationDef,
   PodModificationId,
   PodTelemetry,
   RaceState,
@@ -140,6 +138,13 @@ export class HudController {
   private readonly wreckedEl = document.getElementById('wrecked-overlay')!;
   private readonly finishEl = document.getElementById('finish-overlay')!;
   private readonly modGridEl = document.getElementById('mod-grid')!;
+  private readonly podShowroomStageEl = document.getElementById('pod-showroom-stage')!;
+  private readonly podShowroomTagEl = document.getElementById('pod-showroom-tag')!;
+  private readonly podShowroomNameEl = document.getElementById('pod-showroom-name')!;
+  private readonly podShowroomSummaryEl = document.getElementById('pod-showroom-summary')!;
+  private readonly podSpecSheetEl = document.getElementById('pod-spec-sheet')!;
+  private readonly podContinueBtnEl = document.getElementById('btn-pod-continue') as HTMLButtonElement;
+  private readonly podShowroom: PodShowroomRenderer;
   private readonly menuModPillEl = document.getElementById('menu-selected-mod-pill')!;
   private readonly wizardDiffModPillEl = document.getElementById('wizard-diff-mod-pill')!;
   private readonly wizardMapModPillEl = document.getElementById('wizard-map-mod-pill')!;
@@ -307,6 +312,11 @@ export class HudController {
     });
     document.getElementById('btn-menu-htp')?.addEventListener('click', () => this.actions.onOpenHowToPlay());
     document.getElementById('btn-pause-htp')?.addEventListener('click', () => this.actions.onOpenHowToPlay());
+
+    this.podShowroom = new PodShowroomRenderer(this.podShowroomStageEl);
+    this.podContinueBtnEl.addEventListener('click', () => {
+      this.setMenuScreen('difficulty');
+    });
 
     // Menu Wizard Navigation
     document.getElementById('btn-menu-start')?.addEventListener('click', () => {
@@ -936,6 +946,7 @@ export class HudController {
     if (state === 'MENU') {
       this.setMenuScreen(menuScreen);
     } else {
+      this.podShowroom.stop();
       this.setHowToPlaySuggestionVisible(false);
     }
     if (state !== 'COUNTDOWN' && state !== 'RACING') {
@@ -978,6 +989,13 @@ export class HudController {
     this.menuScreenLeaderboardEl.classList.toggle('hidden', screen !== 'leaderboard');
     this.menuScreenUpdatesEl.classList.toggle('hidden', screen !== 'updates');
     this.menuModalCardEl.scrollTop = 0;
+
+    if (screen === 'pod' && !this.menuEl.classList.contains('hidden')) {
+      this.podShowroom.setModification(this.currentMod);
+      this.podShowroom.start();
+    } else {
+      this.podShowroom.stop();
+    }
   }
 
   public handleMenuBack(): boolean {
@@ -1004,6 +1022,26 @@ export class HudController {
     return false;
   }
 
+  private updatePodShowroomDetails(mod: PodModificationDef): void {
+    this.podShowroom.setModification(mod.id);
+    this.podShowroomStageEl.style.setProperty('--mod-accent', mod.accentColor);
+    this.podShowroomTagEl.textContent = mod.tag;
+    this.podShowroomNameEl.textContent = mod.name;
+    this.podShowroomSummaryEl.textContent = mod.summary;
+
+    const bonusesHtml = mod.bonuses
+      .map((b) => `<div class="mod-effect-pro"><span class="spec-glyph">+</span><span>${b}</span></div>`)
+      .join('');
+    const drawbacksHtml = mod.drawbacks
+      .map((d) => `<div class="mod-effect-con"><span class="spec-glyph">&minus;</span><span>${d}</span></div>`)
+      .join('');
+    this.podSpecSheetEl.innerHTML = `${bonusesHtml}${drawbacksHtml}`;
+    this.podSpecSheetEl.style.setProperty('--mod-accent', mod.accentColor);
+
+    this.podContinueBtnEl.style.setProperty('--mod-accent', mod.accentColor);
+    this.podContinueBtnEl.textContent = `Continue with ${mod.shortName} »`;
+  }
+
   public renderModificationMenu(selectedMod: PodModificationId): void {
     this.currentMod = selectedMod;
     const activeDef = getModificationById(selectedMod);
@@ -1020,68 +1058,43 @@ export class HudController {
       pill.style.color = activeDef.accentColor;
     }
 
+    this.updatePodShowroomDetails(activeDef);
+
     this.modGridEl.innerHTML = '';
     for (const mod of POD_MODIFICATIONS) {
       const isSelected = mod.id === selectedMod;
-      const profile = POD_VISUAL_PROFILES[mod.id];
       const card = document.createElement('button');
       card.type = 'button';
       card.className = `mod-card mod-type-${mod.id}${isSelected ? ' selected' : ''}`;
+      card.setAttribute('aria-pressed', isSelected ? 'true' : 'false');
       card.style.setProperty('--mod-accent', mod.accentColor);
 
-      const statBarsHtml = profile.stats
-        .map((s) => {
-          const boostSeg = s.boostValue
-            ? `<span class="mod-stat-boost" style="left:${s.value}%;width:${s.boostValue}%;"></span>`
-            : '';
-          return `
-            <div class="mod-stat-row">
-              <span class="mod-stat-label">${s.label}</span>
-              <span class="mod-stat-track">
-                <span class="mod-stat-fill" style="width:${s.value}%;"></span>
-                ${boostSeg}
-              </span>
-            </div>
-          `;
-        })
-        .join('');
-
-      const bonusesHtml = mod.bonuses
-        .map((b) => `<div class="mod-effect-pro">+ ${b}</div>`)
-        .join('');
-      const drawbacksHtml = mod.drawbacks
-        .map((d) => `<div class="mod-effect-con">&minus; ${d}</div>`)
-        .join('');
-
       card.innerHTML = `
-        <div class="mod-hangar-stage">
-          <div class="mod-card-top">
-            <span class="mod-card-tag">${mod.tag}</span>
-            ${isSelected ? '<span class="mod-equipped-pill">Equipped</span>' : ''}
-          </div>
-          ${renderPodBlueprintSvg(mod.id)}
+        <div class="mod-card-top">
+          <span class="mod-card-dot" aria-hidden="true"></span>
+          <span class="mod-card-tag">${mod.tag}</span>
         </div>
-        <div class="mod-card-body">
-          <div class="mod-card-head">
-            <h3>${mod.name}</h3>
-            <div class="mod-card-role">${profile.role}</div>
-            <p class="mod-card-summary">${mod.summary}</p>
-          </div>
-          <div class="mod-stat-bars">${statBarsHtml}</div>
-          <div class="mod-effects">
-            ${bonusesHtml}
-            ${drawbacksHtml}
-          </div>
-          <div class="mod-card-cta">
-            <span>${isSelected ? 'Equipped' : 'Select Loadout'}</span>
-            <span class="mod-cta-arrow" aria-hidden="true">»</span>
-          </div>
-        </div>
+        <h3>${mod.name}</h3>
       `;
 
+      card.addEventListener('mouseenter', () => {
+        this.updatePodShowroomDetails(mod);
+      });
+
+      card.addEventListener('focus', () => {
+        this.updatePodShowroomDetails(mod);
+      });
+
+      card.addEventListener('mouseleave', () => {
+        this.updatePodShowroomDetails(getModificationById(this.currentMod));
+      });
+
       card.addEventListener('click', () => {
+        if (this.currentMod === mod.id) {
+          this.setMenuScreen('difficulty');
+          return;
+        }
         this.actions.onSelectModification(mod.id);
-        this.setMenuScreen('difficulty');
       });
 
       this.modGridEl.appendChild(card);
@@ -1102,64 +1115,55 @@ export class HudController {
       const tierMaps = MAP_REGISTRY.filter((m) => (m.difficulty ?? 'easy') === tier.id);
       if (tierMaps.length === 0) continue;
 
-      const meta = TIER_SHOWCASE_META[tier.id];
+      const meta = TIER_DIVISION_META[tier.id];
       const earnedStars = tierMaps.reduce(
         (sum, m) => sum + storage.getMapBestStars(m.id),
         0
       );
       const maxTierStars = tierMaps.length * 3;
-      const starPct = maxTierStars > 0 ? Math.round((earnedStars / maxTierStars) * 100) : 0;
+      const starFrac = maxTierStars > 0 ? earnedStars / maxTierStars : 0;
+      const ringCirc = 2 * Math.PI * 19; // r = 19 -> ~119.38
+      const ringOffset = ringCirc * (1 - starFrac);
+
       const completedCount = tierMaps.filter(
         (m) => storage.getMapRecord(m.id).bestTimeMs !== null
       ).length;
-      const perfectedCount = tierMaps.filter(
-        (m) => storage.getMapBestStars(m.id) === 3
-      ).length;
 
-      const mosaicPanelsHtml = meta.previewMapIds
-        .map((mapId, idx) => {
-          const previewMap = getMapById(mapId);
-          const asset = getMapBannerAsset(previewMap.id, previewMap.biome ?? 'desert', idx + 1);
-          return `<div class="diff-mosaic-slice diff-mosaic-slice-${idx + 1}" style="background-image: url('${asset.url}');"></div>`;
-        })
-        .join('');
-
-      const pipsHtml = Array.from({ length: 4 }, (_, i) =>
-        `<span class="diff-pip${i < meta.pips ? ' filled' : ''}"></span>`
-      ).join('');
+      const heroMap = getMapById(meta.heroMapId);
+      const heroAsset = getMapBannerAsset(heroMap.id, heroMap.biome ?? 'desert', 1);
 
       const card = document.createElement('button');
       card.type = 'button';
       card.className = `difficulty-card tier-${tier.id}`;
       card.style.setProperty('--tier-color', tier.color);
       card.innerHTML = `
-        <div class="diff-card-mosaic">
-          <div class="diff-mosaic-slices">${mosaicPanelsHtml}</div>
-          <div class="diff-mosaic-top">
-            <span class="diff-tier-code">${meta.code} <span class="diff-pips" aria-label="Difficulty ${meta.pips} of 4">${pipsHtml}</span></span>
-            <span class="map-pill" style="border-color: ${tier.color}; color: ${tier.color};">${tierMaps.length} Tracks</span>
-          </div>
-        </div>
-        <div class="diff-card-body">
-          <div>
-            <div class="diff-card-title-row">
-              <h3>${tier.label}</h3>
-              <span class="diff-rank-tag">${meta.rankTitle}</span>
-            </div>
-            <p>${meta.description}</p>
-          </div>
-          <div class="diff-progress-block">
-            <div class="diff-progress-labels">
-              <span>Mastery <strong class="lb-stars-summary">★ ${earnedStars}<span class="lb-stars-max">/${maxTierStars}</span></strong></span>
-              <span class="diff-completed-count">${completedCount}/${tierMaps.length} Cleared</span>
-            </div>
-            <div class="diff-progress-track">
-              <div class="diff-progress-fill" style="width:${starPct}%;"></div>
+        <div class="diff-strip-bg" style="background-image: url('${heroAsset.url}'); background-position: 70% ${meta.focalY};"></div>
+        <div class="diff-strip-content">
+          <div class="diff-strip-left">
+            <span class="diff-strip-num" aria-hidden="true">${meta.num}</span>
+            <div class="diff-strip-copy">
+              <div class="diff-strip-title-line">
+                <h3>${tier.label}</h3>
+                <span class="diff-strip-rank">${meta.rankTitle}</span>
+              </div>
+              <p>${meta.description}</p>
             </div>
           </div>
-          <div class="difficulty-card-meta">
-            <span>${perfectedCount > 0 ? `★★★ ${perfectedCount}/${tierMaps.length} Perfected` : `Tracks 1–${tierMaps.length}`}</span>
-            <span class="diff-enter-cta">Select Track <span class="diff-cta-arrow" aria-hidden="true">»</span></span>
+          <div class="diff-strip-right">
+            <div class="diff-ring-wrap" title="Mastery Stars: ${earnedStars} / ${maxTierStars}">
+              <svg class="diff-ring-svg" viewBox="0 0 46 46" aria-hidden="true">
+                <circle class="diff-ring-track" cx="23" cy="23" r="19" />
+                <circle class="diff-ring-fill" cx="23" cy="23" r="19"
+                        stroke-dasharray="${ringCirc.toFixed(2)}"
+                        stroke-dashoffset="${ringOffset.toFixed(2)}" />
+              </svg>
+              <span class="diff-ring-val">★${earnedStars}</span>
+            </div>
+            <div class="diff-strip-stats">
+              <span class="diff-strip-stars-text"><strong>${earnedStars}</strong> / ${maxTierStars} Stars</span>
+              <span class="diff-strip-cleared">${completedCount} / ${tierMaps.length} Cleared</span>
+            </div>
+            <span class="diff-strip-enter">1–${tierMaps.length} <span class="diff-cta-arrow" aria-hidden="true">»</span></span>
           </div>
         </div>
       `;
