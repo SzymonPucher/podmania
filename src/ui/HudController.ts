@@ -1239,7 +1239,7 @@ export class HudController {
       if (!map.playable) {
         statusHtml = `<button class="btn btn-secondary btn-race" disabled>Coming Soon</button>`;
       } else {
-        statusHtml = `<button class="btn btn-primary btn-race" data-map-id="${map.id}"><span class="btn-race-lights" aria-hidden="true"><i></i><i></i><i></i></span><span class="btn-race-label">Race</span><span class="btn-race-arrow" aria-hidden="true">»</span></button>`;
+        statusHtml = `<button class="btn btn-primary btn-race" data-map-id="${map.id}"><span class="btn-race-label">Race</span><span class="btn-race-arrow" aria-hidden="true">»</span></button>`;
       }
 
       card.innerHTML = `

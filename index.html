@@ -2775,121 +2775,62 @@
       }
 
       /* =====================================================================
-       * Race Button — clean dark base, biome accent edge, start-light signal
-       * and a biome-colored wipe fill on hover.
+       * Race Button — solid biome-colored fill with dark text for max visibility
        * ===================================================================== */
       .map-card-actions .btn-race {
         --race-accent: #38bdf8;
         --race-deep: #0c4a6e;
         flex: 1.25;
-        position: relative;
-        overflow: hidden;
-        isolation: isolate;
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        gap: 10px;
-        padding-left: 18px;
-        color: #ffffff;
+        gap: 8px;
+        color: #07101c;
         font-weight: 900;
-        letter-spacing: 0.16em;
+        font-size: 14px;
+        letter-spacing: 0.14em;
         text-transform: uppercase;
-        background: #0a111e;
-        border: 1px solid color-mix(in srgb, var(--race-accent) 48%, transparent);
-        box-shadow: inset 3px 0 0 var(--race-accent);
+        text-shadow: none;
+        background: var(--race-accent);
+        border: 1px solid color-mix(in srgb, var(--race-accent) 70%, #ffffff);
+        box-shadow: 0 4px 14px color-mix(in srgb, var(--race-accent) 38%, transparent);
         transition:
-          border-color 0.22s ease,
-          box-shadow 0.28s ease,
-          transform 0.16s cubic-bezier(0.22, 1, 0.36, 1);
-      }
-
-      /* Biome-colored fill that wipes in from the left on hover */
-      .map-card-actions .btn-race::before {
-        content: '';
-        position: absolute;
-        inset: 0;
-        z-index: -1;
-        background: linear-gradient(
-          100deg,
-          var(--race-deep) 0%,
-          color-mix(in srgb, var(--race-accent) 42%, var(--race-deep)) 100%
-        );
-        transform: translateX(-101%);
-        transition: transform 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+          filter 0.16s ease,
+          transform 0.16s cubic-bezier(0.22, 1, 0.36, 1),
+          box-shadow 0.2s ease;
       }
 
       .map-card-actions .btn-race:hover:not(:disabled) {
-        border-color: var(--race-accent);
-        box-shadow:
-          inset 3px 0 0 var(--race-accent),
-          0 4px 16px color-mix(in srgb, var(--race-accent) 34%, transparent);
-      }
-
-      .map-card-actions .btn-race:hover:not(:disabled)::before {
-        transform: translateX(0);
+        filter: brightness(1.12);
+        transform: translateY(-1px);
+        box-shadow: 0 6px 20px color-mix(in srgb, var(--race-accent) 55%, transparent);
       }
 
       .map-card-actions .btn-race:active:not(:disabled) {
         transform: translateY(1px);
       }
 
-      /* Three race-start signal lights that switch on in sequence */
-      .btn-race-lights {
-        display: inline-flex;
-        gap: 4px;
-        align-items: center;
-      }
-
-      .btn-race-lights i {
-        width: 5px;
-        height: 5px;
-        border-radius: 50%;
-        background: var(--race-accent);
-        opacity: 0.28;
-        transition: opacity 0.12s ease, box-shadow 0.12s ease, background-color 0.12s ease;
-      }
-
-      .btn-race:hover:not(:disabled) .btn-race-lights i {
-        opacity: 1;
-        background: #ffffff;
-        box-shadow: 0 0 6px var(--race-accent);
-      }
-
-      .btn-race:hover:not(:disabled) .btn-race-lights i:nth-child(1) { transition-delay: 0.05s; }
-      .btn-race:hover:not(:disabled) .btn-race-lights i:nth-child(2) { transition-delay: 0.14s; }
-      .btn-race:hover:not(:disabled) .btn-race-lights i:nth-child(3) { transition-delay: 0.23s; }
-
-      .btn-race-label,
       .btn-race-arrow {
-        position: relative;
-        transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease;
-      }
-
-      .btn-race-arrow {
-        font-size: 15px;
+        font-size: 16px;
         line-height: 1;
-        opacity: 0.8;
+        transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
       }
 
       .btn-race:hover:not(:disabled) .btn-race-arrow {
         transform: translateX(4px);
-        opacity: 1;
       }
 
       /* Biome accents */
-      .map-card.biome-volcanic .btn-race { --race-accent: #f97316; --race-deep: #7c2d12; }
-      .map-card.biome-glacier .btn-race { --race-accent: #38bdf8; --race-deep: #0c4a6e; }
-      .map-card.biome-desert .btn-race { --race-accent: #f59e0b; --race-deep: #78350f; }
-      .map-card.biome-skyway .btn-race { --race-accent: #60a5fa; --race-deep: #1e3a8a; }
-      .map-card.biome-desert_geode .btn-race { --race-accent: #c084fc; --race-deep: #581c87; }
-      .map-card.biome-badlands .btn-race { --race-accent: #a3e635; --race-deep: #365314; }
-      .map-card.biome-starlight .btn-race { --race-accent: #818cf8; --race-deep: #312e81; }
+      .map-card.biome-volcanic .btn-race { --race-accent: #fb923c; }
+      .map-card.biome-glacier .btn-race { --race-accent: #38bdf8; }
+      .map-card.biome-desert .btn-race { --race-accent: #fbbf24; }
+      .map-card.biome-skyway .btn-race { --race-accent: #60a5fa; }
+      .map-card.biome-desert_geode .btn-race { --race-accent: #c084fc; }
+      .map-card.biome-badlands .btn-race { --race-accent: #a3e635; }
+      .map-card.biome-starlight .btn-race { --race-accent: #a5b4fc; }
 
       @media (prefers-reduced-motion: reduce) {
         .map-card-actions .btn-race,
-        .map-card-actions .btn-race::before,
-        .btn-race-lights i,
-        .btn-race-label,
         .btn-race-arrow {
           transition: none !important;
         }
