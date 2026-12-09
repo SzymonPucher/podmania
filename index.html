@@ -1756,8 +1756,9 @@
         position: relative;
         overflow: hidden;
         isolation: isolate;
-        background-color: rgba(13, 19, 30, 0.92);
-        background-size: cover;
+        background-color: rgba(11, 16, 26, 0.96);
+        background-size: 100% 100%;
+        background-repeat: no-repeat;
         background-position: center;
         border: 1px solid rgba(255, 255, 255, 0.16);
         border-radius: 12px;
@@ -1769,17 +1770,18 @@
         transition: transform 0.14s ease, border-color 0.16s ease, box-shadow 0.18s ease;
       }
 
+      /* Calm dark center pad for effortless text readability while keeping elemental borders vivid */
       .map-card::before {
         content: '';
         position: absolute;
         inset: 0;
         z-index: 0;
         pointer-events: none;
-        background: linear-gradient(
-          165deg,
-          rgba(7, 11, 18, 0.56) 0%,
-          rgba(7, 11, 18, 0.42) 44%,
-          rgba(7, 11, 18, 0.78) 100%
+        background: radial-gradient(
+          ellipse 78% 72% at 50% 48%,
+          rgba(8, 12, 20, 0.78) 0%,
+          rgba(8, 12, 20, 0.62) 60%,
+          rgba(8, 12, 20, 0.08) 100%
         );
       }
 
@@ -1796,191 +1798,136 @@
         transform: translateY(-2px);
       }
 
-      /* Elemental Biome Card Accents & Borders */
+      /* Elemental Biome Card Borders & Subtle Rim Lighting */
       .map-card.biome-glacier {
-        border-color: rgba(125, 211, 252, 0.58);
+        border-color: rgba(186, 230, 253, 0.68);
         box-shadow:
-          inset 0 1px 0 rgba(224, 247, 255, 0.52),
-          inset 0 0 28px rgba(56, 189, 248, 0.14),
+          inset 0 0 18px rgba(186, 230, 253, 0.22),
+          inset 0 1px 0 rgba(240, 249, 255, 0.65),
           0 8px 22px rgba(0, 0, 0, 0.36);
       }
-      .map-card.biome-glacier::before {
-        background: linear-gradient(
-          165deg,
-          rgba(6, 22, 38, 0.5) 0%,
-          rgba(6, 20, 36, 0.36) 44%,
-          rgba(5, 16, 28, 0.76) 100%
-        );
-      }
       .map-card.biome-glacier:hover {
-        border-color: rgba(186, 230, 253, 0.85);
+        border-color: rgba(224, 242, 254, 0.92);
         box-shadow:
-          inset 0 1px 0 rgba(224, 247, 255, 0.65),
+          inset 0 0 22px rgba(186, 230, 253, 0.32),
           0 12px 28px rgba(0, 0, 0, 0.45),
-          0 0 22px rgba(56, 189, 248, 0.28);
+          0 0 22px rgba(125, 211, 252, 0.32);
       }
 
       .map-card.biome-volcanic {
-        border-color: rgba(255, 107, 43, 0.62);
+        border-color: rgba(255, 107, 43, 0.66);
         box-shadow:
-          inset 0 -16px 28px rgba(255, 69, 0, 0.24),
-          inset 0 1px 0 rgba(251, 146, 60, 0.32),
+          inset 0 0 18px rgba(255, 69, 0, 0.22),
+          inset 0 1px 0 rgba(251, 146, 60, 0.34),
           0 8px 22px rgba(0, 0, 0, 0.42);
       }
-      .map-card.biome-volcanic::before {
-        background: linear-gradient(
-          165deg,
-          rgba(14, 6, 8, 0.54) 0%,
-          rgba(16, 6, 8, 0.34) 44%,
-          rgba(14, 5, 6, 0.76) 100%
-        );
-      }
       .map-card.biome-volcanic:hover {
-        border-color: rgba(251, 146, 60, 0.88);
+        border-color: rgba(251, 146, 60, 0.92);
         box-shadow:
-          inset 0 -18px 30px rgba(255, 69, 0, 0.32),
+          inset 0 0 24px rgba(255, 69, 0, 0.3),
           0 12px 28px rgba(0, 0, 0, 0.5),
-          0 0 24px rgba(249, 115, 22, 0.32);
+          0 0 24px rgba(249, 115, 22, 0.34);
       }
 
       .map-card.biome-desert {
-        border-color: rgba(245, 158, 11, 0.56);
+        border-color: rgba(245, 158, 11, 0.58);
         box-shadow:
-          inset 0 1px 0 rgba(253, 230, 138, 0.4),
-          inset 0 -14px 24px rgba(180, 83, 9, 0.16),
+          inset 0 0 16px rgba(217, 119, 6, 0.16),
+          inset 0 1px 0 rgba(253, 230, 138, 0.42),
           0 8px 22px rgba(0, 0, 0, 0.38);
       }
-      .map-card.biome-desert::before {
-        background: linear-gradient(
-          165deg,
-          rgba(26, 12, 5, 0.54) 0%,
-          rgba(26, 12, 5, 0.38) 44%,
-          rgba(18, 8, 4, 0.78) 100%
-        );
-      }
       .map-card.biome-desert:hover {
-        border-color: rgba(251, 191, 36, 0.84);
+        border-color: rgba(251, 191, 36, 0.86);
         box-shadow:
           0 12px 28px rgba(0, 0, 0, 0.46),
-          0 0 22px rgba(245, 158, 11, 0.26);
+          0 0 22px rgba(245, 158, 11, 0.28);
       }
 
       .map-card.biome-skyway {
-        border-color: rgba(147, 197, 253, 0.56);
+        border-color: rgba(147, 197, 253, 0.6);
         box-shadow:
-          inset 0 1px 0 rgba(254, 243, 199, 0.44),
-          inset 0 -14px 24px rgba(96, 165, 250, 0.16),
+          inset 0 0 18px rgba(147, 197, 253, 0.18),
+          inset 0 1px 0 rgba(254, 243, 199, 0.48),
           0 8px 22px rgba(0, 0, 0, 0.34);
       }
-      .map-card.biome-skyway::before {
-        background: linear-gradient(
-          165deg,
-          rgba(10, 22, 46, 0.54) 0%,
-          rgba(12, 24, 48, 0.4) 44%,
-          rgba(8, 16, 32, 0.78) 100%
-        );
-      }
       .map-card.biome-skyway:hover {
-        border-color: rgba(191, 219, 254, 0.86);
+        border-color: rgba(191, 219, 254, 0.88);
         box-shadow:
           0 12px 28px rgba(0, 0, 0, 0.44),
-          0 0 22px rgba(96, 165, 250, 0.28);
+          0 0 22px rgba(96, 165, 250, 0.3);
       }
 
       .map-card.biome-desert_geode {
-        border-color: rgba(192, 132, 252, 0.58);
+        border-color: rgba(192, 132, 252, 0.62);
         box-shadow:
-          inset 0 1px 0 rgba(233, 213, 255, 0.4),
-          inset 0 -16px 26px rgba(168, 85, 247, 0.2),
+          inset 0 0 18px rgba(168, 85, 247, 0.2),
+          inset 0 1px 0 rgba(233, 213, 255, 0.44),
           0 8px 22px rgba(0, 0, 0, 0.4);
       }
-      .map-card.biome-desert_geode::before {
-        background: linear-gradient(
-          165deg,
-          rgba(18, 8, 30, 0.54) 0%,
-          rgba(20, 10, 34, 0.36) 44%,
-          rgba(14, 7, 24, 0.78) 100%
-        );
-      }
       .map-card.biome-desert_geode:hover {
-        border-color: rgba(216, 180, 254, 0.86);
+        border-color: rgba(216, 180, 254, 0.88);
         box-shadow:
           0 12px 28px rgba(0, 0, 0, 0.48),
-          0 0 22px rgba(192, 132, 252, 0.3);
+          0 0 22px rgba(192, 132, 252, 0.32);
       }
 
       .map-card.biome-badlands {
-        border-color: rgba(132, 204, 22, 0.54);
+        border-color: rgba(132, 204, 22, 0.56);
         box-shadow:
-          inset 0 -16px 26px rgba(132, 204, 22, 0.18),
-          inset 0 1px 0 rgba(190, 242, 100, 0.3),
+          inset 0 0 18px rgba(132, 204, 22, 0.18),
+          inset 0 1px 0 rgba(190, 242, 100, 0.32),
           0 8px 22px rgba(0, 0, 0, 0.4);
       }
-      .map-card.biome-badlands::before {
-        background: linear-gradient(
-          165deg,
-          rgba(10, 16, 8, 0.56) 0%,
-          rgba(10, 16, 8, 0.36) 44%,
-          rgba(8, 12, 6, 0.78) 100%
-        );
-      }
       .map-card.biome-badlands:hover {
-        border-color: rgba(190, 242, 100, 0.82);
+        border-color: rgba(190, 242, 100, 0.84);
         box-shadow:
           0 12px 28px rgba(0, 0, 0, 0.48),
-          0 0 22px rgba(132, 204, 22, 0.28);
+          0 0 22px rgba(132, 204, 22, 0.3);
       }
 
       .map-card.biome-starlight {
-        border-color: rgba(129, 140, 248, 0.58);
+        border-color: rgba(129, 140, 248, 0.62);
         box-shadow:
-          inset 0 1px 0 rgba(199, 210, 254, 0.36),
-          inset 0 -16px 26px rgba(99, 102, 241, 0.2),
+          inset 0 0 18px rgba(99, 102, 241, 0.2),
+          inset 0 1px 0 rgba(199, 210, 254, 0.4),
           0 8px 22px rgba(0, 0, 0, 0.44);
       }
-      .map-card.biome-starlight::before {
-        background: linear-gradient(
-          165deg,
-          rgba(5, 7, 20, 0.48) 0%,
-          rgba(6, 9, 24, 0.32) 44%,
-          rgba(5, 7, 18, 0.76) 100%
-        );
-      }
       .map-card.biome-starlight:hover {
-        border-color: rgba(165, 180, 252, 0.88);
+        border-color: rgba(165, 180, 252, 0.9);
         box-shadow:
           0 12px 28px rgba(0, 0, 0, 0.52),
-          0 0 24px rgba(129, 140, 248, 0.3);
+          0 0 24px rgba(129, 140, 248, 0.32);
       }
 
       .map-pill-biome {
-        background: rgba(7, 11, 18, 0.55);
-        border-color: rgba(255, 255, 255, 0.26);
+        background: rgba(7, 11, 18, 0.68);
+        border-color: rgba(255, 255, 255, 0.24);
         color: #e2e8f0;
         backdrop-filter: blur(4px);
       }
 
       .map-card .map-pill {
-        background: rgba(7, 11, 18, 0.56);
+        background: rgba(7, 11, 18, 0.68);
         backdrop-filter: blur(4px);
       }
 
       .map-card .map-title-tag {
-        text-shadow: 0 1px 6px rgba(0, 0, 0, 0.9);
+        text-shadow: 0 1px 6px rgba(0, 0, 0, 0.92);
       }
 
       .map-card h3 {
         margin: 0;
         font-size: 18px;
-        text-shadow: 0 2px 8px rgba(0, 0, 0, 0.88);
+        color: #f8fafc;
+        text-shadow: 0 2px 8px rgba(0, 0, 0, 0.9);
       }
 
       .map-card p {
         margin: 4px 0 0;
         font-size: 13px;
-        color: #d7e2f0;
+        color: #cbd5e1;
         line-height: 1.45;
-        text-shadow: 0 1px 6px rgba(0, 0, 0, 0.92);
+        text-shadow: 0 1px 5px rgba(0, 0, 0, 0.92);
       }
 
       .map-stats {
@@ -1991,7 +1938,7 @@
         justify-content: space-between;
         border-top: 1px solid rgba(255, 255, 255, 0.14);
         padding-top: 8px;
-        text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
+        text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
       }
 
       .btn {
