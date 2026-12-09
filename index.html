@@ -2775,12 +2775,15 @@
       }
 
       /* =====================================================================
-       * Race Button — solid biome-colored fill with dark text for max visibility
+       * Race Button — one neutral color at rest; biome color + motion on hover
        * ===================================================================== */
       .map-card-actions .btn-race {
-        --race-accent: #38bdf8;
-        --race-deep: #0c4a6e;
+        --race-a: #38bdf8;
+        --race-b: #bae6fd;
         flex: 1.25;
+        position: relative;
+        overflow: hidden;
+        isolation: isolate;
         display: inline-flex;
         align-items: center;
         justify-content: center;
@@ -2791,19 +2794,50 @@
         letter-spacing: 0.14em;
         text-transform: uppercase;
         text-shadow: none;
-        background: var(--race-accent);
-        border: 1px solid color-mix(in srgb, var(--race-accent) 70%, #ffffff);
-        box-shadow: 0 4px 14px color-mix(in srgb, var(--race-accent) 38%, transparent);
+        background: #e2e8f0;
+        border: 1px solid #f8fafc;
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
         transition:
-          filter 0.16s ease,
+          background-color 0.25s ease,
+          border-color 0.25s ease,
           transform 0.16s cubic-bezier(0.22, 1, 0.36, 1),
-          box-shadow 0.2s ease;
+          box-shadow 0.25s ease;
+      }
+
+      /* Biome-colored layer, hidden at rest, fades in on hover */
+      .map-card-actions .btn-race::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        z-index: -1;
+        opacity: 0;
+        background: linear-gradient(100deg, var(--race-a), var(--race-b), var(--race-a));
+        background-size: 220% 100%;
+        transition: opacity 0.25s ease;
+      }
+
+      /* Moving highlight (sheen sweep) layer */
+      .map-card-actions .btn-race::after {
+        content: '';
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        left: 0;
+        width: 38%;
+        z-index: -1;
+        opacity: 0;
+        background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.55), transparent);
+        transform: translateX(-130%) skewX(-22deg);
       }
 
       .map-card-actions .btn-race:hover:not(:disabled) {
-        filter: brightness(1.12);
+        border-color: color-mix(in srgb, var(--race-a) 60%, #ffffff);
+        box-shadow: 0 6px 20px color-mix(in srgb, var(--race-a) 50%, transparent);
         transform: translateY(-1px);
-        box-shadow: 0 6px 20px color-mix(in srgb, var(--race-accent) 55%, transparent);
+      }
+
+      .map-card-actions .btn-race:hover:not(:disabled)::before {
+        opacity: 1;
       }
 
       .map-card-actions .btn-race:active:not(:disabled) {
@@ -2820,18 +2854,45 @@
         transform: translateX(4px);
       }
 
-      /* Biome accents */
-      .map-card.biome-volcanic .btn-race { --race-accent: #fb923c; }
-      .map-card.biome-glacier .btn-race { --race-accent: #38bdf8; }
-      .map-card.biome-desert .btn-race { --race-accent: #fbbf24; }
-      .map-card.biome-skyway .btn-race { --race-accent: #60a5fa; }
-      .map-card.biome-desert_geode .btn-race { --race-accent: #c084fc; }
-      .map-card.biome-badlands .btn-race { --race-accent: #a3e635; }
-      .map-card.biome-starlight .btn-race { --race-accent: #a5b4fc; }
+      @keyframes raceFlow {
+        from { background-position: 0% 0; }
+        to { background-position: 220% 0; }
+      }
+
+      @keyframes raceSheen {
+        from { transform: translateX(-130%) skewX(-22deg); }
+        to { transform: translateX(330%) skewX(-22deg); }
+      }
+
+      /* Flowing biomes: lava / sand / acid drift across the button */
+      .map-card.biome-volcanic .btn-race { --race-a: #f97316; --race-b: #fde047; }
+      .map-card.biome-desert .btn-race { --race-a: #f59e0b; --race-b: #fde68a; }
+      .map-card.biome-badlands .btn-race { --race-a: #84cc16; --race-b: #d9f99d; }
+      .map-card.biome-volcanic .btn-race:hover:not(:disabled)::before,
+      .map-card.biome-desert .btn-race:hover:not(:disabled)::before,
+      .map-card.biome-badlands .btn-race:hover:not(:disabled)::before {
+        animation: raceFlow 3.2s linear infinite;
+      }
+
+      /* Sheen biomes: ice / sky / crystal / starlight get a gliding highlight */
+      .map-card.biome-glacier .btn-race { --race-a: #38bdf8; --race-b: #e0f2fe; }
+      .map-card.biome-skyway .btn-race { --race-a: #60a5fa; --race-b: #dbeafe; }
+      .map-card.biome-desert_geode .btn-race { --race-a: #c084fc; --race-b: #f5d0fe; }
+      .map-card.biome-starlight .btn-race { --race-a: #818cf8; --race-b: #c7d2fe; }
+      .map-card.biome-glacier .btn-race:hover:not(:disabled)::after,
+      .map-card.biome-skyway .btn-race:hover:not(:disabled)::after,
+      .map-card.biome-desert_geode .btn-race:hover:not(:disabled)::after,
+      .map-card.biome-starlight .btn-race:hover:not(:disabled)::after {
+        opacity: 1;
+        animation: raceSheen 1.5s ease-in-out infinite;
+      }
 
       @media (prefers-reduced-motion: reduce) {
         .map-card-actions .btn-race,
+        .map-card-actions .btn-race::before,
+        .map-card-actions .btn-race::after,
         .btn-race-arrow {
+          animation: none !important;
           transition: none !important;
         }
       }
