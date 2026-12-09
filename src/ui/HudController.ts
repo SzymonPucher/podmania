@@ -19,7 +19,7 @@ import {
   MAP_REGISTRY,
 } from '../maps/mapRegistry';
 import { DEV_MAP_CARDS } from '../maps/dev/devTestMaps';
-import { BIOME_TILE_META, getBiomeBannerUrl } from './BiomeTileArt';
+import { BIOME_TILE_META, getMapBannerAsset } from './BiomeTileArt';
 import {
   getHullPerformanceScale,
   getModificationById,
@@ -1191,7 +1191,8 @@ export class HudController {
 
       const card = document.createElement('div');
       card.className = `map-card biome-${biome} ${map.playable ? 'selected-playable' : ''}`;
-      const bannerUrl = getBiomeBannerUrl(biome, trackNum);
+      const banner = getMapBannerAsset(map.id, biome, trackNum);
+      const mirrorCls = banner.mirrorX ? ' is-mirrored' : '';
 
       const starsHtml = this.renderMasteryStarsHtml(bestStars);
       const pbText = record.bestTimeMs !== null ? formatTimeMs(record.bestTimeMs) : '--:--.---';
@@ -1216,14 +1217,14 @@ export class HudController {
 
       let statusHtml = '';
       if (!map.playable) {
-        statusHtml = `<button class="btn btn-secondary" disabled>Coming Soon</button>`;
+        statusHtml = `<button class="btn btn-secondary btn-race" disabled>Coming Soon</button>`;
       } else {
-        statusHtml = `<button class="btn btn-primary" data-map-id="${map.id}">Race</button>`;
+        statusHtml = `<button class="btn btn-primary btn-race" data-map-id="${map.id}">Race</button>`;
       }
 
       card.innerHTML = `
         <div class="map-card-banner">
-          <div class="map-card-banner-img" style="background-image: url('${bannerUrl}')"></div>
+          <div class="map-card-banner-img${mirrorCls}" style="background-image: url('${banner.url}'); background-position: 50% ${banner.posY};"></div>
           <div class="map-badges-row">${badges.join('')}</div>
         </div>
         <div class="map-card-body">
@@ -1241,7 +1242,7 @@ export class HudController {
             ${wrHtml}
             <div class="map-card-actions">
               ${statusHtml}
-              <button type="button" class="btn btn-secondary btn-map-lb" data-lb-map-id="${map.id}" title="View Track Rankings">🏆</button>
+              <button type="button" class="btn btn-map-lb" data-lb-map-id="${map.id}" title="View Track Rankings">🏆 Ranks</button>
             </div>
           </div>
         </div>
