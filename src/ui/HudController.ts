@@ -19,12 +19,7 @@ import {
   MAP_REGISTRY,
 } from '../maps/mapRegistry';
 import { DEV_MAP_CARDS } from '../maps/dev/devTestMaps';
-import {
-  BIOME_TILE_META,
-  ensureRaceButtonTextures,
-  getMapBannerAsset,
-  renderRaceButtonFxHtml,
-} from './BiomeTileArt';
+import { BIOME_TILE_META, getMapBannerAsset } from './BiomeTileArt';
 import {
   getHullPerformanceScale,
   getModificationById,
@@ -1155,7 +1150,6 @@ export class HudController {
   }
 
   private renderFilteredMapGrid(storage: StorageManager): void {
-    ensureRaceButtonTextures();
     this.mapGridEl.innerHTML = '';
 
     if (this.activeDifficultyFilter === 'devmaps') {
@@ -1245,7 +1239,7 @@ export class HudController {
       if (!map.playable) {
         statusHtml = `<button class="btn btn-secondary btn-race" disabled>Coming Soon</button>`;
       } else {
-        statusHtml = `<button class="btn btn-primary btn-race" data-map-id="${map.id}">${renderRaceButtonFxHtml(biome)}<span class="btn-race-label">Race</span><span class="btn-race-arrow" aria-hidden="true">»</span></button>`;
+        statusHtml = `<button class="btn btn-primary btn-race" data-map-id="${map.id}"><span class="btn-race-lights" aria-hidden="true"><i></i><i></i><i></i></span><span class="btn-race-label">Race</span><span class="btn-race-arrow" aria-hidden="true">»</span></button>`;
       }
 
       card.innerHTML = `
