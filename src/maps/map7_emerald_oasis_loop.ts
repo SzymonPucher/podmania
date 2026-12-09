@@ -3,7 +3,7 @@ import type { MapDefinition } from '../types';
 export const MAP7_EMERALD_OASIS_LOOP: MapDefinition = {
   id: 'map7_emerald_oasis_loop',
   name: 'Oasis Mirage Circuit',
-  subtitle: 'Easy • 3-Lap Desert Oasis Loop',
+  subtitle: '3-Lap Desert Oasis Loop',
   description:
     'Flowing 3-lap desert-geode circuit featuring a wide double-apex sweeper, cooling oasis river ford, half-pipe trough, and rolling dunes.',
   playable: true,

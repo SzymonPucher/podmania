@@ -93,7 +93,7 @@ const built = new CourseBuilder({
 export const MAP31_CRATER_HOP_BASIN: MapDefinition = {
   id: 'map31_crater_hop_basin',
   name: 'Crater Hop Basin',
-  subtitle: 'Easy • Crest, Dip & Crater Rhythm Sprint',
+  subtitle: 'Crest, Dip & Crater Rhythm Sprint',
   description:
     'Snappy badlands rollercoaster chaining a blind humpback crest, V-gully compression dip, tabletop plateau, and a bent-entry meteoric crater crossing.',
   playable: true,

@@ -86,7 +86,7 @@ const built = new CourseBuilder({
 export const MAP47_ECLIPSE_PRECISION_RIFT: MapDefinition = {
   id: 'map47_eclipse_precision_rift',
   name: 'Eclipse Precision Rift',
-  subtitle: 'Hard • Precision Narrows & Twin Void Spans',
+  subtitle: 'Precision Narrows & Twin Void Spans',
   description:
     'Midnight Starlight precision challenge opening with a well-lit 6.2m canyon narrows, flowing through lunar crater ridges into a 1km twin rock-bridge abyss crossing.',
   playable: true,

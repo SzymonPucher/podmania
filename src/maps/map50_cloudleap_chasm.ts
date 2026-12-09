@@ -88,7 +88,7 @@ const tail = new CourseBuilder({
 export const MAP50_CLOUDLEAP_CHASM: MapDefinition = {
   id: 'map50_cloudleap_chasm',
   name: 'Cloudleap Chasm',
-  subtitle: 'Hard • Skyway Void Gap, Shelf & Bowl Arena',
+  subtitle: 'Skyway Void Gap, Shelf & Bowl Arena',
   description:
     'High-altitude skyway canyon pairing an 88m void-gap leap above a sunken lower viaduct with a descending cliffside switchback and a sharp off-axis bowl arena.',
   playable: true,

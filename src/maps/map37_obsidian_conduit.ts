@@ -98,7 +98,7 @@ const built = new CourseBuilder({
 export const MAP37_OBSIDIAN_CONDUIT: MapDefinition = {
   id: 'map37_obsidian_conduit',
   name: 'Obsidian Conduit Run',
-  subtitle: 'Medium • 500 km/h Rail Jump & Midnight Trench',
+  subtitle: '500 km/h Rail Jump & Midnight Trench',
   description:
     'Focused Starlight fullspeed descent chaining an 800m ion conduit rail into an orbital ski-jump, high-speed wallride boost carry, and slick pitch-dark obsidian S-bends.',
   playable: true,

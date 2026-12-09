@@ -3,7 +3,7 @@ import type { MapDefinition } from '../types';
 export const MAP6_SUNSTONE_ARCHES: MapDefinition = {
   id: 'map6_sunstone_arches',
   name: 'Sunstone Arches',
-  subtitle: 'Easy • Sandstone Arch Valley',
+  subtitle: 'Sandstone Arch Valley',
   description:
     'Wide sunlit canyon spanned by natural sandstone arches, cooling river fords, a smooth half-pipe trough, and tabletop mesa ramps.',
   playable: true,

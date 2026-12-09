@@ -87,7 +87,7 @@ const built = new CourseBuilder({
 export const MAP32_EMBER_CREEK_RUN: MapDefinition = {
   id: 'map32_ember_creek_run',
   name: 'Ember Creek Run',
-  subtitle: 'Easy • Volcanic Thermal Crust & Cooling Groove',
+  subtitle: 'Volcanic Thermal Crust & Cooling Groove',
   description:
     'Welcoming volcanic speed run introducing 482 km/h thermal crust surfing, meandering cooling creeks, and a rapid-cooling asymmetric blue groove.',
   playable: true,

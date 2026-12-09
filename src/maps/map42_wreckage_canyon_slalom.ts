@@ -76,7 +76,7 @@ const built = new CourseBuilder({
 export const MAP42_WRECKAGE_CANYON_SLALOM: MapDefinition = {
   id: 'map42_wreckage_canyon_slalom',
   name: 'Wreckage Canyon Slalom',
-  subtitle: 'Medium • Debris Slalom V2 & Blast-Wall Sprint',
+  subtitle: 'Debris Slalom V2 & Blast-Wall Sprint',
   description:
     'Low-air badlands agility course pairing five mandatory turbine-wreckage weaves with a fast blast-wall hurdle corridor and tight canyon exits.',
   playable: true,

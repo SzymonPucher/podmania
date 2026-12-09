@@ -65,7 +65,7 @@ const built = new CourseBuilder({
 export const MAP30_FROSTED_TARN_LOOP: MapDefinition = {
   id: 'map30_frosted_tarn_loop',
   name: 'Frosted Tarn Circuit',
-  subtitle: 'Easy • 3-Lap Black-Ice Drift Loop',
+  subtitle: '3-Lap Black-Ice Drift Loop',
   description:
     'Clockwise glacier circuit introducing wide, forgiving 0.35x-grip black-ice drift turns linked by a climbing meltwater creek and floaty ridge crest.',
   playable: true,

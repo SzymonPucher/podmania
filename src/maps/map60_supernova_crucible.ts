@@ -215,7 +215,7 @@ const built = new CourseBuilder({
 export const MAP60_SUPERNOVA_CRUCIBLE: MapDefinition = {
   id: 'map60_supernova_crucible',
   name: 'Supernova Crucible',
-  subtitle: 'Expert • 60th-Map Starlight Grand Marathon',
+  subtitle: '60th-Map Starlight Grand Marathon',
   description:
     'Ceremonial 4-sector Starlight continental odyssey uniting orbital ion rails, 3x crosswinds, crater rims, boulder funnels, wreckage slaloms, three spaced split-route forks, and a heroic 500 km/h void leap finale.',
   playable: true,

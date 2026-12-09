@@ -90,7 +90,7 @@ const built = new CourseBuilder({
 export const MAP48_NEBULA_CORKSCREW: MapDefinition = {
   id: 'map48_nebula_corkscrew',
   name: 'Nebula Corkscrew Viaduct',
-  subtitle: 'Hard • Overhang Gate, Corkscrew & Left Gale',
+  subtitle: 'Overhang Gate, Corkscrew & Left Gale',
   description:
     'Starlight skyway showcase front-loading a sighted low-overhang lift gate before a full 360-degree inward-banked corkscrew and an 855m opposing left-crosswind ridge.',
   playable: true,

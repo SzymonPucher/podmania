@@ -82,7 +82,7 @@ const built = new CourseBuilder({
 export const MAP39_AMETHYST_DUNE_SPLIT: MapDefinition = {
   id: 'map39_amethyst_dune_split',
   name: 'Amethyst Dune Split',
-  subtitle: 'Medium • Crest Dunes & Switchback-Kicker Duel',
+  subtitle: 'Crest Dunes & Switchback-Kicker Duel',
   description:
     'Crystal-geode canyon pairing sharp off-axis dune-crest surfing with a high-stakes Nitro climbing switchback versus Stock kicker-roller split.',
   playable: true,

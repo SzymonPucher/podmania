@@ -95,7 +95,7 @@ const built = new CourseBuilder({
 export const MAP45_BLACK_ICE_DESCENT: MapDefinition = {
   id: 'map45_black_ice_descent',
   name: 'Black-Ice Glacier Descent',
-  subtitle: 'Hard • 13m Ice Bridge & Split-Grip Razor',
+  subtitle: '13m Ice Bridge & Split-Grip Razor',
   description:
     'Pure subzero grip showcase pairing a collinear 13m glassy ice bridge, a sharp flat left split-grip corner where outer basalt saves you from wall-washing, and sweeping black-ice lakes.',
   playable: true,

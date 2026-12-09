@@ -80,7 +80,7 @@ const built = new CourseBuilder({
 export const MAP52_FROSTBITE_RAZOR_LOOP: MapDefinition = {
   id: 'map52_frostbite_razor_loop',
   name: 'Frostbite Razor Loop',
-  subtitle: 'Expert • 3-Lap Pure Glacier Ice Circuit',
+  subtitle: '3-Lap Pure Glacier Ice Circuit',
   description:
     'Razor-sharp subzero championship circuit uniting a black-ice drift lake, collinear 13m glassy ice bridge, flat left split-grip sweeper, climbing rim road, and glacier crest.',
   playable: true,

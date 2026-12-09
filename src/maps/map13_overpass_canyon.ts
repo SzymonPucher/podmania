@@ -3,7 +3,7 @@ import type { MapDefinition } from '../types';
 export const MAP13_OVERPASS_CANYON: MapDefinition = {
   id: 'map13_overpass_canyon',
   name: 'Twin-Span Viaduct',
-  subtitle: 'Medium • Split-Route Geode Gorge',
+  subtitle: 'Split-Route Geode Gorge',
   description:
     'Multi-tier route playground combining split ridge channels, an asymmetric canyon fork, a 56m split terrace, tabletop jumps, and a geode cavern.',
   playable: true,

@@ -59,7 +59,7 @@ const built = new CourseBuilder({
 export const MAP43_CALDERA_THERMAL_LOOP: MapDefinition = {
   id: 'map43_caldera_thermal_loop',
   name: 'Caldera Thermal Circuit',
-  subtitle: 'Hard • 3-Lap Volcanic Heat-Economy Loop',
+  subtitle: '3-Lap Volcanic Heat-Economy Loop',
   description:
     'Clockwise pure heat-economy circuit chaining a 482 km/h thermal crust, searing magma-wall hairpin, and a per-lap Nitro-vs-Cooled furnace fork with refilling 10s tanks.',
   playable: true,

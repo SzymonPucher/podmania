@@ -8,7 +8,7 @@ import type { MapDefinition } from '../types';
 export const MAP35_REDROCK_APEX_GP: MapDefinition = {
   id: 'map35_redrock_apex_gp',
   name: 'Redrock Apex Grand Prix',
-  subtitle: 'Medium • 3-Lap Figure-8 Overpass GP',
+  subtitle: '3-Lap Figure-8 Overpass GP',
   description:
     'Counter-clockwise 3D Suzuka-inspired figure-8 desert circuit featuring a climbing wallride bowl, 40m elevated viaduct overpass, steep-walled chicane, and cooling underpass groove.',
   playable: true,

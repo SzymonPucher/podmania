@@ -68,7 +68,7 @@ const built = new CourseBuilder({
 export const MAP58_MAGMA_TRENCH_RECKONING: MapDefinition = {
   id: 'map58_magma_trench_reckoning',
   name: 'Magma Trench Reckoning',
-  subtitle: 'Expert • Magma Hairpin, Hurdles & Hazard Cut',
+  subtitle: 'Magma Hairpin, Hurdles & Hazard Cut',
   description:
     'Blistering volcanic crucible chaining a searing 140-degree magma-wall hairpin and a tight 5-archetype blast-wall gauntlet straight into a high-stakes lava-trench risk split.',
   playable: true,

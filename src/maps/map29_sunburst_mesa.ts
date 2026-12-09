@@ -89,7 +89,7 @@ const built = new CourseBuilder({
 export const MAP29_SUNBURST_MESA: MapDefinition = {
   id: 'map29_sunburst_mesa',
   name: 'Sunburst Mesa Arena',
-  subtitle: 'Easy • Crystal Mesa & Tight-Rim Bowl',
+  subtitle: 'Crystal Mesa & Tight-Rim Bowl',
   description:
     'Choice-driven geode canyon pairing curved approaches into a spire-topped mesa island split and an off-axis tight-rim boulder bowl.',
   playable: true,

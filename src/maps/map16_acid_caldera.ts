@@ -3,7 +3,7 @@ import type { MapDefinition } from '../types';
 export const MAP16_ACID_CALDERA: MapDefinition = {
   id: 'map16_acid_caldera',
   name: 'Sulfur Acid Caldera',
-  subtitle: 'Hard • Caustic Ledge & Crumbling Span',
+  subtitle: 'Caustic Ledge & Crumbling Span',
   description:
     'Boiling acid floor basins that force pods onto narrow outer stone ledges, crumbling ancient viaducts, quicksand silt, and a stalactite cavern.',
   playable: true,

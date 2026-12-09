@@ -82,7 +82,7 @@ const built = new CourseBuilder({
 export const MAP49_GEOTHERMAL_RIFT_SPLIT: MapDefinition = {
   id: 'map49_geothermal_rift_split',
   name: 'Geothermal Rift Split',
-  subtitle: 'Hard • Thermal-vs-Glide, Rim Road & Funnel',
+  subtitle: 'Thermal-vs-Glide, Rim Road & Funnel',
   description:
     'Volcanic canyon opening with a neck-and-neck Cooled furnace versus Flying glide-valley fork before wrapping around an inside-abyss crater rim into a boulder funnel.',
   playable: true,

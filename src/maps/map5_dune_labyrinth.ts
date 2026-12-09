@@ -3,7 +3,7 @@ import type { MapDefinition } from '../types';
 export const MAP5_DUNE_LABYRINTH: MapDefinition = {
   id: 'map5_dune_labyrinth',
   name: 'Sunscorch Labyrinth',
-  subtitle: 'Sector 05 • Shifting Dune & Geode Basin',
+  subtitle: 'Shifting Dune & Geode Basin',
   description:
     'Rolling sand-dune waves, a 200m monolith slalom arena, a bioluminescent geode cavern, and steep downhill sprints.',
   playable: true,

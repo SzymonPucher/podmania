@@ -3,7 +3,7 @@ import type { MapDefinition } from '../types';
 export const MAP15_SHALE_CASCADE: MapDefinition = {
   id: 'map15_shale_cascade',
   name: 'Shattered Shale Run',
-  subtitle: 'Medium • Off-Camber & Icicle Cavern',
+  subtitle: 'Off-Camber & Icicle Cavern',
   description:
     'Glacial meltwater gorge featuring reverse-banked off-camber shale curves, a low-clearance stalactite tunnel, rough scree, and stepped cascades.',
   playable: true,

@@ -3,7 +3,7 @@ import type { MapDefinition } from '../types';
 export const MAP2_CRIMSON_RIFT: MapDefinition = {
   id: 'map2_crimson_rift',
   name: 'Crimson Rift',
-  subtitle: 'Sector 02 • Basalt Spire Trench',
+  subtitle: 'Basalt Spire Trench',
   description:
     'Volcanic basalt canyon with twin-ledge ridge splits, deep chasm plunges, and a glowing lava-tube cavern.',
   playable: true,

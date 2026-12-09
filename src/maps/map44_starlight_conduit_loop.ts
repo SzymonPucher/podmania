@@ -59,7 +59,7 @@ const built = new CourseBuilder({
 export const MAP44_STARLIGHT_CONDUIT_LOOP: MapDefinition = {
   id: 'map44_starlight_conduit_loop',
   name: 'Starlight Conduit Circuit',
-  subtitle: 'Hard • 3-Lap Ion, Obsidian & Split Loop',
+  subtitle: '3-Lap Ion, Obsidian & Split Loop',
   description:
     'Counter-clockwise midnight circuit uniting a climbing 500 km/h ion rail, pitch-dark obsidian trench, and a per-lap Flying glide-valley versus Nitro switchback duel.',
   playable: true,

@@ -91,7 +91,7 @@ const built = new CourseBuilder({
 export const MAP27_MIRAGE_DELTA: MapDefinition = {
   id: 'map27_mirage_delta',
   name: 'Mirage Delta Rally',
-  subtitle: 'Easy • Wide-Open Braided Canyon Rally',
+  subtitle: 'Wide-Open Braided Canyon Rally',
   description:
     'Winding Baja desert rally built around off-axis braided gravel channels, a cooling oasis ford, and sweeping sand-dune crest surfing.',
   playable: true,

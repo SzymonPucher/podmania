@@ -3,7 +3,7 @@ import type { MapDefinition } from '../types';
 export const MAP3_FROSTSPIRE: MapDefinition = {
   id: 'map3_frostspire',
   name: 'Frostspire Glacier',
-  subtitle: 'Sector 03 • Cryo Rift Valley',
+  subtitle: 'Cryo Rift Valley',
   description:
     'Steep glacial downhill chutes for building raw speed, sweeping banked hairpins, and a crystalline ice cavern.',
   playable: true,

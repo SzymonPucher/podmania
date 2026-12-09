@@ -94,7 +94,7 @@ const built = new CourseBuilder({
 export const MAP28_ALPINE_SKI_JUMP: MapDefinition = {
   id: 'map28_alpine_ski_jump',
   name: 'Alpine Ski Jump',
-  subtitle: 'Easy • Glacial Airtime & Rhythm Descent',
+  subtitle: 'Glacial Airtime & Rhythm Descent',
   description:
     'Winding glacier mountainside descent built around progressive no-flare-safe ski jumps, snowcross kicker rollers, and a smooth compression gully.',
   playable: true,

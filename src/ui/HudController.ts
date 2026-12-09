@@ -19,7 +19,7 @@ import {
   MAP_REGISTRY,
 } from '../maps/mapRegistry';
 import { DEV_MAP_CARDS } from '../maps/dev/devTestMaps';
-import { BIOME_TILE_META, getBiomeCardBackgroundUrl } from './BiomeTileArt';
+import { BIOME_TILE_META, getBiomeBannerUrl } from './BiomeTileArt';
 import {
   getHullPerformanceScale,
   getModificationById,
@@ -1191,10 +1191,7 @@ export class HudController {
 
       const card = document.createElement('div');
       card.className = `map-card biome-${biome} ${map.playable ? 'selected-playable' : ''}`;
-      const bgUrl = getBiomeCardBackgroundUrl(biome, trackNum);
-      if (bgUrl) {
-        card.style.backgroundImage = `url("${bgUrl}")`;
-      }
+      const bannerUrl = getBiomeBannerUrl(biome, trackNum);
 
       const starsHtml = this.renderMasteryStarsHtml(bestStars);
       const pbText = record.bestTimeMs !== null ? formatTimeMs(record.bestTimeMs) : '--:--.---';
@@ -1225,22 +1222,27 @@ export class HudController {
       }
 
       card.innerHTML = `
-        <div>
+        <div class="map-card-banner">
+          <div class="map-card-banner-img" style="background-image: url('${bannerUrl}')"></div>
           <div class="map-badges-row">${badges.join('')}</div>
-          <div class="map-title-tag">${map.subtitle}</div>
-          <h3>${map.name}</h3>
-          <p>${map.description}</p>
         </div>
-        <div>
-          <div class="map-stats">
-            <span>★★★: <strong>${threeStarText}</strong></span>
-            <span>Best: <strong>${pbText}</strong></span>
-            <span>Mastery: ${starsHtml}</span>
+        <div class="map-card-body">
+          <div>
+            <div class="map-title-tag">${map.subtitle}</div>
+            <h3>${map.name}</h3>
+            <p>${map.description}</p>
           </div>
-          ${wrHtml}
-          <div class="map-card-actions">
-            ${statusHtml}
-            <button type="button" class="btn btn-secondary btn-map-lb" data-lb-map-id="${map.id}" title="View Track Rankings">🏆</button>
+          <div>
+            <div class="map-stats">
+              <span>★★★: <strong>${threeStarText}</strong></span>
+              <span>Best: <strong>${pbText}</strong></span>
+              <span>Mastery: ${starsHtml}</span>
+            </div>
+            ${wrHtml}
+            <div class="map-card-actions">
+              ${statusHtml}
+              <button type="button" class="btn btn-secondary btn-map-lb" data-lb-map-id="${map.id}" title="View Track Rankings">🏆</button>
+            </div>
           </div>
         </div>
       `;

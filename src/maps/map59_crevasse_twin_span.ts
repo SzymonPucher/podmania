@@ -75,7 +75,7 @@ const built = new CourseBuilder({
 export const MAP59_CREVASSE_TWIN_SPAN: MapDefinition = {
   id: 'map59_crevasse_twin_span',
   name: 'Crevasse Twin-Span',
-  subtitle: 'Expert • Twin Bridges, Split-Grip & Glide Fork',
+  subtitle: 'Twin Bridges, Split-Grip & Glide Fork',
   description:
     'Subzero championship run front-loading 980m of collapsing twin crevasse spans into a razor-sharp 115-degree left split-grip corner and a Flying-vs-Stock glide cascade.',
   playable: true,

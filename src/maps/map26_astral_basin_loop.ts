@@ -68,7 +68,7 @@ const built = new CourseBuilder({
 export const MAP26_ASTRAL_BASIN_LOOP: MapDefinition = {
   id: 'map26_astral_basin_loop',
   name: 'Astral Basin Circuit',
-  subtitle: 'Easy • 3-Lap Starlight Ion Flow Loop',
+  subtitle: '3-Lap Starlight Ion Flow Loop',
   description:
     'Counter-clockwise midnight circuit uniting a climbing 500 km/h ion conduit rail, a sweeping starlight half-pipe, and rim-surfing lunar craters.',
   playable: true,

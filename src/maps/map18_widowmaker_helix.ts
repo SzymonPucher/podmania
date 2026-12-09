@@ -3,7 +3,7 @@ import type { MapDefinition } from '../types';
 export const MAP18_WIDOWMAKER_HELIX: MapDefinition = {
   id: 'map18_widowmaker_helix',
   name: 'Widowmaker Spire',
-  subtitle: 'Hard • Volcanic Helix & Void Leap',
+  subtitle: 'Volcanic Helix & Void Leap',
   description:
     'Corkscrews down an obsidian spire into reverse-camber basalt shelves, molten lava pits, a 42m cliff plunge, and a true void gap jump.',
   playable: true,

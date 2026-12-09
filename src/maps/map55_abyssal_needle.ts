@@ -78,7 +78,7 @@ const built = new CourseBuilder({
 export const MAP55_ABYSSAL_NEEDLE: MapDefinition = {
   id: 'map55_abyssal_needle',
   name: 'Abyssal Needle',
-  subtitle: 'Expert • Cave-Mouth Leap & Cavern-Shelf Split',
+  subtitle: 'Cave-Mouth Leap & Cavern-Shelf Split',
   description:
     'Badlands precision challenge front-loading a 90m chasm jump into a narrow cliffside cave mouth before splitting between a superheated cavern and sunlit cliffside rollers.',
   playable: true,

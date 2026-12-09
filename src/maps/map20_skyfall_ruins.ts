@@ -3,7 +3,7 @@ import type { MapDefinition } from '../types';
 export const MAP20_SKYFALL_RUINS: MapDefinition = {
   id: 'map20_skyfall_ruins',
   name: 'Skyfall Ruined Viaduct',
-  subtitle: 'Expert • Crumbling Spans & Void Gaps',
+  subtitle: 'Crumbling Spans & Void Gaps',
   description:
     'Shattered high-altitude stone viaducts with missing outer slabs, fierce crosswind gusts, rock barrier chicanes, and two must-clear void leaps.',
   playable: true,

@@ -3,7 +3,7 @@ import type { MapDefinition } from '../types';
 export const MAP22_OBSIDIAN_VORTEX: MapDefinition = {
   id: 'map22_obsidian_vortex',
   name: 'Obsidian Vortex',
-  subtitle: 'Expert • Starlight Spiral & Plasma Pit',
+  subtitle: 'Starlight Spiral & Plasma Pit',
   description:
     'Midnight starlight crucible combining a 360° corkscrew helix, barrier chicanes, toxic hazard trenches, an elevated viaduct span, and a void jump.',
   playable: true,

@@ -3,7 +3,7 @@ import type { MapDefinition } from '../types';
 export const MAP4_ZENITH_SKYWAY: MapDefinition = {
   id: 'map4_zenith_skyway',
   name: 'Zenith Skyway',
-  subtitle: 'Sector 04 • Cloud-Piercing Causeway',
+  subtitle: 'Cloud-Piercing Causeway',
   description:
     'Suspended high-altitude skyway decks with steep gravity drops, twin-lane causeway splits, and multi-tier tower plunges.',
   playable: true,

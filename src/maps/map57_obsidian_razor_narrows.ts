@@ -85,7 +85,7 @@ const built = new CourseBuilder({
 export const MAP57_OBSIDIAN_RAZOR_NARROWS: MapDefinition = {
   id: 'map57_obsidian_razor_narrows',
   name: 'Obsidian Razor Narrows',
-  subtitle: 'Expert • Sighted Narrows, Thermal-Glide & Trench',
+  subtitle: 'Sighted Narrows, Thermal-Glide & Trench',
   description:
     'Starlight precision sprint opening with a well-lit 6.2m diagonal canyon narrows before a Cooled-vs-Flying rift split and slick pitch-dark obsidian S-bends.',
   playable: true,

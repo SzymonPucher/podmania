@@ -78,7 +78,7 @@ const built = new CourseBuilder({
 export const MAP40_CINDER_RIDGE_MATCHUP: MapDefinition = {
   id: 'map40_cinder_ridge_matchup',
   name: 'Cinder Ridge Matchup',
-  subtitle: 'Medium • Magma Bend & Nitro-vs-Cooled Split',
+  subtitle: 'Magma Bend & Nitro-vs-Cooled Split',
   description:
     'Volcanic canyon introducing molten magma-wall heat curves, a gully drop-in trench, and a direct Nitro climbing switchback versus Cooled geothermal furnace duel.',
   playable: true,

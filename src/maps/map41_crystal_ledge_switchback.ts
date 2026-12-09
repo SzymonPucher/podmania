@@ -77,7 +77,7 @@ const built = new CourseBuilder({
 export const MAP41_CRYSTAL_LEDGE_SWITCHBACK: MapDefinition = {
   id: 'map41_crystal_ledge_switchback',
   name: 'Crystal Ledge Switchback',
-  subtitle: 'Medium • Crosswind Shelf & Flying-vs-Nitro Split',
+  subtitle: 'Crosswind Shelf & Flying-vs-Nitro Split',
   description:
     'Exposed crystal-geode ridge combining a 3x-length right-blowing crosswind gale and a sweeping cliffside shelf with a direct Flying glide-valley versus Nitro switchback fork.',
   playable: true,

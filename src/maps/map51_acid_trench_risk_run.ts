@@ -73,7 +73,7 @@ const built = new CourseBuilder({
 export const MAP51_ACID_TRENCH_RISK_RUN: MapDefinition = {
   id: 'map51_acid_trench_risk_run',
   name: 'Acid Trench Risk-Run',
-  subtitle: 'Hard • Wreckage Slalom, Acid Split & Chicane',
+  subtitle: 'Wreckage Slalom, Acid Split & Chicane',
   description:
     'Relentless badlands agility course chaining five turbine-wreckage weaves, a crimson acid-trench risk-reward fork, and a sheer 20m-walled S-chicane.',
   playable: true,

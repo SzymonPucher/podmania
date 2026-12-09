@@ -49,7 +49,7 @@ const built = new CourseBuilder({
 export const MAP54_CRYSTAL_ABYSS_LOOP: MapDefinition = {
   id: 'map54_crystal_abyss_loop',
   name: 'Crystal Abyss Circuit',
-  subtitle: 'Expert • 3-Lap Razor Bridge Risk-Reward Loop',
+  subtitle: '3-Lap Razor Bridge Risk-Reward Loop',
   description:
     'Counter-clockwise amethyst chasm circuit pitting a steep-walled S-chicane and a narrow crumbling-bridge abyss shortcut against a safe cooling canyon arc on every lap.',
   playable: true,

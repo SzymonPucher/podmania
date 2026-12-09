@@ -3,7 +3,7 @@ import type { MapDefinition } from '../types';
 export const MAP11_CINDER_BOWL_LOOP: MapDefinition = {
   id: 'map11_cinder_bowl_loop',
   name: 'Cinder Velodrome',
-  subtitle: 'Medium • 3-Lap Volcanic Wallride Loop',
+  subtitle: '3-Lap Volcanic Wallride Loop',
   description:
     'High-speed 3-lap basalt stadium circuit built around two towering wallride bowls, a central ridge split, rough volcanic scree, and a four-step cascade.',
   playable: true,

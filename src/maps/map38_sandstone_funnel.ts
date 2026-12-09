@@ -106,7 +106,7 @@ const built = new CourseBuilder({
 export const MAP38_SANDSTONE_FUNNEL: MapDefinition = {
   id: 'map38_sandstone_funnel',
   name: 'Sandstone Funnel Rally',
-  subtitle: 'Medium • Off-Axis Wide Arenas & Stone Gate',
+  subtitle: 'Off-Axis Wide Arenas & Stone Gate',
   description:
     'High-speed desert rally stepping up wide-track line commitment across off-center delta channels, a spire-topped island mesa, and a boulder-guarded funnel gate.',
   playable: true,

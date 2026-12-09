@@ -77,7 +77,7 @@ const built = new CourseBuilder({
 export const MAP33_CLOUDCREST_GLIDE_SPLIT: MapDefinition = {
   id: 'map33_cloudcrest_glide_split',
   name: 'Cloudcrest Glide Split',
-  subtitle: 'Easy • Skyway Glide-vs-Cascade & Rollers',
+  subtitle: 'Skyway Glide-vs-Cascade & Rollers',
   description:
     'Sunlit skyway introduction to split-route racing pitting an aerial glide valley against a stepped boost ladder, followed by curving kicker rollers and a sky-plaza crater.',
   playable: true,

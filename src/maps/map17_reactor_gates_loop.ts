@@ -3,7 +3,7 @@ import type { MapDefinition } from '../types';
 export const MAP17_REACTOR_GATES_LOOP: MapDefinition = {
   id: 'map17_reactor_gates_loop',
   name: 'Ion Conduit Ring',
-  subtitle: 'Hard • 3-Lap Starlight Chicane Circuit',
+  subtitle: '3-Lap Starlight Chicane Circuit',
   description:
     'Twilight starlight 3-lap circuit demanding high-speed threading through alternating barrier chicanes, an elevated skybridge straight, and neon half-pipes.',
   playable: true,

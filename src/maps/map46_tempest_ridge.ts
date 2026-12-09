@@ -68,7 +68,7 @@ const built = new CourseBuilder({
 export const MAP46_TEMPEST_RIDGE: MapDefinition = {
   id: 'map46_tempest_ridge',
   name: 'Tempest Ridge Gauntlet',
-  subtitle: 'Hard • 3x Crosswind & Hurdle Risk-Run',
+  subtitle: '3x Crosswind & Hurdle Risk-Run',
   description:
     'Focused badlands agility sprint pitting an 855m right-blowing hurricane ridge and pinch chicane straight into a crimson blast-wall hurdle gauntlet versus safe water-ford split.',
   playable: true,

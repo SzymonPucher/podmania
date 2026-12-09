@@ -3,7 +3,7 @@ import type { MapDefinition } from '../types';
 export const MAP19_GREAT_RIFT_ODYSSEY: MapDefinition = {
   id: 'map19_great_rift_odyssey',
   name: 'Great Rift Odyssey',
-  subtitle: 'Hard • 3+ Min Continental Marathon',
+  subtitle: '3+ Min Continental Marathon',
   description:
     'Epic 12.5km cross-continental desert expedition spanning ten distinct sectors: archways, dune seas, monolith arenas, stalactite caves, river valleys, elevated causeways, and abyssal cliffs.',
   playable: true,

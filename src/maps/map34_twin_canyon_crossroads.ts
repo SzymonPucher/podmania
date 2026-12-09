@@ -70,7 +70,7 @@ const built = new CourseBuilder({
 export const MAP34_TWIN_CANYON_CROSSROADS: MapDefinition = {
   id: 'map34_twin_canyon_crossroads',
   name: 'Twin-Canyon Crossroads',
-  subtitle: 'Easy • Switchback vs. Kicker-Roller Split',
+  subtitle: 'Switchback vs. Kicker-Roller Split',
   description:
     'Welcoming crystal canyon showcasing Podmania’s split-route forks with climbing Nitro switchbacks versus a wide sweeping Stock kicker-roller valley.',
   playable: true,

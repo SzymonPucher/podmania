@@ -49,7 +49,7 @@ const built = new CourseBuilder({
 export const MAP36_SCRAPYARD_SPLIT_LOOP: MapDefinition = {
   id: 'map36_scrapyard_split_loop',
   name: 'Scrapyard Split Circuit',
-  subtitle: 'Medium • 3-Lap Risk-Reward Hurdle Loop',
+  subtitle: '3-Lap Risk-Reward Hurdle Loop',
   description:
     'Clockwise badlands circuit with a live per-lap split-route call: thread the crimson blast-wall hurdle gauntlet for speed or bail onto the safe lime water sweep to cool and survive.',
   playable: true,

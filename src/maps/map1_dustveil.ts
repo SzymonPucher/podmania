@@ -3,7 +3,7 @@ import type { MapDefinition } from '../types';
 export const MAP1_DUSTVEIL: MapDefinition = {
   id: 'map1_dustveil',
   name: 'Dustveil Gorge',
-  subtitle: 'Sector 01 • Outer Rim Canyon',
+  subtitle: 'Outer Rim Canyon',
   description:
     'Sun-baked dirt canyon with sweeping banked berms, a crystal-lit cavern hairpin, and two massive chasm drops.',
   playable: true,

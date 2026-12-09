@@ -154,7 +154,7 @@ const finale = new CourseBuilder({
 export const MAP53_HELIX_DROP_SANCTUARY: MapDefinition = {
   id: 'map53_helix_drop_sanctuary',
   name: 'Helix Drop Sanctuary',
-  subtitle: 'Expert • Overhang, Corkscrew & Skyway Crest',
+  subtitle: 'Overhang, Corkscrew & Skyway Crest',
   description:
     'Signature skyway test pairing an early low-overhang lift gate with a descending 360-degree inward-banked corkscrew hovering 42m above its own lower exit viaduct and a blazing crest finish.',
   playable: true,

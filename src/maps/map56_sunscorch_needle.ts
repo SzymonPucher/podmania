@@ -83,7 +83,7 @@ const built = new CourseBuilder({
 export const MAP56_SUNSCORCH_NEEDLE: MapDefinition = {
   id: 'map56_sunscorch_needle',
   name: 'Sunscorch Needle Run',
-  subtitle: 'Expert • Desert Cliff Portal & Twin Void Gaps',
+  subtitle: 'Desert Cliff Portal & Twin Void Gaps',
   description:
     'Sun-baked desert gauntlet opening with a precision sandstone cave-mouth leap into a twin void-gap mod showdown and a high-speed canyon gully drop-in.',
   playable: true,
