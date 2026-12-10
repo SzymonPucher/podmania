@@ -14,6 +14,88 @@ export interface RecentUpdateEntry {
 
 export const RECENT_UPDATES: readonly RecentUpdateEntry[] = [
   {
+    id: 'original-music-and-countdown-pause',
+    title: 'Original Music & Countdown Pause',
+    date: 'Dec 10, 2026 · 17:00',
+    accent: 'amber',
+    reason:
+      'Reason: Races needed a soundtrack of their own, and players could not pause the game until the starting countdown had finished.',
+    categories: [
+      {
+        title: 'Music',
+        items: [
+          'Added an original menu theme that loops while you browse the menus.',
+          'Added 11 original race tracks, played as a shuffled playlist that keeps going across restarts and moves on to the next track when one ends.',
+          'Music cross-fades smoothly between the menu and the race.',
+          'Music is available to every player, with no sign-in required. Adjust it with the Music Volume slider in Options.',
+        ],
+      },
+      {
+        title: 'Countdown Pause',
+        items: [
+          'Esc, the gamepad Start button and the HUD pause button now open the pause menu during the pre-race countdown.',
+          'The countdown freezes while paused and continues where it left off, and your race time is not affected.',
+        ],
+      },
+    ],
+  },
+  {
+    id: 'sixty-maps-new-terrain-and-forks',
+    title: '35 New Maps, New Terrain & Split-Route Forks',
+    date: 'Dec 10, 2026 · 14:58',
+    accent: 'cyan',
+    reason:
+      'Reason: 25 maps were not enough variety, so the campaign now has 60 maps (15 per difficulty tier) built around new terrain, branching routes and a refreshed race menu.',
+    categories: [
+      {
+        title: 'New Maps 26–60',
+        items: [
+          '35 new maps bring every tier to 15 tracks: maps 26–34 join Easy, 35–42 Medium, 43–51 Hard and 52–60 Expert.',
+          'Highlights include Alpine Ski Jump, Twin-Canyon Crossroads, Nebula Corkscrew Viaduct, Crevasse Twin-Span and the new Expert finale, Supernova Crucible.',
+          'Every map in the game now has its own banner image in the track list.',
+        ],
+      },
+      {
+        title: 'New Terrain Elements',
+        items: [
+          'More than 30 new track elements, including kicker ramps, compression dips, cliff shelves, ice sheets, crater crossings, debris slaloms, precision gates and cave-mouth jumps.',
+          'Banked Corkscrew: a fully banked spiral that twists the track around the pod.',
+          'Wide-track sections such as delta fans, bowl arenas, dune seas and funnel narrows let you pick your own line.',
+          'Technique sections reward skill: magma wall bends that heat the side of the pod facing the lava, thermal streams, gully drop-ins, rim roads and the narrow Ice Bridge.',
+          'Starlight biome terrain: ion conduits, obsidian trenches and lunar craters.',
+          'Twin Void Spans (Rock Bridge Pair): two rock bridges cross a deep chasm, and one has collapsed. The broken side changes every run, so watch for amber fissures (collapsed) and emerald crystals (safe).',
+          'Each surface now has its own grip and drag, and small bumps jolt the pod based on their size.',
+        ],
+      },
+      {
+        title: 'Split-Route Forks',
+        items: [
+          'The track can now split into two separate routes around a rock island and merge again later. There are 10 different forks.',
+          'Some forks favour a particular pod (Nitro, Cooled or Flying Engines against Stock, or one mod against another), and others offer a risky shortcut against a safe detour.',
+          'Pylons and guide strips on each route are tinted with the colour of the pod or risk level that route suits.',
+        ],
+      },
+      {
+        title: 'Changes Affecting All Maps',
+        items: [
+          'Falling off the track now only wrecks you once you drop 100 m below the lowest point of the track. Landing on a lower part of the track is legal, which opens a ~700 m shortcut on Zephyr Ridge and Obsidian Vortex.',
+          'Wall collisions now stop at the visible top of each wall, so you no longer hit invisible barriers above it.',
+          'Crosswind zones are much stronger: gusts push the pod harder, reduce side grip, slowly turn it into the wind and kick up blowing dust.',
+          'Cave entrances and exits now have a rock face above the opening, and cave colours match the surrounding walls.',
+          'Bridges and other shared structures were restyled to match the rest of the game.',
+        ],
+      },
+      {
+        title: 'Race Menu Redesign',
+        items: [
+          'Map cards show scenic banners and cleaner subtitles, and the Ranks button is easier to find.',
+          'Race buttons glow in each biome’s colour, with energy, warp and shockwave effects on hover and press (reduced when your system asks for less motion).',
+          'Start Game is now a single tabbed Race Setup screen, with clearly numbered pod and difficulty steps and an "Equipped" badge on your chosen pod.',
+        ],
+      },
+    ],
+  },
+  {
     id: 'messenger-external-browser-prompt',
     title: 'External Browser Prompt for Messenger',
     date: 'Dec 4, 2026 · 13:11',
