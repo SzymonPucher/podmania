@@ -1002,7 +1002,6 @@ export class HudController {
           <span class="mod-card-dot" aria-hidden="true"></span>
           <span class="mod-card-tag">${mod.tag}</span>
         </div>
-        ${isSelected ? '<span class="mod-card-equipped" aria-hidden="true">✓ Equipped</span>' : ''}
         <h3>${mod.name}</h3>
       `;
 
