@@ -16,7 +16,7 @@ import {
   isHelixDeck,
   isWideOpenFeature,
   MAGMA_WALL_HEAT_RANGE_M,
-} from '../world/TrackBuilder';
+} from '../world/track/featureShapes';
 import {
   ASYM_FORK_DIVIDER_X,
   getIonConduitCenter,
@@ -24,7 +24,7 @@ import {
   getThermalStreamCenter,
   ION_CONDUIT_HALF_WIDTH,
   THERMAL_STREAM_HALF_WIDTH,
-} from '../world/BiomeTextures';
+} from '../world/track/surfaceLanes';
 import { getHullPerformanceScale, getModificationById, POD_CONFIG } from './PodConfig';
 
 export interface PhysicsStateSnapshot {
