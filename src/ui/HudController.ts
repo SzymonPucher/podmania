@@ -19,7 +19,7 @@ import {
   MAP_REGISTRY,
 } from '../maps/mapRegistry';
 import { DEV_MAP_CARDS } from '../maps/dev/devTestMaps';
-import { BIOME_TILE_META, getMapBannerAsset } from './BiomeTileArt';
+import { BIOME_TILE_META, getMapBannerUrl } from './BiomeTileArt';
 import {
   getHullPerformanceScale,
   getModificationById,
@@ -1212,8 +1212,7 @@ export class HudController {
 
       const card = document.createElement('div');
       card.className = `map-card biome-${biome} ${map.playable ? 'selected-playable' : ''}`;
-      const banner = getMapBannerAsset(map.id, biome, trackNum);
-      const mirrorCls = banner.mirrorX ? ' is-mirrored' : '';
+      const bannerUrl = getMapBannerUrl(map.id);
 
       const starsHtml = this.renderMasteryStarsHtml(bestStars);
       const pbText = record.bestTimeMs !== null ? formatTimeMs(record.bestTimeMs) : '--:--.---';
@@ -1252,7 +1251,7 @@ export class HudController {
 
       card.innerHTML = `
         <div class="map-card-banner">
-          <div class="map-card-banner-img${mirrorCls}" style="background-image: url('${banner.url}'); background-position: 50% ${banner.posY};"></div>
+          <div class="map-card-banner-img" style="background-image: url('${bannerUrl}'); background-position: 50% 50%;"></div>
           <div class="map-badges-row">${badges.join('')}</div>
         </div>
         <div class="map-card-body">
