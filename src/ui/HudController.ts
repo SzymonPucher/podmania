@@ -1094,7 +1094,7 @@ export class HudController {
     const gridEl = document.createElement('div');
     gridEl.className = 'map-grid';
 
-    for (const map of tierMaps) {
+    for (const [mapIndex, map] of tierMaps.entries()) {
       const record = storage.getMapRecord(map.id);
       const bestStars = storage.getMapBestStars(map.id);
       const wr = this.worldRecords[map.id];
@@ -1126,7 +1126,13 @@ export class HudController {
       if (!map.playable) {
         statusHtml = `<button class="btn btn-secondary" disabled>Coming Soon</button>`;
       } else {
-        statusHtml = `<button class="btn btn-primary" data-map-id="${map.id}">Launch Time Trial</button>`;
+        // Stagger the idle sheen so it ripples across the grid card by card.
+        const sheenDelay = ((mapIndex % 12) * 0.32).toFixed(2);
+        statusHtml = `<button class="btn btn-primary btn-race" data-map-id="${map.id}" style="--race-delay: ${sheenDelay}s">
+            <span class="btn-race-fx" aria-hidden="true"><span class="btn-race-lines"></span><span class="btn-race-sheen"></span><span class="btn-race-flash"></span></span>
+            <span class="btn-race-label">Launch Time Trial</span>
+            <span class="btn-race-chevrons" aria-hidden="true"><i></i><i></i><i></i></span>
+          </button>`;
       }
 
       card.innerHTML = `
@@ -1152,6 +1158,15 @@ export class HudController {
 
       const playBtn = card.querySelector<HTMLButtonElement>('button[data-map-id]');
       if (playBtn) {
+        // One-shot "launch" burst; purely visual, the race starts on click as before.
+        playBtn.addEventListener('pointerdown', () => {
+          playBtn.classList.remove('is-launching');
+          void playBtn.offsetWidth;
+          playBtn.classList.add('is-launching');
+        });
+        playBtn.addEventListener('animationend', (e) => {
+          if (e.animationName === 'raceShockwave') playBtn.classList.remove('is-launching');
+        });
         playBtn.addEventListener('click', () => this.actions.onSelectMap(map.id));
       }
       const lbBtn = card.querySelector<HTMLButtonElement>('button[data-lb-map-id]');

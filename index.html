@@ -2301,6 +2301,342 @@
         white-space: nowrap;
       }
 
+      /* ===== Race launch button ("Launch Time Trial") =====
+         Rest: hot afterburner gradient, bevel, breathing halo and a sheen that
+         ripples across the grid. Hover: ignition (lift, hotter gradient, warp
+         streaks, throttle chevrons). Press: compress + shockwave burst.
+         Only transform/opacity are animated in loops to stay compositor-friendly. */
+      .btn.btn-race {
+        --race-delay: 0s;
+        position: relative;
+        isolation: isolate;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 12px;
+        padding: 11px 18px;
+        border-radius: 10px;
+        border: 1px solid rgba(253, 186, 116, 0.95);
+        color: #fff;
+        background:
+          linear-gradient(180deg, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0.03) 50%, rgba(80, 20, 0, 0.22) 100%),
+          linear-gradient(100deg, #f59e0b 0%, #f97316 22%, #ea580c 48%, #dc2626 76%, #be123c 100%);
+        background-size: 100% 100%, 190% 100%;
+        background-position: 0 0, 0% 50%;
+        box-shadow:
+          0 0 0 1px rgba(194, 65, 12, 0.7),
+          0 8px 20px -6px rgba(249, 115, 22, 0.75),
+          0 0 26px -4px rgba(251, 191, 36, 0.5),
+          inset 0 1px 0 rgba(255, 255, 255, 0.6),
+          inset 0 -3px 0 rgba(124, 45, 18, 0.4);
+        text-shadow: 0 1px 1px rgba(124, 45, 18, 0.85), 0 0 14px rgba(255, 237, 213, 0.4);
+        transition:
+          transform 0.32s cubic-bezier(0.2, 0.9, 0.25, 1.35),
+          box-shadow 0.3s ease,
+          background-position 0.7s cubic-bezier(0.22, 1, 0.36, 1),
+          border-color 0.3s ease,
+          filter 0.15s ease;
+        -webkit-tap-highlight-color: transparent;
+      }
+
+      /* Outer halo: breathes at rest, flares on hover. */
+      .btn.btn-race::before {
+        content: '';
+        position: absolute;
+        inset: -7px -9px;
+        z-index: -1;
+        border-radius: 16px;
+        background: radial-gradient(ellipse at 50% 55%, rgba(251, 146, 60, 0.55), rgba(251, 146, 60, 0) 70%);
+        opacity: 0.55;
+        pointer-events: none;
+        animation: raceHaloBreath 2.8s ease-in-out infinite;
+        animation-delay: calc(var(--race-delay) * -1);
+        transition: opacity 0.3s ease;
+      }
+
+      /* Shockwave ring, only played on press. */
+      .btn.btn-race::after {
+        content: '';
+        position: absolute;
+        inset: -2px;
+        border-radius: 12px;
+        border: 2px solid rgba(255, 237, 213, 0.95);
+        box-shadow: 0 0 18px rgba(251, 146, 60, 0.9), inset 0 0 12px rgba(251, 146, 60, 0.6);
+        opacity: 0;
+        pointer-events: none;
+      }
+
+      .btn-race-fx {
+        position: absolute;
+        inset: 0;
+        z-index: -1;
+        border-radius: inherit;
+        overflow: hidden;
+        pointer-events: none;
+      }
+
+      /* Warp streaks that rush past on hover. */
+      .btn-race-lines {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        left: 0;
+        width: 200%;
+        background:
+          repeating-linear-gradient(90deg, transparent 0 34px, rgba(255, 255, 255, 0.55) 34px 52px, transparent 52px 90px) 0 22% / 100% 1.5px no-repeat,
+          repeating-linear-gradient(90deg, transparent 0 58px, rgba(255, 247, 237, 0.4) 58px 70px, transparent 70px 128px) 0 50% / 100% 1px no-repeat,
+          repeating-linear-gradient(90deg, transparent 0 20px, rgba(255, 255, 255, 0.5) 20px 44px, transparent 44px 76px) 0 76% / 100% 1.5px no-repeat;
+        opacity: 0;
+        transform: translateX(0);
+        transition: opacity 0.25s ease;
+      }
+
+      /* Diagonal glint that sweeps across at rest. */
+      .btn-race-sheen {
+        position: absolute;
+        top: -20%;
+        bottom: -20%;
+        left: 0;
+        width: 38%;
+        background: linear-gradient(100deg, transparent 0%, rgba(255, 255, 255, 0) 20%, rgba(255, 255, 255, 0.6) 50%, rgba(255, 255, 255, 0) 80%, transparent 100%);
+        transform: translateX(-120%) skewX(-18deg);
+        animation: raceSheenIdle 5.2s cubic-bezier(0.45, 0, 0.2, 1) infinite;
+        animation-delay: var(--race-delay);
+      }
+
+      .btn-race-flash {
+        position: absolute;
+        inset: 0;
+        background: radial-gradient(circle at 50% 50%, rgba(255, 255, 255, 0.95), rgba(255, 237, 213, 0.4) 45%, rgba(255, 237, 213, 0) 75%);
+        opacity: 0;
+      }
+
+      .btn-race-label {
+        position: relative;
+        transition: transform 0.35s cubic-bezier(0.2, 0.9, 0.25, 1.35), letter-spacing 0.35s ease;
+      }
+
+      .btn-race-chevrons {
+        position: relative;
+        display: inline-flex;
+        align-items: center;
+        gap: 1px;
+        transition: transform 0.35s cubic-bezier(0.2, 0.9, 0.25, 1.35);
+      }
+
+      .btn-race-chevrons i {
+        display: block;
+        width: 7px;
+        height: 7px;
+        border-top: 2.5px solid #fff;
+        border-right: 2.5px solid #fff;
+        border-radius: 1px;
+        transform: rotate(45deg);
+        opacity: 0.4;
+        filter: drop-shadow(0 0 3px rgba(255, 237, 213, 0.9));
+        animation: raceChevronIdle 2.4s ease-in-out infinite;
+      }
+
+      .btn-race-chevrons i:nth-child(2) {
+        animation-delay: 0.18s;
+      }
+
+      .btn-race-chevrons i:nth-child(3) {
+        animation-delay: 0.36s;
+      }
+
+      /* ---- Hover / keyboard / gamepad focus: ignition ---- */
+      .btn.btn-race:hover:not(:disabled),
+      .btn.btn-race:focus-visible,
+      body.gamepad-nav-active .btn.btn-race:focus {
+        filter: none;
+        transform: translateY(-3px) scale(1.03);
+        background-position: 0 0, 100% 50%;
+        border-color: rgba(255, 244, 214, 1);
+        box-shadow:
+          0 0 0 1px rgba(225, 29, 72, 0.55),
+          0 14px 28px -8px rgba(239, 68, 68, 0.85),
+          0 0 38px -2px rgba(251, 146, 60, 0.75),
+          inset 0 1px 0 rgba(255, 255, 255, 0.75),
+          inset 0 -3px 0 rgba(124, 45, 18, 0.35);
+      }
+
+      .btn.btn-race:focus-visible,
+      body.gamepad-nav-active .btn.btn-race:focus {
+        outline: 2px solid var(--accent-cyan);
+        outline-offset: 3px;
+      }
+
+      .btn.btn-race:hover:not(:disabled)::before,
+      .btn.btn-race:focus-visible::before,
+      body.gamepad-nav-active .btn.btn-race:focus::before {
+        opacity: 1;
+        animation: raceHaloFlare 0.9s ease-in-out infinite alternate;
+      }
+
+      .btn.btn-race:hover:not(:disabled) .btn-race-lines,
+      .btn.btn-race:focus-visible .btn-race-lines,
+      body.gamepad-nav-active .btn.btn-race:focus .btn-race-lines {
+        opacity: 1;
+        animation: raceWarpLines 0.55s linear infinite;
+      }
+
+      .btn.btn-race:hover:not(:disabled) .btn-race-sheen,
+      .btn.btn-race:focus-visible .btn-race-sheen,
+      body.gamepad-nav-active .btn.btn-race:focus .btn-race-sheen {
+        animation: raceSheenHover 0.7s cubic-bezier(0.3, 0, 0.2, 1) 1 both;
+      }
+
+      .btn.btn-race:hover:not(:disabled) .btn-race-label,
+      .btn.btn-race:focus-visible .btn-race-label,
+      body.gamepad-nav-active .btn.btn-race:focus .btn-race-label {
+        transform: translateX(-3px);
+        letter-spacing: 0.09em;
+      }
+
+      .btn.btn-race:hover:not(:disabled) .btn-race-chevrons,
+      .btn.btn-race:focus-visible .btn-race-chevrons,
+      body.gamepad-nav-active .btn.btn-race:focus .btn-race-chevrons {
+        transform: translateX(4px);
+      }
+
+      .btn.btn-race:hover:not(:disabled) .btn-race-chevrons i,
+      .btn.btn-race:focus-visible .btn-race-chevrons i,
+      body.gamepad-nav-active .btn.btn-race:focus .btn-race-chevrons i {
+        animation: raceChevronThrottle 0.6s ease-in infinite;
+      }
+
+      .btn.btn-race:hover:not(:disabled) .btn-race-chevrons i:nth-child(2),
+      .btn.btn-race:focus-visible .btn-race-chevrons i:nth-child(2),
+      body.gamepad-nav-active .btn.btn-race:focus .btn-race-chevrons i:nth-child(2) {
+        animation-delay: 0.1s;
+      }
+
+      .btn.btn-race:hover:not(:disabled) .btn-race-chevrons i:nth-child(3),
+      .btn.btn-race:focus-visible .btn-race-chevrons i:nth-child(3),
+      body.gamepad-nav-active .btn.btn-race:focus .btn-race-chevrons i:nth-child(3) {
+        animation-delay: 0.2s;
+      }
+
+      /* The whole card warms up while its race button is targeted. */
+      .map-card {
+        transition: border-color 0.3s ease, box-shadow 0.3s ease, transform 0.3s ease;
+      }
+
+      .map-card:has(.btn-race:hover),
+      .map-card:has(.btn-race:focus-visible) {
+        border-color: rgba(251, 146, 60, 0.95);
+        box-shadow: 0 0 0 1px rgba(251, 146, 60, 0.35), 0 12px 32px -12px rgba(249, 115, 22, 0.55);
+      }
+
+      /* ---- Press: compress and launch ---- */
+      .btn.btn-race:active:not(:disabled) {
+        transform: translateY(0) scale(0.965);
+        filter: brightness(1.12) saturate(1.1);
+        transition-duration: 0.08s;
+        box-shadow:
+          0 0 0 1px rgba(225, 29, 72, 0.6),
+          0 4px 12px -4px rgba(239, 68, 68, 0.9),
+          0 0 48px 0 rgba(251, 146, 60, 0.85),
+          inset 0 2px 6px rgba(124, 45, 18, 0.45);
+      }
+
+      .btn.btn-race.is-launching::after {
+        animation: raceShockwave 0.55s cubic-bezier(0.1, 0.7, 0.3, 1) 1 both;
+      }
+
+      .btn.btn-race.is-launching .btn-race-flash {
+        animation: raceFlash 0.45s ease-out 1 both;
+      }
+
+      .btn.btn-race.is-launching .btn-race-chevrons i {
+        animation: raceChevronBlast 0.45s cubic-bezier(0.5, 0, 0.75, 0) 1 both;
+      }
+
+      .btn.btn-race.is-launching .btn-race-chevrons i:nth-child(2) {
+        animation-delay: 0.04s;
+      }
+
+      .btn.btn-race.is-launching .btn-race-chevrons i:nth-child(3) {
+        animation-delay: 0.08s;
+      }
+
+      @keyframes raceHaloBreath {
+        0%, 100% { opacity: 0.4; transform: scale(0.97); }
+        50% { opacity: 0.85; transform: scale(1.03); }
+      }
+
+      @keyframes raceHaloFlare {
+        from { opacity: 0.85; transform: scale(1.02, 1.04); }
+        to { opacity: 1; transform: scale(1.08, 1.18); }
+      }
+
+      @keyframes raceSheenIdle {
+        0% { transform: translateX(-120%) skewX(-18deg); }
+        28%, 100% { transform: translateX(330%) skewX(-18deg); }
+      }
+
+      @keyframes raceSheenHover {
+        from { transform: translateX(-120%) skewX(-18deg); }
+        to { transform: translateX(330%) skewX(-18deg); }
+      }
+
+      @keyframes raceWarpLines {
+        from { transform: translateX(0); }
+        to { transform: translateX(-50%); }
+      }
+
+      @keyframes raceChevronIdle {
+        0%, 60%, 100% { opacity: 0.35; }
+        20% { opacity: 1; }
+      }
+
+      @keyframes raceChevronThrottle {
+        0% { opacity: 0.25; transform: translateX(-3px) rotate(45deg); }
+        45% { opacity: 1; transform: translateX(1px) rotate(45deg); }
+        100% { opacity: 0.25; transform: translateX(4px) rotate(45deg); }
+      }
+
+      @keyframes raceChevronBlast {
+        0% { opacity: 1; transform: translateX(0) rotate(45deg); }
+        100% { opacity: 0; transform: translateX(26px) rotate(45deg); }
+      }
+
+      @keyframes raceShockwave {
+        0% { opacity: 0.95; transform: scale(1, 1); }
+        100% { opacity: 0; transform: scale(1.12, 1.6); }
+      }
+
+      @keyframes raceFlash {
+        0% { opacity: 0.9; }
+        100% { opacity: 0; }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .btn.btn-race,
+        .btn-race-label,
+        .btn-race-chevrons,
+        .map-card {
+          transition-duration: 0.01ms !important;
+        }
+        .btn.btn-race::before,
+        .btn.btn-race::after,
+        .btn-race-sheen,
+        .btn-race-lines,
+        .btn-race-flash,
+        .btn-race-chevrons i {
+          animation: none !important;
+        }
+        .btn-race-chevrons i {
+          opacity: 0.9;
+        }
+        .btn.btn-race:hover:not(:disabled),
+        .btn.btn-race:focus-visible,
+        body.gamepad-nav-active .btn.btn-race:focus {
+          transform: none;
+        }
+      }
+
       /* Minimalistic Mobile Touch Controls */
       #touch-controls {
         position: absolute;
