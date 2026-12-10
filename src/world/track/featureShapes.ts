@@ -127,6 +127,40 @@ export function oneSideOpenSign(s: SampledSlice): number {
   return 0;
 }
 
+/**
+ * Open (unwalled) edge of a section the pod can fall off. `side` is 0 when both edges are open,
+ * otherwise the open side (+1 right / -1 left). `marginM` is how far past the floor edge the
+ * ground still catches the pod before it drops into the void.
+ */
+export interface OpenEdge {
+  readonly side: -1 | 0 | 1;
+  readonly marginM: number;
+}
+
+const OPEN_EDGE_BRIDGE: OpenEdge = { side: 0, marginM: 1.4 };
+const OPEN_EDGE_HELIX: OpenEdge = { side: 0, marginM: 2.6 };
+const OPEN_EDGE_EXPOSED: OpenEdge = { side: 0, marginM: 3.5 };
+const OPEN_EDGE_SHELF_LEFT: OpenEdge = { side: -1, marginM: 3.5 };
+const OPEN_EDGE_SHELF_RIGHT: OpenEdge = { side: 1, marginM: 3.5 };
+
+/**
+ * The open edge of a slice, or null when the slice is walled on both sides. Shared by the ground
+ * fallback and the wall collision so both agree on where a pod can fall off.
+ */
+export function getOpenEdge(s: SampledSlice): OpenEdge | null {
+  if (s.feature === 'bridge_deck') return OPEN_EDGE_BRIDGE;
+  if (isHelixDeck(s.feature)) return OPEN_EDGE_HELIX;
+  if (s.feature === 'crumbling_bridge' || s.feature === 'crosswind_zone') return OPEN_EDGE_EXPOSED;
+  const shelfSign = oneSideOpenSign(s);
+  if (shelfSign !== 0) return shelfSign < 0 ? OPEN_EDGE_SHELF_LEFT : OPEN_EDGE_SHELF_RIGHT;
+  return null;
+}
+
+/** True when `signedLat` (meters right of the centreline) is on an open side of `edge`. */
+export function isOnOpenSide(edge: OpenEdge, signedLat: number): boolean {
+  return edge.side === 0 || Math.sign(signedLat) === edge.side;
+}
+
 /** Ski-Jump Kicker lip geometry (meters). */
 export const KICKER_LIP_LENGTH_M = 24;
 export const KICKER_LIP_HEIGHT_M = 4.2;

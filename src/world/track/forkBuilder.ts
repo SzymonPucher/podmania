@@ -301,6 +301,56 @@ export function buildForkPylons(ctx: TrackBuilder): void {
     pushPylonInstance(ctx, x, g.groundY, z, height, yaw, baseOut, capOut);
   };
 
+  const mergeColor = '#f8fafc';
+
+  /**
+   * Merge-guide pylons on one route's outer wall around its merge point, plus inner rock-tail
+   * pylons while the routes are still cleanly separated before the merge.
+   */
+  const placeMergePylons = (
+    route: TrackBuilder,
+    mergeIdx: number,
+    minIdx: number,
+    maxIdx: number,
+    outerSign: number,
+    innerSign: number,
+    partner: TrackBuilder
+  ): void => {
+    for (let idx = Math.max(minIdx, mergeIdx - 12); idx <= maxIdx; idx += 4) {
+      const s = route.slices[idx];
+      const yaw = Math.atan2(s.tangent.x, s.tangent.z);
+      const off = outerSign * (s.canyonWidth * 0.5 - 0.9);
+      tryPushForkPylon(
+        s.center.x + s.right.x * off,
+        s.center.y,
+        s.center.z + s.right.z * off,
+        3.6,
+        yaw,
+        mergeColor,
+        partner,
+        1.8
+      );
+    }
+    for (let step = 0; step < 3; step++) {
+      const idx = mergeIdx - 2 - step * 4;
+      if (idx < minIdx) break;
+      const s = route.slices[idx];
+      if ((s.forkGap ?? 0) < 5.5) continue;
+      const yaw = Math.atan2(s.tangent.x, s.tangent.z);
+      const off = innerSign * (s.canyonWidth * 0.5 - 0.9);
+      tryPushForkPylon(
+        s.center.x + s.right.x * off,
+        s.center.y,
+        s.center.z + s.right.z * off,
+        3.4,
+        yaw,
+        mergeColor,
+        partner,
+        2.2
+      );
+    }
+  };
+
   const buildMouthGuideStrip = (
     route: TrackBuilder,
     startIdx: number,
@@ -364,8 +414,6 @@ export function buildForkPylons(ctx: TrackBuilder): void {
     mesh.renderOrder = 2;
     ctx.group.add(mesh);
   };
-
-  const mergeColor = '#f8fafc';
 
   for (const branch of ctx.branches) {
     const fork = branch.forkDef!;
@@ -562,80 +610,12 @@ export function buildForkPylons(ctx: TrackBuilder): void {
 
     // 2. EXIT (MERGE) — Clean outer-wall merge-guide pylons framing both merging routes
     if (mainMergeIdx >= 0) {
-      const mFrom = Math.max(mainStart, mainMergeIdx - 12);
-      const mTo = Math.min(ctx.slices.length - 3, mainMergeIdx + 10);
-      for (let idx = mFrom; idx <= mTo; idx += 4) {
-        const s = ctx.slices[idx];
-        const yaw = Math.atan2(s.tangent.x, s.tangent.z);
-        const off = mainOuterSign * (s.canyonWidth * 0.5 - 0.9);
-        tryPushForkPylon(
-          s.center.x + s.right.x * off,
-          s.center.y,
-          s.center.z + s.right.z * off,
-          3.6,
-          yaw,
-          mergeColor,
-          branch,
-          1.8
-        );
-      }
-      // Inner rock-tail pylons ONLY while cleanly separated before merge
-      for (let step = 0; step < 3; step++) {
-        const idx = mainMergeIdx - 2 - step * 4;
-        if (idx < mainStart) break;
-        const s = ctx.slices[idx];
-        if ((s.forkGap ?? 0) < 5.5) continue;
-        const yaw = Math.atan2(s.tangent.x, s.tangent.z);
-        const off = mainInnerSign * (s.canyonWidth * 0.5 - 0.9);
-        tryPushForkPylon(
-          s.center.x + s.right.x * off,
-          s.center.y,
-          s.center.z + s.right.z * off,
-          3.4,
-          yaw,
-          mergeColor,
-          branch,
-          2.2
-        );
-      }
+      const maxIdx = Math.min(ctx.slices.length - 3, mainMergeIdx + 10);
+      placeMergePylons(ctx, mainMergeIdx, mainStart, maxIdx, mainOuterSign, mainInnerSign, branch);
     }
-
     if (brMergeIdx >= 0) {
-      const bFrom = Math.max(2, brMergeIdx - 12);
-      const bTo = Math.min(branch.slices.length - 2, brMergeIdx + 8);
-      for (let idx = bFrom; idx <= bTo; idx += 4) {
-        const s = branch.slices[idx];
-        const yaw = Math.atan2(s.tangent.x, s.tangent.z);
-        const off = brOuterSign * (s.canyonWidth * 0.5 - 0.9);
-        tryPushForkPylon(
-          s.center.x + s.right.x * off,
-          s.center.y,
-          s.center.z + s.right.z * off,
-          3.6,
-          yaw,
-          mergeColor,
-          ctx,
-          1.8
-        );
-      }
-      for (let step = 0; step < 3; step++) {
-        const idx = brMergeIdx - 2 - step * 4;
-        if (idx < 2) break;
-        const s = branch.slices[idx];
-        if ((s.forkGap ?? 0) < 5.5) continue;
-        const yaw = Math.atan2(s.tangent.x, s.tangent.z);
-        const off = brInnerSign * (s.canyonWidth * 0.5 - 0.9);
-        tryPushForkPylon(
-          s.center.x + s.right.x * off,
-          s.center.y,
-          s.center.z + s.right.z * off,
-          3.4,
-          yaw,
-          mergeColor,
-          ctx,
-          2.2
-        );
-      }
+      const maxIdx = Math.min(branch.slices.length - 2, brMergeIdx + 8);
+      placeMergePylons(branch, brMergeIdx, 2, maxIdx, brOuterSign, brInnerSign, ctx);
     }
   }
 

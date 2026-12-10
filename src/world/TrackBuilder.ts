@@ -7,7 +7,7 @@ import type {
   TrackForkDef,
   TrackStationDef,
 } from '../types';
-import { getTerrainLabel } from '../maps/dev/terrainCatalog';
+import { getTerrainLabel } from '../maps/featureLabels';
 import type {
   CheckpointMarkerData,
   CrystalAnchor,
@@ -30,11 +30,11 @@ import {
 } from './track/trackMath';
 import {
   FEATURE_ALIASES,
-  isHelixDeck,
+  getOpenEdge,
+  isOnOpenSide,
   isVoidSlice,
   KILL_ZONE_DEPTH_M,
   LOWER_TRACK_MIN_DROP_M,
-  oneSideOpenSign,
   WALL_HITBOX_SLAB_DEPTH_M,
   WALL_HITBOX_UNDERSIDE_M,
   type RockSpanLayout,
@@ -49,6 +49,48 @@ import { computeFeatureProfiles } from './track/featureProfiles';
 import { buildTerrainMesh } from './track/terrainMesh';
 import { buildCaveCeilings } from './track/elements/caves';
 import { buildDecorativeProps, buildFeatureProps } from './track/elements/featureProps';
+
+/** Station properties interpolated at one point along the spline. */
+interface StationProps {
+  canyonWidth: number;
+  wallHeight: number;
+  bankingDeg: number;
+  feature: TrackFeature;
+  voidGapLengthM?: number;
+  shelfOpenSide?: 'left' | 'right';
+  windDir?: 1 | -1;
+  entryOffsetFrac?: number;
+  exitOffsetFrac?: number;
+}
+
+/** Builds one sampled slice from its spline sample and the interpolated station properties. */
+function makeSlice(
+  distance: number,
+  center: THREE.Vector3,
+  tangent: THREE.Vector3,
+  props: StationProps
+): SampledSlice {
+  const horizTan = new THREE.Vector3(tangent.x, 0, tangent.z).normalize();
+  const right = new THREE.Vector3(-horizTan.z, 0, horizTan.x).normalize();
+  return {
+    distance,
+    center,
+    tangent,
+    right,
+    canyonWidth: props.canyonWidth,
+    wallHeight: props.wallHeight,
+    bankingRad: THREE.MathUtils.degToRad(props.bankingDeg),
+    feature: FEATURE_ALIASES[props.feature] ?? props.feature,
+    ...(FEATURE_ALIASES[props.feature] ? { variant: props.feature } : {}),
+    voidGapLengthM: props.voidGapLengthM,
+    ...(props.windDir !== undefined ? { windDir: props.windDir } : {}),
+    ...(props.entryOffsetFrac !== undefined ? { entryOffsetFrac: props.entryOffsetFrac } : {}),
+    ...(props.exitOffsetFrac !== undefined ? { exitOffsetFrac: props.exitOffsetFrac } : {}),
+    ...(props.feature === 'cliff_shelf'
+      ? { shelfOpenSign: props.shelfOpenSide === 'left' ? -1 : 1 }
+      : {}),
+  };
+}
 
 export class TrackBuilder {
   public readonly group = new THREE.Group();
@@ -181,28 +223,9 @@ export class TrackBuilder {
         const tCurve = tStart + (tEnd - tStart) * tLocal;
         const center = curve.getPoint(tCurve);
         const tangent = curve.getTangent(tCurve).normalize();
-        const horizTan = new THREE.Vector3(tangent.x, 0, tangent.z).normalize();
-        const right = new THREE.Vector3(-horizTan.z, 0, horizTan.x).normalize();
         const stationProps = this.interpolateStationProps(map.stations, tLocal);
 
-        this.slices.push({
-          distance: targetDist,
-          center,
-          tangent,
-          right,
-          canyonWidth: stationProps.canyonWidth,
-          wallHeight: stationProps.wallHeight,
-          bankingRad: THREE.MathUtils.degToRad(stationProps.bankingDeg),
-          feature: FEATURE_ALIASES[stationProps.feature] ?? stationProps.feature,
-          ...(FEATURE_ALIASES[stationProps.feature] ? { variant: stationProps.feature } : {}),
-          voidGapLengthM: stationProps.voidGapLengthM,
-          ...(stationProps.windDir !== undefined ? { windDir: stationProps.windDir } : {}),
-          ...(stationProps.entryOffsetFrac !== undefined ? { entryOffsetFrac: stationProps.entryOffsetFrac } : {}),
-          ...(stationProps.exitOffsetFrac !== undefined ? { exitOffsetFrac: stationProps.exitOffsetFrac } : {}),
-          ...(stationProps.feature === 'cliff_shelf'
-            ? { shelfOpenSign: stationProps.shelfOpenSide === 'left' ? -1 : 1 }
-            : {}),
-        });
+        this.slices.push(makeSlice(targetDist, center, tangent, stationProps));
       }
     } else {
       approxLen = curve.getLength();
@@ -217,32 +240,13 @@ export class TrackBuilder {
         const uSample = this.isLoop && i === numSlices ? 0 : u;
         const center = curve.getPointAt(uSample);
         const tangent = curve.getTangentAt(uSample).normalize();
-        const horizTan = new THREE.Vector3(tangent.x, 0, tangent.z).normalize();
-        const right = new THREE.Vector3(-horizTan.z, 0, horizTan.x).normalize();
 
         // Map arc-length fraction uSample back to uniform spline parameter tCurve so station features
         // never drift off their intended geometry on tracks with variable station spacing (e.g. Starlight).
         const tCurve = curve.getUtoTmapping(uSample, uSample * approxLen);
         const stationProps = this.interpolateStationProps(map.stations, tCurve);
 
-        this.slices.push({
-          distance: u * approxLen,
-          center,
-          tangent,
-          right,
-          canyonWidth: stationProps.canyonWidth,
-          wallHeight: stationProps.wallHeight,
-          bankingRad: THREE.MathUtils.degToRad(stationProps.bankingDeg),
-          feature: FEATURE_ALIASES[stationProps.feature] ?? stationProps.feature,
-          ...(FEATURE_ALIASES[stationProps.feature] ? { variant: stationProps.feature } : {}),
-          voidGapLengthM: stationProps.voidGapLengthM,
-          ...(stationProps.windDir !== undefined ? { windDir: stationProps.windDir } : {}),
-          ...(stationProps.entryOffsetFrac !== undefined ? { entryOffsetFrac: stationProps.entryOffsetFrac } : {}),
-          ...(stationProps.exitOffsetFrac !== undefined ? { exitOffsetFrac: stationProps.exitOffsetFrac } : {}),
-          ...(stationProps.feature === 'cliff_shelf'
-            ? { shelfOpenSign: stationProps.shelfOpenSide === 'left' ? -1 : 1 }
-            : {}),
-        });
+        this.slices.push(makeSlice(u * approxLen, center, tangent, stationProps));
       }
     }
 
@@ -446,20 +450,17 @@ export class TrackBuilder {
     const nearest = this.slices[this.findNearestSliceIndex(x, z, y)];
     const relX = x - nearest.center.x;
     const relZ = z - nearest.center.z;
-    const latDist = Math.abs(relX * nearest.right.x + relZ * nearest.right.z);
+    const signedLat = relX * nearest.right.x + relZ * nearest.right.z;
+    const latDist = Math.abs(signedLat);
+    const halfW = nearest.canyonWidth * 0.5;
+    const edge = getOpenEdge(nearest);
     const openEdgeDrop =
       isVoidSlice(nearest) ||
       // Off the outer edge of the canyon rim (only reachable by flying over a wall): open sky below
-      latDist > nearest.canyonWidth * 0.5 + 6.0 ||
-      (nearest.feature === 'bridge_deck' && latDist > nearest.canyonWidth * 0.5 + 1.4) ||
+      latDist > halfW + 6.0 ||
       // Rock Bridge Pair: everything off the spans' own rock is the open chasm
       nearest.variant === 'rock_bridge_pair' ||
-      (isHelixDeck(nearest.feature) && latDist > nearest.canyonWidth * 0.5 + 2.6) ||
-      ((nearest.feature === 'crumbling_bridge' || nearest.feature === 'crosswind_zone') &&
-        latDist > nearest.canyonWidth * 0.5 + 3.5) ||
-      (oneSideOpenSign(nearest) !== 0 &&
-        latDist > nearest.canyonWidth * 0.5 + 3.5 &&
-        Math.sign(relX * nearest.right.x + relZ * nearest.right.z) === oneSideOpenSign(nearest));
+      (edge !== null && latDist > halfW + edge.marginM && isOnOpenSide(edge, signedLat));
     if (openEdgeDrop) {
       return {
         groundY: nearest.center.y - 90,
@@ -578,13 +579,10 @@ export class TrackBuilder {
     const usePodPhysics = options?.usePodPhysics ?? false;
 
     // Allow falling off the open edges of elevated / open-edge sections (and don't snap back once already fallen off)
+    const openEdge = getOpenEdge(slice);
     const openDropEdge =
-      slice.feature === 'bridge_deck' ||
-      isHelixDeck(slice.feature) ||
-      slice.feature === 'crumbling_bridge' ||
-      slice.feature === 'crosswind_zone' ||
       isVoidSlice(slice) ||
-      (oneSideOpenSign(slice) !== 0 && Math.sign(lateralDist) === oneSideOpenSign(slice)) ||
+      (openEdge !== null && isOnOpenSide(openEdge, lateralDist)) ||
       (Math.abs(lateralDist) > corridor.canyonWidth * 0.5 && pos.y < corridor.centerY - 6.0);
 
     if (!openDropEdge && Math.abs(lateralDist) > maxOffset) {
@@ -959,9 +957,9 @@ export class TrackBuilder {
     };
   }
 
-  public update(podPos: THREE.Vector3, elapsedTime: number, _dt: number): void {
+  public update(podPos: THREE.Vector3, elapsedTime: number): void {
     for (let i = 0; i < this.branches.length; i++) {
-      this.branches[i].update(podPos, elapsedTime, _dt);
+      this.branches[i].update(podPos, elapsedTime);
     }
     for (let i = 0; i < this.animatedShaderMaterials.length; i++) {
       this.animatedShaderMaterials[i].uniforms.uTime.value = elapsedTime;
@@ -1134,17 +1132,7 @@ export class TrackBuilder {
   private interpolateStationProps(
     stations: TrackStationDef[],
     u: number
-  ): {
-    canyonWidth: number;
-    wallHeight: number;
-    bankingDeg: number;
-    feature: TrackFeature;
-    voidGapLengthM?: number;
-    shelfOpenSide?: 'left' | 'right';
-    windDir?: 1 | -1;
-    entryOffsetFrac?: number;
-    exitOffsetFrac?: number;
-  } {
+  ): StationProps {
     if (this.isLoop) {
       const n = stations.length;
       const wrappedU = ((u % 1) + 1) % 1;
