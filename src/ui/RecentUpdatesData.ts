@@ -90,7 +90,7 @@ export const RECENT_UPDATES: readonly RecentUpdateEntry[] = [
         items: [
           'Map cards show scenic banners and cleaner subtitles, and the Ranks button is easier to find.',
           'Race buttons glow in each biome’s colour, with energy, warp and shockwave effects on hover and press (reduced when your system asks for less motion).',
-          'Start Game is now a single tabbed Race Setup screen, with clearly numbered pod and difficulty steps and an "Equipped" badge on your chosen pod.',
+          'Start Game is now a single tabbed Race Setup screen, with clearly numbered pod and difficulty steps, and your chosen pod glows so it is easy to spot.',
         ],
       },
     ],
