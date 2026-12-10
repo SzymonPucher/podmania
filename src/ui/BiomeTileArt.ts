@@ -17,8 +17,7 @@ export const BIOME_TILE_META: Record<MapBiome, BiomeTileMeta> = {
 
 /**
  * Maps that currently have their own dedicated bespoke AI banner in `public/maps/<id>.jpg`.
- * Maps 1–59 have their own track-specific banner; map60 uses a biome-matched banner
- * until its art is generated. When additional banners are generated, add their IDs here.
+ * All 60 maps have their own track-specific banner. When new maps get banners, add their IDs here.
  */
 const DEDICATED_AI_BANNERS: ReadonlySet<string> = new Set([
   'map1_dustveil',
@@ -80,6 +79,7 @@ const DEDICATED_AI_BANNERS: ReadonlySet<string> = new Set([
   'map57_obsidian_razor_narrows',
   'map58_magma_trench_reckoning',
   'map59_crevasse_twin_span',
+  'map60_supernova_crucible',
 ]);
 
 /**
@@ -159,6 +159,7 @@ const BIOME_AI_BANNER_POOL: Record<MapBiome, readonly string[]> = {
     'map47_eclipse_precision_rift',
     'map48_nebula_corkscrew',
     'map57_obsidian_razor_narrows',
+    'map60_supernova_crucible',
   ],
 };
 
