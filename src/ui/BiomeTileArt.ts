@@ -17,7 +17,8 @@ export const BIOME_TILE_META: Record<MapBiome, BiomeTileMeta> = {
 
 /**
  * Maps that currently have their own dedicated bespoke AI banner in `public/maps/<id>.jpg`.
- * When additional banners are generated, simply add their IDs here.
+ * Maps 1–59 have their own track-specific banner; map60 uses a biome-matched banner
+ * until its art is generated. When additional banners are generated, add their IDs here.
  */
 const DEDICATED_AI_BANNERS: ReadonlySet<string> = new Set([
   'map1_dustveil',
@@ -65,6 +66,20 @@ const DEDICATED_AI_BANNERS: ReadonlySet<string> = new Set([
   'map43_caldera_thermal_loop',
   'map44_starlight_conduit_loop',
   'map45_black_ice_descent',
+  'map46_tempest_ridge',
+  'map47_eclipse_precision_rift',
+  'map48_nebula_corkscrew',
+  'map49_geothermal_rift_split',
+  'map50_cloudleap_chasm',
+  'map51_acid_trench_risk_run',
+  'map52_frostbite_razor_loop',
+  'map53_helix_drop_sanctuary',
+  'map54_crystal_abyss_loop',
+  'map55_abyssal_needle',
+  'map56_sunscorch_needle',
+  'map57_obsidian_razor_narrows',
+  'map58_magma_trench_reckoning',
+  'map59_crevasse_twin_span',
 ]);
 
 /**
@@ -80,6 +95,7 @@ const BIOME_AI_BANNER_POOL: Record<MapBiome, readonly string[]> = {
     'map27_mirage_delta',
     'map35_redrock_apex_gp',
     'map38_sandstone_funnel',
+    'map56_sunscorch_needle',
   ],
   volcanic: [
     'map2_crimson_rift',
@@ -89,6 +105,8 @@ const BIOME_AI_BANNER_POOL: Record<MapBiome, readonly string[]> = {
     'map32_ember_creek_run',
     'map40_cinder_ridge_matchup',
     'map43_caldera_thermal_loop',
+    'map49_geothermal_rift_split',
+    'map58_magma_trench_reckoning',
   ],
   glacier: [
     'map3_frostspire',
@@ -98,6 +116,8 @@ const BIOME_AI_BANNER_POOL: Record<MapBiome, readonly string[]> = {
     'map28_alpine_ski_jump',
     'map30_frosted_tarn_loop',
     'map45_black_ice_descent',
+    'map52_frostbite_razor_loop',
+    'map59_crevasse_twin_span',
   ],
   skyway: [
     'map4_zenith_skyway',
@@ -106,6 +126,8 @@ const BIOME_AI_BANNER_POOL: Record<MapBiome, readonly string[]> = {
     'map20_skyfall_ruins',
     'map24_colossus_grand_prix',
     'map33_cloudcrest_glide_split',
+    'map50_cloudleap_chasm',
+    'map53_helix_drop_sanctuary',
   ],
   desert_geode: [
     'map5_dune_labyrinth',
@@ -115,6 +137,7 @@ const BIOME_AI_BANNER_POOL: Record<MapBiome, readonly string[]> = {
     'map34_twin_canyon_crossroads',
     'map39_amethyst_dune_split',
     'map41_crystal_ledge_switchback',
+    'map54_crystal_abyss_loop',
   ],
   badlands: [
     'map12_copperhead_whoops',
@@ -123,6 +146,9 @@ const BIOME_AI_BANNER_POOL: Record<MapBiome, readonly string[]> = {
     'map31_crater_hop_basin',
     'map36_scrapyard_split_loop',
     'map42_wreckage_canyon_slalom',
+    'map46_tempest_ridge',
+    'map51_acid_trench_risk_run',
+    'map55_abyssal_needle',
   ],
   starlight: [
     'map17_reactor_gates_loop',
@@ -130,6 +156,9 @@ const BIOME_AI_BANNER_POOL: Record<MapBiome, readonly string[]> = {
     'map26_astral_basin_loop',
     'map37_obsidian_conduit',
     'map44_starlight_conduit_loop',
+    'map47_eclipse_precision_rift',
+    'map48_nebula_corkscrew',
+    'map57_obsidian_razor_narrows',
   ],
 };
 
