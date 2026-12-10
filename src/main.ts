@@ -107,6 +107,8 @@ class PodManiaApp {
     submittedForUid: string | null;
   } | null = null;
   private countdownSec = 2.4;
+  /** Phase the race was in when the pause menu opened, restored on resume. */
+  private pausedFromState: 'RACING' | 'COUNTDOWN' = 'RACING';
   private wreckTimerSec = 0;
   private lastBeepStep = 3;
   private falseStartTriggered = false;
@@ -713,8 +715,9 @@ class PodManiaApp {
   }
 
   private pauseRace(showPauseOverlay = true): void {
-    if (this.raceState !== 'RACING') return;
+    if (this.raceState !== 'RACING' && this.raceState !== 'COUNTDOWN') return;
     this.input.clearTouch();
+    this.pausedFromState = this.raceState;
     this.raceState = 'PAUSED';
     if (showPauseOverlay) {
       this.hud.setState('PAUSED');
@@ -726,8 +729,14 @@ class PodManiaApp {
 
   private resumeRace(): void {
     if (this.raceState !== 'PAUSED') return;
-    this.raceState = 'RACING';
-    this.hud.setState('RACING');
+    // Return to whichever phase was paused. The countdown stays frozen while
+    // paused (the loop only ticks it in COUNTDOWN) and continues from where it stopped.
+    const resumeState = this.pausedFromState;
+    this.raceState = resumeState;
+    this.hud.setState(resumeState);
+    if (resumeState === 'COUNTDOWN') {
+      this.hud.updateCountdown(this.countdownSec);
+    }
     this.fullscreen.setWakeLockActive(true);
     this.audio.resumeRaceMusic();
   }
@@ -747,7 +756,7 @@ class PodManiaApp {
     }
     if (this.raceState === 'MENU') {
       this.hud.handleMenuBack();
-    } else if (this.raceState === 'RACING') {
+    } else if (this.raceState === 'RACING' || this.raceState === 'COUNTDOWN') {
       this.pauseRace();
     } else if (this.raceState === 'PAUSED') {
       this.resumeRace();
