@@ -72,6 +72,12 @@ export interface SampledSlice {
   forkPartner?: TrackBuilder;
   /** Set when `feature` is the base feature a newer element reuses (see FEATURE_ALIASES): the element's own id. */
   variant?: TrackFeature;
+  /**
+   * World Y of the top of the visible canyon wall face on the left (-right) / right side, taken
+   * from the built terrain mesh. The wall hitbox only reaches this high.
+   */
+  wallTopL?: number;
+  wallTopR?: number;
 }
 
 /** Split-route forks: how far (m) a canyon wall normally reaches out past the floor edge. */
@@ -89,6 +95,18 @@ const GLIDE_VALLEY_DEPTH_M = 22;
 const GLIDE_DECK_DROP_M = 6;
 /** Kill zone depth below the lowest point of the track (general rule for every map). */
 export const KILL_ZONE_DEPTH_M = 100;
+/**
+ * Canyon wall hitbox: a vertical face at the floor edge that only reaches the top of the visible
+ * wall face (the first ~24m of rock outward from the floor edge, see the terrain wall profile).
+ */
+const WALL_FACE_PROFILE_DEPTH_M = 26;
+/** A body clears the wall once its underside (this far below its center) is above the wall top. */
+const WALL_HITBOX_UNDERSIDE_M = 1.0;
+/**
+ * A body this far (m) past the wall face got there over the top of the wall, so it is outside the
+ * canyon (on the rim or the wall slope) and the face must not snap it back inside.
+ */
+const WALL_HITBOX_SLAB_DEPTH_M = 2.5;
 /** A section counts as "track below" only if it is at least this far under the one fallen off. */
 const LOWER_TRACK_MIN_DROP_M = 8;
 /** `banked_corkscrew`: inward bank used when a station gives less than 5 degrees. */
@@ -263,57 +281,122 @@ const FEATURE_ALIASES: Partial<Record<TrackFeature, TrackFeature>> = {
 const RIM_ROAD_DEFAULT_BANK_DEG = 7;
 
 /**
- * Rock Bridge Pair: every 190m segment starts with a 74m merged stone viaduct deck (~0.68s at
- * 396 km/h so lane swaps are crisp and fair), then splits around a central chasm and breaks one
- * span for 64m. Each span uses a seeded randomized sequence that forces 4-5+ side changes so
- * drivers must actively read the live warning beacons and weave across the bridge.
+ * Rock Bridge Pair ("Twin Void Spans"): the canyon floor falls away into a bottomless chasm and
+ * two natural rock spans carry the track across it. The spans leave the chasm cliff as one deck,
+ * peel apart around an open void, and rejoin on rock saddles that sit on pillars rising out of the
+ * abyss. In every split run one span has collapsed (a long, unjumpable break), so the driver has
+ * to pick the intact span on the saddle before each split. Saddles get shorter and the intact span
+ * crumbles narrower run by run, so the weave tightens towards the far cliff. The collapse switches
+ * sides every run (seeded first side, deterministic layout per span), so every saddle is a lane change.
  */
-const ROCK_PAIR_SEG_M = 190;
-const ROCK_PAIR_MERGED_M = 74;
-const ROCK_PAIR_HOLE_START_M = 114;
-const ROCK_PAIR_HOLE_END_M = 178;
-const ROCK_PAIR_WARN_START_M = 6;
+const ROCK_SPAN_ABUT_M = 30;
+const ROCK_SPAN_RAMP_M = 20;
+const ROCK_SPAN_MIN_BREAK_M = 72;
+const ROCK_SPAN_CHASM_MARGIN_M = 7;
+const ROCK_SPAN_CHASM_DEPTH_M = 150;
 
-function rockPairBrokenSide(spanSeed: number, seg: number): -1 | 1 {
-  // Deterministic pseudo-random side per segment that guarantees frequent, unpredictable side swaps
-  // (at least 4 swaps across 6 segments, with occasional same-side fakeouts so players must read warnings).
-  let side: -1 | 1 = hash2D(spanSeed, 31) < 0.5 ? -1 : 1;
-  let sameRun = 0;
-  for (let s = 1; s <= seg; s++) {
-    const r = hash2D(spanSeed * 13 + s * 7, 53);
-    const shouldSwap = sameRun >= 1 ? true : r < 0.78;
-    if (shouldSwap) {
-      side = side === 1 ? -1 : 1;
-      sameRun = 0;
-    } else {
-      sameRun++;
-    }
-  }
-  return side;
+interface RockSpanRun {
+  /** Split run (track distance from the span start); the spans peel apart / rejoin over the ramps. */
+  start: number;
+  end: number;
+  /** Span (-1 left, 1 right) that has collapsed in this run. */
+  doomed: -1 | 1;
+  breakStart: number;
+  breakEnd: number;
+  /** Half width of the open void between the two spans. */
+  gapHalf: number;
+  /** How far (m) the intact span's outer edge has crumbled in around the break. */
+  erode: number;
 }
 
-function rockPairState(slice: SampledSlice, d: number, halfW: number): { missing: boolean; warn: boolean; brokenSide: -1 | 1; inSplit: boolean } {
-  const d0 = slice.featSpanStart ?? slice.distance;
-  const d1 = slice.featSpanEnd ?? slice.distance;
-  const x = slice.distance - d0;
-  const edge = x < 28 || d1 - slice.distance < 28;
-  const seg = Math.max(0, Math.floor(x / ROCK_PAIR_SEG_M));
-  const local = x - seg * ROCK_PAIR_SEG_M;
-  const spanSeed = Math.round(d0 * 0.13) + 17;
-  const holeSide = rockPairBrokenSide(spanSeed, seg);
-  const gapHalf = halfW * 0.24;
-  const inSplit = !(edge || local < ROCK_PAIR_MERGED_M);
-  if (Math.abs(d) < gapHalf) {
-    return { missing: inSplit, warn: false, brokenSide: holeSide, inSplit };
+interface RockSpanLayout {
+  len: number;
+  runs: RockSpanRun[];
+  /** Merged saddles between runs: [startX, endX]. */
+  saddles: Array<[number, number]>;
+}
+
+function buildRockSpanLayout(d0: number, len: number): RockSpanLayout {
+  const seed = Math.round(d0 * 0.13) + 17;
+  const inner = Math.max(60, len - 2 * ROCK_SPAN_ABUT_M);
+  const nRuns = Math.max(1, Math.round((inner + 46) / 196));
+  const merges: number[] = [];
+  for (let k = 0; k < nRuns - 1; k++) {
+    const p = nRuns > 2 ? k / (nRuns - 2) : 0;
+    merges.push(lerp(56, 40, p) * (0.94 + hash2D(seed + k * 5, 61) * 0.12));
   }
-  if (edge) return { missing: false, warn: false, brokenSide: holeSide, inSplit: false };
-  if (Math.sign(d) !== holeSide) return { missing: false, warn: false, brokenSide: holeSide, inSplit };
-  return {
-    missing: local >= ROCK_PAIR_HOLE_START_M && local < ROCK_PAIR_HOLE_END_M,
-    warn: local >= ROCK_PAIR_WARN_START_M && local < ROCK_PAIR_HOLE_START_M,
-    brokenSide: holeSide,
-    inSplit,
-  };
+  const mergeSum = merges.reduce((a, b) => a + b, 0);
+  const weights: number[] = [];
+  for (let k = 0; k < nRuns; k++) weights.push(0.9 + hash2D(seed * 3 + k, 67) * 0.2);
+  const wSum = weights.reduce((a, b) => a + b, 0);
+  const runTotal = inner - mergeSum;
+
+  const runs: RockSpanRun[] = [];
+  const saddles: Array<[number, number]> = [];
+  let x = ROCK_SPAN_ABUT_M;
+  // Seeded first side, then the collapse swaps sides every run (a forced lane change on each saddle)
+  let side: -1 | 1 = hash2D(seed, 31) < 0.5 ? -1 : 1;
+  for (let k = 0; k < nRuns; k++) {
+    const runLen = (runTotal * weights[k]) / wSum;
+    if (k > 0) side = side === 1 ? -1 : 1;
+    const p = nRuns > 1 ? k / (nRuns - 1) : 0;
+    const usable = runLen - 2 * ROCK_SPAN_RAMP_M;
+    const breakLen = Math.min(
+      usable - 4,
+      Math.max(ROCK_SPAN_MIN_BREAK_M, usable * (0.62 + hash2D(seed * 7 + k, 71) * 0.14))
+    );
+    const pre = Math.max(0, usable - breakLen) * (0.25 + hash2D(seed * 11 + k, 73) * 0.6);
+    const breakStart = x + ROCK_SPAN_RAMP_M + pre;
+    runs.push({
+      start: x,
+      end: x + runLen,
+      doomed: side,
+      breakStart,
+      breakEnd: breakStart + breakLen,
+      gapHalf: 3.9 + 0.7 * p,
+      erode: 1.8 * p * p,
+    });
+    x += runLen;
+    if (k < nRuns - 1) {
+      saddles.push([x, x + merges[k]]);
+      x += merges[k];
+    }
+  }
+  return { len, runs, saddles };
+}
+
+function rockSpanRunAt(layout: RockSpanLayout, x: number): RockSpanRun | null {
+  for (const run of layout.runs) {
+    if (x > run.start && x < run.end) return run;
+  }
+  return null;
+}
+
+/** Half width of the void between the spans at x (0 where they are merged). */
+function rockSpanGapHalf(layout: RockSpanLayout, x: number): number {
+  const run = rockSpanRunAt(layout, x);
+  if (!run) return 0;
+  return (
+    run.gapHalf *
+    smooth01((x - run.start) / ROCK_SPAN_RAMP_M) *
+    smooth01((run.end - x) / ROCK_SPAN_RAMP_M)
+  );
+}
+
+function rockSpanPresent(layout: RockSpanLayout, x: number, side: -1 | 1): boolean {
+  const run = rockSpanRunAt(layout, x);
+  return !(run && side === run.doomed && x >= run.breakStart && x < run.breakEnd);
+}
+
+/** Inward crumble (m) of a span's outer edge at x. */
+function rockSpanErode(layout: RockSpanLayout, x: number, side: -1 | 1): number {
+  const run = rockSpanRunAt(layout, x);
+  if (!run || side === run.doomed || run.erode <= 0) return 0;
+  return (
+    run.erode *
+    smooth01((x - (run.breakStart - 26)) / 26) *
+    smooth01((run.breakEnd + 26 - x) / 26)
+  );
 }
 
 function smooth01(t: number): number {
@@ -600,6 +683,12 @@ export interface WallCollisionOptions {
   slideFrictionPerSec?: number;
   heavyDamping?: number;
   heavyRestitution?: number;
+  /**
+   * How far (m) past the wall face a point still counts as touching it; deeper points are treated
+   * as outside the canyon. Defaults to `WALL_HITBOX_SLAB_DEPTH_M`; the chase camera passes
+   * `Infinity` so it is always kept out of the rock below the wall top.
+   */
+  wallSlabDepthM?: number;
 }
 
 export interface WallCollisionResult {
@@ -723,6 +812,8 @@ export class TrackBuilder {
   private readonly sliceGrid = new Map<number, number[]>();
   private readonly obstacleGrid = new Map<number, number[]>();
   private readonly obstacles: Obstacle[] = [];
+  /** Rock Bridge Pair layouts, keyed by the span's start distance. */
+  private readonly rockSpanLayouts = new Map<number, RockSpanLayout>();
 
   private readonly caveAnchors: CrystalAnchor[] = [];
   private readonly caveLights: THREE.PointLight[] = [];
@@ -1746,7 +1837,11 @@ export class TrackBuilder {
     const latDist = Math.abs(relX * nearest.right.x + relZ * nearest.right.z);
     const openEdgeDrop =
       isVoidSlice(nearest) ||
+      // Off the outer edge of the canyon rim (only reachable by flying over a wall): open sky below
+      latDist > nearest.canyonWidth * 0.5 + 6.0 ||
       (nearest.feature === 'bridge_deck' && latDist > nearest.canyonWidth * 0.5 + 1.4) ||
+      // Rock Bridge Pair: everything off the spans' own rock is the open chasm
+      nearest.variant === 'rock_bridge_pair' ||
       (isHelixDeck(nearest.feature) && latDist > nearest.canyonWidth * 0.5 + 2.6) ||
       ((nearest.feature === 'crumbling_bridge' || nearest.feature === 'crosswind_zone') &&
         latDist > nearest.canyonWidth * 0.5 + 3.5) ||
@@ -1901,11 +1996,20 @@ export class TrackBuilder {
 
       // Push pod smoothly out along the true inward wall normal (prevents sideways squeezing on steep closing cliffs)
       const pushDist = excess * Math.abs(outX * corridor.rightX + outZ * corridor.rightZ);
-      pos.x -= outX * pushDist;
-      pos.z -= outZ * pushDist;
+
+      // The hitbox is only as tall as the visible wall face: a body above the wall top flies over
+      // it, and one already well past the face (it came over the top) is outside the canyon.
+      const wallTopY = sign < 0 ? slice.wallTopL : slice.wallTopR;
+      const overWallTop = wallTopY !== undefined && pos.y - WALL_HITBOX_UNDERSIDE_M > wallTopY;
+      const outsideCanyon = pushDist > (options?.wallSlabDepthM ?? WALL_HITBOX_SLAB_DEPTH_M);
+      const touchesWall = !overWallTop && !outsideCanyon;
+      if (touchesWall) {
+        pos.x -= outX * pushDist;
+        pos.z -= outZ * pushDist;
+      }
 
       const preHorizSpeed = Math.hypot(vel.x, vel.z);
-      const vIntoWall = vel.x * outX + vel.z * outZ;
+      const vIntoWall = touchesWall ? vel.x * outX + vel.z * outZ : 0;
 
       if (vIntoWall > 0) {
         impactSpeed = vIntoWall;
@@ -3071,8 +3175,9 @@ export class TrackBuilder {
 
       const isViaductDeck =
         s.feature === 'bridge_deck' || isHelixDeck(s.feature);
+      const isRockSpanRow = s.variant === 'rock_bridge_pair';
       const isCompactOpenEdge =
-        s.feature === 'crumbling_bridge' ||
+        (s.feature === 'crumbling_bridge' && !isRockSpanRow) ||
         s.feature === 'crosswind_zone' ||
         isVoidSlice(s);
       const isBankedTurn = Math.abs(s.bankingRad) >= bankKerbThreshold;
@@ -3108,6 +3213,9 @@ export class TrackBuilder {
           }
           if (isViaductDeck) {
             d = viaductD;
+          } else if (isRockSpanRow) {
+            // Rock Bridge Pair: the canyon walls stand back from the spans across the open chasm
+            d = Math.sign(latNorm) * (halfW + ROCK_SPAN_CHASM_MARGIN_M + wallFrac * wallFrac * 62);
           } else {
             let baseOuter = shelfOpenCol ? 46 : isCompactOpenEdge ? 18 : 68;
             if (forkInnerCol) {
@@ -3198,19 +3306,10 @@ export class TrackBuilder {
           } else if (s.feature === 'void_gap') {
             wy -= 4.0;
             tmpCol.copy(colVoidAbyss);
-          } else if (s.feature === 'crumbling_bridge' && s.variant === 'rock_bridge_pair') {
-            // Rock Bridge Pair: two narrow spans with a void between, merged at the start of each segment
-            const pair = rockPairState(s, d, halfW);
-            if (pair.missing) {
-              wy -= 48;
-              tmpCol.copy(colVoidAbyss);
-            } else {
-              wy += bank + noise * 0.06;
-              tmpCol.copy(colBridgeDeck).lerp(colSandstone, 0.35);
-              if (Math.abs(d) < halfW * 0.22 || uFloor > 0.92) {
-                tmpCol.lerp(colRim, 0.35);
-              }
-            }
+          } else if (isRockSpanRow) {
+            // Rock Bridge Pair: no canyon floor here (open chasm); the spans are built separately
+            wy += bank;
+            tmpCol.copy(colGroove);
           } else if (s.feature === 'crumbling_bridge') {
             const chunkIdx = Math.floor(s.distance / 14);
             const sideSeed = d >= 0 ? 11 : 29;
@@ -3546,6 +3645,33 @@ export class TrackBuilder {
               const band = 0.5 + 0.5 * Math.sin(wy * 0.42 + macroFbm * 2.6);
               tmpCol.copy(colTerra).lerp(colWallStrata, band * 0.55).lerp(colRim, 0.25);
             }
+          } else if (isRockSpanRow) {
+            // Rock Bridge Pair chasm: sheer slot face down into the abyss, then the canyon wall and rim
+            const q = Math.max(0, wallD - ROCK_SPAN_CHASM_MARGIN_M);
+            if (q <= 7) {
+              const t = q / 7;
+              wy += bank - ROCK_SPAN_CHASM_DEPTH_M + (ROCK_SPAN_CHASM_DEPTH_M - 5) * (1 - Math.pow(1 - t, 3)) + noise * 1.4;
+              const band = 0.5 + 0.5 * Math.sin(wy * 0.42 + macroFbm * 2.6);
+              const depthFrac = THREE.MathUtils.clamp((s.center.y - wy) / 110, 0, 0.88);
+              tmpCol.copy(colTerra).lerp(colWallStrata, band * 0.55).lerp(colVoidAbyss, depthFrac);
+              aoFactor *= 0.82;
+            } else if (q <= 31) {
+              const wFrac = (q - 7) / 24;
+              const wallProfile = Math.floor(wFrac * 4.5) * 0.11 + wFrac * 0.89;
+              const cliffSculpt = macroFbm * (3.8 * wFrac) + noise * 1.6;
+              wy += bank - 5 + wallProfile * (6.4 + s.wallHeight) + cliffSculpt;
+              const band = 0.5 + 0.5 * Math.sin(wy * 0.42 + macroFbm * 2.6);
+              tmpCol
+                .copy(colTerra)
+                .lerp(colWallStrata, band * 0.55)
+                .lerp(colSandstone, Math.min(1, wFrac * 1.35));
+            } else {
+              const rimFrac = Math.min(1, (q - 31) / 44);
+              const rimSculpt = macroFbm * 7.5 + noise * 2.6;
+              wy += 1.4 + bank + s.wallHeight + rimFrac * 6.5 + rimSculpt;
+              const band = 0.5 + 0.5 * Math.sin(wy * 0.35 + macroFbm * 2.1);
+              tmpCol.copy(colSandstone).lerp(colWallStrata, band * 0.25).lerp(colRim, rimFrac);
+            }
           } else if (openEdge) {
             if (isVoidSlice(s)) {
               wy -= 4.0;
@@ -3687,7 +3813,9 @@ export class TrackBuilder {
         positions[idx + 2] = wz;
 
         const uvIdx = (r * cols + c) * 2;
-        uvs[uvIdx] = d / 16;
+        // Rock Bridge Pair chasm walls drop ~150m: let the texture keep tiling down the face
+        const uvD = isRockSpanRow && absN > 0.55 ? d + Math.sign(d) * Math.max(0, s.center.y - wy) : d;
+        uvs[uvIdx] = uvD / 16;
         uvs[uvIdx + 1] = s.distance / 16;
 
         if (s.feature === 'obsidian_trench') {
@@ -3710,6 +3838,16 @@ export class TrackBuilder {
       }
     }
 
+    this.computeWallTops(positions, cols, lateralSteps);
+
+    // Rock Bridge Pair: the floor strip of these rows is an open chasm (the spans are built
+    // separately), so its quads are neither drawn nor collidable.
+    const rockRow = this.slices.map((sl) => sl.variant === 'rock_bridge_pair');
+    const floorCol: boolean[] = [];
+    for (let c = 0; c < cols; c++) floorCol.push(Math.abs((c / lateralSteps) * 2 - 1) <= 0.55);
+    const isChasmQuad = (r: number, c: number): boolean =>
+      (rockRow[r] || rockRow[r + 1]) && (floorCol[c] || floorCol[c + 1]);
+
     // Build global face-normal accumulation & collision spatial grid across ALL slices
     // so vertex normals across chunk boundaries are 100% seamless.
     for (let r = 0; r < rows - 1; r++) {
@@ -3728,6 +3866,7 @@ export class TrackBuilder {
         isHelixDeck(f1);
 
       for (let c = 0; c < cols - 1; c++) {
+        if (isChasmQuad(r, c)) continue;
         const a = r * cols + c;
         const b = a + 1;
         const d = (r + 1) * cols + c;
@@ -3811,6 +3950,7 @@ export class TrackBuilder {
         if (isVoidSlice(this.slices[globalR]) && isVoidSlice(this.slices[globalR + 1])) continue;
 
         for (let c = 0; c < cols - 1; c++) {
+          if (isChasmQuad(globalR, c)) continue;
           const a = lr * cols + c;
           const b = a + 1;
           const d = (lr + 1) * cols + c;
@@ -3841,6 +3981,54 @@ export class TrackBuilder {
       this.terrainMeshPositions = positions;
     }
     this.buildUndersideTerrain(positions, cols, viaductBlend);
+    this.buildRockTwinSpans(positions, cols, lateralSteps);
+  }
+
+  /**
+   * Records the top of the visible wall face on each side of every slice (the highest terrain
+   * vertex of the face, i.e. the first ~24m of the wall profile, before the rim plateau), lightly
+   * smoothed along the track. The wall hitbox stops at this height.
+   */
+  private computeWallTops(positions: Float32Array, cols: number, lateralSteps: number): void {
+    const rows = this.slices.length;
+    const rawL = new Float32Array(rows);
+    const rawR = new Float32Array(rows);
+    for (let r = 0; r < rows; r++) {
+      let topL = -Infinity;
+      let topR = -Infinity;
+      for (let c = 0; c < cols; c++) {
+        const latNorm = (c / lateralSteps) * 2 - 1;
+        const absN = Math.abs(latNorm);
+        if (absN <= 0.55) continue;
+        const wallFrac = (absN - 0.55) / 0.45;
+        if (wallFrac * wallFrac * FORK_WALL_REACH_M > WALL_FACE_PROFILE_DEPTH_M) continue;
+        const y = positions[(r * cols + c) * 3 + 1];
+        if (latNorm < 0) topL = Math.max(topL, y);
+        else topR = Math.max(topR, y);
+      }
+      const s = this.slices[r];
+      const floorY = s.center.y;
+      rawL[r] = Number.isFinite(topL) ? topL : floorY;
+      rawR[r] = Number.isFinite(topR) ? topR : floorY;
+      // Split-route forks: the rock island between the routes is tucked down next to the other
+      // route's floor, so its visible top is a poor hitbox (a pod could slip over the tucked part
+      // onto the rising island). Keep the island side (and both sides of a fork mouth) at least
+      // a full wall high.
+      const forkSides =
+        s.feature === 'fork_mouth' ? [-1, 1] : s.forkInnerSign !== undefined ? [s.forkInnerSign] : [];
+      for (const side of forkSides) {
+        const edgeY = floorY + side * s.canyonWidth * 0.5 * Math.tan(s.bankingRad);
+        const fullWallY = edgeY + 1.4 + s.wallHeight;
+        if (side < 0) rawL[r] = Math.max(rawL[r], fullWallY);
+        else rawR[r] = Math.max(rawR[r], fullWallY);
+      }
+    }
+    for (let r = 0; r < rows; r++) {
+      const a = Math.max(0, r - 1);
+      const b = Math.min(rows - 1, r + 1);
+      this.slices[r].wallTopL = (rawL[a] + rawL[r] * 2 + rawL[b]) * 0.25;
+      this.slices[r].wallTopR = (rawR[a] + rawR[r] * 2 + rawR[b]) * 0.25;
+    }
   }
 
   private buildUndersideTerrain(
@@ -4057,6 +4245,13 @@ export class TrackBuilder {
       for (let lr = 0; lr < chunkRows - 1; lr++) {
         const globalR = startR + lr;
         if (isVoidSlice(this.slices[globalR]) && isVoidSlice(this.slices[globalR + 1])) continue;
+        // Rock Bridge Pair rows: open chasm (the spans carry their own rock underside)
+        if (
+          this.slices[globalR].variant === 'rock_bridge_pair' ||
+          this.slices[globalR + 1].variant === 'rock_bridge_pair'
+        ) {
+          continue;
+        }
 
         for (let u = 0; u < underCols - 1; u++) {
           const a = lr * underCols + u;
@@ -4134,7 +4329,7 @@ export class TrackBuilder {
         const nextGap = r < rows - 1 && this.slices[r + 1].caveJumpPhase === 'gap';
         if (!prevGap && r > 0) capSlices.add(r - 1);
         if (!nextGap && r < rows - 1) capSlices.add(r + 1);
-      } else if (f === 'crumbling_bridge') {
+      } else if (f === 'crumbling_bridge' && s.variant !== 'rock_bridge_pair') {
         if (r > 0 && this.slices[r - 1].feature !== 'crumbling_bridge') {
           capSlices.add(r - 1);
         }
@@ -4151,10 +4346,23 @@ export class TrackBuilder {
     const capUvs: number[] = [];
     const capIndices: number[] = [];
     const tmpCol = new THREE.Color();
+    // A fork branch's first/last row sits in the fork mouth, where its outer wall can stand clear
+    // of the main canyon: shade that cross-section as layered canyon rock, not as a dark keel.
+    const pal = BIOME_PALETTES[this.biome];
+    const colRockA = new THREE.Color(pal.terra).lerp(new THREE.Color(pal.sandstone), 0.25);
+    const colRockB = new THREE.Color(pal.wallStrataTint);
+    const rockFaceColor = (x: number, y: number, z: number, depth: number): THREE.Color => {
+      const band = 0.5 + 0.5 * Math.sin(y * 0.42 + fbm2D(x * 0.03, z * 0.03) * 2.6);
+      return tmpCol
+        .copy(colRockA)
+        .lerp(colRockB, band * 0.5)
+        .multiplyScalar(1 - Math.min(0.35, Math.max(0, depth) * 0.012));
+    };
 
     for (const r of capSlices) {
       const s = this.slices[r];
       const topBase = capPositions.length / 3;
+      const isForkMouthCap = this.parentTrack !== null && (r === 0 || r === rows - 1);
 
       for (let c = 0; c < topCols; c++) {
         const idx3 = (r * topCols + c) * 3;
@@ -4164,7 +4372,8 @@ export class TrackBuilder {
         const d = (x - s.center.x) * s.right.x + (z - s.center.z) * s.right.z;
         capPositions.push(x, y, z);
         capUvs.push(d / 18, y / 18);
-        tmpCol.copy(colEdge);
+        if (isForkMouthCap) rockFaceColor(x, y, z, 0);
+        else tmpCol.copy(colEdge);
         capColors.push(tmpCol.r, tmpCol.g, tmpCol.b);
       }
 
@@ -4178,7 +4387,8 @@ export class TrackBuilder {
         const latNorm = (u / underSteps) * 2 - 1;
         capPositions.push(x, y, z);
         capUvs.push(d / 18, y / 18);
-        tmpCol.copy(colEdge).lerp(colKeel, (1 - Math.abs(latNorm)) * 0.78);
+        if (isForkMouthCap) rockFaceColor(x, y, z, s.center.y - y);
+        else tmpCol.copy(colEdge).lerp(colKeel, (1 - Math.abs(latNorm)) * 0.78);
         capColors.push(tmpCol.r, tmpCol.g, tmpCol.b);
       }
 
@@ -4195,6 +4405,44 @@ export class TrackBuilder {
         } else {
           capIndices.push(tIdx, uIdx, uIdx + 1);
           ui++;
+        }
+      }
+
+      if (isForkMouthCap) {
+        // Rock talus sloping away from the fork mouth, so the branch's outer wall does not end in
+        // a sheer cut where it stands clear of the main canyon's opened wall.
+        const dir = r === 0 ? -1 : 1;
+        const tanB = Math.tan(s.bankingRad);
+        const levelBase: number[] = [];
+        for (const t of [0.45, 1]) {
+          levelBase.push(capPositions.length / 3);
+          for (let c = 0; c < topCols; c++) {
+            const idx3 = (r * topCols + c) * 3;
+            const x = topPositions[idx3];
+            const y = topPositions[idx3 + 1];
+            const z = topPositions[idx3 + 2];
+            const d = (x - s.center.x) * s.right.x + (z - s.center.z) * s.right.z;
+            const floorY = s.center.y + d * tanB;
+            const h = Math.max(0, y - floorY);
+            const noise = fbm2D(x * 0.07 + r, z * 0.07);
+            const reach = (h * 1.35 + Math.min(h, 2) * 1.5) * (0.85 + noise * 0.35) * t;
+            const sag = t < 1 ? h * (0.5 + noise * 0.12) : h + 1.5;
+            const sx = x + s.tangent.x * dir * reach;
+            const sz = z + s.tangent.z * dir * reach;
+            const sy = y - sag;
+            capPositions.push(sx, sy, sz);
+            capUvs.push(d / 18, (sy - reach) / 18);
+            rockFaceColor(sx, sy, sz, (y - sy) * 0.8);
+            capColors.push(tmpCol.r, tmpCol.g, tmpCol.b);
+          }
+        }
+        const rowsOf = [topBase, levelBase[0], levelBase[1]];
+        for (let l = 0; l < 2; l++) {
+          for (let c = 0; c < topCols - 1; c++) {
+            const a = rowsOf[l] + c;
+            const b = rowsOf[l + 1] + c;
+            capIndices.push(a, b, a + 1, a + 1, b, b + 1);
+          }
         }
       }
     }
@@ -5086,6 +5334,848 @@ export class TrackBuilder {
     mesh.receiveShadow = true;
     mesh.matrixAutoUpdate = false;
     this.group.add(mesh);
+
+    this.buildCavePortalRock(startIdx, endIdx, peakHeight, positions, cols);
+  }
+
+  /**
+   * Cave portals: a sculpted, stratified rock face above the entry and exit arches (same
+   * textured strata look as the Low-Overhang Gate face) and a rock cap over the whole cave, so
+   * the cave reads as a tunnel cut through solid rock rather than a thin shell in the canyon.
+   * The face's lower edge follows the arch rows exactly (no gaps) and its sides are buried in
+   * the canyon walls. Visual only: the arch keeps providing the ceiling collision.
+   */
+  private buildCavePortalRock(
+    startIdx: number,
+    endIdx: number,
+    peakHeight: number,
+    archPos: Float32Array,
+    archCols: number
+  ): void {
+    const pal = BIOME_PALETTES[this.biome];
+    const rows = endIdx - startIdx + 1;
+    const outerSteps = 5;
+    const faceVSteps = 6;
+    const colTerra = new THREE.Color(pal.terra);
+    const colWallStrata = new THREE.Color(pal.wallStrataTint);
+    const colSandstone = new THREE.Color(pal.sandstone);
+    const colRim = new THREE.Color(pal.rim);
+    const colDark = new THREE.Color(pal.caveDark).lerp(colTerra, 0.35);
+    const strataCol = new THREE.Color();
+
+    const pos: number[] = [];
+    const uvs: number[] = [];
+    const cols: number[] = [];
+    const idx: number[] = [];
+
+    const pushVert = (wx: number, wy: number, wz: number, u: number, v: number, heightFrac: number, edgeDark: number): void => {
+      pos.push(wx, wy, wz);
+      uvs.push(u, v);
+      const macro = fbm2D(wx * 0.03, wz * 0.03);
+      const band = 0.5 + 0.5 * Math.sin(wy * 0.42 + macro * 2.6);
+      strataCol
+        .copy(colTerra)
+        .lerp(colWallStrata, band * 0.55)
+        .lerp(colSandstone, Math.min(1, heightFrac * 1.15))
+        .lerp(colRim, Math.max(0, heightFrac - 0.6) * 1.2);
+      if (edgeDark > 0) strataCol.lerp(colDark, edgeDark);
+      cols.push(strataCol.r, strataCol.g, strataCol.b);
+    };
+
+    /** Lateral sample offsets for one slice: buried outer wall columns, the arch columns, outer again. */
+    const lateralSamples = (s: SampledSlice): number[] => {
+      const halfW = s.canyonWidth * 0.5;
+      const halfSpan = halfW + 8;
+      const reachL = s.forkInnerSign === -1 ? Math.min(26, s.forkReach ?? 26) : 26;
+      const reachR = s.forkInnerSign === 1 ? Math.min(26, s.forkReach ?? 26) : 26;
+      const wl = Math.max(halfSpan + 2, halfW + reachL);
+      const wr = Math.max(halfSpan + 2, halfW + reachR);
+      const ds: number[] = [];
+      for (let k = 0; k < outerSteps; k++) ds.push(-wl + ((wl - halfSpan) * k) / outerSteps);
+      for (let c = archCols - 1; c >= 0; c--) ds.push(Math.cos((c / (archCols - 1)) * Math.PI) * halfSpan);
+      for (let k = outerSteps - 1; k >= 0; k--) ds.push(wr - ((wr - halfSpan) * k) / outerSteps);
+      return ds;
+    };
+
+    /** Rugged top of the rock mass: level with the canyon rim, sinking into the rim at the sides. */
+    const capTopY = (s: SampledSlice, d: number, halfOuter: number): number => {
+      const wx = s.center.x + s.right.x * d;
+      const wz = s.center.z + s.right.z * d;
+      const au = Math.min(1, Math.abs(d) / halfOuter);
+      const hCenter = Math.max(peakHeight + 9, s.wallHeight + 3);
+      const hEdge = Math.min(hCenter, s.wallHeight - 2);
+      const macro = fbm2D(wx * 0.035, wz * 0.035);
+      const jag = (hash2D(wx * 0.14, wz * 0.14) - 0.5) * 1.6;
+      return s.center.y + lerp(hCenter, hEdge, Math.pow(au, 2.2)) + macro * 3.0 * (1 - au * 0.5) + jag;
+    };
+
+    const colsPerRow = outerSteps * 2 + archCols;
+
+    // Rock cap over the whole cave (rows x colsPerRow)
+    const capBase = 0;
+    for (let r = 0; r < rows; r++) {
+      const s = this.slices[startIdx + r];
+      const ds = lateralSamples(s);
+      const halfOuter = Math.max(Math.abs(ds[0]), Math.abs(ds[ds.length - 1]));
+      for (const d of ds) {
+        const wy = capTopY(s, d, halfOuter);
+        pushVert(
+          s.center.x + s.right.x * d,
+          wy,
+          s.center.z + s.right.z * d,
+          d / 16,
+          s.distance / 16,
+          0.85,
+          0
+        );
+      }
+    }
+    for (let r = 0; r < rows - 1; r++) {
+      for (let c = 0; c < colsPerRow - 1; c++) {
+        const a = capBase + r * colsPerRow + c;
+        const b = a + 1;
+        const dI = a + colsPerRow;
+        const e = dI + 1;
+        idx.push(a, dI, b, b, dI, e);
+      }
+    }
+
+    // Entry and exit faces: arch edge (exact arch vertices) up to the cap's front/back row
+    const appendFace = (r: number, isEntry: boolean): void => {
+      const s = this.slices[startIdx + r];
+      const ds = lateralSamples(s);
+      const halfOuter = Math.max(Math.abs(ds[0]), Math.abs(ds[ds.length - 1]));
+      const dirSign = isEntry ? -1 : 1;
+      const faceBase = pos.length / 3;
+      for (let v = 0; v <= faceVSteps; v++) {
+        const vf = v / faceVSteps;
+        for (let k = 0; k < ds.length; k++) {
+          const d = ds[k];
+          let bx: number;
+          let by: number;
+          let bz: number;
+          const archC = k - outerSteps;
+          if (archC >= 0 && archC < archCols) {
+            // Arch columns were pushed in reverse order (c = archCols-1 .. 0)
+            const c = archCols - 1 - archC;
+            const ai = (r * archCols + c) * 3;
+            bx = archPos[ai];
+            by = archPos[ai + 1];
+            bz = archPos[ai + 2];
+          } else {
+            bx = s.center.x + s.right.x * d;
+            by = s.center.y + 0.5;
+            bz = s.center.z + s.right.z * d;
+          }
+          const tx = s.center.x + s.right.x * d;
+          const tz = s.center.z + s.right.z * d;
+          const ty = capTopY(s, d, halfOuter);
+          const wy = lerp(by, ty, vf);
+          const relief =
+            smooth01(vf / 0.3) *
+            (1 - smooth01((vf - 0.72) / 0.28)) *
+            (fbm2D(d * 0.08, wy * 0.08) * 3.4 + (hash2D(d * 0.19, wy * 0.19) - 0.5) * 1.3);
+          const wx = lerp(bx, tx, vf) + s.tangent.x * dirSign * relief;
+          const wz = lerp(bz, tz, vf) + s.tangent.z * dirSign * relief;
+          pushVert(wx, wy, wz, d / 16, wy / 16, vf, v === 0 ? 0.5 : v === 1 ? 0.2 : 0);
+        }
+      }
+      for (let v = 0; v < faceVSteps; v++) {
+        for (let k = 0; k < colsPerRow - 1; k++) {
+          const a = faceBase + v * colsPerRow + k;
+          const b = a + 1;
+          const dI = a + colsPerRow;
+          const e = dI + 1;
+          if (isEntry) idx.push(a, dI, b, b, dI, e);
+          else idx.push(a, b, dI, b, e, dI);
+        }
+      }
+    };
+    appendFace(0, true);
+    appendFace(rows - 1, false);
+
+    const groundTex = getBiomeGroundTextures(this.biome);
+    const geo = this.trackGeo(new THREE.BufferGeometry());
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+    geo.setIndex(idx);
+    geo.computeVertexNormals();
+    geo.computeBoundingBox();
+    geo.computeBoundingSphere();
+    const mat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        vertexColors: true,
+        map: groundTex.map,
+        roughnessMap: groundTex.roughnessMap,
+        bumpMap: groundTex.bumpMap,
+        bumpScale: pal.bumpScale,
+        roughness: pal.roughness,
+        metalness: pal.metalness,
+        flatShading: false,
+        side: THREE.DoubleSide,
+      })
+    );
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    mesh.matrixAutoUpdate = false;
+    this.group.add(mesh);
+  }
+
+  /** Layout of the Rock Bridge Pair span that slice `s` belongs to (cached per span). */
+  private rockSpanLayoutFor(s: SampledSlice): RockSpanLayout {
+    const d0 = s.featSpanStart ?? s.distance;
+    let layout = this.rockSpanLayouts.get(d0);
+    if (!layout) {
+      layout = buildRockSpanLayout(d0, Math.max(1, (s.featSpanEnd ?? s.distance) - d0));
+      this.rockSpanLayouts.set(d0, layout);
+    }
+    return layout;
+  }
+
+  /**
+   * Rock Bridge Pair ("Twin Void Spans"): two natural rock spans across the open chasm, from the
+   * cliff where the canyon floor ends to the cliff on the far side. Each span is a solid rock
+   * ribbon (biome ground texture on the deck, stratified rock flanks and an arched keel that
+   * thickens into the saddle pillars). Collapsed stretches leave jagged broken ends with rubble and
+   * fallen chunks; the span about to collapse shows glowing amber fissures and the intact span is marked
+   * by emerald crystals at each decision saddle. The deck tops are the only ground there.
+   */
+  private buildRockTwinSpans(terrainPos: Float32Array, cols: number, lateralSteps: number): void {
+    const spans = this.collectFeatureSpans((s) => s.variant === 'rock_bridge_pair');
+    if (spans.length === 0) return;
+    const n = this.slices.length;
+    const pal = BIOME_PALETTES[this.biome];
+    const colGroove = new THREE.Color(pal.groove);
+    const colDirtEdge = new THREE.Color(pal.dirtEdge);
+    const colTerra = new THREE.Color(pal.terra);
+    const colStrata = new THREE.Color(pal.wallStrataTint);
+    const colSandstone = new THREE.Color(pal.sandstone);
+    const colDark = new THREE.Color(pal.caveDark).lerp(colTerra, 0.3);
+    const colAbyss = new THREE.Color(TRACK_FEATURE_COLORS.voidAbyss);
+    const colScorch = new THREE.Color(0x9a3412);
+    const tmp = new THREE.Color();
+
+    const pos: number[] = [];
+    const uvs: number[] = [];
+    const vcols: number[] = [];
+    const idx: number[] = [];
+    const groundTris: number[] = [];
+    const deckNormals: number[] = [];
+    const abyssPos: number[] = [];
+    const abyssIdx: number[] = [];
+    const crackPos: number[] = [];
+    const crackCol: number[] = [];
+    const crackIdx: number[] = [];
+    const crystalMatrices: THREE.Matrix4[] = [];
+
+    const pushV = (x: number, y: number, z: number, u: number, v: number, c: THREE.Color): number => {
+      pos.push(x, y, z);
+      uvs.push(u, v);
+      vcols.push(c.r, c.g, c.b);
+      return pos.length / 3 - 1;
+    };
+    const strataColor = (wx: number, wy: number, wz: number, dark: number): THREE.Color => {
+      const macro = fbm2D(wx * 0.03, wz * 0.03);
+      const band = 0.5 + 0.5 * Math.sin(wy * 0.42 + macro * 2.6);
+      return tmp
+        .copy(colTerra)
+        .lerp(colStrata, band * 0.55)
+        .lerp(colSandstone, 0.22)
+        .lerp(colDark, THREE.MathUtils.clamp(dark, 0, 0.8));
+    };
+    // Glowing fissure strip: hot core fading to black at the sides (drawn additively)
+    const crackOffs = [-2.8, -0.9, 0, 0.9, 2.8];
+    const crackShade = [
+      new THREE.Color(0x000000),
+      new THREE.Color(0xd9480f),
+      new THREE.Color(0xffc46b),
+      new THREE.Color(0xd9480f),
+      new THREE.Color(0x000000),
+    ];
+    const pushCrack = (
+      pA: THREE.Vector3,
+      pB: THREE.Vector3,
+      sideA: THREE.Vector3,
+      sideB: THREE.Vector3,
+      wA: number,
+      wB: number
+    ): void => {
+      const b = crackPos.length / 3;
+      for (const [p, sd, w] of [
+        [pA, sideA, wA],
+        [pB, sideB, wB],
+      ] as const) {
+        for (let k = 0; k < crackOffs.length; k++) {
+          const o = crackOffs[k] * w;
+          crackPos.push(p.x + sd.x * o, p.y + sd.y * o, p.z + sd.z * o);
+          crackCol.push(crackShade[k].r, crackShade[k].g, crackShade[k].b);
+        }
+      }
+      const L = crackOffs.length;
+      for (let k = 0; k < L - 1; k++) {
+        const a = b + k;
+        crackIdx.push(a, a + L, a + 1, a + 1, a + L, a + L + 1);
+      }
+    };
+    /** Triangle wound so that its face normal points along (fx, fy, fz). */
+    const pushTriFacing = (a: number, b: number, c: number, fx: number, fy: number, fz: number): void => {
+      const ax = pos[a * 3], ay = pos[a * 3 + 1], az = pos[a * 3 + 2];
+      const ux = pos[b * 3] - ax, uy = pos[b * 3 + 1] - ay, uz = pos[b * 3 + 2] - az;
+      const vx = pos[c * 3] - ax, vy = pos[c * 3 + 1] - ay, vz = pos[c * 3 + 2] - az;
+      const nx = uy * vz - uz * vy;
+      const ny = uz * vx - ux * vz;
+      const nz = ux * vy - uy * vx;
+      if (nx * fx + ny * fy + nz * fz >= 0) idx.push(a, b, c);
+      else idx.push(a, c, b);
+    };
+
+    // Top samples per span: with merged spans they land exactly on the terrain floor columns, so
+    // the decks weld seamlessly onto the canyon floor at both cliffs.
+    const cMid = lateralSteps / 2;
+    let cWallR = cMid + 1;
+    while (cWallR < lateralSteps && Math.abs((cWallR / lateralSteps) * 2 - 1) <= 0.55) cWallR++;
+    const cWallL = lateralSteps - cWallR;
+    const topN = cWallR - cMid + 1;
+    const topU: number[] = [];
+    for (let k = 0; k < topN; k++) topU.push(k === topN - 1 ? 1 : (k / lateralSteps) * 2 / 0.55);
+
+    const keelDepth = (layout: RockSpanLayout, x: number): number => {
+      const run = rockSpanRunAt(layout, x);
+      if (!run) return 15;
+      const u = (x - run.start) / Math.max(1, run.end - run.start);
+      return 3.4 + 11.6 * Math.pow(1 - Math.sin(Math.PI * u), 1.6);
+    };
+
+    for (const [start, end] of spans) {
+      const layout = this.rockSpanLayoutFor(this.slices[start]);
+      const d0 = this.slices[start].featSpanStart ?? this.slices[start].distance;
+      const rA = Math.max(0, start - 1);
+      const rB = Math.min(n - 1, end + 1);
+      const xOf = (r: number): number => this.slices[r].distance - d0;
+
+      // ---- The two spans ----
+      const buildRing = (r: number, side: -1 | 1, weld: boolean, jagDir: number): number[] => {
+        const s = this.slices[r];
+        const x = xOf(r);
+        const halfW = s.canyonWidth * 0.5;
+        const tanB = Math.tan(s.bankingRad);
+        const gapHalf = weld ? 0 : rockSpanGapHalf(layout, x);
+        // Heat-scorched deck on the doomed span around its collapse (readable from the saddle)
+        const run = weld ? null : rockSpanRunAt(layout, x);
+        const scorch =
+          run && side === run.doomed
+            ? 0.42 *
+              Math.max(
+                smooth01((x - (run.breakStart - 34)) / 30) * (x < run.breakStart ? 1 : 0),
+                smooth01((run.breakEnd + 14 - x) / 12) * (x >= run.breakEnd ? 1 : 0)
+              )
+            : 0;
+        const outer = halfW - (weld ? 0 : rockSpanErode(layout, x, side));
+        const ring: number[] = [];
+        let dMin = Infinity;
+        let dMax = -Infinity;
+        let yAtMin = s.center.y;
+        let yAtMax = s.center.y;
+        for (let k = 0; k < topN; k++) {
+          const kk = side > 0 ? k : topN - 1 - k;
+          let d = side * (gapHalf + topU[kk] * (outer - gapHalf));
+          let wx: number;
+          let wy: number;
+          let wz: number;
+          if (weld) {
+            const ti = (r * cols + cMid + side * kk) * 3;
+            wx = terrainPos[ti];
+            wy = terrainPos[ti + 1];
+            wz = terrainPos[ti + 2];
+            d = (wx - s.center.x) * s.right.x + (wz - s.center.z) * s.right.z;
+          } else {
+            wx = s.center.x + s.right.x * d;
+            wy = s.center.y + d * tanB;
+            wz = s.center.z + s.right.z * d;
+          }
+          if (jagDir !== 0) {
+            // Ragged broken edge of a collapsed stretch
+            const j = (hash2D(r * 7.3 + kk * 1.7, side * 3.1) - 0.3) * 3.2 * jagDir;
+            wx += s.tangent.x * j;
+            wz += s.tangent.z * j;
+          }
+          if (d < dMin) {
+            dMin = d;
+            yAtMin = wy;
+          }
+          if (d > dMax) {
+            dMax = d;
+            yAtMax = wy;
+          }
+          const uTop = Math.abs(d) / halfW;
+          tmp.copy(colGroove).lerp(colDirtEdge, 0.2 + uTop * 0.35);
+          if (topU[kk] > 0.9 || (kk === 0 && gapHalf > 0.4)) tmp.lerp(colSandstone, 0.3);
+          if (scorch > 0) tmp.lerp(colScorch, scorch);
+          tmp.offsetHSL(0, 0, (hash2D(wx * 0.23, wz * 0.23) - 0.5) * 0.065);
+          const vi = pushV(wx, wy, wz, d / 16, s.distance / 16, tmp);
+          ring.push(vi);
+          // Deck tops keep the flat deck normal (no dark seam where the two spans meet)
+          const isInnerEdge = k === (side > 0 ? 0 : topN - 1);
+          if ((k > 0 && k < topN - 1) || (isInnerEdge && gapHalf < 0.5)) {
+            deckNormals.push(vi, -tanB * s.right.x, 1, -tanB * s.right.z);
+          }
+        }
+        // Flanks and arched keel (ring continues down the right flank, along the keel, up the left)
+        const K = weld ? 16 : keelDepth(layout, x);
+        const lower: Array<[number, number, number]> = [
+          [dMax + 0.45, -1.3, 0],
+          [dMax + 0.9, -3.2, 0],
+          [lerp(dMax, dMin, 0.22), -K * 0.7, 1],
+          [lerp(dMax, dMin, 0.5), -K, 1],
+          [lerp(dMax, dMin, 0.78), -K * 0.7, 1],
+          [dMin - 0.9, -3.2, 0],
+          [dMin - 0.45, -1.3, 0],
+        ];
+        for (let li = 0; li < lower.length; li++) {
+          const [dl, yOff, isKeel] = lower[li];
+          const bx = s.center.x + s.right.x * dl;
+          const bz = s.center.z + s.right.z * dl;
+          const nA = fbm2D(bx * 0.09 + side * 7, bz * 0.09);
+          const nB = hash2D(bx * 0.31, bz * 0.31) - 0.5;
+          const flankSign = li < 2 ? 1 : li > 4 ? -1 : 0;
+          const dd = dl + flankSign * (nA * 1.1 + nB * 0.4);
+          let wx = s.center.x + s.right.x * dd;
+          let wz = s.center.z + s.right.z * dd;
+          const deckRef = li < 2 ? yAtMax : li > 4 ? yAtMin : lerp(yAtMax, yAtMin, (dl - dMax) / (dMin - dMax || 1));
+          const wy = deckRef + yOff + (isKeel ? nA * K * 0.28 + nB * 1.2 : nB * 0.9);
+          if (jagDir !== 0) {
+            const j = (hash2D(r * 3.7 + li * 2.3, side * 5.9) - 0.5) * 3.0 * jagDir;
+            wx += s.tangent.x * j;
+            wz += s.tangent.z * j;
+          }
+          const c = strataColor(wx, wy, wz, isKeel ? 0.5 : 0.12);
+          ring.push(pushV(wx, wy, wz, s.distance / 16, (wy + Math.abs(dd)) / 16, c));
+        }
+        return ring;
+      };
+
+      const stripRings = (A: number[], B: number[]): void => {
+        const L = A.length;
+        for (let i = 0; i < L; i++) {
+          const j = (i + 1) % L;
+          idx.push(A[i], A[j], B[i], A[j], B[j], B[i]);
+          if (i < topN - 1) groundTris.push(A[i], B[i], A[j], A[j], B[i], B[j]);
+        }
+      };
+
+      const capRing = (ring: number[], r: number, jagDir: number): void => {
+        const s = this.slices[r];
+        let cx = 0;
+        let cy = 0;
+        let cz = 0;
+        for (const v of ring) {
+          cx += pos[v * 3];
+          cy += pos[v * 3 + 1];
+          cz += pos[v * 3 + 2];
+        }
+        cx = cx / ring.length - s.tangent.x * jagDir * 1.6;
+        cy = cy / ring.length;
+        cz = cz / ring.length - s.tangent.z * jagDir * 1.6;
+        const centre = pushV(cx, cy, cz, s.distance / 16, cy / 16, strataColor(cx, cy, cz, 0.05).lerp(colSandstone, 0.35));
+        for (let i = 0; i < ring.length; i++) {
+          const j = (i + 1) % ring.length;
+          pushTriFacing(centre, ring[i], ring[j], s.tangent.x * jagDir, 0, s.tangent.z * jagDir);
+        }
+      };
+
+      for (const side of [-1, 1] as const) {
+        const present = (r: number): boolean =>
+          r === rA || r === rB || rockSpanPresent(layout, xOf(r), side);
+        let r = rA;
+        while (r <= rB) {
+          if (!present(r)) {
+            r++;
+            continue;
+          }
+          const p0 = r;
+          while (r <= rB && present(r)) r++;
+          const p1 = r - 1;
+          if (p1 <= p0) continue;
+          let prev: number[] | null = null;
+          for (let q = p0; q <= p1; q++) {
+            const weld = q === rA || q === rB;
+            const jagDir = q === p1 && p1 < rB ? 1 : q === p0 && p0 > rA ? -1 : 0;
+            const ring = buildRing(q, side, weld, jagDir);
+            if (prev) stripRings(prev, ring);
+            if (jagDir !== 0) capRing(ring, q, jagDir);
+            prev = ring;
+          }
+        }
+      }
+
+      // ---- Saddle pillars rising out of the abyss ----
+      for (const [sx0, sx1] of layout.saddles) {
+        const xm = (sx0 + sx1) * 0.5;
+        let rm = start;
+        while (rm < end && xOf(rm + 1) <= xm) rm++;
+        const s = this.slices[rm];
+        const halfW = s.canyonWidth * 0.5;
+        const axisA = halfW * 0.86;
+        const axisB = Math.max(10, Math.min(15, (sx1 - sx0) * 0.3));
+        const levels: Array<[number, number]> = [
+          [-3, 1.0],
+          [-12, 0.9],
+          [-26, 0.74],
+          [-46, 0.63],
+          [-72, 0.66],
+          [-104, 0.76],
+          [-ROCK_SPAN_CHASM_DEPTH_M - 4, 0.92],
+        ];
+        const segs = 18;
+        const base = pos.length / 3;
+        for (const [yOff, f] of levels) {
+          for (let k = 0; k <= segs; k++) {
+            const th = ((k % segs) / segs) * Math.PI * 2;
+            const ca = Math.cos(th);
+            const sa = Math.sin(th);
+            const noise = fbm2D(Math.cos(th) * 1.6 + rm, Math.sin(th) * 1.6 + yOff * 0.05) * 0.24;
+            const lx = ca * axisA * f * (1 + noise);
+            const lz = sa * axisB * f * (1 + noise);
+            const wx = s.center.x + s.right.x * lx + s.tangent.x * lz;
+            const wz = s.center.z + s.right.z * lx + s.tangent.z * lz;
+            const wy = s.center.y + yOff + (hash2D(k * 3.1 + rm, yOff) - 0.5) * 2.0;
+            const c = strataColor(wx, wy, wz, 0.15 + (-yOff / ROCK_SPAN_CHASM_DEPTH_M) * 0.55);
+            pushV(wx, wy, wz, ((k / segs) * (axisA + axisB) * 3.2) / 16, wy / 16, c);
+          }
+        }
+        const ringLen = segs + 1;
+        for (let l = 0; l < levels.length - 1; l++) {
+          for (let k = 0; k < segs; k++) {
+            const a = base + l * ringLen + k;
+            const b = a + 1;
+            const c2 = a + ringLen;
+            const e = c2 + 1;
+            idx.push(a, c2, b, b, c2, e);
+          }
+        }
+      }
+
+      // ---- Cliffs where the canyon floor ends (entry and far side) ----
+      for (const [r, faceDir, nextR] of [
+        [rA, 1, Math.min(n - 1, rA + 1)],
+        [rB, -1, Math.max(0, rB - 1)],
+      ] as const) {
+        const s = this.slices[r];
+        const bottomY = s.center.y - ROCK_SPAN_CHASM_DEPTH_M - 2;
+        const vLevels = [0, 0.03, 0.09, 0.2, 0.36, 0.56, 0.78, 1];
+        const width = cWallR - cWallL + 1;
+        const base = pos.length / 3;
+        for (const vf of vLevels) {
+          for (let c = cWallL; c <= cWallR; c++) {
+            const ti = (r * cols + c) * 3;
+            const tx = terrainPos[ti];
+            const ty = terrainPos[ti + 1];
+            const tz = terrainPos[ti + 2];
+            const d = (tx - s.center.x) * s.right.x + (tz - s.center.z) * s.right.z;
+            const edge = c === cWallL || c === cWallR;
+            // The outer edges flare out to meet the chasm walls at depth
+            const flare = edge ? Math.sign(d) * ROCK_SPAN_CHASM_MARGIN_M * smooth01(vf / 0.25) : 0;
+            const wy = lerp(ty, bottomY, vf);
+            const relief =
+              smooth01(vf / 0.06) *
+              (fbm2D(d * 0.07 + r, wy * 0.05) * 5.0 + (hash2D(d * 0.21, wy * 0.21) - 0.5) * 1.6);
+            const wx = tx + s.right.x * flare + s.tangent.x * faceDir * relief;
+            const wz = tz + s.right.z * flare + s.tangent.z * faceDir * relief;
+            const col = strataColor(wx, wy, wz, vf * 0.85);
+            if (vf > 0.5) col.lerp(colAbyss, (vf - 0.5) * 1.2);
+            pushV(wx, wy, wz, d / 16, wy / 16, col);
+          }
+        }
+        for (let l = 0; l < vLevels.length - 1; l++) {
+          for (let k = 0; k < width - 1; k++) {
+            const a = base + l * width + k;
+            const b = a + 1;
+            const c2 = a + width;
+            const e = c2 + 1;
+            pushTriFacing(a, b, c2, s.tangent.x * faceDir, 0, s.tangent.z * faceDir);
+            pushTriFacing(b, e, c2, s.tangent.x * faceDir, 0, s.tangent.z * faceDir);
+          }
+        }
+        // Close the corners between the cliff and the first chasm-wall row
+        const ns = this.slices[nextR];
+        for (const [cEdge, k] of [
+          [cWallL, 0],
+          [cWallR, width - 1],
+        ] as const) {
+          const top = base + k;
+          const bottom = base + (vLevels.length - 1) * width + k;
+          const ti = (nextR * cols + cEdge) * 3;
+          const wall = pushV(
+            terrainPos[ti],
+            terrainPos[ti + 1],
+            terrainPos[ti + 2],
+            0,
+            terrainPos[ti + 1] / 16,
+            strataColor(terrainPos[ti], terrainPos[ti + 1], terrainPos[ti + 2], 0.8)
+          );
+          const side = cEdge === cWallL ? -1 : 1;
+          pushTriFacing(top, bottom, wall, -ns.right.x * side, 0, -ns.right.z * side);
+        }
+      }
+
+      // ---- Dark abyss floor far below ----
+      {
+        const aBase = abyssPos.length / 3;
+        let rowsOut = 0;
+        for (let r = rA; r <= rB; r++) {
+          const s = this.slices[r];
+          const w = s.canyonWidth * 0.5 + ROCK_SPAN_CHASM_MARGIN_M + 3;
+          const y = s.center.y - ROCK_SPAN_CHASM_DEPTH_M + 1;
+          abyssPos.push(s.center.x - s.right.x * w, y, s.center.z - s.right.z * w);
+          abyssPos.push(s.center.x + s.right.x * w, y, s.center.z + s.right.z * w);
+          rowsOut++;
+        }
+        for (let k = 0; k < rowsOut - 1; k++) {
+          const a = aBase + k * 2;
+          abyssIdx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
+        }
+      }
+
+      // ---- Readability cues: emerald crystals on the intact span, amber fissures on the doomed one ----
+      const rowAt = (x: number): number => {
+        let r = start;
+        while (r < end && xOf(r + 1) <= x) r++;
+        return r;
+      };
+      const deckPoint = (s: SampledSlice, d: number, lift: number): THREE.Vector3 =>
+        new THREE.Vector3(
+          s.center.x + s.right.x * d,
+          s.center.y + d * Math.tan(s.bankingRad) + lift,
+          s.center.z + s.right.z * d
+        );
+
+      for (let ri = 0; ri < layout.runs.length; ri++) {
+        const run = layout.runs[ri];
+        const safe = (run.doomed === 1 ? -1 : 1) as -1 | 1;
+
+        // Emerald crystal clusters on the intact span's outer edge: on the saddle before the split
+        // and just after the split
+        for (const cx of [run.start - 14, run.start + 10, run.start + 28]) {
+          if (cx < 4) continue;
+          const s = this.slices[rowAt(cx)];
+          const halfW = s.canyonWidth * 0.5;
+          const outer = halfW - rockSpanErode(layout, cx, safe) - 0.45;
+          const yaw = Math.atan2(-s.tangent.x, -s.tangent.z);
+          for (let k = 0; k < 3; k++) {
+            const seed = ri * 31 + cx * 0.7 + k * 5;
+            const along = (k - 1) * 1.3 + (hash2D(seed, 3) - 0.5) * 0.6;
+            const inward = k === 1 ? 0 : 0.5 + hash2D(seed, 5) * 0.4;
+            const p = deckPoint(s, safe * (outer - inward), 0.35);
+            p.x += s.tangent.x * along;
+            p.z += s.tangent.z * along;
+            const h = k === 1 ? 3.1 : 1.8 + hash2D(seed, 7) * 0.8;
+            this.dummyObj.position.copy(p);
+            this.dummyObj.rotation.set((hash2D(seed, 9) - 0.5) * 0.3, yaw + hash2D(seed, 11) * Math.PI, safe * (0.25 + hash2D(seed, 13) * 0.25));
+            this.dummyObj.scale.set(0.7, h, 0.7);
+            this.dummyObj.updateMatrix();
+            crystalMatrices.push(this.dummyObj.matrix.clone());
+          }
+        }
+
+        // Amber fissures spreading along the doomed span up to the break: zig-zag glowing seams
+        // that widen and branch as they approach the collapse
+        const fx0 = run.start + 6;
+        const fx1 = run.breakStart;
+        const r0 = rowAt(fx0);
+        const r1 = rowAt(fx1);
+        const laneD = (s: SampledSlice, x: number): number => {
+          const halfW = s.canyonWidth * 0.5;
+          const g = rockSpanGapHalf(layout, x);
+          return run.doomed * (g + (halfW - g) * 0.5);
+        };
+        const across = (s: SampledSlice): THREE.Vector3 =>
+          new THREE.Vector3(s.right.x, Math.tan(s.bankingRad), s.right.z);
+        const along = (s: SampledSlice): THREE.Vector3 => new THREE.Vector3(s.tangent.x, 0, s.tangent.z);
+        let prevP: THREE.Vector3 | null = null;
+        let prevW = 0;
+        let prevS: SampledSlice | null = null;
+        for (let r = r0; r <= r1; r++) {
+          const s = this.slices[r];
+          const x = xOf(r);
+          const t = THREE.MathUtils.clamp((x - fx0) / Math.max(1, fx1 - fx0), 0, 1);
+          const wander = Math.sin(x * 0.05 + ri * 2.3) * 1.3 + (hash2D(r * 1.3, ri) - 0.5) * 2.4;
+          const p = deckPoint(s, laneD(s, x) + wander, 0.05);
+          const w = 0.05 + 0.2 * Math.pow(t, 1.2);
+          if (prevP && prevS) {
+            // Extra kink between rows so the seam reads as a fracture, not a painted line
+            const mid = prevP.clone().lerp(p, 0.5).addScaledVector(across(s), (hash2D(r * 4.7, ri * 1.9) - 0.5) * 1.6);
+            pushCrack(prevP, mid, across(prevS), across(s), prevW, (prevW + w) * 0.5);
+            pushCrack(mid, p, across(s), across(s), (prevW + w) * 0.5, w);
+          }
+          if ((r - r0) % 2 === 1 && t > 0.1) {
+            // Side branch toward one edge of the span, kinked once
+            const dir = hash2D(r * 2.1, ri * 3.3) < 0.5 ? -1 : 1;
+            const len = 1.5 + hash2D(r, ri * 7) * 3.0 * (0.4 + t);
+            const q1 = p.clone().addScaledVector(across(s), dir * len * 0.5).addScaledVector(along(s), 1.4);
+            const q2 = q1.clone().addScaledVector(across(s), dir * len * 0.5).addScaledVector(along(s), 0.2 + hash2D(r, 3) * 1.6);
+            pushCrack(p, q1, along(s), along(s), w * 0.65, w * 0.35);
+            pushCrack(q1, q2, along(s), along(s), w * 0.35, 0.02);
+          }
+          prevP = p;
+          prevW = w;
+          prevS = s;
+        }
+        // Transverse cracks across the span right before the break
+        for (const back of [4, 10, 17]) {
+          const s = this.slices[rowAt(run.breakStart - back)];
+          const halfW = s.canyonWidth * 0.5;
+          const g = rockSpanGapHalf(layout, run.breakStart - back);
+          const inner = run.doomed * (g + 0.5);
+          const outerD = run.doomed * (halfW - 0.5);
+          const steps = 6;
+          const wT = back < 12 ? 0.16 : 0.09;
+          let last: THREE.Vector3 | null = null;
+          for (let k = 0; k <= steps; k++) {
+            const d = lerp(inner, outerD, k / steps);
+            const p = deckPoint(s, d, 0.05);
+            p.addScaledVector(along(s), (hash2D(k * 3.3 + back, ri * 5.1) - 0.5) * 1.8);
+            if (last) pushCrack(last, p, along(s), along(s), wT, wT);
+            last = p;
+          }
+        }
+
+        // Rubble on both broken edges
+        for (const [bx, dir] of [
+          [run.breakStart, -1],
+          [run.breakEnd, 1],
+        ] as const) {
+          const s = this.slices[rowAt(bx)];
+          for (let k = 0; k < 3; k++) {
+            const seed = ri * 17 + bx * 0.3 + k * 11;
+            const d = laneD(s, bx) + (hash2D(seed, 3) - 0.5) * 6;
+            const p = deckPoint(s, d, 0.2);
+            p.x += s.tangent.x * dir * (1 + hash2D(seed, 5) * 2.5);
+            p.z += s.tangent.z * dir * (1 + hash2D(seed, 5) * 2.5);
+            const sc = 0.7 + hash2D(seed, 7) * 0.8;
+            this.pushRockInstance(
+              k % 3,
+              p,
+              new THREE.Euler(hash2D(seed, 9) * 3, hash2D(seed, 11) * 6, hash2D(seed, 13) * 3),
+              new THREE.Vector3(sc * 1.2, sc, sc),
+              pal.terra,
+              (hash2D(seed, 15) - 0.5) * 0.1
+            );
+          }
+        }
+        // Fallen chunks wedged against the chasm wall below the collapse
+        for (let k = 0; k < 6; k++) {
+          const seed = ri * 23 + k * 13 + run.breakStart * 0.1;
+          const bx = lerp(run.breakStart + 4, run.breakEnd - 4, hash2D(seed, 3));
+          const s = this.slices[rowAt(bx)];
+          const sc = 1.6 + hash2D(seed, 9) * 2.6;
+          const d = run.doomed * (s.canyonWidth * 0.5 + ROCK_SPAN_CHASM_MARGIN_M - sc * 0.35);
+          const p = deckPoint(s, d, -(16 + Math.pow(hash2D(seed, 7), 1.3) * 70));
+          this.pushRockInstance(
+            (k + 1) % 3,
+            p,
+            new THREE.Euler(hash2D(seed, 11) * 6, hash2D(seed, 13) * 6, hash2D(seed, 15) * 6),
+            new THREE.Vector3(sc * (0.9 + hash2D(seed, 17) * 0.5), sc * 0.8, sc),
+            pal.terra,
+            (hash2D(seed, 19) - 0.5) * 0.12
+          );
+        }
+      }
+    }
+
+    // ---- Meshes ----
+    const posArr = new Float32Array(pos);
+    for (let t = 0; t < groundTris.length; t += 3) {
+      this.insertTriIntoGrid(this.groundGrid, posArr, groundTris[t], groundTris[t + 1], groundTris[t + 2]);
+    }
+    const groundTex = getBiomeGroundTextures(this.biome);
+    const geo = this.trackGeo(new THREE.BufferGeometry());
+    geo.setAttribute('position', new THREE.BufferAttribute(posArr, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(vcols, 3));
+    geo.setIndex(idx);
+    geo.computeVertexNormals();
+    const nrm = geo.getAttribute('normal') as THREE.BufferAttribute;
+    for (let t = 0; t < deckNormals.length; t += 4) {
+      const nx = deckNormals[t + 1];
+      const ny = deckNormals[t + 2];
+      const nz = deckNormals[t + 3];
+      const inv = 1 / Math.hypot(nx, ny, nz);
+      nrm.setXYZ(deckNormals[t], nx * inv, ny * inv, nz * inv);
+    }
+    geo.computeBoundingBox();
+    geo.computeBoundingSphere();
+    const mat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        vertexColors: true,
+        map: groundTex.map,
+        roughnessMap: groundTex.roughnessMap,
+        bumpMap: groundTex.bumpMap,
+        bumpScale: pal.bumpScale,
+        roughness: pal.roughness,
+        metalness: pal.metalness,
+        side: THREE.DoubleSide,
+      })
+    );
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    mesh.matrixAutoUpdate = false;
+    this.group.add(mesh);
+
+    if (abyssIdx.length > 0) {
+      const aGeo = this.trackGeo(new THREE.BufferGeometry());
+      aGeo.setAttribute('position', new THREE.Float32BufferAttribute(abyssPos, 3));
+      aGeo.setIndex(abyssIdx);
+      aGeo.computeBoundingBox();
+      aGeo.computeBoundingSphere();
+      const aMat = this.trackMat(
+        new THREE.MeshBasicMaterial({ color: colAbyss.clone().multiplyScalar(0.45), side: THREE.DoubleSide })
+      );
+      const aMesh = new THREE.Mesh(aGeo, aMat);
+      aMesh.matrixAutoUpdate = false;
+      this.group.add(aMesh);
+    }
+
+    if (crackIdx.length > 0) {
+      const cGeo = this.trackGeo(new THREE.BufferGeometry());
+      cGeo.setAttribute('position', new THREE.Float32BufferAttribute(crackPos, 3));
+      cGeo.setAttribute('color', new THREE.Float32BufferAttribute(crackCol, 3));
+      cGeo.setIndex(crackIdx);
+      cGeo.computeBoundingBox();
+      cGeo.computeBoundingSphere();
+      const cMat = this.trackMat(
+        new THREE.MeshBasicMaterial({
+          vertexColors: true,
+          transparent: true,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+          side: THREE.DoubleSide,
+          polygonOffset: true,
+          polygonOffsetFactor: -2,
+          polygonOffsetUnits: -4,
+        })
+      );
+      const cMesh = new THREE.Mesh(cGeo, cMat);
+      cMesh.matrixAutoUpdate = false;
+      this.group.add(cMesh);
+    }
+
+    if (crystalMatrices.length > 0) {
+      const crystalGeo = this.trackGeo(new THREE.OctahedronGeometry(1, 0));
+      crystalGeo.scale(1, 0.5, 1);
+      const crystalMat = this.trackMat(
+        new THREE.MeshStandardMaterial({
+          color: 0x34d399,
+          emissive: 0x10b981,
+          emissiveIntensity: 1.6,
+          roughness: 0.25,
+          flatShading: true,
+        })
+      );
+      this.createInstancedMesh(crystalGeo, crystalMat, crystalMatrices);
+    }
   }
 
   private buildFeatureProps(): void {
@@ -5141,7 +6231,7 @@ export class TrackBuilder {
           pylonCapMatrices
         );
       } else if (
-        (s.feature === 'crumbling_bridge' ||
+        ((s.feature === 'crumbling_bridge' && s.variant !== 'rock_bridge_pair') ||
           s.feature === 'void_gap' ||
           s.feature === 'funnel_squeeze' ||
           isHelixDeck(s.feature)) &&
@@ -5455,7 +6545,6 @@ export class TrackBuilder {
     this.buildPillarSlalomProps();
     this.buildHalfRockBarriers();
     this.buildWideOpenProps();
-    this.buildRockBridgePairVisuals();
     this.buildBarrierHurdles();
     this.buildDebrisFields();
   }
@@ -6839,7 +7928,7 @@ export class TrackBuilder {
       this.finalizeOverlayMesh(deltaWaterOut, deltaMat, false, 1);
     }
 
-    // 2. Crisp hazard kerb strips for cliff_shelf / rim_road open edges & rock_bridge_pair warnings
+    // 2. Crisp hazard kerb strips for cliff_shelf / rim_road open edges
     const hazardKerbOut = this.createOverlayBuilder();
     for (const [start, end] of this.collectFeatureSpans((s) => oneSideOpenSign(s) !== 0)) {
       const sign = oneSideOpenSign(this.slices[start]);
@@ -6855,24 +7944,6 @@ export class TrackBuilder {
           spanAlpha: spanFade,
         };
       });
-    }
-
-    for (const [start, end] of this.collectFeatureSpans((s) => s.variant === 'rock_bridge_pair')) {
-      for (const side of [-1, 1] as const) {
-        this.appendConformingStrip(hazardKerbOut, start, end, 2, (s) => {
-          const halfW = s.canyonWidth * 0.5;
-          const sampleD = side * halfW * 0.62;
-          const pair = rockPairState(s, sampleD, halfW);
-          if (!pair.warn) return null;
-          return {
-            dLeft: sampleD - halfW * 0.24,
-            dRight: sampleD + halfW * 0.24,
-            lift: 0.12,
-            uvMode: 'normalized',
-            spanAlpha: 0.92,
-          };
-        });
-      }
     }
 
     if (hazardKerbOut.indices.length > 0) {
@@ -6932,14 +8003,6 @@ export class TrackBuilder {
         const prevDeckX = prevX - glideDeckStart(len);
         if (deckX >= 0 && Math.floor(deckX / 20) !== Math.floor(Math.max(-1, prevDeckX) / 20)) {
           pushFloorBar(s, 0, halfW * 1.34, 0.72, accentBarMatrices);
-        }
-      } else if (s.feature === 'kicker_rollers') {
-        const d0 = s.featSpanStart ?? s.distance;
-        const len = Math.max(1, (s.featSpanEnd ?? s.distance) - d0);
-        const curH = kickerRollerHeight(s.distance - d0, len);
-        const prevH = prev.feature === 'kicker_rollers' ? kickerRollerHeight(prev.distance - d0, len) : 0;
-        if (prevH > KICKER_ROLLER_LIP_H_M * 0.78 && curH < prevH) {
-          pushFloorBar(prev, 0, halfW * 1.36, 1.0, lipBarMatrices);
         }
       } else if (s.feature === 'gap_ramp') {
         const d0 = s.featSpanStart ?? s.distance;
@@ -7518,243 +8581,6 @@ export class TrackBuilder {
         })
       );
       this.createInstancedMesh(boxGeo, capMat, wallCapMatrices);
-    }
-  }
-
-  /**
-   * Rock Bridge Pair architecture: carved stone viaduct deck overlays, beveled curbs along outer
-   * and chasm edges, towering abyss support piers, jagged shattered ruin stones where spans break,
-   * and crisp safe/hazard split beacons so the multi-swap path reads dramatically at 400 km/h.
-   */
-  private buildRockBridgePairVisuals(): void {
-    const pal = BIOME_PALETTES[this.biome];
-    const deckOut = this.createOverlayBuilder();
-    const pierMatrices: THREE.Matrix4[] = [];
-    const curbMatrices: THREE.Matrix4[] = [];
-    const warnBeaconMatrices: THREE.Matrix4[] = [];
-    const safeBeaconMatrices: THREE.Matrix4[] = [];
-
-    for (const [start, end] of this.collectFeatureSpans((s) => s.variant === 'rock_bridge_pair')) {
-      const d0 = this.slices[start].distance;
-      const len = Math.max(1, this.slices[end].distance - d0);
-
-      for (const side of [-1, 1] as const) {
-        this.appendConformingStrip(deckOut, start, end, 4, (s) => {
-          const halfW = s.canyonWidth * 0.5;
-          const gapHalf = halfW * 0.24;
-          const sampleD = side * (gapHalf + (halfW - gapHalf) * 0.5);
-          const pair = rockPairState(s, sampleD, halfW);
-          if (pair.missing) return null;
-          return {
-            dLeft: side < 0 ? -halfW * 0.96 : pair.inSplit ? gapHalf + 0.2 : 0,
-            dRight: side < 0 ? (pair.inSplit ? -gapHalf - 0.2 : 0) : halfW * 0.96,
-            lift: 0.08,
-            uvScale: 8,
-            spanAlpha: 0.96,
-            edgeFeatherLeft: 0.02,
-            edgeFeatherRight: 0.02,
-          };
-        });
-      }
-
-      let prevBrokenMissingL = false;
-      let prevBrokenMissingR = false;
-      for (let r = start; r <= end; r++) {
-        const s = this.slices[r];
-        const halfW = s.canyonWidth * 0.5;
-        const gapHalf = halfW * 0.24;
-        const yaw = Math.atan2(-s.tangent.x, -s.tangent.z);
-        const x = s.distance - d0;
-        const local = x - Math.floor(x / ROCK_PAIR_SEG_M) * ROCK_PAIR_SEG_M;
-
-        const stL = rockPairState(s, -halfW * 0.62, halfW);
-        const stR = rockPairState(s, halfW * 0.62, halfW);
-        const stMid = rockPairState(s, 0, halfW);
-
-        if ((r - start) % 7 === 0) {
-          if (!stMid.missing) {
-            this.dummyObj.position.set(s.center.x, s.center.y - 24, s.center.z);
-            this.dummyObj.rotation.set(0, yaw, 0);
-            this.dummyObj.scale.set(halfW * 1.45, 48, 4.2);
-            this.dummyObj.updateMatrix();
-            pierMatrices.push(this.dummyObj.matrix.clone());
-          } else {
-            for (const [side, st] of [
-              [-1, stL],
-              [1, stR],
-            ] as const) {
-              if (st.missing) continue;
-              const lat = side * (gapHalf + (halfW - gapHalf) * 0.5);
-              this.dummyObj.position.set(
-                s.center.x + s.right.x * lat,
-                s.center.y - 24,
-                s.center.z + s.right.z * lat
-              );
-              this.dummyObj.rotation.set(0, yaw, 0);
-              this.dummyObj.scale.set((halfW - gapHalf) * 0.72, 48, 3.6);
-              this.dummyObj.updateMatrix();
-              pierMatrices.push(this.dummyObj.matrix.clone());
-            }
-          }
-        }
-
-        if (r < end) {
-          const nextS = this.slices[r + 1];
-          const segLen = s.center.distanceTo(nextS.center) + 0.2;
-          for (const [side, st] of [
-            [-1, stL],
-            [1, stR],
-          ] as const) {
-            if (st.missing) continue;
-            const outerD = side * (halfW - 0.35);
-            this.dummyObj.position.set(
-              s.center.x + s.right.x * outerD,
-              s.center.y + 0.38,
-              s.center.z + s.right.z * outerD
-            );
-            this.dummyObj.rotation.set(0, yaw, 0);
-            this.dummyObj.scale.set(0.7, 0.72, segLen);
-            this.dummyObj.updateMatrix();
-            curbMatrices.push(this.dummyObj.matrix.clone());
-
-            if (st.inSplit) {
-              const innerD = side * (gapHalf + 0.35);
-              this.dummyObj.position.set(
-                s.center.x + s.right.x * innerD,
-                s.center.y + 0.32,
-                s.center.z + s.right.z * innerD
-              );
-              this.dummyObj.scale.set(0.58, 0.62, segLen);
-              this.dummyObj.updateMatrix();
-              curbMatrices.push(this.dummyObj.matrix.clone());
-            }
-          }
-        }
-
-        const checkBreakLip = (side: -1 | 1, curMissing: boolean, prevMissing: boolean): void => {
-          if (curMissing !== prevMissing && x > 32 && x < len - 32) {
-            for (let b = 0; b < 3; b++) {
-              const frac = 0.2 + b * 0.3;
-              const lat = side * (gapHalf + (halfW - gapHalf) * frac);
-              const wx = s.center.x + s.right.x * lat;
-              const wz = s.center.z + s.right.z * lat;
-              this.pushRockInstance(
-                (r + b) % 3,
-                new THREE.Vector3(wx, s.center.y - 1.8 - b * 0.7, wz),
-                new THREE.Euler(0.35, yaw + b * 1.1, side * 0.4),
-                new THREE.Vector3(2.2, 2.6, 2.0),
-                pal.terra,
-                -0.06
-              );
-            }
-          }
-        };
-        checkBreakLip(-1, stL.missing, prevBrokenMissingL);
-        checkBreakLip(1, stR.missing, prevBrokenMissingR);
-        prevBrokenMissingL = stL.missing;
-        prevBrokenMissingR = stR.missing;
-
-        if (local >= ROCK_PAIR_MERGED_M - 16 && local <= ROCK_PAIR_HOLE_START_M - 6 && (r - start) % 4 === 0) {
-          for (const [side, st] of [
-            [-1, stL],
-            [1, stR],
-          ] as const) {
-            if (st.missing) continue;
-            const lat = side * (halfW - 0.45);
-            this.dummyObj.position.set(
-              s.center.x + s.right.x * lat,
-              s.center.y + 1.45,
-              s.center.z + s.right.z * lat
-            );
-            this.dummyObj.rotation.set(0, yaw, 0);
-            this.dummyObj.scale.set(0.45, 2.2, 0.45);
-            this.dummyObj.updateMatrix();
-            if (st.warn) {
-              warnBeaconMatrices.push(this.dummyObj.matrix.clone());
-            } else {
-              safeBeaconMatrices.push(this.dummyObj.matrix.clone());
-            }
-          }
-        }
-      }
-    }
-
-    if (deckOut.indices.length > 0) {
-      const stoneTex = getStoneGateTextures();
-      const deckColor = new THREE.Color(pal.sandstone).lerp(new THREE.Color(TRACK_FEATURE_COLORS.bridgeDeck), 0.35);
-      const deckMat = this.trackMat(
-        new THREE.MeshStandardMaterial({
-          color: deckColor,
-          vertexColors: true,
-          map: stoneTex.map,
-          roughnessMap: stoneTex.roughnessMap,
-          bumpMap: stoneTex.bumpMap,
-          bumpScale: 0.45,
-          roughness: 0.84,
-          metalness: 0.08,
-          transparent: true,
-          depthWrite: false,
-          polygonOffset: true,
-          polygonOffsetFactor: -1,
-          polygonOffsetUnits: -2,
-        })
-      );
-      this.finalizeOverlayMesh(deckOut, deckMat, true, 1);
-    }
-
-    if (pierMatrices.length > 0 || curbMatrices.length > 0) {
-      const boxGeo = this.trackGeo(new THREE.BoxGeometry(1, 1, 1));
-      const stoneTex = getStoneGateTextures();
-      const stoneColor = new THREE.Color(pal.terra).lerp(new THREE.Color(pal.sandstone), 0.42);
-      const stoneMat = this.trackMat(
-        new THREE.MeshStandardMaterial({
-          color: stoneColor,
-          map: stoneTex.map,
-          roughnessMap: stoneTex.roughnessMap,
-          bumpMap: stoneTex.bumpMap,
-          bumpScale: 0.42,
-          roughness: 0.9,
-          metalness: 0.06,
-        })
-      );
-      if (pierMatrices.length > 0) {
-        this.createInstancedMesh(boxGeo, stoneMat, pierMatrices, undefined, true, true);
-      }
-      if (curbMatrices.length > 0) {
-        const curbMat = this.trackMat(
-          new THREE.MeshStandardMaterial({
-            color: new THREE.Color(pal.rim).lerp(new THREE.Color(pal.sandstone), 0.5),
-            map: stoneTex.map,
-            bumpMap: stoneTex.bumpMap,
-            bumpScale: 0.3,
-            roughness: 0.82,
-            metalness: 0.1,
-          })
-        );
-        this.createInstancedMesh(boxGeo, curbMat, curbMatrices, undefined, true, true);
-      }
-      if (warnBeaconMatrices.length > 0) {
-        const warnMat = this.trackMat(
-          new THREE.MeshStandardMaterial({
-            color: 0xf97316,
-            emissive: 0xf97316,
-            emissiveIntensity: 2.0,
-            roughness: 0.25,
-          })
-        );
-        this.createInstancedMesh(boxGeo, warnMat, warnBeaconMatrices);
-      }
-      if (safeBeaconMatrices.length > 0) {
-        const safeMat = this.trackMat(
-          new THREE.MeshStandardMaterial({
-            color: 0x34d399,
-            emissive: 0x10b981,
-            emissiveIntensity: 1.7,
-            roughness: 0.25,
-          })
-        );
-        this.createInstancedMesh(boxGeo, safeMat, safeBeaconMatrices);
-      }
     }
   }
 

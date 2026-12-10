@@ -26,7 +26,7 @@ const built = new CourseBuilder({
     checkpointAtStart: true,
   })
   .straight(260, 3, 0, {
-    canyonWidth: 13,
+    canyonWidth: 8,
     wallHeight: 14,
     feature: 'ice_bridge',
   })
@@ -82,7 +82,7 @@ export const MAP52_FROSTBITE_RAZOR_LOOP: MapDefinition = {
   name: 'Frostbite Razor Loop',
   subtitle: '3-Lap Pure Glacier Ice Circuit',
   description:
-    'Razor-sharp subzero championship circuit uniting a black-ice drift lake, collinear 13m glassy ice bridge, flat left split-grip sweeper, climbing rim road, and glacier crest.',
+    'Razor-sharp subzero championship circuit uniting a black-ice drift lake, collinear 8m glassy ice bridge, flat left split-grip sweeper, climbing rim road, and glacier crest.',
   playable: true,
   difficulty: 'expert',
   biome: 'glacier',

@@ -66,7 +66,7 @@ All 35 maps follow strict rules verified directly against [TrackBuilder.ts](file
    - **`overhang_gate` (Maps 48 & 53, P2P Sector 1 only — NEVER on loops or in final sectors!):** Because Stock thrust (`46.5 m/s²`) passes `230 km/h` in `3–12 m` after any corner, `overhang_gate` is explicitly treated as a **visible lift-to-thread gate** with a **`>= 150 m` clear forward sightline** (`~1.5–1.8 s`) from the preceding bend exit so first-time drivers read the orange lip beacons and lift smoothly.
    - **`cave_mouth_jump` (Maps 55 & 56, Expert Sector 1 only):** Ramp lip sits `66 m` past `featSpanStart` (`34 m` marked flat + `32 m` concave `+4.5 m` ramp). By our 120 Hz standstill acceleration integration (`PodConfig.ts`), `0 km/h` reaches `260 km/h` at `80 m` flat (`~255–265 km/h` at `~100 m` factoring the `+4.5 m` climb). Therefore, place the pre-jump checkpoint **`~35 m` before `featSpanStart` (`~101 m` before the ramp lip)** after a **`140 m` straight sightline**: live runs get `~1.7 s` sightline to feather into `245–265 km/h`, and checkpoint respawns hit the sweet spot at full throttle with **zero soft-lock**!
    - **`precision_gate` (`6.2 m` slim throat, Maps 47 & 57, Hard/Expert Sector 1 only):** Always precede with a **`190–200 m` well-lit straight sighting corridor** (`~1.8 s` at `400 km/h`) — never straight out of pitch-dark `obsidian_trench`. Follow with a clean `130–150 m` exhale before the next turn.
-   - **`ice_bridge` (`13 m` wide, `0.38×` grip, Maps 45 & 52):** Always bracket both entry and exit with **2 collinear straight `normal` stations (`180–190 m` total)** so Catmull-Rom curvature across the entire ice span is strictly `0.0°`.
+   - **`ice_bridge` (`8 m` wide, `0.38×` grip, Maps 45 & 52):** Always bracket both entry and exit with **2 collinear straight `normal` stations (`180–190 m` total)** so Catmull-Rom curvature across the entire ice span is strictly `0.0°`.
    - **`humpback_crest` (`5.6 m` blind crest):** Because [ChaseCamera.ts](file:///c:/Users/Admin/Projekty/podmania/src/world/ChaseCamera.ts#L44-L56) pitches upward climbing a crest, always leave **`>= 150–170 m` of wide visible catch-zone** after every `humpback_crest` before any chicane or hairpin.
    - **`split_grip_curve` (Strictly Glacier-Only — Maps 45, 52, 59):** Flat (`bankingDeg: 0`), `36–38 m` wide, sharp **`105–115°` left-hand corner (`R ≈ 135–145 m`, 5 stations)** entered at `390–440 km/h`, preceded by a `>= 180 m` settling runout and followed by a `120 m` walled chute so riding the `1.90×` outer right basalt lane is essential while hugging the `0.10×` icy inside washes into the outer right wall.
    - **Easy `kicker_ramp` No-Flare Survivability (Map 28):** Progressive catch slope (`y: -14 m → -28 m → -26 m` over 3 wide `44–46 m` stations) ensures non-flaring beginners survive both ski jumps cleanly while flaring pros chain `620+ km/h` boosts.
@@ -526,13 +526,13 @@ Both maps place **zero checkpoints** between the pre-feature checkpoint (`>= 120
 #### Map 45 — Black-Ice Glacier Descent
 - **File / ID:** `src/maps/map45_black_ice_descent.ts` | `id: 'map45_black_ice_descent'`
 - **Meta:** Hard • `glacier` • Point-to-Point • `~82°/km`, `92 m` drop • **3,080 m** • **Target Medals:** Gold `33.5 s`, Silver `39.0 s`, Bronze `85.5 s` (`2.55×`)
-- **Identity & Best Mod:** *Black-Ice Bridge & Split-Grip Razor* — Pure glacier grip mastery: drift `441 km/h` `ice_sheet` onto a front-loaded collinear `13 m` `ice_bridge`, then master the glacier-exclusive sharp flat `105°` left `split_grip_curve` (must hold the `1.90×` outer right basalt lane or wash into the outer wall!). *(Best Mod: Stock / Nitro)*
+- **Identity & Best Mod:** *Black-Ice Bridge & Split-Grip Razor* — Pure glacier grip mastery: drift `441 km/h` `ice_sheet` onto a front-loaded collinear `8 m` `ice_bridge`, then master the glacier-exclusive sharp flat `105°` left `split_grip_curve` (must hold the `1.90×` outer right basalt lane or wash into the outer wall!). *(Best Mod: Stock / Nitro)*
 - **Ordered Elements:**
 
 | # | Element (`feature`) | Len (m) | Stns | Width / Wall (m) | Curve & Banking | Elevation `y` (m) | Special Params & Checkpoints |
 | :-: | :--- | :---: | :---: | :---: | :--- | :---: | :--- |
 | 1 | `cave` → `normal` *(entry collar)* | 380 | 4 | `28 / 28` | Blue-ice tunnel (`190 m`, `25° R`) → **2 collinear straight `normal` stations (`190 m`, `0.0°` bend!)** | `0 → -16` | **CP 1** at start of collinear straight collar (`190 m` before bridge) |
-| 2 | `ice_bridge` *(Sector 1 Gate)* | 310 | 3 | `13 / 14` | **Dead-straight (`0.0°` spline curvature!)**, `bank 0°` | `-16 → -16` | Glassy `0.38×`-grip viaduct (`~441 km/h`, bottomless abyss both sides); early at ~9 s! |
+| 2 | `ice_bridge` *(Sector 1 Gate)* | 310 | 3 | `8 / 14` | **Dead-straight (`0.0°` spline curvature!)**, `bank 0°` | `-16 → -16` | Glassy `0.38×`-grip viaduct (`~441 km/h`, bottomless abyss both sides); early at ~9 s! |
 | 3 | `normal` *(collinear exit runway)* | 190 | 2 | `28→36 / 24` | **2 collinear straight `normal` stations (`190 m`, `0.0°` bend!)** | `-16 → -20` | Zero Catmull-Rom pre-bend on ice deck! **CP 2** at end of runway (`390–430 km/h` entry!) |
 | 4 | `split_grip_curve` *(Glacier-Only)* | 310 | 5 | `38 / 24` | **Sharp flat `105° L` corner (`R ≈ 140 m`, `bankingDeg: 0`)** | `-20 → -20` | Inside half = `0.10×` ice wall-wash trap; outside half = `1.90×` basalt! Must ride outer basalt to clear |
 | 5 | `normal` *(walled chute)* | 160 | 2 | `32 / 28` | Straight walled chute straightening exit | `-20 → -28` | Safe icy exit transition |
@@ -659,7 +659,7 @@ Both maps place **zero checkpoints** between the pre-feature checkpoint (`>= 120
 #### Map 52 — Frostbite Razor Loop
 - **File / ID:** `src/maps/map52_frostbite_razor_loop.ts` | `id: 'map52_frostbite_razor_loop'`
 - **Meta:** Expert • `glacier` • **3-Lap Loop (`isLoop: true, laps: 3`, CW, Pure — No Fork)** • Folded Hourglass GP (`28 m` relief) • **2,140 m/lap** (6,420 m total) • **Target Medals:** Gold `79.0 s` (`26.3 s/lap`), Silver `92.0 s`, Bronze `210.0 s` (`2.66×`)
-- **Identity & Best Mod:** *Pure Glacier Ice Razor Circuit* — Streamlined from old Map 38 (`132 s`, 9 gimmicks) into an iconic, razor-sharp `~26.3 s/lap` pure ice mastery loop: `ice_sheet` → collinear `13 m` `ice_bridge` → `110°` sharp left `split_grip_curve` → climbing `rim_road` → visible-runout `humpback_crest`! *(Best Mod: Stock / Nitro)*
+- **Identity & Best Mod:** *Pure Glacier Ice Razor Circuit* — Streamlined from old Map 38 (`132 s`, 9 gimmicks) into an iconic, razor-sharp `~26.3 s/lap` pure ice mastery loop: `ice_sheet` → collinear `8 m` `ice_bridge` → `110°` sharp left `split_grip_curve` → climbing `rim_road` → visible-runout `humpback_crest`! *(Best Mod: Stock / Nitro)*
 - **Ordered Elements:**
 
 | # | Element (`feature`) | Len (m) | Stns | Width / Wall (m) | Curve & Banking | Elevation `y` (m) | Special Params & Checkpoints |
@@ -667,7 +667,7 @@ Both maps place **zero checkpoints** between the pre-feature checkpoint (`>= 120
 | 1 | `finish_basin` | 150 | 2 | `30 / 24` | Straight subzero launch | `0 → 0` | Start/Finish at stn 0 |
 | 2 | `ice_sheet` | 320 | 3 | `46 / 22` | Sweeping `95° R` black-ice drift descending, `bank -6°` | `0 → -14` | Fast `441 km/h` glacier opening |
 | 3 | `normal` *(collinear entry collar)* | 180 | 2 | `28 / 24` | **2 collinear straight stations (`0.0°` bend!)** | `-14 → -14` | Squares pod onto ice span; **CP 1** at start of collar |
-| 4 | `ice_bridge` | 280 | 3 | `13 / 14` | **Dead-straight (`0.0°` spline curvature!)**, `bank 0°` | `-14 → -14` | Single high-wire abyss span per lap (`0.38×` grip, `~441 km/h`) |
+| 4 | `ice_bridge` | 280 | 3 | `8 / 14` | **Dead-straight (`0.0°` spline curvature!)**, `bank 0°` | `-14 → -14` | Single high-wire abyss span per lap (`0.38×` grip, `~441 km/h`) |
 | 5 | `normal` *(collinear exit runway)* | 180 | 2 | `28→36 / 24` | **2 collinear straight stations (`0.0°` bend!)** | `-14 → -14` | Zero pre-bend on bridge! **CP 2** at end of runway (`400–435 km/h` entry!) |
 | 6 | `split_grip_curve` *(Glacier-Only)* | 300 | 5 | `36 / 24` | **Sharp flat `110° L` corner (`R ≈ 138 m`, `bankingDeg: 0`)** | `-14 → -14` | Must ride outer right `1.90×` basalt; `0.10×` inside ice washes into outer wall! |
 | 7 | `normal` *(walled chute)* | 120 | 2 | `28 / 32` | Straight walled chute settling exit | `-14 → -10` | Safe transition from icy corner exit |

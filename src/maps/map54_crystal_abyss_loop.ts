@@ -21,7 +21,9 @@ const built = new CourseBuilder({
     feature: 'normal',
     checkpointAtEnd: true,
   })
-  .fork('fork_abyss_shortcut', { scaleFwd: 0.86, mirror: true })
+  // Not mirrored: on this counter-clockwise loop the wide safe arc must swing to the outside
+  // (driver's right), while the straight razor bridge cuts along the inside of the loop.
+  .fork('fork_abyss_shortcut', { scaleFwd: 0.86 })
   .arc(-90, 215, 2, -16, {
     canyonWidth: 30,
     wallHeight: 26,

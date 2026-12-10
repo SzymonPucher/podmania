@@ -436,9 +436,9 @@ function appendTerrainSection(
       break;
 
     case 'ice_bridge':
-      push(0, 0, -95, 13, 14, 0);
-      push(0, 0, -95, 13, 14, 0);
-      push(0, 0, -95, 13, 14, 0);
+      push(0, 0, -95, 8, 14, 0);
+      push(0, 0, -95, 8, 14, 0);
+      push(0, 0, -95, 8, 14, 0);
       break;
 
     case 'rock_bridge_pair':

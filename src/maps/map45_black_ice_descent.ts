@@ -25,9 +25,9 @@ const built = new CourseBuilder({
     feature: 'normal',
     checkpointAtStart: true,
   })
-  // Sector 1 Gate: Dead-straight level 13m glassy Ice Bridge (0.0 deg spline curvature)
+  // Sector 1 Gate: Dead-straight level 8m glassy Ice Bridge (0.0 deg spline curvature)
   .straight(300, 3, 0, {
-    canyonWidth: 13,
+    canyonWidth: 8,
     wallHeight: 14,
     feature: 'ice_bridge',
   })
@@ -95,9 +95,9 @@ const built = new CourseBuilder({
 export const MAP45_BLACK_ICE_DESCENT: MapDefinition = {
   id: 'map45_black_ice_descent',
   name: 'Black-Ice Glacier Descent',
-  subtitle: '13m Ice Bridge & Split-Grip Razor',
+  subtitle: '8m Ice Bridge & Split-Grip Razor',
   description:
-    'Pure subzero grip showcase pairing a collinear 13m glassy ice bridge, a sharp flat left split-grip corner where outer basalt saves you from wall-washing, and sweeping black-ice lakes.',
+    'Pure subzero grip showcase pairing a collinear 8m glassy ice bridge, a sharp flat left split-grip corner where outer basalt saves you from wall-washing, and sweeping black-ice lakes.',
   playable: true,
   difficulty: 'hard',
   biome: 'glacier',
