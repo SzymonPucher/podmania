@@ -3,7 +3,7 @@ import type { MapDefinition } from '../types';
 export const MAP10_AMBER_MESA: MapDefinition = {
   id: 'map10_amber_mesa',
   name: 'Amber Mesa Fork',
-  subtitle: 'Easy • Split-Channel Redrock',
+  subtitle: 'Split-Channel Redrock',
   description:
     'Introduces route selection with an asymmetric fast/wide canyon fork, rhythmic washboard whoops, rough boulder scree, and a ridge split.',
   playable: true,

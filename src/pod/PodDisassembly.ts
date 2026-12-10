@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { AudioEngine } from '../core/AudioEngine';
 import type { PodModificationId, PodTelemetry, WreckImpactInfo } from '../types';
-import type { TrackBuilder } from '../world/TrackBuilder';
+import { getCrosswindAccel, type TrackBuilder } from '../world/TrackBuilder';
 import { POD_CONFIG } from './PodConfig';
 import type { DetachablePartDescriptor, PodMeshBuilder } from './PodMeshBuilder';
 import type { PodVFX } from './PodVFX';
@@ -629,8 +629,7 @@ export class PodDisassembly {
     // Check local track feature for crosswind gusts & surface properties
     const refPos = this.cockpitBody ? this.cockpitBody.comPos : telemetry.pos;
     const nearSlice = track.findNearestSlice(refPos.x, refPos.z, refPos.y);
-    const hasCrosswind = nearSlice.feature === 'crosswind_zone';
-    const windAccel = hasCrosswind ? 11.5 * (nearSlice.windDir ?? 1) : 0;
+    const windAccel = getCrosswindAccel(nearSlice);
 
     const surfaceFrictionMult =
       track.biome === 'glacier' || nearSlice.feature === 'off_camber'
@@ -668,7 +667,7 @@ export class PodDisassembly {
 
       // Gravity + aerodynamic drag + flat-plate flutter torque + crosswinds
       b.vel.y -= POD_CONFIG.gravity * dt;
-      if (hasCrosswind) {
+      if (windAccel !== 0) {
         b.vel.x += nearSlice.right.x * windAccel * (0.6 + b.desc.drag) * dt;
         b.vel.z += nearSlice.right.z * windAccel * (0.6 + b.desc.drag) * dt;
       }

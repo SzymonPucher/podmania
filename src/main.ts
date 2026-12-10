@@ -25,6 +25,8 @@ import { LeaderboardService } from './core/LeaderboardService';
 import { computeStarsAndScore } from './core/Scoring';
 import { StorageManager } from './core/StorageManager';
 import { getMapById } from './maps/mapRegistry';
+import { getDevTestMap } from './maps/dev/devTestMaps';
+import { findDevMapForFeature, getTerrainLabel } from './maps/dev/terrainCatalog';
 import { FIXED_DT, WRECK_ANIM_DURATION_SEC } from './pod/PodConfig';
 import { PodDisassembly } from './pod/PodDisassembly';
 import { PodMeshBuilder } from './pod/PodMeshBuilder';
@@ -92,6 +94,8 @@ class PodManiaApp {
   private keyBindings: KeyBindings = cloneDefaultKeyBindings();
   private track: TrackBuilder | null = null;
   private checkpoints: CheckpointSystem | null = null;
+  private isDevMap = false;
+  private initialDevFeat: string | null = null;
 
   private raceState: RaceState = 'MENU';
   private lastFinishedRun: {
@@ -212,12 +216,16 @@ class PodManiaApp {
     });
 
     this.hud = new HudController({
-      onSelectMap: (mapId) => this.loadAndStartMap(mapId),
+      onSelectMap: (mapId) => {
+        this.initialDevFeat = null;
+        this.loadAndStartMap(mapId);
+      },
       onSelectModification: (modId) => this.selectModification(modId),
       onPause: () => this.handleEscape(),
       onResume: () => this.resumeRace(),
       onRestart: () => this.startCountdown(),
       onRespawn: () => this.respawnAtCheckpoint(),
+      onTeleportCheckpoint: (gateIndex) => this.teleportToCheckpoint(gateIndex),
       onBackToMenu: () =>
         this.showMenu(
           this.raceState === 'FINISHED' || this.raceState === 'PAUSED'
@@ -287,6 +295,17 @@ class PodManiaApp {
 
     this.showMenu();
 
+    // Developer-only biome test maps: open with ?devmap=<id|biome> and/or ?devfeat=<feature>
+    const urlParams = new URLSearchParams(window.location.search);
+    const devfeatParam = urlParams.get('devfeat');
+    const devMap =
+      getDevTestMap(urlParams.get('devmap')) ??
+      findDevMapForFeature(devfeatParam);
+    if (devMap) {
+      this.initialDevFeat = devfeatParam;
+      this.loadAndStartMap(devMap.id);
+    }
+
     this.auth.onAuthChange((user) => {
       this.enqueueAuthStateChange(user);
     });
@@ -327,7 +346,8 @@ class PodManiaApp {
       this.checkpoints.dispose();
     }
 
-    this.activeMap = getMapById(mapId);
+    this.activeMap = getDevTestMap(mapId) ?? getMapById(mapId);
+    this.isDevMap = Boolean(getDevTestMap(mapId));
     const biome = this.activeMap.biome ?? 'desert';
     this.env.setBiome(biome);
     this.podVfx.setBiomeDustColor(biome);
@@ -338,6 +358,11 @@ class PodManiaApp {
       Boolean(this.activeMap.isLoop),
       biome
     );
+    this.hud.setDevTeleportOptions(
+      this.checkpoints.getCheckpoints().filter((c) => !c.isFinish),
+      this.isDevMap
+    );
+    this.hud.setDevTerrainLabel(this.isDevMap ? 'Normal Canyon' : null);
 
     this.scene.add(this.track.group);
     this.scene.add(this.checkpoints.group);
@@ -371,7 +396,7 @@ class PodManiaApp {
   private async loadMapWithLoadingScreen(mapId: string): Promise<void> {
     this.isLoadingMap = true;
     const shownAt = performance.now();
-    const map = getMapById(mapId);
+    const map = getDevTestMap(mapId) ?? getMapById(mapId);
     this.input.clearAll();
     (document.activeElement as HTMLElement | null)?.blur();
     this.showRaceLoader(map.name, map.subtitle);
@@ -448,6 +473,15 @@ class PodManiaApp {
     );
     this.physics.resetToPose(startPos, startYaw, 0);
     this.checkpoints.reset(startPos, startYaw, this.physics.state.modTankSec);
+    if (this.isDevMap && this.initialDevFeat) {
+      const cpIdx = this.checkpoints.findCheckpointIndexForFeature(this.initialDevFeat);
+      if (cpIdx !== null) {
+        const snap = this.checkpoints.teleportTo(cpIdx, this.physics.state.modTankSec);
+        if (snap) {
+          this.physics.resetToPose(snap.pos, snap.yaw, snap.pitch, snap.modTankSec);
+        }
+      }
+    }
     this.chaseCam.snapToPod(this.physics.state);
     this.podMesh.update(this.physics.state, 0.016, 0);
   }
@@ -505,6 +539,24 @@ class PodManiaApp {
     this.raceState = 'RACING';
     this.hud.setState('RACING');
     this.fullscreen.setWakeLockActive(true);
+  }
+
+  private teleportToCheckpoint(gateIndex: number): void {
+    if (!this.checkpoints || !this.isDevMap) return;
+    const snap = this.checkpoints.teleportTo(gateIndex, this.physics.state.modTankSec);
+    if (!snap) return;
+    this.disassembly.reassemble(this.podMesh, this.selectedMod);
+    this.podVfx.clearAll();
+    this.physics.resetToPose(snap.pos, snap.yaw, snap.pitch, snap.modTankSec);
+    this.checkpoints.syncPrevPos(snap.pos);
+    this.podMesh.update(this.physics.state, 0.016, this.elapsedTime);
+    this.chaseCam.snapToPod(this.physics.state);
+    this.wreckTimerSec = 0;
+    this.accumulator = 0;
+    this.raceState = 'RACING';
+    this.hud.setState('RACING');
+    this.fullscreen.setWakeLockActive(true);
+    this.audio.resumeRaceMusic();
   }
 
   private syncAuthUi(options?: {
@@ -832,6 +884,17 @@ class PodManiaApp {
     const achievedAt = Date.now();
     const { stars, score } = computeStarsAndScore(this.activeMap.id, finishMs);
     const user = this.auth.getUser();
+
+    if (getDevTestMap(this.activeMap.id)) {
+      // Dev test maps never save records or submit to leaderboards
+      this.lastFinishedRun = null;
+      this.hud.setState('FINISHED');
+      this.fullscreen.setWakeLockActive(false);
+      this.hud.showFinishScreen({ timeMs: finishMs, stars, score, isNewPB: false, isSignedIn: false });
+      this.audio.playCheckpoint(true);
+      this.audio.updateEngines(0, 0, 0, 0, false, false);
+      return;
+    }
 
     this.lastFinishedRun = {
       mapId: this.activeMap.id,
@@ -1244,6 +1307,10 @@ class PodManiaApp {
           this.checkpoints.totalLaps
         );
         this.hud.updateTouchControls(this.input.getTouchState(), st);
+        if (this.isDevMap && this.track) {
+          const terrain = this.track.getTerrainAt(st.pos.x, st.pos.y, st.pos.z);
+          this.hud.setDevTerrainLabel(getTerrainLabel(terrain));
+        }
       }
     } else if (this.raceState === 'WRECKING' && this.track) {
       const st = this.physics.state;

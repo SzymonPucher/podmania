@@ -3,7 +3,7 @@ import type { MapDefinition } from '../types';
 export const MAP8_GLACIER_HALFPIPE: MapDefinition = {
   id: 'map8_glacier_halfpipe',
   name: 'Glacial U-Trough',
-  subtitle: 'Easy • Carved Snow Half-Pipe',
+  subtitle: 'Carved Snow Half-Pipe',
   description:
     'Smooth snow-carved half-pipe channels, gentle four-step glacial cascades, meltwater cooling crossings, and a fast downhill chute.',
   playable: true,

@@ -5,3 +5,5 @@ dist/
 audio/*.wav
 .env.local
 .env.*.local
+
+public/maps/_incoming/

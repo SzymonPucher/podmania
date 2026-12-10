@@ -3,7 +3,7 @@ import type { MapDefinition } from '../types';
 export const MAP24_COLOSSUS_GRAND_PRIX: MapDefinition = {
   id: 'map24_colossus_grand_prix',
   name: 'Colossus Sky Grand Prix',
-  subtitle: 'Expert • 3-Lap 3+ Min Championship Loop',
+  subtitle: '3-Lap 3+ Min Championship Loop',
   description:
     'Monumental 14.4km (3-lap) championship circuit above the clouds featuring wallride bowls, skybridge causeways, barrier chicanes, crosswinds, a 56m split terrace, and an ascending helix back to Start.',
   playable: true,

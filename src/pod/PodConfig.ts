@@ -1,4 +1,4 @@
-import type { PodModificationDef, PodModificationId } from '../types';
+import type { ForkRouteHint, PodModificationDef, PodModificationId } from '../types';
 
 export const POD_CONFIG = {
   // Propulsion & Drag (base 100% hits ~396 km/h = 109.9 m/s; Flying's 0.95 scale preserves exact 376 km/h)
@@ -176,6 +176,13 @@ export const POD_MODIFICATIONS: PodModificationDef[] = [
 
 export function getModificationById(id: PodModificationId): PodModificationDef {
   return POD_MODIFICATIONS.find((m) => m.id === id) ?? POD_MODIFICATIONS[0];
+}
+
+/** Accent color for split-route fork pylons, guide strips, and splitter chevrons. */
+export function getForkRouteColor(hint: ForkRouteHint): string {
+  if (hint === 'risky') return '#ef4444';
+  if (hint === 'safe') return '#a3e635';
+  return getModificationById(hint).accentColor;
 }
 
 /**

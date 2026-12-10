@@ -3,7 +3,7 @@ import type { MapDefinition } from '../types';
 export const MAP21_GRAVEYARD_GAUNTLET: MapDefinition = {
   id: 'map21_graveyard_gauntlet',
   name: 'Pod Graveyard Gauntlet',
-  subtitle: 'Expert • Wreckage, Silt & Off-Camber',
+  subtitle: 'Wreckage, Silt & Off-Camber',
   description:
     'Relentless technical badlands littered with wrecked turbines, deep quicksand silt, reverse-banked shale hairpins, and a razor-thin bottleneck squeeze.',
   playable: true,

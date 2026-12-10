@@ -139,7 +139,9 @@ export class ChaseCamera {
 
     // Keep crash camera safely inside canyon walls, below cave roofs, and above terrain
     this.dummyVel.set(0, 0, 0);
-    track.resolveWallAndCeilingCollision(this.desiredPos, this.dummyVel, 1.8);
+    track.resolveWallAndCeilingCollision(this.desiredPos, this.dummyVel, 1.8, undefined, undefined, {
+      wallSlabDepthM: Infinity,
+    });
     const camGround = track.sampleGround(
       this.desiredPos.x,
       this.desiredPos.y,

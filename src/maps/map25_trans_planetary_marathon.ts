@@ -3,7 +3,7 @@ import type { MapDefinition } from '../types';
 export const MAP25_TRANS_PLANETARY_MARATHON: MapDefinition = {
   id: 'map25_trans_planetary_marathon',
   name: 'Trans-Planetary Crucible',
-  subtitle: 'Expert • 3:45+ Ultimate Volcanic Marathon',
+  subtitle: '3:45+ Ultimate Volcanic Marathon',
   description:
     'The ultimate 13.8km endurance gauntlet: molten hazard basins, crumbling bridges, two void leaps, a 200m monolith arena, stalactite tubes, barrier chicanes, helical spires, and 44m cliff drops.',
   playable: true,

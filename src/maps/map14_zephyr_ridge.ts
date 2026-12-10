@@ -3,7 +3,7 @@ import type { MapDefinition } from '../types';
 export const MAP14_ZEPHYR_RIDGE: MapDefinition = {
   id: 'map14_zephyr_ridge',
   name: 'Gale-Force Spire',
-  subtitle: 'Medium • Crosswind & Helix Tower',
+  subtitle: 'Crosswind & Helix Tower',
   description:
     'Exposed skyway causeways buffeted by lateral crosswind gusts, a full 360° descending helical tower ramp, and a steep wallride bowl.',
   playable: true,

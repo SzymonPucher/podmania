@@ -100,8 +100,10 @@ export const BIOME_PALETTES: Record<MapBiome, BiomePalette> = {
     terra: 0x7c3e24,
     sandstone: 0xab6c37,
     rim: 0xc9a56e,
-    caveDark: 0x2e1065,
-    caveInner: 0x4c1d95,
+    // Shadowed rust-brown rock taken from the canyon walls (terra with a hint of the plum strata),
+    // so caves, stalactites and portal boulders read as the same stone instead of violet glass.
+    caveDark: 0x361a16,
+    caveInner: 0x5a2c24,
     crystalColors: [0xc084fc, 0x2dd4bf],
     propColor: 0x92400e,
     accentEmissive: 0xc084fc,
@@ -134,8 +136,9 @@ export const BIOME_PALETTES: Record<MapBiome, BiomePalette> = {
     terra: 0x1e243b,
     sandstone: 0x3f496e,
     rim: 0x6c79a6,
-    caveDark: 0x0f1326,
-    caveInner: 0x1e264a,
+    // Slate basalt matching the grey-blue canyon walls (was a saturated indigo that read as violet).
+    caveDark: 0x171a26,
+    caveInner: 0x2c3142,
     crystalColors: [0x818cf8, 0x38bdf8],
     propColor: 0x2b3352,
     accentEmissive: 0x818cf8,
@@ -241,6 +244,20 @@ export function getBiomeSurfaceIrradiance(
   return target;
 }
 
+export const BIOME_GRAVEL_COLORS: Record<MapBiome, number> = {
+  desert: 0xc49562,
+  volcanic: 0x5c433c,
+  glacier: 0x8ab3cc,
+  skyway: 0x8c8a82,
+  desert_geode: 0xa67c5a,
+  badlands: 0x7a7852,
+  starlight: 0x555d7a,
+};
+
+export function getBiomeGravelColor(biome: MapBiome): number {
+  return BIOME_GRAVEL_COLORS[biome] ?? BIOME_GRAVEL_COLORS.desert;
+}
+
 export const TRACK_FEATURE_COLORS = {
   duneCrest: 0xc99c55,
   duneTrough: 0x9e672b,
@@ -258,14 +275,79 @@ export const TRACK_FEATURE_COLORS = {
   siltBog: 0x6b4f2c,
   shaleSlick: 0x475569,
   voidAbyss: 0x05070d,
+  blackIce: 0x1c3a5c,
+  blackIceSheen: 0x7fb8e6,
+  kickerStripe: 0x1d4ed8,
 } as const;
 
 export const SILT_RIBBON_HALF_WIDTH = 4.8;
+export const THERMAL_STREAM_HALF_WIDTH = 3.6;
+export const ION_CONDUIT_HALF_WIDTH = 3.2;
 export const HAZARD_CORE_U = 0.42;
 export const ASYM_FORK_DIVIDER_X = -3.5;
 
 export function getSiltRibbonCenter(distance: number, halfW: number): number {
   return Math.sin(distance * 0.045) * halfW * 0.42;
+}
+
+export function getThermalStreamCenter(distance: number, halfW: number): number {
+  return Math.sin(distance * 0.022) * halfW * 0.45;
+}
+
+export function getIonConduitCenter(distance: number, halfW: number): number {
+  return Math.sin(distance * 0.018) * halfW * 0.36;
+}
+
+// ---- Lunar Crater Ridges layout (shared by terrain mesh, physics & VFX) ----
+const LUNAR_CRATER_ROW_M = 62;
+const LUNAR_CRATER_MARGIN_M = 28;
+
+function craterHash(a: number, b: number): number {
+  const v = Math.sin(a * 127.1 + b * 311.7) * 43758.5453;
+  return v - Math.floor(v);
+}
+
+/**
+ * Samples the shallow dust-filled impact craters and raised ejecta rims of `lunar_craters`.
+ * Each row places 2 off-center craters with staggered lateral shifts so a firm slate ridge
+ * always weaves between them.
+ */
+export function getLunarCraterSample(
+  distance: number,
+  lateral: number,
+  halfW: number,
+  spanStart: number,
+  spanEnd: number
+): { height: number; dustFactor: number; rimFactor: number } {
+  let height = 0;
+  let dustFactor = 0;
+  let rimFactor = 0;
+  const k0 = Math.round(distance / LUNAR_CRATER_ROW_M);
+  for (let k = k0 - 1; k <= k0 + 1; k++) {
+    const rowDist = k * LUNAR_CRATER_ROW_M;
+    if (rowDist < spanStart + LUNAR_CRATER_MARGIN_M || rowDist > spanEnd - LUNAR_CRATER_MARGIN_M) {
+      continue;
+    }
+    const radius = Math.min(halfW * 0.38, 10.5 + craterHash(k, 5) * 3.2);
+    const spread = halfW * (0.48 + craterHash(k, 7) * 0.14);
+    const shift = (craterHash(k, 9) - 0.5) * halfW * 0.34;
+    const lats = [shift - spread, shift + spread];
+    for (let h = 0; h < lats.length; h++) {
+      const da = distance - rowDist - (h === 0 ? -7 : 7);
+      const dl = lateral - lats[h];
+      const r = Math.hypot(da, dl) / radius;
+      if (r < 1) {
+        const bowl = 1 - r * r;
+        height -= 3.4 * bowl * bowl;
+        const dT = Math.min(1, Math.max(0, 1 - r / 0.88));
+        dustFactor = Math.max(dustFactor, dT * dT * (3 - 2 * dT));
+      }
+      const rim = Math.exp(-Math.pow(((r - 1) * radius) / 3.4, 2));
+      height += rim * 1.45;
+      rimFactor = Math.max(rimFactor, rim);
+    }
+  }
+  return { height, dustFactor, rimFactor };
 }
 
 export interface SurfaceSampleContext {
@@ -304,6 +386,7 @@ export function computeSurfaceBaseColor(
         .lerp(_tmpSurfLerp.setHex(pal.dirtEdge), 0.35);
       break;
     case 'debris_field':
+    case 'debris_field_slalom':
       target
         .setHex(pal.groove)
         .lerp(_tmpSurfLerp.setHex(pal.dirtEdge), 0.45)
@@ -311,6 +394,7 @@ export function computeSurfaceBaseColor(
       break;
     case 'bridge_deck':
     case 'spiral_helix':
+    case 'banked_corkscrew':
     case 'crumbling_bridge':
       target.setHex(TRACK_FEATURE_COLORS.bridgeDeck);
       break;
@@ -369,10 +453,58 @@ export function computeSurfaceBaseColor(
           .lerp(_tmpSurfLerp.setHex(pal.sandstone), (uFloor - HAZARD_CORE_U) / (1 - HAZARD_CORE_U));
       }
       break;
+    case 'ice_sheet':
+      target
+        .setHex(TRACK_FEATURE_COLORS.blackIce)
+        .lerp(_tmpSurfLerp.setHex(TRACK_FEATURE_COLORS.blackIceSheen), 0.3);
+      break;
     case 'water_ford':
       target
         .setHex(TRACK_FEATURE_COLORS.waterBed)
         .lerp(_tmpSurfLerp.setHex(TRACK_FEATURE_COLORS.waterEdge), 0.35);
+      break;
+    case 'thermal_stream': {
+      const streamCenter = getThermalStreamCenter(ctx.distance, halfW);
+      if (Math.abs(ctx.lateralOffset - streamCenter) <= THERMAL_STREAM_HALF_WIDTH) {
+        target
+          .setHex(TRACK_FEATURE_COLORS.waterBed)
+          .lerp(_tmpSurfLerp.setHex(TRACK_FEATURE_COLORS.waterEdge), 0.35);
+      } else {
+        target
+          .setHex(TRACK_FEATURE_COLORS.hazardLedge)
+          .lerp(_tmpSurfLerp.setHex(pal.terra), 0.22);
+      }
+      break;
+    }
+    case 'magma_wall_bend':
+      target
+        .setHex(TRACK_FEATURE_COLORS.hazardLedge)
+        .lerp(_tmpSurfLerp.setHex(pal.groove), 0.35);
+      break;
+    case 'chicane_apron':
+      target
+        .setHex(pal.groove)
+        .lerp(_tmpSurfLerp.setHex(TRACK_FEATURE_COLORS.bridgeDeck), 0.35);
+      break;
+    case 'precision_gate':
+      target
+        .setHex(pal.groove)
+        .lerp(_tmpSurfLerp.setHex(pal.sandstone), 0.22);
+      break;
+    case 'ion_conduit': {
+      const railC = getIonConduitCenter(ctx.distance, halfW);
+      if (Math.abs(ctx.lateralOffset - railC) <= ION_CONDUIT_HALF_WIDTH) {
+        target.setHex(TRACK_FEATURE_COLORS.bridgeDeck);
+      } else {
+        target.setHex(pal.groove).lerp(_tmpSurfLerp.setHex(pal.dirtEdge), 0.55);
+      }
+      break;
+    }
+    case 'obsidian_trench':
+      target.setHex(pal.terra).multiplyScalar(0.35);
+      break;
+    case 'lunar_craters':
+      target.setHex(pal.groove).lerp(_tmpSurfLerp.setHex(TRACK_FEATURE_COLORS.shaleSlick), 0.4);
       break;
     case 'ridge_split':
       target.setHex(pal.groove).lerp(_tmpSurfLerp.setHex(pal.dirtEdge), uFloor);
@@ -404,6 +536,11 @@ const groundTextureCache = new Map<MapBiome, SurfaceTextures>();
 let cachedRampTextures: SurfaceTextures | null = null;
 let cachedStoneGateTextures: SurfaceTextures | null = null;
 let cachedFloatingRockTextures: SurfaceTextures | null = null;
+let cachedBlackIceTextures: SurfaceTextures | null = null;
+let cachedGravelTrapTextures: SurfaceTextures | null = null;
+let cachedObsidianGlassTextures: SurfaceTextures | null = null;
+let cachedRacingRibbonTextures: SurfaceTextures | null = null;
+let cachedIonConduitTextures: SurfaceTextures | null = null;
 
 function configureTileTexture(canvas: HTMLCanvasElement, isSRGB: boolean): THREE.CanvasTexture {
   const tex = new THREE.CanvasTexture(canvas);
@@ -1093,4 +1230,468 @@ export function getFloatingRockTextures(): SurfaceTextures {
     bumpMap: configureTileTexture(bumpCanvas, false),
   };
   return cachedFloatingRockTextures;
+}
+
+/**
+ * Seamless glassy black-ice texture triple: deep translucent blue-slate plates,
+ * crisp multi-scale crystalline fracture lines, frosted stress seams, and very low
+ * specular roughness so sunlight and environment reflections glint off the ice.
+ */
+export function getBlackIceTextures(): SurfaceTextures {
+  if (cachedBlackIceTextures) return cachedBlackIceTextures;
+
+  const size = 512;
+  const { colorCanvas, cCtx, roughCanvas, rCtx, bumpCanvas, bCtx } = createCanvasTriple(size);
+  const rand = createSeededRand(8831);
+
+  // Smooth glossy deep-ice base
+  cCtx.fillStyle = 'rgb(168, 202, 228)';
+  cCtx.fillRect(0, 0, size, size);
+  rCtx.fillStyle = 'rgb(42, 42, 42)';
+  rCtx.fillRect(0, 0, size, size);
+  bCtx.fillStyle = 'rgb(128, 128, 128)';
+  bCtx.fillRect(0, 0, size, size);
+
+  // Subsurface depth mottling (deep dark blue pockets + pale frozen shelf variations)
+  for (let i = 0; i < 120; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const rad = 22 + rand() * 64;
+    const isDeep = rand() > 0.42;
+    const alpha = 0.06 + rand() * 0.1;
+    drawWrapped(size, x, y, rad, (wx, wy) => {
+      cCtx.fillStyle = isDeep
+        ? `rgba(65, 112, 152, ${alpha})`
+        : `rgba(218, 240, 255, ${alpha * 0.85})`;
+      cCtx.beginPath();
+      cCtx.arc(wx, wy, rad, 0, Math.PI * 2);
+      cCtx.fill();
+
+      const rVal = isDeep ? 24 : 96;
+      rCtx.fillStyle = `rgba(${rVal}, ${rVal}, ${rVal}, ${alpha * 1.5})`;
+      rCtx.beginPath();
+      rCtx.arc(wx, wy, rad, 0, Math.PI * 2);
+      rCtx.fill();
+    });
+  }
+
+  // Subtle wind-buffed specular ice streaks (periodic along tile)
+  for (let i = 0; i < 95; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const len = 36 + rand() * 90;
+    const ang = -0.25 + rand() * 0.5;
+    const dx = Math.cos(ang) * len;
+    const dy = Math.sin(ang) * len;
+    drawWrapped(size, x, y, len + 4, (wx, wy) => {
+      cCtx.strokeStyle = 'rgba(232, 246, 255, 0.12)';
+      cCtx.lineWidth = 2.0 + rand() * 3.5;
+      cCtx.beginPath();
+      cCtx.moveTo(wx, wy);
+      cCtx.lineTo(wx + dx, wy + dy);
+      cCtx.stroke();
+
+      rCtx.strokeStyle = 'rgba(130, 130, 130, 0.25)';
+      rCtx.lineWidth = 3.0;
+      rCtx.beginPath();
+      rCtx.moveTo(wx, wy);
+      rCtx.lineTo(wx + dx, wy + dy);
+      rCtx.stroke();
+    });
+  }
+
+  // Crisp multi-segment crystalline fracture veins (jagged hairline ice cracks)
+  cCtx.lineCap = 'round';
+  cCtx.lineJoin = 'round';
+  rCtx.lineCap = 'round';
+  bCtx.lineCap = 'round';
+  for (let i = 0; i < 42; i++) {
+    let cx = rand() * size;
+    let cy = rand() * size;
+    let ang = rand() * Math.PI * 2;
+    const segs = 3 + Math.floor(rand() * 4);
+    const brightCrack = rand() > 0.28;
+    const pts: Array<[number, number]> = [[cx, cy]];
+    for (let s = 0; s < segs; s++) {
+      const segLen = 18 + rand() * 38;
+      ang += (rand() - 0.5) * 0.95;
+      cx += Math.cos(ang) * segLen;
+      cy += Math.sin(ang) * segLen;
+      pts.push([cx, cy]);
+    }
+
+    const strokeCrack = (ox: number, oy: number): void => {
+      // Soft frozen subsurface halo under main cracks
+      cCtx.strokeStyle = brightCrack ? 'rgba(195, 232, 255, 0.14)' : 'rgba(40, 78, 118, 0.18)';
+      cCtx.lineWidth = 4.5;
+      cCtx.beginPath();
+      cCtx.moveTo(pts[0][0] + ox, pts[0][1] + oy);
+      for (let s = 1; s < pts.length; s++) cCtx.lineTo(pts[s][0] + ox, pts[s][1] + oy);
+      cCtx.stroke();
+
+      // Razor-sharp hairline crack highlight
+      cCtx.strokeStyle = brightCrack ? 'rgba(244, 252, 255, 0.72)' : 'rgba(145, 204, 240, 0.45)';
+      cCtx.lineWidth = 1.15;
+      cCtx.beginPath();
+      cCtx.moveTo(pts[0][0] + ox, pts[0][1] + oy);
+      for (let s = 1; s < pts.length; s++) cCtx.lineTo(pts[s][0] + ox, pts[s][1] + oy);
+      cCtx.stroke();
+
+      // Frosted roughness along the fracture
+      rCtx.strokeStyle = 'rgba(185, 185, 185, 0.72)';
+      rCtx.lineWidth = 2.6;
+      rCtx.beginPath();
+      rCtx.moveTo(pts[0][0] + ox, pts[0][1] + oy);
+      for (let s = 1; s < pts.length; s++) rCtx.lineTo(pts[s][0] + ox, pts[s][1] + oy);
+      rCtx.stroke();
+
+      // Crisp incised bump crease
+      bCtx.strokeStyle = 'rgba(54, 54, 54, 0.75)';
+      bCtx.lineWidth = 1.6;
+      bCtx.beginPath();
+      bCtx.moveTo(pts[0][0] + ox, pts[0][1] + oy);
+      for (let s = 1; s < pts.length; s++) bCtx.lineTo(pts[s][0] + ox, pts[s][1] + oy);
+      bCtx.stroke();
+    };
+
+    for (const ox of [-size, 0, size]) {
+      for (const oy of [-size, 0, size]) {
+        strokeCrack(ox, oy);
+      }
+    }
+  }
+
+  // Tiny trapped air-bubble flecks & specular frost sparkle
+  for (let i = 0; i < 650; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const r = 0.7 + rand() * 1.4;
+    const alpha = 0.16 + rand() * 0.25;
+    drawWrapped(size, x, y, r + 1, (wx, wy) => {
+      cCtx.fillStyle = `rgba(238, 250, 255, ${alpha})`;
+      cCtx.beginPath();
+      cCtx.arc(wx, wy, r, 0, Math.PI * 2);
+      cCtx.fill();
+    });
+  }
+
+  cachedBlackIceTextures = {
+    map: configureTileTexture(colorCanvas, true),
+    roughnessMap: configureTileTexture(roughCanvas, false),
+    bumpMap: configureTileTexture(bumpCanvas, false),
+  };
+  return cachedBlackIceTextures;
+}
+
+/**
+ * Seamless coarse pebbled gravel-trap texture triple (neutral luminance so material color
+ * tints it cleanly into every biome's native scree/cinder/regolith palette).
+ */
+export function getGravelTrapTextures(): SurfaceTextures {
+  if (cachedGravelTrapTextures) return cachedGravelTrapTextures;
+
+  const size = 512;
+  const { colorCanvas, cCtx, roughCanvas, rCtx, bumpCanvas, bCtx } = createCanvasTriple(size);
+  const rand = createSeededRand(5179);
+
+  paintOrganicBasePatches(size, rand, cCtx, rCtx, bCtx, {
+    baseColor: 'rgb(206, 206, 206)',
+    baseRough: 'rgb(238, 238, 238)',
+    patchCount: 140,
+    roughLow: 210,
+    roughHigh: 252,
+    bumpDelta: 26,
+  });
+
+  // Subtle raked gravel-trap grooves (periodic across 512px)
+  for (let x = 0; x < size; x += 4) {
+    const phase = (x / size) * Math.PI * 2 * 14;
+    const shade = 200 + Math.round(Math.sin(phase) * 20);
+    const bump = 128 + Math.round(Math.sin(phase) * 32);
+    cCtx.fillStyle = `rgba(${shade}, ${shade}, ${shade}, 0.15)`;
+    cCtx.fillRect(x, 0, 4, size);
+    bCtx.fillStyle = `rgba(${bump}, ${bump}, ${bump}, 0.28)`;
+    bCtx.fillRect(x, 0, 4, size);
+  }
+
+  // Dense multi-scale angular pebbles with drop-shadow depth
+  for (let i = 0; i < 4200; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const big = rand() > 0.86;
+    const rx = big ? 2.4 + rand() * 3.4 : 1.0 + rand() * 2.1;
+    const ry = rx * (0.65 + rand() * 0.55);
+    const tone = rand() > 0.45 ? 222 + Math.floor(rand() * 30) : 122 + Math.floor(rand() * 52);
+    const alpha = big ? 0.52 + rand() * 0.28 : 0.28 + rand() * 0.28;
+
+    drawWrapped(size, x, y, rx + 3, (wx, wy) => {
+      // Tiny dark underside shadow for tactile 3D pebble relief
+      cCtx.fillStyle = `rgba(65, 65, 65, ${alpha * 0.55})`;
+      cCtx.fillRect(wx + 1.1, wy + 1.1, rx, ry);
+      cCtx.fillStyle = `rgba(${tone}, ${tone}, ${tone}, ${alpha})`;
+      cCtx.fillRect(wx, wy, rx, ry);
+
+      bCtx.fillStyle = `rgba(56, 56, 56, ${alpha * 0.7})`;
+      bCtx.fillRect(wx + 1.0, wy + 1.0, rx, ry);
+      const bVal = tone > 180 ? 204 : 92;
+      bCtx.fillStyle = `rgba(${bVal}, ${bVal}, ${bVal}, ${alpha})`;
+      bCtx.fillRect(wx, wy, rx, ry);
+    });
+  }
+
+  cachedGravelTrapTextures = {
+    map: configureTileTexture(colorCanvas, true),
+    roughnessMap: configureTileTexture(roughCanvas, false),
+    bumpMap: configureTileTexture(bumpCanvas, false),
+  };
+  return cachedGravelTrapTextures;
+}
+
+/**
+ * Seamless polished volcanic-glass obsidian texture triple: sleek low-roughness dark glass
+ * slabs broken by crisp angular conchoidal facets and subtle iridescent mineral flecks.
+ */
+export function getObsidianGlassTextures(): SurfaceTextures {
+  if (cachedObsidianGlassTextures) return cachedObsidianGlassTextures;
+
+  const size = 512;
+  const { colorCanvas, cCtx, roughCanvas, rCtx, bumpCanvas, bCtx } = createCanvasTriple(size);
+  const rand = createSeededRand(9421);
+
+  cCtx.fillStyle = 'rgb(192, 198, 218)';
+  cCtx.fillRect(0, 0, size, size);
+  rCtx.fillStyle = 'rgb(56, 56, 56)';
+  rCtx.fillRect(0, 0, size, size);
+  bCtx.fillStyle = 'rgb(128, 128, 128)';
+  bCtx.fillRect(0, 0, size, size);
+
+  // Angular volcanic-glass fracture planes
+  for (let i = 0; i < 75; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const w = 24 + rand() * 54;
+    const h = 20 + rand() * 48;
+    const bright = rand() > 0.48;
+    const cVal = bright ? 222 + Math.floor(rand() * 26) : 142 + Math.floor(rand() * 28);
+    const rVal = bright ? 34 : 96;
+    const bVal = bright ? 158 : 100;
+    const alpha = 0.14 + rand() * 0.14;
+    drawWrapped(size, x, y, Math.max(w, h) + 4, (wx, wy) => {
+      cCtx.fillStyle = `rgba(${cVal}, ${cVal}, ${Math.min(255, cVal + 14)}, ${alpha})`;
+      cCtx.beginPath();
+      cCtx.moveTo(wx, wy);
+      cCtx.lineTo(wx + w, wy + h * 0.22);
+      cCtx.lineTo(wx + w * 0.68, wy + h);
+      cCtx.lineTo(wx - w * 0.12, wy + h * 0.72);
+      cCtx.closePath();
+      cCtx.fill();
+
+      rCtx.fillStyle = `rgba(${rVal}, ${rVal}, ${rVal}, ${alpha * 1.8})`;
+      rCtx.beginPath();
+      rCtx.moveTo(wx, wy);
+      rCtx.lineTo(wx + w, wy + h * 0.22);
+      rCtx.lineTo(wx + w * 0.68, wy + h);
+      rCtx.lineTo(wx - w * 0.12, wy + h * 0.72);
+      rCtx.closePath();
+      rCtx.fill();
+
+      bCtx.fillStyle = `rgba(${bVal}, ${bVal}, ${bVal}, ${alpha * 1.4})`;
+      bCtx.beginPath();
+      bCtx.moveTo(wx, wy);
+      bCtx.lineTo(wx + w, wy + h * 0.22);
+      bCtx.lineTo(wx + w * 0.68, wy + h);
+      bCtx.lineTo(wx - w * 0.12, wy + h * 0.72);
+      bCtx.closePath();
+      bCtx.fill();
+    });
+  }
+
+  // Crisp glassy hairline seams
+  cCtx.lineCap = 'round';
+  bCtx.lineCap = 'round';
+  for (let i = 0; i < 95; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const ang = rand() * Math.PI * 2;
+    const len = 20 + rand() * 48;
+    const dx = Math.cos(ang) * len;
+    const dy = Math.sin(ang) * len;
+    drawWrapped(size, x, y, len + 4, (wx, wy) => {
+      cCtx.strokeStyle = 'rgba(220, 228, 255, 0.22)';
+      cCtx.lineWidth = 1.0;
+      cCtx.beginPath();
+      cCtx.moveTo(wx, wy);
+      cCtx.lineTo(wx + dx, wy + dy);
+      cCtx.stroke();
+
+      rCtx.strokeStyle = 'rgba(185, 185, 185, 0.6)';
+      rCtx.lineWidth = 1.6;
+      rCtx.beginPath();
+      rCtx.moveTo(wx, wy);
+      rCtx.lineTo(wx + dx, wy + dy);
+      rCtx.stroke();
+
+      bCtx.strokeStyle = 'rgba(66, 66, 66, 0.65)';
+      bCtx.lineWidth = 1.3;
+      bCtx.beginPath();
+      bCtx.moveTo(wx, wy);
+      bCtx.lineTo(wx + dx, wy + dy);
+      bCtx.stroke();
+    });
+  }
+
+  // Faint starlight crystalline flecks
+  for (let i = 0; i < 220; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const rad = 1.0 + rand() * 1.8;
+    drawWrapped(size, x, y, rad + 1, (wx, wy) => {
+      cCtx.fillStyle = rand() > 0.5 ? 'rgba(165, 180, 252, 0.34)' : 'rgba(125, 211, 252, 0.3)';
+      cCtx.fillRect(wx, wy, rad, rad);
+      rCtx.fillStyle = 'rgba(26, 26, 26, 0.8)';
+      rCtx.fillRect(wx, wy, rad, rad);
+    });
+  }
+
+  cachedObsidianGlassTextures = {
+    map: configureTileTexture(colorCanvas, true),
+    roughnessMap: configureTileTexture(roughCanvas, false),
+    bumpMap: configureTileTexture(bumpCanvas, false),
+  };
+  return cachedObsidianGlassTextures;
+}
+
+/**
+ * Seamless high-grip dressed stone / racing ribbon surface (used for chicane_apron's
+ * firm S-chicane ribbon and split_grip_curve's outer high-grip basalt lane).
+ */
+export function getRacingRibbonTextures(): SurfaceTextures {
+  if (cachedRacingRibbonTextures) return cachedRacingRibbonTextures;
+
+  const size = 256;
+  const { colorCanvas, cCtx, roughCanvas, rCtx, bumpCanvas, bCtx } = createCanvasTriple(size);
+  const rand = createSeededRand(7333);
+
+  cCtx.fillStyle = 'rgb(208, 210, 214)';
+  cCtx.fillRect(0, 0, size, size);
+  rCtx.fillStyle = 'rgb(158, 158, 158)';
+  rCtx.fillRect(0, 0, size, size);
+  bCtx.fillStyle = 'rgb(128, 128, 128)';
+  bCtx.fillRect(0, 0, size, size);
+
+  // Subtle longitudinal traction grooves & racing-line polish
+  for (let x = 0; x < size; x += 8) {
+    const shade = x % 16 === 0 ? 196 : 216;
+    cCtx.fillStyle = `rgba(${shade}, ${shade}, ${shade}, 0.2)`;
+    cCtx.fillRect(x, 0, 3, size);
+    bCtx.fillStyle = x % 16 === 0 ? 'rgba(104, 104, 104, 0.28)' : 'rgba(148, 148, 148, 0.22)';
+    bCtx.fillRect(x, 0, 3, size);
+  }
+
+  // Subtle transverse dressed-stone expansion seams
+  for (let y = 0; y < size; y += 64) {
+    cCtx.fillStyle = 'rgba(115, 118, 126, 0.28)';
+    cCtx.fillRect(0, y, size, 2);
+    bCtx.fillStyle = 'rgba(72, 72, 72, 0.45)';
+    bCtx.fillRect(0, y, size, 2);
+  }
+
+  // Fine high-grip aggregate micro-grit
+  paintMineralGrit(size, rand, cCtx, rCtx, bCtx, 1500, false);
+
+  cachedRacingRibbonTextures = {
+    map: configureTileTexture(colorCanvas, true),
+    roughnessMap: configureTileTexture(roughCanvas, false),
+    bumpMap: configureTileTexture(bumpCanvas, false),
+  };
+  return cachedRacingRibbonTextures;
+}
+
+/**
+ * Seamless weathered conductive-slate / sintered-alloy bed texture triple for `ion_conduit`:
+ * subtle longitudinal brushed conductor grain, understated expansion seams, soft lunar-dust
+ * patina, and zero directional arrows or arcade boost markings.
+ */
+export function getIonConduitTextures(): SurfaceTextures {
+  if (cachedIonConduitTextures) return cachedIonConduitTextures;
+
+  const size = 512;
+  const { colorCanvas, cCtx, roughCanvas, rCtx, bumpCanvas, bCtx } = createCanvasTriple(size);
+  const rand = createSeededRand(8317);
+
+  paintOrganicBasePatches(size, rand, cCtx, rCtx, bCtx, {
+    baseColor: 'rgb(188, 194, 208)',
+    baseRough: 'rgb(122, 122, 122)',
+    patchCount: 135,
+    roughLow: 74,
+    roughHigh: 196,
+    bumpDelta: 16,
+  });
+
+  // Fine longitudinal brushed metallic-mineral grain (periodic across 512px)
+  for (let x = 0; x < size; x += 4) {
+    const phaseA = (x / size) * Math.PI * 2 * 16;
+    const phaseB = (x / size) * Math.PI * 2 * 5;
+    const wave = Math.sin(phaseA) * 0.55 + Math.cos(phaseB) * 0.45;
+    const shade = 186 + Math.round(wave * 18);
+    const bump = 128 + Math.round(wave * 16);
+    const rough = 114 - Math.round(wave * 24);
+    cCtx.fillStyle = `rgba(${shade}, ${shade + 4}, ${Math.min(255, shade + 12)}, 0.16)`;
+    cCtx.fillRect(x, 0, 4, size);
+    bCtx.fillStyle = `rgba(${bump}, ${bump}, ${bump}, 0.22)`;
+    bCtx.fillRect(x, 0, 4, size);
+    rCtx.fillStyle = `rgba(${rough}, ${rough}, ${rough}, 0.2)`;
+    rCtx.fillRect(x, 0, 4, size);
+  }
+
+  // Subtle recessed brushed conductor inlays running straight along the channel
+  for (const bandX of [64, 192, 320, 448]) {
+    cCtx.fillStyle = 'rgba(136, 144, 166, 0.22)';
+    cCtx.fillRect(bandX - 6, 0, 12, size);
+    rCtx.fillStyle = 'rgba(68, 68, 68, 0.42)';
+    rCtx.fillRect(bandX - 5, 0, 10, size);
+    bCtx.fillStyle = 'rgba(98, 98, 98, 0.32)';
+    bCtx.fillRect(bandX - 6, 0, 12, size);
+  }
+
+  // Fine longitudinal brushed scratches for tactile satin sheen
+  for (let i = 0; i < 220; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const h = 28 + rand() * 88;
+    const light = rand() > 0.48;
+    const shade = light ? 220 : 148;
+    drawWrapped(size, x, y, h, (wx, wy) => {
+      cCtx.fillStyle = `rgba(${shade}, ${shade + 4}, ${Math.min(255, shade + 12)}, 0.08)`;
+      cCtx.fillRect(wx, wy, 1.4, h);
+      rCtx.fillStyle = light ? 'rgba(66, 66, 66, 0.16)' : 'rgba(182, 182, 182, 0.14)';
+      rCtx.fillRect(wx, wy, 1.4, h);
+    });
+  }
+
+  // Understated transverse weathered expansion joints (non-directional)
+  for (let y = 0; y < size; y += 128) {
+    cCtx.fillStyle = 'rgba(96, 102, 120, 0.28)';
+    cCtx.fillRect(0, y, size, 2);
+    cCtx.fillStyle = 'rgba(218, 224, 240, 0.11)';
+    cCtx.fillRect(0, y + 2, size, 2);
+
+    bCtx.fillStyle = 'rgba(72, 72, 72, 0.46)';
+    bCtx.fillRect(0, y, size, 2);
+    bCtx.fillStyle = 'rgba(156, 156, 156, 0.24)';
+    bCtx.fillRect(0, y + 2, size, 2);
+
+    rCtx.fillStyle = 'rgba(195, 195, 195, 0.45)';
+    rCtx.fillRect(0, y, size, 3);
+  }
+
+  // Soft lunar regolith dust mottling & subtle starlight mineral flecks
+  paintMineralGrit(size, rand, cCtx, rCtx, bCtx, 1650, true);
+
+  cachedIonConduitTextures = {
+    map: configureTileTexture(colorCanvas, true),
+    roughnessMap: configureTileTexture(roughCanvas, false),
+    bumpMap: configureTileTexture(bumpCanvas, false),
+  };
+  return cachedIonConduitTextures;
 }

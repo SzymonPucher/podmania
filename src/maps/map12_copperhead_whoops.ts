@@ -3,7 +3,7 @@ import type { MapDefinition } from '../types';
 export const MAP12_COPPERHEAD_WHOOPS: MapDefinition = {
   id: 'map12_copperhead_whoops',
   name: 'Copperhead Badlands',
-  subtitle: 'Medium • Silt Trench & Wreckage Wash',
+  subtitle: 'Silt Trench & Wreckage Wash',
   description:
     'Washboard whoops ripples, high-drag quicksand silt trenches with a weaving firm ribbon, podracer debris fields, and a tight bottleneck funnel.',
   playable: true,

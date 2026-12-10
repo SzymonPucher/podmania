@@ -3,7 +3,7 @@ import type { MapDefinition } from '../types';
 export const MAP9_CLOUDSPAN_CAUSEWAY: MapDefinition = {
   id: 'map9_cloudspan_causeway',
   name: 'Cloudspan Causeway',
-  subtitle: 'Easy • High-Altitude Skybridge',
+  subtitle: 'High-Altitude Skybridge',
   description:
     'Broad suspended skybridges with stone arch rib cages, gentle tabletop plateau jumps, a sweeping double-apex curve, and a wide funnel finish.',
   playable: true,

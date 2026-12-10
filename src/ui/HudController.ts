@@ -13,7 +13,13 @@ import {
   TOUCH_SLIDER_TOP_FRAC,
   TOUCH_SLIDER_ZERO_FRAC,
 } from '../core/InputManager';
-import { DIFFICULTY_TIERS, getMapById, MAP_REGISTRY } from '../maps/mapRegistry';
+import {
+  DIFFICULTY_TIERS,
+  getMapById,
+  MAP_REGISTRY,
+} from '../maps/mapRegistry';
+import { DEV_MAP_CARDS } from '../maps/dev/devTestMaps';
+import { BIOME_TILE_META, getMapBannerAsset } from './BiomeTileArt';
 import {
   getHullPerformanceScale,
   getModificationById,
@@ -30,6 +36,7 @@ import type {
   MapDefinition,
   MapDifficulty,
   MasteryStars,
+  PodModificationDef,
   PodModificationId,
   PodTelemetry,
   RaceState,
@@ -61,7 +68,14 @@ export function formatTimeMs(ms: number): string {
   return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}.${String(millis).padStart(3, '0')}`;
 }
 
-export type MenuScreen = 'home' | 'options' | 'pod' | 'difficulty' | 'map' | 'leaderboard' | 'updates';
+const TIER_DESCRIPTIONS: Record<MapDifficulty, string> = {
+  easy: 'Forgiving canyon widths, sweeping banked turns & foundational terrain.',
+  medium: 'Multi-tier split routes, banked wallrides, crosswinds & elemental hazards.',
+  hard: 'High-risk cliff ledges, barrier chicanes, ion rails & continental marathons.',
+  expert: 'True void leaps, crumbling spans, razor narrows & championship gauntlets.',
+};
+
+export type MenuScreen = 'home' | 'options' | 'map' | 'leaderboard' | 'updates';
 
 export interface HudActions {
   onSelectMap: (mapId: string) => void;
@@ -70,6 +84,7 @@ export interface HudActions {
   onResume: () => void;
   onRestart: () => void;
   onRespawn: () => void;
+  onTeleportCheckpoint: (gateIndex: number) => void;
   onBackToMenu: () => void;
   onToggleFullscreen: () => void;
   onOpenHowToPlay: () => void;
@@ -103,8 +118,6 @@ export class HudController {
   private readonly menuModalCardEl = document.getElementById('menu-modal-card')!;
   private readonly menuScreenHomeEl = document.getElementById('menu-screen-home')!;
   private readonly menuScreenOptionsEl = document.getElementById('menu-screen-options')!;
-  private readonly menuScreenPodEl = document.getElementById('menu-screen-pod')!;
-  private readonly menuScreenDifficultyEl = document.getElementById('menu-screen-difficulty')!;
   private readonly menuScreenMapEl = document.getElementById('menu-screen-map')!;
   private readonly menuScreenLeaderboardEl = document.getElementById('menu-screen-leaderboard')!;
   private readonly menuScreenUpdatesEl = document.getElementById('menu-screen-updates')!;
@@ -123,13 +136,14 @@ export class HudController {
   private readonly wreckedEl = document.getElementById('wrecked-overlay')!;
   private readonly finishEl = document.getElementById('finish-overlay')!;
   private readonly modGridEl = document.getElementById('mod-grid')!;
-  private readonly menuModPillEl = document.getElementById('menu-selected-mod-pill')!;
-  private readonly wizardDiffModPillEl = document.getElementById('wizard-diff-mod-pill')!;
-  private readonly wizardMapModPillEl = document.getElementById('wizard-map-mod-pill')!;
-  private readonly wizardMapDiffPillEl = document.getElementById('wizard-map-diff-pill')!;
-  private readonly wizardMapTitleEl = document.getElementById('wizard-map-title')!;
-  private readonly diffWizardGridEl = document.getElementById('difficulty-wizard-grid')!;
+  private readonly podSpecSheetEl = document.getElementById('pod-spec-sheet')!;
+  private readonly diffTabsEl = document.getElementById('difficulty-tabs')!;
+  private readonly diffTierSummaryEl = document.getElementById('diff-tier-summary')!;
+  private readonly totalStarsPillEl = document.getElementById('wizard-total-stars-pill')!;
   private readonly mapGridEl = document.getElementById('map-grid')!;
+  private readonly pauseTeleportPanelEl = document.getElementById('pause-teleport-panel')!;
+  private readonly pauseTeleportSelectEl = document.getElementById('pause-teleport-select') as HTMLSelectElement;
+  private readonly devTerrainEl = document.getElementById('hud-dev-terrain')!;
 
   private readonly hudSpaceHintEl = document.getElementById('hud-space-hint')!;
   private readonly hudSpaceActionEl = document.getElementById('hud-space-action')!;
@@ -229,7 +243,7 @@ export class HudController {
   private isFullscreen = false;
   private isFullscreenSupported = false;
   private fsPromptDismissed = false;
-  private activeDifficultyFilter: MapDifficulty = 'easy';
+  private activeDifficultyFilter: MapDifficulty | 'devmaps' = 'easy';
   private lastStorage: StorageManager | null = null;
   private minimalHud = HudController.readMinimalHudPref();
   private lastWreckQuipIdx = -1;
@@ -265,6 +279,12 @@ export class HudController {
     document.getElementById('btn-hud-pause')?.addEventListener('click', () => this.actions.onPause());
     document.getElementById('btn-hud-toggle')?.addEventListener('click', () => this.toggleMinimalHud());
     document.getElementById('btn-pause-hud')?.addEventListener('click', () => this.toggleMinimalHud());
+    document.getElementById('btn-pause-teleport')?.addEventListener('click', () => {
+      const idx = Number(this.pauseTeleportSelectEl.value);
+      if (!Number.isNaN(idx)) {
+        this.actions.onTeleportCheckpoint(idx);
+      }
+    });
     document.getElementById('btn-hud-fullscreen')?.addEventListener('click', () => this.actions.onToggleFullscreen());
     document.getElementById('btn-pause-fullscreen')?.addEventListener('click', () => this.actions.onToggleFullscreen());
     document.getElementById('btn-menu-fullscreen')?.addEventListener('click', () => this.actions.onToggleFullscreen());
@@ -280,24 +300,24 @@ export class HudController {
     document.getElementById('btn-menu-htp')?.addEventListener('click', () => this.actions.onOpenHowToPlay());
     document.getElementById('btn-pause-htp')?.addEventListener('click', () => this.actions.onOpenHowToPlay());
 
-    // Menu Wizard Navigation
+    // Unified Race Setup Navigation
     document.getElementById('btn-menu-start')?.addEventListener('click', () => {
       if (this.actions.shouldSuggestHowToPlay()) {
         this.setHowToPlaySuggestionVisible(true);
         return;
       }
-      this.setMenuScreen('pod');
+      this.setMenuScreen('map');
     });
     document.getElementById('btn-htp-suggest-read')?.addEventListener('click', () => {
       this.actions.onDismissHowToPlaySuggestion();
       this.setHowToPlaySuggestionVisible(false);
-      this.setMenuScreen('pod');
+      this.setMenuScreen('map');
       this.actions.onOpenHowToPlay();
     });
     document.getElementById('btn-htp-suggest-skip')?.addEventListener('click', () => {
       this.actions.onDismissHowToPlaySuggestion();
       this.setHowToPlaySuggestionVisible(false);
-      this.setMenuScreen('pod');
+      this.setMenuScreen('map');
     });
     document.getElementById('btn-new-pilot-tip-fly')?.addEventListener('click', () => {
       this.setNewPilotTipVisible(false);
@@ -318,9 +338,7 @@ export class HudController {
     document.getElementById('btn-menu-updates')?.addEventListener('click', () => this.setMenuScreen('updates'));
     document.getElementById('btn-options-back')?.addEventListener('click', () => this.setMenuScreen('home'));
     document.getElementById('btn-updates-back')?.addEventListener('click', () => this.setMenuScreen('home'));
-    document.getElementById('btn-pod-back')?.addEventListener('click', () => this.setMenuScreen('home'));
-    document.getElementById('btn-diff-back')?.addEventListener('click', () => this.setMenuScreen('pod'));
-    document.getElementById('btn-map-back')?.addEventListener('click', () => this.setMenuScreen('difficulty'));
+    document.getElementById('btn-map-back')?.addEventListener('click', () => this.setMenuScreen('home'));
     document.getElementById('btn-lb-back')?.addEventListener('click', () => {
       if (this.selectedGlobalUserId !== null) {
         this.closeGlobalPlayerDetails();
@@ -701,7 +719,7 @@ export class HudController {
   public dismissHowToPlaySuggestionAndContinue(): void {
     this.actions.onDismissHowToPlaySuggestion();
     this.setHowToPlaySuggestionVisible(false);
-    this.setMenuScreen('pod');
+    this.setMenuScreen('map');
   }
 
   public setNewPilotTipVisible(visible: boolean): void {
@@ -936,16 +954,11 @@ export class HudController {
       this.cancelKeyListening();
     }
     this.menuModalCardEl.classList.toggle('menu-modal-compact', screen === 'home');
-    this.menuModalCardEl.classList.toggle(
-      'menu-modal-wizard',
-      screen === 'pod' || screen === 'difficulty' || screen === 'map'
-    );
+    this.menuModalCardEl.classList.toggle('menu-modal-wizard', screen === 'map');
     this.menuModalCardEl.classList.toggle('menu-modal-options', screen === 'options');
     this.menuModalCardEl.classList.toggle('menu-modal-updates', screen === 'updates');
     this.menuScreenHomeEl.classList.toggle('hidden', screen !== 'home');
     this.menuScreenOptionsEl.classList.toggle('hidden', screen !== 'options');
-    this.menuScreenPodEl.classList.toggle('hidden', screen !== 'pod');
-    this.menuScreenDifficultyEl.classList.toggle('hidden', screen !== 'difficulty');
     this.menuScreenMapEl.classList.toggle('hidden', screen !== 'map');
     this.menuScreenLeaderboardEl.classList.toggle('hidden', screen !== 'leaderboard');
     this.menuScreenUpdatesEl.classList.toggle('hidden', screen !== 'updates');
@@ -955,18 +968,10 @@ export class HudController {
   public handleMenuBack(): boolean {
     if (
       this.activeMenuScreen === 'options' ||
-      this.activeMenuScreen === 'pod' ||
+      this.activeMenuScreen === 'map' ||
       this.activeMenuScreen === 'updates'
     ) {
       this.setMenuScreen('home');
-      return true;
-    }
-    if (this.activeMenuScreen === 'difficulty') {
-      this.setMenuScreen('pod');
-      return true;
-    }
-    if (this.activeMenuScreen === 'map') {
-      this.setMenuScreen('difficulty');
       return true;
     }
     if (this.activeMenuScreen === 'leaderboard') {
@@ -976,53 +981,47 @@ export class HudController {
     return false;
   }
 
+  private updatePodSpecSheet(mod: PodModificationDef): void {
+    const bonusesHtml = mod.bonuses
+      .map((b) => `<div class="mod-effect-pro"><span class="spec-glyph">+</span><span>${b}</span></div>`)
+      .join('');
+    const drawbacksHtml = mod.drawbacks
+      .map((d) => `<div class="mod-effect-con"><span class="spec-glyph">&minus;</span><span>${d}</span></div>`)
+      .join('');
+    this.podSpecSheetEl.innerHTML = `
+      <div class="pod-spec-col pod-spec-pros">${bonusesHtml}</div>
+      <div class="pod-spec-col pod-spec-cons">${drawbacksHtml}</div>
+    `;
+    this.podSpecSheetEl.style.setProperty('--mod-accent', mod.accentColor);
+  }
+
   public renderModificationMenu(selectedMod: PodModificationId): void {
     this.currentMod = selectedMod;
     const activeDef = getModificationById(selectedMod);
-    for (const pill of [
-      this.menuModPillEl,
-      this.wizardDiffModPillEl,
-      this.wizardMapModPillEl,
-    ]) {
-      pill.textContent =
-        pill === this.menuModPillEl
-          ? `Equipped: ${activeDef.name}`
-          : activeDef.shortName;
-      pill.style.borderColor = activeDef.accentColor;
-      pill.style.color = activeDef.accentColor;
-    }
+    this.updatePodSpecSheet(activeDef);
 
     this.modGridEl.innerHTML = '';
     for (const mod of POD_MODIFICATIONS) {
       const isSelected = mod.id === selectedMod;
       const card = document.createElement('button');
       card.type = 'button';
-      card.className = `mod-card ${isSelected ? 'selected' : ''}`;
+      card.role = 'tab';
+      card.className = `mod-card mod-type-${mod.id}${isSelected ? ' selected' : ''}`;
+      card.setAttribute('aria-selected', isSelected ? 'true' : 'false');
       card.style.setProperty('--mod-accent', mod.accentColor);
-
-      const bonusesHtml = mod.bonuses
-        .map((b) => `<div class="mod-effect-pro">+ ${b}</div>`)
-        .join('');
-      const drawbacksHtml = mod.drawbacks
-        .map((d) => `<div class="mod-effect-con">&minus; ${d}</div>`)
-        .join('');
 
       card.innerHTML = `
         <div class="mod-card-top">
+          <span class="mod-card-dot" aria-hidden="true"></span>
           <span class="mod-card-tag">${mod.tag}</span>
-          ${isSelected ? '<span class="mod-equipped-pill">Equipped</span>' : ''}
         </div>
+        ${isSelected ? '<span class="mod-card-equipped" aria-hidden="true">✓ Equipped</span>' : ''}
         <h3>${mod.name}</h3>
-        <p class="mod-card-summary">${mod.summary}</p>
-        <div class="mod-effects">
-          ${bonusesHtml}
-          ${drawbacksHtml}
-        </div>
       `;
 
       card.addEventListener('click', () => {
+        if (this.currentMod === mod.id) return;
         this.actions.onSelectModification(mod.id);
-        this.setMenuScreen('difficulty');
       });
 
       this.modGridEl.appendChild(card);
@@ -1032,12 +1031,19 @@ export class HudController {
   public renderMapMenu(storage: StorageManager, selectedMod: PodModificationId): void {
     this.lastStorage = storage;
     this.renderModificationMenu(selectedMod);
-    this.renderDifficultyWizardCards(storage);
+    this.renderDifficultyTabs(storage);
     this.renderFilteredMapGrid(storage);
   }
 
-  private renderDifficultyWizardCards(storage: StorageManager): void {
-    this.diffWizardGridEl.innerHTML = '';
+  private renderDifficultyTabs(storage: StorageManager): void {
+    this.diffTabsEl.innerHTML = '';
+    const devMode = new URLSearchParams(window.location.search).get('dev') === 'true';
+    if (!devMode && this.activeDifficultyFilter === 'devmaps') {
+      this.activeDifficultyFilter = 'easy';
+    }
+
+    let totalEarnedStars = 0;
+    let totalMaxStars = 0;
 
     for (const tier of DIFFICULTY_TIERS) {
       const tierMaps = MAP_REGISTRY.filter((m) => (m.difficulty ?? 'easy') === tier.id);
@@ -1048,59 +1054,166 @@ export class HudController {
         0
       );
       const maxTierStars = tierMaps.length * 3;
+      totalEarnedStars += earnedStars;
+      totalMaxStars += maxTierStars;
 
-      const card = document.createElement('button');
-      card.type = 'button';
-      card.className = 'difficulty-card';
-      card.style.setProperty('--tier-color', tier.color);
-      card.innerHTML = `
-        <div>
-          <div class="map-badges-row">
-            <span class="map-pill" style="border-color: ${tier.color}; color: ${tier.color};">${tierMaps.length} Tracks</span>
-          </div>
-          <h3>${tier.label}</h3>
-          <p>${tier.subtitle}</p>
-        </div>
-        <div class="difficulty-card-meta">
-          <span>Mastery: <strong class="lb-stars-summary">★ ${earnedStars}<span class="lb-stars-max">/${maxTierStars}</span></strong></span>
-        </div>
+      const completedCount = tierMaps.filter(
+        (m) => storage.getMapRecord(m.id).bestTimeMs !== null
+      ).length;
+      const isActive = this.activeDifficultyFilter === tier.id;
+
+      const tab = document.createElement('button');
+      tab.type = 'button';
+      tab.role = 'tab';
+      tab.className = `diff-tab-btn tier-${tier.id}${isActive ? ' active' : ''}`;
+      tab.setAttribute('aria-selected', isActive ? 'true' : 'false');
+      tab.style.setProperty('--tier-color', tier.color);
+      tab.innerHTML = `
+        <span class="diff-tab-head">
+          <span class="diff-tab-dot" aria-hidden="true"></span>
+          <span class="diff-tab-label">${tier.label}</span>
+        </span>
+        <span class="diff-tab-meta">
+          <span class="diff-tab-stars">★ ${earnedStars}/${maxTierStars}</span>
+          <span class="diff-tab-cleared">${completedCount}/${tierMaps.length}</span>
+        </span>
       `;
 
-      card.addEventListener('click', () => {
+      tab.addEventListener('click', () => {
+        if (this.activeDifficultyFilter === tier.id) return;
         this.activeDifficultyFilter = tier.id;
-        if (this.lastStorage) {
-          this.renderFilteredMapGrid(this.lastStorage);
-        }
-        this.setMenuScreen('map');
+        this.renderDifficultyTabs(storage);
+        this.renderFilteredMapGrid(storage);
       });
 
-      this.diffWizardGridEl.appendChild(card);
+      this.diffTabsEl.appendChild(tab);
     }
+
+    if (devMode) {
+      const isActive = this.activeDifficultyFilter === 'devmaps';
+      const devTab = document.createElement('button');
+      devTab.type = 'button';
+      devTab.role = 'tab';
+      devTab.className = `diff-tab-btn tier-devmaps${isActive ? ' active' : ''}`;
+      devTab.setAttribute('aria-selected', isActive ? 'true' : 'false');
+      devTab.style.setProperty('--tier-color', '#a78bfa');
+      devTab.innerHTML = `
+        <span class="diff-tab-head">
+          <span class="diff-tab-dot" aria-hidden="true"></span>
+          <span class="diff-tab-label">Devmaps</span>
+        </span>
+        <span class="diff-tab-meta">
+          <span class="diff-tab-cleared">${DEV_MAP_CARDS.length} Showcases</span>
+        </span>
+      `;
+
+      devTab.addEventListener('click', () => {
+        if (this.activeDifficultyFilter === 'devmaps') return;
+        this.activeDifficultyFilter = 'devmaps';
+        this.renderDifficultyTabs(storage);
+        this.renderFilteredMapGrid(storage);
+      });
+
+      this.diffTabsEl.appendChild(devTab);
+    }
+
+    this.totalStarsPillEl.textContent = `★ ${totalEarnedStars} / ${totalMaxStars} Stars`;
+  }
+
+  public setDevTeleportOptions(
+    checkpoints: { index: number; name: string }[],
+    visible: boolean
+  ): void {
+    this.pauseTeleportPanelEl.classList.toggle('hidden', !visible);
+    this.pauseTeleportSelectEl.innerHTML = '';
+    if (!visible) return;
+
+    const startOpt = document.createElement('option');
+    startOpt.value = '-1';
+    startOpt.textContent = 'Start';
+    this.pauseTeleportSelectEl.appendChild(startOpt);
+
+    for (const cp of checkpoints) {
+      const opt = document.createElement('option');
+      opt.value = String(cp.index);
+      opt.textContent = `${cp.index + 1}. ${cp.name}`;
+      this.pauseTeleportSelectEl.appendChild(opt);
+    }
+  }
+
+  public setDevTerrainLabel(label: string | null): void {
+    if (!label) {
+      this.devTerrainEl.classList.add('hidden');
+      return;
+    }
+    this.devTerrainEl.textContent = label;
+    this.devTerrainEl.classList.remove('hidden');
   }
 
   private renderFilteredMapGrid(storage: StorageManager): void {
     this.mapGridEl.innerHTML = '';
+
+    if (this.activeDifficultyFilter === 'devmaps') {
+      this.diffTierSummaryEl.style.setProperty('--tier-color', '#a78bfa');
+      this.diffTierSummaryEl.textContent = `Biome terrain showcases & test tracks · ${DEV_MAP_CARDS.length} Devmaps`;
+
+      const devGridEl = document.createElement('div');
+      devGridEl.className = 'devmap-grid';
+      for (const entry of DEV_MAP_CARDS) {
+        const devMap = entry.map;
+        const cpCount = devMap.stations.filter((s) => s.checkpoint).length;
+
+        const card = document.createElement('button');
+        card.type = 'button';
+        card.className = 'devmap-card';
+        card.dataset.mapId = devMap.id;
+        card.style.setProperty('--tier-color', entry.color);
+        card.innerHTML = `
+          <div>
+            <div class="map-badges-row">
+              <span class="map-pill" style="border-color: ${entry.color}; color: ${entry.color};">Devmap</span>
+              <span class="map-pill">${cpCount} Checkpoints</span>
+            </div>
+            <h3>${entry.label}</h3>
+            <p>${entry.subtitle}</p>
+          </div>
+          <div class="devmap-card-meta">
+            <span>${devMap.subtitle}</span>
+            <strong>Launch »</strong>
+          </div>
+        `;
+        card.addEventListener('click', () => {
+          this.actions.onSelectMap(devMap.id);
+        });
+        devGridEl.appendChild(card);
+      }
+      this.mapGridEl.appendChild(devGridEl);
+      return;
+    }
 
     const tier =
       DIFFICULTY_TIERS.find((t) => t.id === this.activeDifficultyFilter) ??
       DIFFICULTY_TIERS[0];
     const tierMaps = MAP_REGISTRY.filter((m) => (m.difficulty ?? 'easy') === tier.id);
 
-    this.wizardMapDiffPillEl.textContent = tier.label;
-    this.wizardMapDiffPillEl.style.borderColor = tier.color;
-    this.wizardMapDiffPillEl.style.color = tier.color;
-    this.wizardMapTitleEl.textContent = `Step 3 — Select ${tier.label} Track (${tierMaps.length})`;
+    this.diffTierSummaryEl.style.setProperty('--tier-color', tier.color);
+    this.diffTierSummaryEl.textContent = `${TIER_DESCRIPTIONS[tier.id]} · Tracks 1–${tierMaps.length}`;
 
     const gridEl = document.createElement('div');
     gridEl.className = 'map-grid';
 
-    for (const map of tierMaps) {
+    tierMaps.forEach((map, idx) => {
+      const trackNum = idx + 1;
+      const biome = map.biome ?? 'desert';
+      const biomeMeta = BIOME_TILE_META[biome];
       const record = storage.getMapRecord(map.id);
       const bestStars = storage.getMapBestStars(map.id);
       const wr = this.worldRecords[map.id];
 
       const card = document.createElement('div');
-      card.className = `map-card ${map.playable ? 'selected-playable' : ''}`;
+      card.className = `map-card biome-${biome} ${map.playable ? 'selected-playable' : ''}`;
+      const banner = getMapBannerAsset(map.id, biome, trackNum);
+      const mirrorCls = banner.mirrorX ? ' is-mirrored' : '';
 
       const starsHtml = this.renderMasteryStarsHtml(bestStars);
       const pbText = record.bestTimeMs !== null ? formatTimeMs(record.bestTimeMs) : '--:--.---';
@@ -1109,7 +1222,8 @@ export class HudController {
       const isMarathon = (map.medalsMs?.gold ?? 0) >= 180000;
 
       const badges: string[] = [
-        `<span class="map-pill" style="border-color: ${tier.color}; color: ${tier.color};">${tier.label}</span>`,
+        `<span class="map-pill" style="border-color: ${tier.color}; color: ${tier.color};">${tier.label} ${trackNum}</span>`,
+        `<span class="map-pill map-pill-biome">${biomeMeta.label}</span>`,
       ];
       if (map.isLoop || laps > 1) {
         badges.push(`<span class="map-pill map-pill-loop">${laps}-Lap Loop</span>`);
@@ -1124,34 +1238,55 @@ export class HudController {
 
       let statusHtml = '';
       if (!map.playable) {
-        statusHtml = `<button class="btn btn-secondary" disabled>Coming Soon</button>`;
+        statusHtml = `<button class="btn btn-secondary btn-race" disabled>Coming Soon</button>`;
       } else {
-        statusHtml = `<button class="btn btn-primary" data-map-id="${map.id}">Launch Time Trial</button>`;
+        // Stagger the idle glint so it ripples across the grid card by card.
+        const raceDelay = ((idx % 12) * 0.3).toFixed(2);
+        statusHtml = `<button class="btn btn-primary btn-race" data-map-id="${map.id}" style="--race-delay: ${raceDelay}s">
+              <span class="btn-race-frame" aria-hidden="true"><span class="btn-race-rim"></span></span>
+              <span class="btn-race-core" aria-hidden="true"><span class="btn-race-fill"></span><span class="btn-race-lines"></span><span class="btn-race-sheen"></span><span class="btn-race-flash"></span></span>
+              <span class="btn-race-label">Race</span>
+              <span class="btn-race-chevrons" aria-hidden="true"><i></i><i></i><i></i></span>
+            </button>`;
       }
 
       card.innerHTML = `
-        <div>
+        <div class="map-card-banner">
+          <div class="map-card-banner-img${mirrorCls}" style="background-image: url('${banner.url}'); background-position: 50% ${banner.posY};"></div>
           <div class="map-badges-row">${badges.join('')}</div>
-          <div class="map-title-tag">${map.subtitle}</div>
-          <h3>${map.name}</h3>
-          <p>${map.description}</p>
         </div>
-        <div>
-          <div class="map-stats">
-            <span>★★★: <strong>${threeStarText}</strong></span>
-            <span>Best: <strong>${pbText}</strong></span>
-            <span>Mastery: ${starsHtml}</span>
+        <div class="map-card-body">
+          <div>
+            <div class="map-title-tag">${map.subtitle}</div>
+            <h3>${map.name}</h3>
+            <p>${map.description}</p>
           </div>
-          ${wrHtml}
-          <div class="map-card-actions">
-            ${statusHtml}
-            <button type="button" class="btn btn-secondary btn-map-lb" data-lb-map-id="${map.id}" title="View Track Rankings">🏆</button>
+          <div>
+            <div class="map-stats">
+              <span>★★★: <strong>${threeStarText}</strong></span>
+              <span>Best: <strong>${pbText}</strong></span>
+              <span>Mastery: ${starsHtml}</span>
+            </div>
+            ${wrHtml}
+            <div class="map-card-actions">
+              ${statusHtml}
+              <button type="button" class="btn btn-map-lb" data-lb-map-id="${map.id}" title="View Track Rankings">🏆 Ranks</button>
+            </div>
           </div>
         </div>
       `;
 
       const playBtn = card.querySelector<HTMLButtonElement>('button[data-map-id]');
       if (playBtn) {
+        // One-shot launch burst (purely visual; the race still starts on click).
+        playBtn.addEventListener('pointerdown', () => {
+          playBtn.classList.remove('is-launching');
+          void playBtn.offsetWidth;
+          playBtn.classList.add('is-launching');
+        });
+        playBtn.addEventListener('animationend', (e) => {
+          if (e.animationName === 'raceShockwave') playBtn.classList.remove('is-launching');
+        });
         playBtn.addEventListener('click', () => this.actions.onSelectMap(map.id));
       }
       const lbBtn = card.querySelector<HTMLButtonElement>('button[data-lb-map-id]');
@@ -1163,7 +1298,7 @@ export class HudController {
       }
 
       gridEl.appendChild(card);
-    }
+    });
 
     this.mapGridEl.appendChild(gridEl);
   }
@@ -1384,12 +1519,12 @@ export class HudController {
     const diff = (this.lbDiffSelectEl.value || 'easy') as MapDifficulty;
     const maps = MAP_REGISTRY.filter((m) => (m.difficulty ?? 'easy') === diff);
     this.lbMapSelectEl.innerHTML = '';
-    for (const m of maps) {
+    maps.forEach((m, idx) => {
       const opt = document.createElement('option');
       opt.value = m.id;
-      opt.textContent = m.name;
+      opt.textContent = `${idx + 1}. ${m.name}`;
       this.lbMapSelectEl.appendChild(opt);
-    }
+    });
   }
 
   private updateLeaderboardDetailsVisibility(): void {

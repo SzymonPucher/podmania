@@ -3,7 +3,7 @@ import type { MapDefinition } from '../types';
 export const MAP23_CRYO_ABYSS_RUN: MapDefinition = {
   id: 'map23_cryo_abyss_run',
   name: 'Subzero Crevasse',
-  subtitle: 'Expert • Ice Bridges & Void Chasms',
+  subtitle: 'Ice Bridges & Void Chasms',
   description:
     'Razor-thin crumbling ice bridges above bottomless crevasses, reverse-banked glacial shelves, low icicle ceilings, and a sheer cliff plunge.',
   playable: true,

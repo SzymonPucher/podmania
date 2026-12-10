@@ -58,15 +58,66 @@ export type TrackFeature =
   | 'crumbling_bridge'
   | 'hazard_pit'
   | 'debris_field'
+  /** Dense wreckage slalom forcing 5 path changes across staggered turbine husks and boulders. */
+  | 'debris_field_slalom'
   | 'silt_trench'
   | 'off_camber'
   | 'whoops_section'
   | 'water_ford'
   | 'asymmetric_fork'
   | 'spiral_helix'
+  /** Elevated corkscrew viaduct banked inward: outer edge always higher than the inner edge. */
+  | 'banked_corkscrew'
   | 'double_apex'
   | 'funnel_squeeze'
-  | 'rock_arch_sequence';
+  | 'rock_arch_sequence'
+  | 'cliff_shelf'
+  | 'ice_sheet'
+  | 'kicker_ramp'
+  | 'compression_dip'
+  | 'humpback_crest'
+  | 'crater_crossing'
+  | 'pinch_chicane'
+  | 'delta_fan'
+  | 'bowl_arena'
+  | 'dune_sea'
+  | 'island_split'
+  | 'funnel_narrows'
+  | 'fork_mouth'
+  | 'kicker_rollers'
+  | 'vent_floor'
+  | 'glide_valley'
+  | 'gap_ramp'
+  /** Ledge road around a crater rim: rock wall outside, open drop on the inside of the bend. */
+  | 'rim_road'
+  /** Steep drop-in to a narrow trench, then a long climb out. */
+  | 'gully_dropin'
+  /** Narrow low-grip ice span with a bottomless drop on both sides. */
+  | 'ice_bridge'
+  /** Two parallel narrow rock spans with a void between them, linked by crossover slabs. */
+  | 'rock_bridge_pair'
+  /** Low horizontal barrier wall with a launch kicker ramp to jump over it and a tight side bypass. */
+  | 'barrier_hurdle'
+  /** Sweeping corner split lengthwise: ultra-slick black ice inside (0.10x grip), high-grip basalt outside (1.90x grip). */
+  | 'split_grip_curve'
+  /** Hot radiating volcanic flat bisected by a narrow weaving shallow cooling stream. */
+  | 'thermal_stream'
+  /** Smooth crest launching toward a low rock overhang that wrecks pods on impact. */
+  | 'overhang_gate'
+  /** Sweeping canyon whose glowing magma inside wall heats the closer engine faster. */
+  | 'magma_wall_bend'
+  /** Curved S-chicane lined with steep 20m canyon walls and striped apex kerbs. */
+  | 'chicane_apron'
+  /** Wide empty opening narrowing sharply into a very slim (pod width + 2m) normal canyon section (Hard/Expert). */
+  | 'precision_gate'
+  /** Expert precision jump across a chasm directly into a cliffside cave mouth (narrow speed window). */
+  | 'cave_mouth_jump'
+  /** Starlight electromagnetic conduit rail: high grip & low drag flanked by loose regolith. */
+  | 'ion_conduit'
+  /** Open-sky pitch-dark obsidian canyon navigated by glowing starlight edge beacons and apex veins. */
+  | 'obsidian_trench'
+  /** Scarred lunar-slate plain dotted with shallow dust-filled impact craters and raised ejecta lips. */
+  | 'lunar_craters';
 
 export type MapBiome =
   | 'desert'
@@ -84,8 +135,18 @@ export interface TrackStationDef {
   bankingDeg: number;
   feature?: TrackFeature;
   checkpoint?: boolean;
+  /** Optional custom name for the checkpoint (used on devmaps to name checkpoints after the upcoming terrain). */
+  checkpointName?: string;
   /** Optional cap on `void_gap` span length in meters (trims trailing void slices to `landing_slope`). */
   voidGapLengthM?: number;
+  /** `cliff_shelf` only: which side of the shelf is the open drop (the other side is a rock wall). Default `'right'`. */
+  shelfOpenSide?: 'left' | 'right';
+  /** `crosswind_zone` only: explicit wind direction (`1` = right, `-1` = left). Defaults to alternating per span. */
+  windDir?: 1 | -1;
+  /** Wide terrain elements: lateral entrance offset fraction (`-1..+1`, negative = left, positive = right). Default `0`. */
+  entryOffsetFrac?: number;
+  /** Wide terrain elements: lateral exit offset fraction (`-1..+1`, negative = left, positive = right). Default `0`. */
+  exitOffsetFrac?: number;
 }
 
 export interface MedalTimesMs {
@@ -106,6 +167,46 @@ export interface MapDefinition {
   isLoop?: boolean;
   stations: TrackStationDef[];
   medalsMs?: MedalTimesMs;
+  /** Split-route elements: extra routes that leave the main track and rejoin it later. */
+  forks?: TrackForkDef[];
+}
+
+/**
+ * Route identity hint for a split-route fork arm:
+ * - A `PodModificationId` (`'none' | 'nitro' | 'cooled' | 'flying'`) when the route promotes a specific pod mod.
+ * - `'risky'` (faster, harder, wreck/damage hazard) or `'safe'` (slower, wider, forgiving) for risk-reward forks.
+ */
+export type ForkRouteHint = PodModificationId | 'risky' | 'safe';
+
+/** Split-route elements (see docs/terrain-elements-catalog.md). */
+export type ForkElementId =
+  | 'fork_switchback_kickers'
+  | 'fork_glide_ladder'
+  | 'fork_twin_gaps'
+  | 'fork_cavern_shelf'
+  | 'fork_climb_furnace'
+  | 'fork_thermal_glide'
+  | 'fork_glide_switchback'
+  | 'fork_abyss_shortcut'
+  | 'fork_gauntlet_bypass'
+  | 'fork_hazard_cut';
+
+/**
+ * A split-route element: the track forks at main station `fromStation`, the main stations
+ * carry on as one route, and `stations` describe the other route, which rejoins the main
+ * track at main station `toStation`. The two routes are separated by a rock island and can
+ * run a couple of hundred meters apart. Never put a checkpoint between the two stations
+ * (respawn uses the checkpoint center).
+ */
+export interface TrackForkDef {
+  id: ForkElementId;
+  fromStation: number;
+  toStation: number;
+  /** Interior stations of the branch route (the fork/merge points are taken from the main track). */
+  stations: TrackStationDef[];
+  /** Pod modification or risk/reward role each route promotes; tints the pylons, guide strips & splitter chevrons. */
+  mainFavors: ForkRouteHint;
+  branchFavors: ForkRouteHint;
 }
 
 export interface MapRecord {

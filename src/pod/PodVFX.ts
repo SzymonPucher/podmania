@@ -4,9 +4,13 @@ import {
   ASYM_FORK_DIVIDER_X,
   computeSurfaceBaseColor,
   getBiomeSurfaceIrradiance,
+  getIonConduitCenter,
   getSiltRibbonCenter,
+  getThermalStreamCenter,
   HAZARD_CORE_U,
+  ION_CONDUIT_HALF_WIDTH,
   SILT_RIBBON_HALF_WIDTH,
+  THERMAL_STREAM_HALF_WIDTH,
   type SurfaceSampleContext,
 } from '../world/BiomeTextures';
 import { getHullMalfunctionTier } from './PodConfig';
@@ -67,6 +71,7 @@ export function computeSurfaceDebrisProfile(
     case 'void_gap':
     case 'bridge_deck':
     case 'spiral_helix':
+    case 'banked_corkscrew':
     case 'wallride_bowl':
     case 'crumbling_bridge':
     case 'off_camber':
@@ -83,6 +88,7 @@ export function computeSurfaceDebrisProfile(
       return makeSurfaceDebrisProfile(0.48 * (0.5 + 0.5 * biomeBase), 0.85);
     case 'cave':
     case 'stalactite_corridor':
+    case 'cave_mouth_jump':
       return makeSurfaceDebrisProfile(0.52 * (0.5 + 0.5 * biomeBase), 0.86);
     case 'crosswind_zone':
       return makeSurfaceDebrisProfile(0.55 * (0.5 + 0.5 * biomeBase), 0.88);
@@ -94,11 +100,12 @@ export function computeSurfaceDebrisProfile(
     case 'rough_scree':
       return makeSurfaceDebrisProfile(1.2 * Math.max(0.75, biomeBase), 1.05);
     case 'debris_field':
+    case 'debris_field_slalom':
       return makeSurfaceDebrisProfile(1.15 * Math.max(0.75, biomeBase), 1.05);
 
     case 'asymmetric_fork':
       return lateralOffset < ASYM_FORK_DIVIDER_X
-        ? { dustMultiplier: 0, scaleMultiplier: 0, waterSpray: false }
+        ? { dustMultiplier: 0, scaleMultiplier: 0, waterSpray: true }
         : makeSurfaceDebrisProfile(1.0 * biomeBase, 1.0);
 
     case 'silt_trench': {
@@ -115,6 +122,29 @@ export function computeSurfaceDebrisProfile(
 
     case 'water_ford':
       return { dustMultiplier: 0, scaleMultiplier: 0, waterSpray: true };
+
+    case 'thermal_stream': {
+      const streamCenter = getThermalStreamCenter(distance, halfW);
+      return Math.abs(lateralOffset - streamCenter) <= THERMAL_STREAM_HALF_WIDTH
+        ? { dustMultiplier: 0, scaleMultiplier: 0, waterSpray: true }
+        : makeSurfaceDebrisProfile(0.45, 0.8);
+    }
+
+    case 'precision_gate':
+      return makeSurfaceDebrisProfile(0.65 * biomeBase, 0.9);
+
+    case 'ion_conduit': {
+      const railC = getIonConduitCenter(distance, halfW);
+      return Math.abs(lateralOffset - railC) <= ION_CONDUIT_HALF_WIDTH
+        ? { dustMultiplier: 0, scaleMultiplier: 0, waterSpray: false }
+        : makeSurfaceDebrisProfile(1.25 * Math.max(0.75, biomeBase), 1.06);
+    }
+
+    case 'obsidian_trench':
+      return makeSurfaceDebrisProfile(0.35 * biomeBase, 0.8);
+
+    case 'lunar_craters':
+      return makeSurfaceDebrisProfile(1.1 * Math.max(0.75, biomeBase), 1.05);
 
     case 'double_apex':
     case 'funnel_squeeze':
