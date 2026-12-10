@@ -565,8 +565,6 @@ class PodManiaApp {
     statusTone?: 'info' | 'error';
   }): void {
     const user = this.auth.getUser();
-    this.audio.setMusicAllowed(user !== null);
-    this.hud.setMusicLocked(user === null);
     this.hud.setAuthState(
       user,
       this.storage.getTotalBestScore(),
@@ -711,7 +709,7 @@ class PodManiaApp {
     this.hud.setState('MENU', menuScreen);
     this.fullscreen.setWakeLockActive(false);
     this.audio.updateEngines(0, 0, 0, 0, false, false);
-    this.audio.stopRaceMusic(0.4);
+    this.audio.startMenuMusic();
   }
 
   private pauseRace(showPauseOverlay = true): void {
