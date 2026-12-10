@@ -1408,6 +1408,336 @@
         }
       }
 
+      /* =====================================================================
+       * Race Setup — make Pod + Difficulty read as steps 1 and 2
+       * Numbered step headers, tinted cards at rest, strong selected states
+       * and a one-shot "attention sweep" (pod, then difficulty) every time
+       * the setup screen opens so the eye goes there before the Race buttons.
+       * ===================================================================== */
+      .setup-step-head {
+        --step-color: #f59e0b;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin: 0 0 9px 0;
+      }
+
+      .setup-difficulty-block .setup-step-head { --step-color: #38bdf8; }
+      .setup-maps-block .setup-step-head { --step-color: #34d399; }
+
+      .setup-step-num {
+        display: inline-grid;
+        place-items: center;
+        width: 24px;
+        height: 24px;
+        border-radius: 999px;
+        flex-shrink: 0;
+        font-size: 12.5px;
+        font-weight: 900;
+        color: #07101c;
+        background: var(--step-color);
+        box-shadow: 0 0 0 3px color-mix(in srgb, var(--step-color) 22%, transparent), 0 0 14px color-mix(in srgb, var(--step-color) 60%, transparent);
+      }
+
+      .setup-step-title {
+        font-size: 14px;
+        font-weight: 900;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: #f8fafc;
+      }
+
+      .setup-step-hint {
+        font-size: 12px;
+        color: #94a3b8;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .setup-step-hint::before {
+        content: '—';
+        margin-right: 8px;
+        color: #475569;
+      }
+
+      /* Panels around steps 1 and 2 */
+      .setup-pod-block,
+      .setup-difficulty-block {
+        position: relative;
+        padding: 12px 12px 12px;
+        border-radius: 14px;
+        background: linear-gradient(180deg, color-mix(in srgb, var(--panel-color) 7%, rgba(10, 16, 28, 0.6)), rgba(10, 16, 28, 0.35));
+        border: 1px solid color-mix(in srgb, var(--panel-color) 28%, rgba(255, 255, 255, 0.06));
+        overflow: hidden;
+        isolation: isolate;
+      }
+
+      .setup-pod-block { --panel-color: #f59e0b; }
+      .setup-difficulty-block { --panel-color: #38bdf8; }
+
+      /* One-shot attention sweep when the setup screen opens */
+      .setup-pod-block::before,
+      .setup-difficulty-block::before {
+        content: '';
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        left: 0;
+        width: 45%;
+        z-index: -1;
+        pointer-events: none;
+        background: linear-gradient(100deg, transparent, color-mix(in srgb, var(--panel-color) 22%, transparent) 50%, transparent);
+        transform: translateX(-110%);
+        animation: setupSweep 1.1s cubic-bezier(0.45, 0, 0.2, 1) 0.25s 1 both;
+      }
+
+      .setup-difficulty-block::before {
+        animation-delay: 0.75s;
+      }
+
+      .setup-pod-block::after,
+      .setup-difficulty-block::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        border-radius: inherit;
+        pointer-events: none;
+        box-shadow: inset 0 0 0 1.5px var(--panel-color), 0 0 0 0 transparent;
+        opacity: 0;
+        animation: setupPanelPing 1.3s ease-out 0.25s 1 both;
+      }
+
+      .setup-difficulty-block::after {
+        animation-delay: 0.75s;
+      }
+
+      @keyframes setupSweep {
+        from { transform: translateX(-110%); }
+        to { transform: translateX(240%); }
+      }
+
+      @keyframes setupPanelPing {
+        0% { opacity: 0; }
+        25% { opacity: 1; }
+        100% { opacity: 0; }
+      }
+
+      /* ---- Pod cards ---- */
+      .mod-card {
+        padding: 12px 14px;
+        gap: 5px;
+        border-color: color-mix(in srgb, var(--mod-accent, #38bdf8) 34%, rgba(255, 255, 255, 0.08));
+        background:
+          linear-gradient(135deg, color-mix(in srgb, var(--mod-accent, #38bdf8) 13%, transparent), transparent 70%),
+          rgba(13, 20, 35, 0.85);
+      }
+
+      .mod-card::before {
+        content: '';
+        position: absolute;
+        left: 0;
+        top: 10px;
+        bottom: 10px;
+        width: 3px;
+        border-radius: 0 3px 3px 0;
+        background: var(--mod-accent, #38bdf8);
+        opacity: 0.55;
+        transition: opacity 0.2s ease, top 0.25s ease, bottom 0.25s ease;
+      }
+
+      .mod-card h3 {
+        font-size: 16px;
+      }
+
+      .mod-card-dot {
+        opacity: 0.9;
+        box-shadow: 0 0 7px var(--mod-accent, var(--accent-amber));
+      }
+
+      .mod-card:hover {
+        transform: translateY(-2px);
+        background:
+          linear-gradient(135deg, color-mix(in srgb, var(--mod-accent, #38bdf8) 22%, transparent), transparent 75%),
+          rgba(13, 20, 35, 0.92);
+        box-shadow: 0 10px 22px rgba(0, 0, 0, 0.4), 0 0 16px color-mix(in srgb, var(--mod-accent, #38bdf8) 22%, transparent);
+      }
+
+      .mod-card:hover::before {
+        opacity: 1;
+      }
+
+      .mod-card.selected {
+        border-color: var(--mod-accent, var(--accent-amber));
+        background:
+          linear-gradient(135deg, color-mix(in srgb, var(--mod-accent, #f59e0b) 32%, transparent), color-mix(in srgb, var(--mod-accent, #f59e0b) 8%, transparent) 80%),
+          rgba(13, 20, 35, 0.95);
+        box-shadow:
+          0 0 0 1.5px var(--mod-accent, var(--accent-amber)),
+          0 10px 24px rgba(0, 0, 0, 0.45),
+          0 0 26px color-mix(in srgb, var(--mod-accent, #f59e0b) 40%, transparent);
+      }
+
+      .mod-card.selected::before {
+        top: 0;
+        bottom: 0;
+        width: 4px;
+        opacity: 1;
+        box-shadow: 0 0 12px var(--mod-accent, var(--accent-amber));
+      }
+
+      /* Scan shimmer across the equipped pod */
+      .mod-card.selected::after {
+        content: '';
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        left: 0;
+        width: 40%;
+        pointer-events: none;
+        background: linear-gradient(100deg, transparent, color-mix(in srgb, var(--mod-accent, #f59e0b) 30%, transparent) 50%, transparent);
+        transform: translateX(-120%);
+        animation: setupCardScan 3.6s ease-in-out 0.4s infinite;
+      }
+
+      .mod-card-equipped {
+        position: absolute;
+        top: 9px;
+        right: 10px;
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 2px 7px;
+        border-radius: 999px;
+        font-size: 9px;
+        font-weight: 900;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        color: #07101c;
+        background: var(--mod-accent, var(--accent-amber));
+        box-shadow: 0 0 10px color-mix(in srgb, var(--mod-accent, #f59e0b) 60%, transparent);
+        animation: setupChipPop 0.35s cubic-bezier(0.2, 0.9, 0.25, 1.5) 1 both;
+      }
+
+      .mod-card.selected .mod-card-tag {
+        padding-right: 74px;
+      }
+
+      /* ---- Difficulty tabs ---- */
+      .diff-tabs-bar {
+        gap: 8px;
+        padding: 0;
+        background: transparent;
+        border: none;
+      }
+
+      .diff-tab-btn {
+        padding: 13px 14px;
+        border-radius: 11px;
+        color: #cbd5e1;
+        border: 1px solid color-mix(in srgb, var(--tier-color, #38bdf8) 34%, rgba(255, 255, 255, 0.08));
+        background:
+          linear-gradient(135deg, color-mix(in srgb, var(--tier-color, #38bdf8) 12%, transparent), transparent 70%),
+          rgba(13, 20, 35, 0.85);
+        transition:
+          background-color 0.16s ease,
+          border-color 0.16s ease,
+          color 0.16s ease,
+          transform 0.18s cubic-bezier(0.22, 1, 0.36, 1),
+          box-shadow 0.2s ease;
+      }
+
+      .diff-tab-label {
+        font-size: 16px;
+      }
+
+      .diff-tab-dot {
+        width: 10px;
+        height: 10px;
+        opacity: 0.95;
+        box-shadow: 0 0 8px var(--tier-color, #38bdf8);
+      }
+
+      .diff-tab-btn:hover {
+        color: #f8fafc;
+        transform: translateY(-2px);
+        background:
+          linear-gradient(135deg, color-mix(in srgb, var(--tier-color, #38bdf8) 22%, transparent), transparent 75%),
+          rgba(13, 20, 35, 0.92);
+        box-shadow: 0 10px 22px rgba(0, 0, 0, 0.4), 0 0 16px color-mix(in srgb, var(--tier-color, #38bdf8) 22%, transparent);
+      }
+
+      .diff-tab-btn.active {
+        color: #fff;
+        border-color: var(--tier-color, #38bdf8);
+        background:
+          linear-gradient(135deg, color-mix(in srgb, var(--tier-color, #38bdf8) 34%, transparent), color-mix(in srgb, var(--tier-color, #38bdf8) 8%, transparent) 80%),
+          rgba(13, 20, 35, 0.95);
+        box-shadow:
+          0 0 0 1.5px var(--tier-color, #38bdf8),
+          0 10px 24px rgba(0, 0, 0, 0.45),
+          0 0 26px color-mix(in srgb, var(--tier-color, #38bdf8) 40%, transparent);
+      }
+
+      .diff-tab-btn.active::after {
+        left: 0;
+        right: 0;
+        height: 3px;
+        border-radius: 0;
+      }
+
+      .diff-tab-btn.active::before {
+        content: '';
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        left: 0;
+        width: 40%;
+        pointer-events: none;
+        background: linear-gradient(100deg, transparent, color-mix(in srgb, var(--tier-color, #38bdf8) 30%, transparent) 50%, transparent);
+        transform: translateX(-120%);
+        animation: setupCardScan 3.6s ease-in-out 1.2s infinite;
+      }
+
+      .diff-tier-summary {
+        margin-top: 10px;
+        font-size: 12.5px;
+        color: #cbd5e1;
+      }
+
+      @keyframes setupCardScan {
+        0% { transform: translateX(-120%); }
+        35%, 100% { transform: translateX(280%); }
+      }
+
+      @keyframes setupChipPop {
+        from { opacity: 0; transform: scale(0.6); }
+        to { opacity: 1; transform: scale(1); }
+      }
+
+      @media (max-width: 680px) {
+        .setup-step-hint { display: none; }
+        .diff-tab-btn { padding: 10px 10px; }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .setup-pod-block::before,
+        .setup-difficulty-block::before,
+        .setup-pod-block::after,
+        .setup-difficulty-block::after,
+        .mod-card.selected::after,
+        .diff-tab-btn.active::before,
+        .mod-card-equipped {
+          animation: none !important;
+        }
+        .setup-pod-block::before,
+        .setup-difficulty-block::before,
+        .mod-card.selected::after,
+        .diff-tab-btn.active::before {
+          display: none;
+        }
+      }
+
       .devmap-grid {
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2775,127 +3105,410 @@
       }
 
       /* =====================================================================
-       * Race Button — one neutral color at rest; biome color + motion on hover
+       * Race Button — "biome reactor"
+       * Rest:  biome-tinted core, spinning energy rim, breathing halo, a glint
+       *        that ripples across the grid and flickering throttle chevrons.
+       * Hover: overdrive. The biome colour floods in from the left, warp
+       *        streaks rush past, chevrons throttle and the halo flares.
+       * Press: compress, white flash, shockwave ring and chevrons blasting off.
+       * Looping animations only touch transform / opacity.
        * ===================================================================== */
       .map-card-actions .btn-race {
         --race-a: #38bdf8;
         --race-b: #bae6fd;
+        --race-deep: #0c4a6e;
+        --race-delay: 0s;
         flex: 1.25;
         position: relative;
-        overflow: hidden;
         isolation: isolate;
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        gap: 8px;
+        gap: 10px;
         color: #e2e8f0;
         font-weight: 900;
         font-size: 14px;
         letter-spacing: 0.14em;
         text-transform: uppercase;
-        text-shadow: none;
         background: #1b2434;
         border: 1px solid rgba(255, 255, 255, 0.16);
         box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
-        transition:
-          color 0.25s ease,
-          background-color 0.25s ease,
-          border-color 0.25s ease,
-          transform 0.16s cubic-bezier(0.22, 1, 0.36, 1),
-          box-shadow 0.25s ease;
       }
 
-      /* Biome-colored layer, hidden at rest, fades in on hover */
-      .map-card-actions .btn-race::before {
+      .map-card-actions .btn-race:not(:disabled) {
+        color: #fff;
+        background: transparent;
+        border: none;
+        box-shadow:
+          0 6px 18px -6px color-mix(in srgb, var(--race-a) 70%, transparent),
+          0 0 0 1px rgba(0, 0, 0, 0.35);
+        text-shadow:
+          0 0 10px color-mix(in srgb, var(--race-a) 85%, transparent),
+          0 1px 0 rgba(0, 0, 0, 0.6);
+        transition:
+          color 0.22s ease 0.06s,
+          text-shadow 0.22s ease,
+          transform 0.34s cubic-bezier(0.2, 0.9, 0.25, 1.35),
+          box-shadow 0.3s ease,
+          filter 0.15s ease;
+        -webkit-tap-highlight-color: transparent;
+      }
+
+      /* Breathing outer halo */
+      .map-card-actions .btn-race:not(:disabled)::before {
         content: '';
+        position: absolute;
+        inset: -6px -8px;
+        z-index: -2;
+        border-radius: 14px;
+        background: radial-gradient(ellipse at 50% 55%, color-mix(in srgb, var(--race-a) 60%, transparent), transparent 70%);
+        opacity: 0.5;
+        pointer-events: none;
+        animation: raceHaloBreath 2.8s ease-in-out infinite;
+        animation-delay: calc(var(--race-delay) * -1);
+      }
+
+      /* Shockwave ring (press only) */
+      .map-card-actions .btn-race:not(:disabled)::after {
+        content: '';
+        position: absolute;
+        inset: -1px;
+        border-radius: 10px;
+        border: 2px solid var(--race-b);
+        box-shadow: 0 0 16px var(--race-a), inset 0 0 10px var(--race-a);
+        opacity: 0;
+        pointer-events: none;
+      }
+
+      /* Energy rim: a conic streak spinning behind a 1.5px gap around the core */
+      .btn-race-frame {
         position: absolute;
         inset: 0;
         z-index: -1;
-        opacity: 0;
-        background: linear-gradient(100deg, var(--race-a), var(--race-b), var(--race-a));
-        background-size: 220% 100%;
-        transition: opacity 0.25s ease;
+        border-radius: 8px;
+        overflow: hidden;
+        background: color-mix(in srgb, var(--race-a) 70%, #0b1220);
+        pointer-events: none;
       }
 
-      /* Moving highlight (sheen sweep) layer */
-      .map-card-actions .btn-race::after {
-        content: '';
+      .btn-race-rim {
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        width: 150%;
+        aspect-ratio: 1;
+        background: conic-gradient(
+          from 0deg,
+          transparent 0deg 110deg,
+          color-mix(in srgb, var(--race-a) 80%, transparent) 150deg,
+          var(--race-b) 176deg,
+          transparent 182deg 290deg,
+          color-mix(in srgb, var(--race-a) 80%, transparent) 330deg,
+          var(--race-b) 356deg,
+          transparent 360deg
+        );
+        transform: translate(-50%, -50%) rotate(0deg);
+        animation: raceRimSpin 3.6s linear infinite;
+        animation-delay: calc(var(--race-delay) * -2);
+      }
+
+      .btn-race-core {
+        position: absolute;
+        inset: 1.5px;
+        z-index: -1;
+        border-radius: 7px;
+        overflow: hidden;
+        background:
+          radial-gradient(120% 130% at 50% 125%, color-mix(in srgb, var(--race-a) 70%, transparent), transparent 62%),
+          linear-gradient(180deg, color-mix(in srgb, var(--race-a) 58%, #0b1220) 0%, color-mix(in srgb, var(--race-deep) 90%, #060a12) 100%);
+        box-shadow: inset 0 1px 0 color-mix(in srgb, var(--race-b) 60%, transparent), inset 0 -2px 6px rgba(0, 0, 0, 0.35);
+        pointer-events: none;
+      }
+
+      /* Biome colour flood, wiped in from the left on hover */
+      .btn-race-fill {
+        position: absolute;
+        inset: 0;
+        background:
+          linear-gradient(180deg, rgba(255, 255, 255, 0.28), rgba(255, 255, 255, 0) 50%),
+          linear-gradient(100deg, var(--race-a), var(--race-b) 50%, var(--race-a));
+        background-size: 100% 100%, 220% 100%;
+        transform: scaleX(0);
+        transform-origin: left center;
+        transition: transform 0.4s cubic-bezier(0.7, 0, 0.2, 1);
+      }
+
+      /* Warp streaks */
+      .btn-race-lines {
         position: absolute;
         top: 0;
         bottom: 0;
         left: 0;
-        width: 38%;
-        z-index: -1;
+        width: 200%;
+        background:
+          repeating-linear-gradient(90deg, transparent 0 34px, rgba(7, 16, 28, 0.2) 34px 54px, transparent 54px 90px) 0 24% / 100% 1.5px no-repeat,
+          repeating-linear-gradient(90deg, transparent 0 58px, rgba(255, 255, 255, 0.55) 58px 72px, transparent 72px 128px) 0 52% / 100% 1px no-repeat,
+          repeating-linear-gradient(90deg, transparent 0 20px, rgba(7, 16, 28, 0.18) 20px 46px, transparent 46px 76px) 0 78% / 100% 1.5px no-repeat;
         opacity: 0;
-        background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.55), transparent);
-        transform: translateX(-130%) skewX(-22deg);
+        transition: opacity 0.25s ease;
       }
 
-      .map-card-actions .btn-race:hover:not(:disabled) {
+      /* Glint that ripples across the grid card by card */
+      .btn-race-sheen {
+        position: absolute;
+        top: -20%;
+        bottom: -20%;
+        left: 0;
+        width: 36%;
+        background: linear-gradient(100deg, transparent 15%, color-mix(in srgb, var(--race-b) 70%, transparent) 50%, transparent 85%);
+        transform: translateX(-130%) skewX(-20deg);
+        animation: raceSheenIdle 5.4s cubic-bezier(0.45, 0, 0.2, 1) infinite;
+        animation-delay: var(--race-delay);
+      }
+
+      .btn-race-flash {
+        position: absolute;
+        inset: 0;
+        background: radial-gradient(circle at 50% 50%, #fff, color-mix(in srgb, var(--race-b) 50%, transparent) 45%, transparent 75%);
+        opacity: 0;
+      }
+
+      .btn-race-label {
+        position: relative;
+        transition: transform 0.35s cubic-bezier(0.2, 0.9, 0.25, 1.35), letter-spacing 0.35s ease;
+      }
+
+      .btn-race-chevrons {
+        position: relative;
+        display: inline-flex;
+        align-items: center;
+        gap: 1px;
+        transition: transform 0.35s cubic-bezier(0.2, 0.9, 0.25, 1.35);
+      }
+
+      .btn-race-chevrons i {
+        display: block;
+        width: 6px;
+        height: 6px;
+        border-top: 2.5px solid currentColor;
+        border-right: 2.5px solid currentColor;
+        border-radius: 1px;
+        transform: rotate(45deg);
+        opacity: 0.35;
+        animation: raceChevronIdle 2.4s ease-in-out infinite;
+      }
+
+      .btn-race-chevrons i:nth-child(2) { animation-delay: 0.18s; }
+      .btn-race-chevrons i:nth-child(3) { animation-delay: 0.36s; }
+
+      /* ---- Hover / keyboard focus / gamepad focus: overdrive ---- */
+      .map-card-actions .btn-race:not(:disabled):hover,
+      .map-card-actions .btn-race:not(:disabled):focus-visible,
+      body.gamepad-nav-active .map-card-actions .btn-race.gp-focused {
+        filter: none;
         color: #07101c;
-        border-color: color-mix(in srgb, var(--race-a) 60%, #ffffff);
-        box-shadow: 0 6px 20px color-mix(in srgb, var(--race-a) 50%, transparent);
-        transform: translateY(-1px);
+        text-shadow: 0 1px 0 color-mix(in srgb, var(--race-b) 60%, transparent);
+        transform: translateY(-2px) scale(1.035);
+        box-shadow:
+          0 12px 26px -8px color-mix(in srgb, var(--race-a) 90%, transparent),
+          0 0 30px -4px color-mix(in srgb, var(--race-a) 75%, transparent);
       }
 
-      .map-card-actions .btn-race:hover:not(:disabled)::before {
+      .map-card-actions .btn-race:not(:disabled):focus-visible {
+        outline: 2px solid var(--race-b);
+        outline-offset: 3px;
+      }
+
+      .map-card-actions .btn-race:not(:disabled):hover::before,
+      .map-card-actions .btn-race:not(:disabled):focus-visible::before,
+      body.gamepad-nav-active .map-card-actions .btn-race.gp-focused::before {
+        animation: raceHaloFlare 0.9s ease-in-out infinite alternate;
+      }
+
+      .btn-race:not(:disabled):hover .btn-race-fill,
+      .btn-race:not(:disabled):focus-visible .btn-race-fill,
+      body.gamepad-nav-active .btn-race.gp-focused .btn-race-fill {
+        transform: scaleX(1);
+      }
+
+      .btn-race:not(:disabled):hover .btn-race-lines,
+      .btn-race:not(:disabled):focus-visible .btn-race-lines,
+      body.gamepad-nav-active .btn-race.gp-focused .btn-race-lines {
         opacity: 1;
+        animation: raceWarpLines 0.55s linear infinite;
       }
 
-      .map-card-actions .btn-race:active:not(:disabled) {
-        transform: translateY(1px);
+      .btn-race:not(:disabled):hover .btn-race-sheen,
+      .btn-race:not(:disabled):focus-visible .btn-race-sheen,
+      body.gamepad-nav-active .btn-race.gp-focused .btn-race-sheen {
+        background: linear-gradient(100deg, transparent 15%, rgba(255, 255, 255, 0.75) 50%, transparent 85%);
+        animation: raceSheenHover 0.75s cubic-bezier(0.3, 0, 0.2, 1) 0.15s 1 both;
       }
 
-      .btn-race-arrow {
-        font-size: 16px;
-        line-height: 1;
-        transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+      .btn-race:not(:disabled):hover .btn-race-label,
+      .btn-race:not(:disabled):focus-visible .btn-race-label,
+      body.gamepad-nav-active .btn-race.gp-focused .btn-race-label {
+        transform: translateX(-3px);
+        letter-spacing: 0.2em;
       }
 
-      .btn-race:hover:not(:disabled) .btn-race-arrow {
+      .btn-race:not(:disabled):hover .btn-race-chevrons,
+      .btn-race:not(:disabled):focus-visible .btn-race-chevrons,
+      body.gamepad-nav-active .btn-race.gp-focused .btn-race-chevrons {
         transform: translateX(4px);
       }
 
+      .btn-race:not(:disabled):hover .btn-race-chevrons i,
+      .btn-race:not(:disabled):focus-visible .btn-race-chevrons i,
+      body.gamepad-nav-active .btn-race.gp-focused .btn-race-chevrons i {
+        animation: raceChevronThrottle 0.6s ease-in infinite;
+      }
+
+      .btn-race:not(:disabled):hover .btn-race-chevrons i:nth-child(2),
+      .btn-race:not(:disabled):focus-visible .btn-race-chevrons i:nth-child(2),
+      body.gamepad-nav-active .btn-race.gp-focused .btn-race-chevrons i:nth-child(2) {
+        animation-delay: 0.1s;
+      }
+
+      .btn-race:not(:disabled):hover .btn-race-chevrons i:nth-child(3),
+      .btn-race:not(:disabled):focus-visible .btn-race-chevrons i:nth-child(3),
+      body.gamepad-nav-active .btn-race.gp-focused .btn-race-chevrons i:nth-child(3) {
+        animation-delay: 0.2s;
+      }
+
+      /* ---- Press: compress and launch ---- */
+      .map-card-actions .btn-race:not(:disabled):active {
+        transform: translateY(0) scale(0.965);
+        filter: brightness(1.12) saturate(1.15);
+        transition-duration: 0.08s;
+      }
+
+      .map-card-actions .btn-race.is-launching::after {
+        animation: raceShockwave 0.55s cubic-bezier(0.1, 0.7, 0.3, 1) 1 both;
+      }
+
+      .btn-race.is-launching .btn-race-flash {
+        animation: raceFlash 0.45s ease-out 1 both;
+      }
+
+      .btn-race.is-launching .btn-race-chevrons i {
+        animation: raceChevronBlast 0.45s cubic-bezier(0.5, 0, 0.75, 0) 1 both;
+      }
+
+      .btn-race.is-launching .btn-race-chevrons i:nth-child(2) { animation-delay: 0.04s; }
+      .btn-race.is-launching .btn-race-chevrons i:nth-child(3) { animation-delay: 0.08s; }
+
+      /* ---- Biome palettes and signature hover flourishes ---- */
+      .map-card.biome-volcanic .btn-race { --race-a: #f97316; --race-b: #fde047; --race-deep: #7c2d12; }
+      .map-card.biome-desert .btn-race { --race-a: #f59e0b; --race-b: #fde68a; --race-deep: #78350f; }
+      .map-card.biome-badlands .btn-race { --race-a: #84cc16; --race-b: #d9f99d; --race-deep: #365314; }
+      .map-card.biome-glacier .btn-race { --race-a: #38bdf8; --race-b: #e0f2fe; --race-deep: #0c4a6e; }
+      .map-card.biome-skyway .btn-race { --race-a: #60a5fa; --race-b: #dbeafe; --race-deep: #1e3a8a; }
+      .map-card.biome-desert_geode .btn-race { --race-a: #c084fc; --race-b: #f5d0fe; --race-deep: #581c87; }
+      .map-card.biome-starlight .btn-race { --race-a: #818cf8; --race-b: #c7d2fe; --race-deep: #312e81; }
+
+      /* Lava / sand / acid keep flowing across the flood */
+      .map-card.biome-volcanic .btn-race:not(:disabled):hover .btn-race-fill,
+      .map-card.biome-desert .btn-race:not(:disabled):hover .btn-race-fill,
+      .map-card.biome-badlands .btn-race:not(:disabled):hover .btn-race-fill {
+        animation: raceFlow 2.6s linear infinite;
+      }
+
+      /* Ice / sky / crystal / starlight keep glinting */
+      .map-card.biome-glacier .btn-race:not(:disabled):hover .btn-race-sheen,
+      .map-card.biome-skyway .btn-race:not(:disabled):hover .btn-race-sheen,
+      .map-card.biome-desert_geode .btn-race:not(:disabled):hover .btn-race-sheen,
+      .map-card.biome-starlight .btn-race:not(:disabled):hover .btn-race-sheen {
+        animation: raceSheenHover 1.3s cubic-bezier(0.3, 0, 0.2, 1) 0.15s infinite;
+      }
+
+      @keyframes raceRimSpin {
+        from { transform: translate(-50%, -50%) rotate(0deg); }
+        to { transform: translate(-50%, -50%) rotate(360deg); }
+      }
+
+      @keyframes raceHaloBreath {
+        0%, 100% { opacity: 0.35; transform: scale(0.97); }
+        50% { opacity: 0.8; transform: scale(1.03); }
+      }
+
+      @keyframes raceHaloFlare {
+        from { opacity: 0.85; transform: scale(1.02, 1.05); }
+        to { opacity: 1; transform: scale(1.08, 1.2); }
+      }
+
+      @keyframes raceSheenIdle {
+        0% { transform: translateX(-130%) skewX(-20deg); }
+        28%, 100% { transform: translateX(340%) skewX(-20deg); }
+      }
+
+      @keyframes raceSheenHover {
+        from { transform: translateX(-130%) skewX(-20deg); }
+        to { transform: translateX(340%) skewX(-20deg); }
+      }
+
+      @keyframes raceWarpLines {
+        from { transform: translateX(0); }
+        to { transform: translateX(-50%); }
+      }
+
       @keyframes raceFlow {
-        from { background-position: 0% 0; }
-        to { background-position: 220% 0; }
+        from { background-position: 0 0, 0% 0; }
+        to { background-position: 0 0, 220% 0; }
       }
 
-      @keyframes raceSheen {
-        from { transform: translateX(-130%) skewX(-22deg); }
-        to { transform: translateX(330%) skewX(-22deg); }
+      @keyframes raceChevronIdle {
+        0%, 60%, 100% { opacity: 0.35; }
+        20% { opacity: 1; }
       }
 
-      /* Flowing biomes: lava / sand / acid drift across the button */
-      .map-card.biome-volcanic .btn-race { --race-a: #f97316; --race-b: #fde047; }
-      .map-card.biome-desert .btn-race { --race-a: #f59e0b; --race-b: #fde68a; }
-      .map-card.biome-badlands .btn-race { --race-a: #84cc16; --race-b: #d9f99d; }
-      .map-card.biome-volcanic .btn-race:hover:not(:disabled)::before,
-      .map-card.biome-desert .btn-race:hover:not(:disabled)::before,
-      .map-card.biome-badlands .btn-race:hover:not(:disabled)::before {
-        animation: raceFlow 3.2s linear infinite;
+      @keyframes raceChevronThrottle {
+        0% { opacity: 0.25; transform: translateX(-3px) rotate(45deg); }
+        45% { opacity: 1; transform: translateX(1px) rotate(45deg); }
+        100% { opacity: 0.25; transform: translateX(4px) rotate(45deg); }
       }
 
-      /* Sheen biomes: ice / sky / crystal / starlight get a gliding highlight */
-      .map-card.biome-glacier .btn-race { --race-a: #38bdf8; --race-b: #e0f2fe; }
-      .map-card.biome-skyway .btn-race { --race-a: #60a5fa; --race-b: #dbeafe; }
-      .map-card.biome-desert_geode .btn-race { --race-a: #c084fc; --race-b: #f5d0fe; }
-      .map-card.biome-starlight .btn-race { --race-a: #818cf8; --race-b: #c7d2fe; }
-      .map-card.biome-glacier .btn-race:hover:not(:disabled)::after,
-      .map-card.biome-skyway .btn-race:hover:not(:disabled)::after,
-      .map-card.biome-desert_geode .btn-race:hover:not(:disabled)::after,
-      .map-card.biome-starlight .btn-race:hover:not(:disabled)::after {
-        opacity: 1;
-        animation: raceSheen 1.5s ease-in-out infinite;
+      @keyframes raceChevronBlast {
+        0% { opacity: 1; transform: translateX(0) rotate(45deg); }
+        100% { opacity: 0; transform: translateX(26px) rotate(45deg); }
+      }
+
+      @keyframes raceShockwave {
+        0% { opacity: 0.95; transform: scale(1, 1); }
+        100% { opacity: 0; transform: scale(1.1, 1.55); }
+      }
+
+      @keyframes raceFlash {
+        0% { opacity: 0.9; }
+        100% { opacity: 0; }
       }
 
       @media (prefers-reduced-motion: reduce) {
         .map-card-actions .btn-race,
+        .btn-race-fill,
+        .btn-race-label,
+        .btn-race-chevrons {
+          transition-duration: 0.01ms !important;
+        }
         .map-card-actions .btn-race::before,
         .map-card-actions .btn-race::after,
-        .btn-race-arrow {
+        .btn-race-rim,
+        .btn-race-sheen,
+        .btn-race-lines,
+        .btn-race-flash,
+        .btn-race-fill,
+        .btn-race-chevrons i {
           animation: none !important;
-          transition: none !important;
+        }
+        .btn-race-sheen {
+          opacity: 0;
+        }
+        .btn-race-chevrons i {
+          opacity: 0.9;
+        }
+        .map-card-actions .btn-race:not(:disabled):hover,
+        .map-card-actions .btn-race:not(:disabled):focus-visible {
+          transform: none;
         }
       }
 
@@ -4115,6 +4728,40 @@
         }
         .diff-tab-btn {
           padding: 6px 8px;
+        }
+        .setup-step-head {
+          margin-bottom: 5px;
+          gap: 7px;
+        }
+        .setup-step-num {
+          width: 18px;
+          height: 18px;
+          font-size: 10.5px;
+        }
+        .setup-step-title {
+          font-size: 11px;
+        }
+        .setup-step-hint {
+          font-size: 10.5px;
+        }
+        .setup-pod-block,
+        .setup-difficulty-block {
+          padding: 7px 8px;
+        }
+        .mod-card h3 {
+          font-size: 12.5px;
+        }
+        .mod-card-equipped {
+          top: 5px;
+          right: 6px;
+          font-size: 8px;
+          padding: 1px 5px;
+        }
+        .mod-card.selected .mod-card-tag {
+          padding-right: 58px;
+        }
+        .diff-tab-label {
+          font-size: 13px;
         }
         .diff-tab-label {
           font-size: 12px;
@@ -5705,7 +6352,7 @@
             </div>
 
             <div class="setup-pod-block">
-              <div class="setup-bar-label">Pod Loadout</div>
+              <div class="setup-step-head"><span class="setup-step-num">1</span><span class="setup-step-title">Choose your pod</span><span class="setup-step-hint">each pod races differently</span></div>
               <div class="mod-grid" id="mod-grid" role="tablist" aria-label="Pod loadout"></div>
               <div class="pod-spec-sheet" id="pod-spec-sheet"></div>
             </div>
@@ -5713,7 +6360,7 @@
             <hr class="setup-section-divider" aria-hidden="true" />
 
             <div class="setup-difficulty-block">
-              <div class="setup-bar-label">Difficulty</div>
+              <div class="setup-step-head"><span class="setup-step-num">2</span><span class="setup-step-title">Pick difficulty</span><span class="setup-step-hint">filters the tracks below</span></div>
               <div class="diff-tabs-bar" id="difficulty-tabs" role="tablist" aria-label="Track difficulty"></div>
               <div class="diff-tier-summary" id="diff-tier-summary"></div>
             </div>
@@ -5721,7 +6368,7 @@
             <hr class="setup-section-divider" aria-hidden="true" />
 
             <div class="setup-maps-block">
-              <div class="setup-bar-label">Map Select</div>
+              <div class="setup-step-head"><span class="setup-step-num">3</span><span class="setup-step-title">Select a track</span><span class="setup-step-hint">then hit Race</span></div>
               <div id="map-grid"></div>
             </div>
           </div>

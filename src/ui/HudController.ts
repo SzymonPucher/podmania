@@ -1015,6 +1015,7 @@ export class HudController {
           <span class="mod-card-dot" aria-hidden="true"></span>
           <span class="mod-card-tag">${mod.tag}</span>
         </div>
+        ${isSelected ? '<span class="mod-card-equipped" aria-hidden="true">✓ Equipped</span>' : ''}
         <h3>${mod.name}</h3>
       `;
 
@@ -1239,7 +1240,14 @@ export class HudController {
       if (!map.playable) {
         statusHtml = `<button class="btn btn-secondary btn-race" disabled>Coming Soon</button>`;
       } else {
-        statusHtml = `<button class="btn btn-primary btn-race" data-map-id="${map.id}"><span class="btn-race-label">Race</span><span class="btn-race-arrow" aria-hidden="true">»</span></button>`;
+        // Stagger the idle glint so it ripples across the grid card by card.
+        const raceDelay = ((idx % 12) * 0.3).toFixed(2);
+        statusHtml = `<button class="btn btn-primary btn-race" data-map-id="${map.id}" style="--race-delay: ${raceDelay}s">
+              <span class="btn-race-frame" aria-hidden="true"><span class="btn-race-rim"></span></span>
+              <span class="btn-race-core" aria-hidden="true"><span class="btn-race-fill"></span><span class="btn-race-lines"></span><span class="btn-race-sheen"></span><span class="btn-race-flash"></span></span>
+              <span class="btn-race-label">Race</span>
+              <span class="btn-race-chevrons" aria-hidden="true"><i></i><i></i><i></i></span>
+            </button>`;
       }
 
       card.innerHTML = `
@@ -1270,6 +1278,15 @@ export class HudController {
 
       const playBtn = card.querySelector<HTMLButtonElement>('button[data-map-id]');
       if (playBtn) {
+        // One-shot launch burst (purely visual; the race still starts on click).
+        playBtn.addEventListener('pointerdown', () => {
+          playBtn.classList.remove('is-launching');
+          void playBtn.offsetWidth;
+          playBtn.classList.add('is-launching');
+        });
+        playBtn.addEventListener('animationend', (e) => {
+          if (e.animationName === 'raceShockwave') playBtn.classList.remove('is-launching');
+        });
         playBtn.addEventListener('click', () => this.actions.onSelectMap(map.id));
       }
       const lbBtn = card.querySelector<HTMLButtonElement>('button[data-lb-map-id]');
