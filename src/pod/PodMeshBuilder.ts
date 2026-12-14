@@ -48,6 +48,10 @@ interface EngineVisualRefs {
   }>;
   exhaustCore: THREE.Mesh;
   exhaustOuter: THREE.Mesh;
+  exhaustCoreMat: THREE.ShaderMaterial;
+  exhaustOuterMat: THREE.ShaderMaterial;
+  afterburnerMat: THREE.MeshStandardMaterial;
+  louverMat: THREE.MeshStandardMaterial;
   reversePuff: THREE.Mesh;
   emitterWorldDummy: THREE.Object3D;
   pylonDummy: THREE.Object3D;
@@ -81,7 +85,7 @@ interface DetailedCableAssembly {
   flutterPhase: number;
 }
 
-const PLASMA_SEGMENTS = 14;
+const PLASMA_SEGMENTS = 16;
 const MAIN_CABLE_RINGS = 28;
 const MAIN_CABLE_SIDES = 10;
 const MAIN_CABLE_RADIUS = 0.044;
@@ -113,11 +117,15 @@ export class PodMeshBuilder {
   private conduitEnergyMat!: THREE.MeshStandardMaterial;
   private couplerGlowMat!: THREE.MeshStandardMaterial;
 
-  private readonly plasmaLines: Array<{
-    line: THREE.Line;
-    positions: Float32Array;
-    jitterScale: number;
-  }> = [];
+  private readonly plasmaGroup = new THREE.Group();
+  private readonly plasmaCoreBuf: CableBuffer;
+  private readonly plasmaHaloBuf: CableBuffer;
+  private readonly plasmaArc2Buf: CableBuffer;
+  private readonly plasmaCoreMat: THREE.ShaderMaterial;
+  private readonly plasmaHaloMat: THREE.ShaderMaterial;
+  private readonly plasmaArc2Mat: THREE.ShaderMaterial;
+  private readonly plasmaPtsPrimary: THREE.Vector3[] = [];
+  private readonly plasmaPtsSecondary: THREE.Vector3[] = [];
 
   private readonly leftCable: DetailedCableAssembly;
   private readonly rightCable: DetailedCableAssembly;
@@ -142,13 +150,19 @@ export class PodMeshBuilder {
 
   private flapFlareLeft = 0;
   private flapFlareRight = 0;
-  private readonly normalOuterColor = new THREE.Color(0xff7711);
+  private readonly normalOuterColor = new THREE.Color(0xff7714);
+  private readonly normalInnerColor = new THREE.Color(0xdcf4ff);
   private readonly boostOuterColor = new THREE.Color(0x38bdf8);
+  private readonly boostInnerColor = new THREE.Color(0xe6f9ff);
   private readonly nitroOuterColor = new THREE.Color(0xf43f5e);
+  private readonly nitroInnerColor = new THREE.Color(0xffe4b5);
   private readonly overloadOuterColor = new THREE.Color(0xef4444);
   private readonly malfunctionOuterColor = new THREE.Color(0xd9480f);
   private readonly heatColor = new THREE.Color(0xff2a14);
   private readonly heatEmissiveColor = new THREE.Color(0xff1e00);
+  private readonly louverCoolColor = new THREE.Color(0x1f242c);
+  private readonly louverHotEmissive = new THREE.Color(0xff4d0a);
+  private readonly louverOverheatEmissive = new THREE.Color(0xffcc44);
 
   constructor() {
     this.podRoot.rotation.order = 'YXZ';
@@ -171,28 +185,27 @@ export class PodMeshBuilder {
 
     this.podRoot.add(this.enginesGroup, this.cockpitGroup);
 
-    // Pre-allocate 3 crackling plasma binder strands
-    const plasmaColors = [0xe040fb, 0xd946ef, 0xffb2ff];
-    for (let i = 0; i < 3; i++) {
-      const positions = new Float32Array((PLASMA_SEGMENTS + 1) * 3);
-      const geo = new THREE.BufferGeometry();
-      geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-      const mat = new THREE.LineBasicMaterial({
-        color: plasmaColors[i],
-        blending: THREE.AdditiveBlending,
-        transparent: true,
-        opacity: i === 2 ? 0.95 : 0.72,
-        depthWrite: false,
-      });
-      const line = new THREE.Line(geo, mat);
-      line.frustumCulled = false;
-      this.podRoot.add(line);
-      this.plasmaLines.push({
-        line,
-        positions,
-        jitterScale: i === 2 ? 0.08 : 0.14,
-      });
+    // Pre-allocate volumetric multi-strand plasma binder (core + Fresnel halo + crackling filament)
+    for (let i = 0; i <= PLASMA_SEGMENTS; i++) {
+      this.plasmaPtsPrimary.push(new THREE.Vector3());
+      this.plasmaPtsSecondary.push(new THREE.Vector3());
     }
+    this.plasmaCoreMat = this.createPlasmaShaderMaterial(0xffd6ff, 0xe040fb, 0.98, 1.45);
+    this.plasmaHaloMat = this.createPlasmaShaderMaterial(0xffb8ff, 0xd946ef, 0.48, 1.25);
+    this.plasmaArc2Mat = this.createPlasmaShaderMaterial(0xffffff, 0xf062ff, 0.85, 1.55);
+
+    this.plasmaCoreBuf = this.createCableBuffer(this.plasmaCoreMat, PLASMA_SEGMENTS, 7, 1, 1);
+    this.plasmaHaloBuf = this.createCableBuffer(this.plasmaHaloMat, PLASMA_SEGMENTS, 8, 1, 1);
+    this.plasmaArc2Buf = this.createCableBuffer(this.plasmaArc2Mat, PLASMA_SEGMENTS, 5, 1, 1);
+    this.plasmaCoreBuf.mesh.castShadow = false;
+    this.plasmaHaloBuf.mesh.castShadow = false;
+    this.plasmaArc2Buf.mesh.castShadow = false;
+    this.plasmaGroup.add(
+      this.plasmaHaloBuf.mesh,
+      this.plasmaCoreBuf.mesh,
+      this.plasmaArc2Buf.mesh
+    );
+    this.podRoot.add(this.plasmaGroup);
 
     // Pre-allocate twin detailed multi-strand control tether cable assemblies
     this.leftCable = this.createDetailedCableAssembly(-1, mats);
@@ -438,32 +451,23 @@ export class PodMeshBuilder {
     this.podRoot.updateMatrixWorld(true);
     const invRoot = this.tmpInvRoot.copy(this.podRoot.matrixWorld).invert();
 
-    // Update Plasma Binder Arc (unstable crackle & brief flickers when hull damaged)
+    // Update Volumetric Multi-Strand Plasma Binder Arc (unstable crackle & brief flickers when hull damaged)
     this.leftEngine.emitterWorldDummy.getWorldPosition(this.tmpA).applyMatrix4(invRoot);
     this.rightEngine.emitterWorldDummy.getWorldPosition(this.tmpB).applyMatrix4(invRoot);
     const plasmaJitterMult = 1 + malfSeverity * 1.35 + (malfCoughL || malfCoughR ? malfSeverity * 0.85 : 0);
-    for (let l = 0; l < this.plasmaLines.length; l++) {
-      const arc = this.plasmaLines[l];
-      const pos = arc.positions;
-      const baseOpacity = l === 2 ? 0.95 : 0.72;
-      const lineMat = arc.line.material as THREE.LineBasicMaterial;
-      lineMat.opacity =
-        malfTier > 0 && Math.random() < malfSeverity * 0.12
-          ? baseOpacity * (0.2 + Math.random() * 0.45)
-          : baseOpacity;
-      const jitter = arc.jitterScale * plasmaJitterMult;
-      for (let i = 0; i <= PLASMA_SEGMENTS; i++) {
-        const u = i / PLASMA_SEGMENTS;
-        const env = Math.sin(u * Math.PI);
-        const jx = (Math.random() - 0.5) * jitter * env;
-        const jy = (Math.random() - 0.5) * jitter * env;
-        const jz = (Math.random() - 0.5) * jitter * env;
-        pos[i * 3] = THREE.MathUtils.lerp(this.tmpA.x, this.tmpB.x, u) + jx;
-        pos[i * 3 + 1] = THREE.MathUtils.lerp(this.tmpA.y, this.tmpB.y, u) + jy;
-        pos[i * 3 + 2] = THREE.MathUtils.lerp(this.tmpA.z, this.tmpB.z, u) + jz;
-      }
-      arc.line.geometry.attributes.position.needsUpdate = true;
-    }
+    const plasmaFlicker =
+      malfTier > 0 && Math.random() < malfSeverity * 0.12
+        ? 0.25 + Math.random() * 0.45
+        : 1.0;
+    this.updateVolumetricPlasma(
+      this.tmpA,
+      this.tmpB,
+      elapsedTime,
+      0.068 * plasmaJitterMult,
+      0.095 * plasmaJitterMult,
+      plasmaFlicker,
+      0
+    );
 
     // Update Twin Detailed Multi-Strand Control Tether Cables
     this.leftEngine.pylonDummy.getWorldPosition(this.tmpA).applyMatrix4(invRoot);
@@ -514,13 +518,23 @@ export class PodMeshBuilder {
     const overheatPulse = overheated ? 0.85 + 0.15 * Math.sin(elapsedTime * 16) : 1.0;
     for (let i = 0; i < eng.heatMaterials.length; i++) {
       const entry = eng.heatMaterials[i];
-      entry.mat.color.copy(entry.baseColor).lerp(this.heatColor, redness * 0.72);
+      entry.mat.color.copy(entry.baseColor).lerp(this.heatColor, redness * 0.65);
       entry.mat.emissive
         .copy(entry.baseEmissive)
-        .lerp(this.heatEmissiveColor, redness * (overheated ? overheatPulse : 0.85));
+        .lerp(this.heatEmissiveColor, redness * (overheated ? overheatPulse : 0.82));
       entry.mat.emissiveIntensity =
-        1.0 + redness * (overheated ? 2.4 * overheatPulse : 1.4);
+        1.0 + redness * (overheated ? 2.2 * overheatPulse : 1.35);
     }
+
+    // Reactive dual-flank slatted heat-sink louvers (dark gunmetal -> molten orange-gold glow)
+    const louverHeat = THREE.MathUtils.smoothstep(heatFrac, 0.08, 1.0);
+    const louverPulse = 0.92 + 0.08 * Math.sin(elapsedTime * 15 + phaseOffset);
+    eng.louverMat.emissive
+      .copy(this.louverCoolColor)
+      .lerp(this.louverHotEmissive, Math.min(1, louverHeat * 1.15))
+      .lerp(this.louverOverheatEmissive, Math.max(0, (heatFrac - 0.65) / 0.35));
+    eng.louverMat.emissiveIntensity =
+      louverHeat * (overheated ? 3.2 * overheatPulse : 2.15) * louverPulse;
 
     // Spin 28-blade intake fan (slightly sluggish & stuttering visually when damaged)
     const fanMalfScale =
@@ -533,13 +547,13 @@ export class PodMeshBuilder {
       (4.0 + Math.abs(power) * 32.0 + landingBoost * 24.0 + (nitroActive ? 22.0 : 0)) *
       fanMalfScale;
 
-    // Flare forward yellow airbrake flaps on reverse (-30%)
+    // Flare forward framed airbrake scoops on reverse (-30%)
     const flareRad = flare * THREE.MathUtils.degToRad(26);
     for (const f of eng.flaps) {
       f.pivot.setRotationFromAxisAngle(f.axis, f.sign * flareRad);
     }
 
-    // Rear exhaust jet plumes (supercharged during landing boost or nitro, sputtering on overload or hull malfunction)
+    // Rear volumetric exhaust jet plumes + inner afterburner flame-holder ring
     const posP = Math.max(0, power);
     const effPlume = Math.max(posP, landingBoost * 0.85, nitroActive ? 1.15 : 0);
     if (effPlume > 0.02) {
@@ -552,6 +566,7 @@ export class PodMeshBuilder {
       if (malfDropout) {
         eng.exhaustCore.visible = false;
         eng.exhaustOuter.visible = false;
+        eng.afterburnerMat.emissiveIntensity = 0.25;
       } else {
         eng.exhaustCore.visible = true;
         eng.exhaustOuter.visible = true;
@@ -563,39 +578,54 @@ export class PodMeshBuilder {
                 : 1 - malfunctionSeverity * 0.22 * (0.5 + 0.5 * Math.sin(elapsedTime * 27 + phaseOffset)) * Math.random())
             : 1.0;
         const sputter = (airborneOverload ? 0.65 + Math.random() * 0.7 : 1.0) * malfSputter;
-        const flicker = (0.9 + Math.sin(elapsedTime * 45 * Math.PI * 2) * 0.12) * sputter;
-        const boostScale = 1 + landingBoost * 0.75 + (nitroActive ? 0.45 : 0);
-        const lenScale = (0.35 + effPlume * 1.45) * flicker * boostScale;
+        const flicker = (0.92 + Math.sin(elapsedTime * 45 * Math.PI * 2) * 0.10) * sputter;
+        const boostScale = 1 + landingBoost * 0.72 + (nitroActive ? 0.45 : 0);
+        const lenScale = (0.38 + effPlume * 1.35) * flicker * boostScale;
         const radScale =
-          (0.65 + Math.min(1.4, effPlume) * 0.45) *
-          (1 + landingBoost * 0.3 + (nitroActive ? 0.22 : 0)) *
+          (0.72 + Math.min(1.4, effPlume) * 0.38) *
+          (1 + landingBoost * 0.26 + (nitroActive ? 0.20 : 0)) *
           (malfunctionCough ? 0.82 : 1.0);
-        eng.exhaustCore.scale.set(radScale, lenScale * 0.85, radScale);
-        eng.exhaustOuter.scale.set(radScale * 1.15, lenScale, radScale * 1.15);
+        eng.exhaustCore.scale.set(radScale, radScale, lenScale * 0.85);
+        eng.exhaustOuter.scale.set(radScale * 1.12, radScale * 1.12, lenScale);
 
-        const outerMat = eng.exhaustOuter.material as THREE.MeshBasicMaterial;
+        const outerColor = eng.exhaustOuterMat.uniforms.uColorOuter.value as THREE.Color;
+        const innerColor = eng.exhaustOuterMat.uniforms.uColorInner.value as THREE.Color;
         if (airborneOverload) {
-          outerMat.color.copy(this.overloadOuterColor);
+          outerColor.copy(this.overloadOuterColor);
+          innerColor.copy(this.nitroInnerColor);
         } else if (nitroActive) {
-          outerMat.color.copy(this.nitroOuterColor);
+          outerColor.copy(this.nitroOuterColor);
+          innerColor.copy(this.nitroInnerColor);
         } else if (landingBoost > 0.02) {
-          outerMat.color
-            .copy(this.normalOuterColor)
-            .lerp(this.boostOuterColor, Math.min(1, landingBoost * 1.2));
+          const lb = Math.min(1, landingBoost * 1.2);
+          outerColor.copy(this.normalOuterColor).lerp(this.boostOuterColor, lb);
+          innerColor.copy(this.normalInnerColor).lerp(this.boostInnerColor, lb);
         } else if (malfunctionSeverity > 0) {
-          outerMat.color
+          outerColor
             .copy(this.normalOuterColor)
             .lerp(
               this.malfunctionOuterColor,
               malfunctionCough ? 0.65 : malfunctionSeverity * 0.32
             );
+          innerColor.copy(this.normalInnerColor);
         } else {
-          outerMat.color.copy(this.normalOuterColor);
+          outerColor.copy(this.normalOuterColor);
+          innerColor.copy(this.normalInnerColor);
         }
+
+        (eng.exhaustCoreMat.uniforms.uColorOuter.value as THREE.Color).copy(innerColor);
+        (eng.exhaustCoreMat.uniforms.uColorInner.value as THREE.Color).copy(innerColor);
+        eng.exhaustOuterMat.uniforms.uTime.value = elapsedTime + phaseOffset;
+        eng.exhaustCoreMat.uniforms.uTime.value = elapsedTime + phaseOffset;
+
+        eng.afterburnerMat.emissive.copy(outerColor).lerp(innerColor, 0.35);
+        eng.afterburnerMat.emissiveIntensity = (0.75 + effPlume * 1.45) * flicker;
       }
     } else {
       eng.exhaustCore.visible = false;
       eng.exhaustOuter.visible = false;
+      eng.afterburnerMat.emissive.copy(this.normalOuterColor);
+      eng.afterburnerMat.emissiveIntensity = 0.22 + heatFrac * 0.6;
     }
 
     // Forward reverse-thrust puff
@@ -789,9 +819,264 @@ export class PodMeshBuilder {
     return { cableColorTex, cableBumpTex };
   }
 
+  private createEngineTitaniumTextures(): {
+    titaniumColorTex: THREE.CanvasTexture;
+    titaniumRoughTex: THREE.CanvasTexture;
+  } {
+    const size = 512;
+    const cCanvas = document.createElement('canvas');
+    cCanvas.width = size;
+    cCanvas.height = size;
+    const cctx = cCanvas.getContext('2d')!;
+
+    const rCanvas = document.createElement('canvas');
+    rCanvas.width = size;
+    rCanvas.height = size;
+    const rctx = rCanvas.getContext('2d')!;
+
+    let seed = 9187;
+    const rand = () => {
+      seed = (seed * 16807) % 2147483647;
+      return (seed - 1) / 2147483646;
+    };
+
+    // Base brushed aerospace titanium with heat-blued & scorched aft gradient (top->bottom V)
+    const baseGrad = cctx.createLinearGradient(0, 0, 0, size);
+    baseGrad.addColorStop(0.0, '#c0cad6');
+    baseGrad.addColorStop(0.62, '#aeb8c6');
+    baseGrad.addColorStop(0.78, '#8d87a4'); // iridescent violet-blue heat tint
+    baseGrad.addColorStop(0.90, '#625b78');
+    baseGrad.addColorStop(1.0, '#302c36');  // exhaust scorch
+    cctx.fillStyle = baseGrad;
+    cctx.fillRect(0, 0, size, size);
+
+    const roughGrad = rctx.createLinearGradient(0, 0, 0, size);
+    roughGrad.addColorStop(0.0, '#444444');
+    roughGrad.addColorStop(0.72, '#505050');
+    roughGrad.addColorStop(1.0, '#787878');
+    rctx.fillStyle = roughGrad;
+    rctx.fillRect(0, 0, size, size);
+
+    // Fine circumferential brushed-metal machining streaks
+    for (let i = 0; i < 420; i++) {
+      const y = rand() * size;
+      const x = rand() * size;
+      const w = 40 + rand() * 160;
+      const bright = rand() > 0.45;
+      cctx.fillStyle = bright ? 'rgba(240, 246, 255, 0.08)' : 'rgba(28, 34, 44, 0.09)';
+      cctx.fillRect(x, y, w, 1 + rand() * 1.5);
+    }
+
+    // Recessed circumferential panel seams & rivet lines
+    for (const yFrac of [0.18, 0.36, 0.56, 0.74, 0.88]) {
+      const y = Math.round(yFrac * size);
+      cctx.fillStyle = 'rgba(18, 22, 28, 0.55)';
+      cctx.fillRect(0, y, size, 2);
+      cctx.fillStyle = 'rgba(235, 242, 250, 0.20)';
+      cctx.fillRect(0, y + 2, size, 1);
+      rctx.fillStyle = 'rgba(195, 195, 195, 0.65)';
+      rctx.fillRect(0, y, size, 3);
+      for (let x = 12; x < size; x += 24) {
+        cctx.fillStyle = 'rgba(22, 26, 34, 0.5)';
+        cctx.fillRect(x, y - 5, 2, 2);
+      }
+    }
+
+    // Subtle desert dust specks near seams
+    for (let i = 0; i < 180; i++) {
+      const x = rand() * size;
+      const y = rand() * size * 0.82;
+      const r = 3 + rand() * 12;
+      cctx.fillStyle = `rgba(186, 146, 102, ${(0.04 + rand() * 0.08).toFixed(2)})`;
+      cctx.beginPath();
+      cctx.ellipse(x, y, r, r * 0.5, 0, 0, Math.PI * 2);
+      cctx.fill();
+      rctx.fillStyle = 'rgba(215, 215, 215, 0.25)';
+      rctx.beginPath();
+      rctx.ellipse(x, y, r, r * 0.5, 0, 0, Math.PI * 2);
+      rctx.fill();
+    }
+
+    const titaniumColorTex = new THREE.CanvasTexture(cCanvas);
+    titaniumColorTex.wrapS = THREE.RepeatWrapping;
+    titaniumColorTex.wrapT = THREE.ClampToEdgeWrapping;
+    titaniumColorTex.colorSpace = THREE.SRGBColorSpace;
+
+    const titaniumRoughTex = new THREE.CanvasTexture(rCanvas);
+    titaniumRoughTex.wrapS = THREE.RepeatWrapping;
+    titaniumRoughTex.wrapT = THREE.ClampToEdgeWrapping;
+
+    return { titaniumColorTex, titaniumRoughTex };
+  }
+
+  private createHeatLouverTextures(): {
+    louverColorTex: THREE.CanvasTexture;
+    louverEmissiveTex: THREE.CanvasTexture;
+  } {
+    const size = 256;
+    const cCanvas = document.createElement('canvas');
+    cCanvas.width = size;
+    cCanvas.height = size;
+    const cctx = cCanvas.getContext('2d')!;
+
+    const eCanvas = document.createElement('canvas');
+    eCanvas.width = size;
+    eCanvas.height = size;
+    const ectx = eCanvas.getContext('2d')!;
+
+    // Dark forged gunmetal slat base
+    cctx.fillStyle = '#252a33';
+    cctx.fillRect(0, 0, size, size);
+    ectx.fillStyle = '#000000';
+    ectx.fillRect(0, 0, size, size);
+
+    // 10 crisp slatted heat-sink radiator vents along the length
+    const slots = 10;
+    const step = size / slots;
+    for (let i = 0; i < slots; i++) {
+      const y = Math.round(i * step);
+      // Recessed vent slot (dark in albedo, bright in emissive map so ONLY slots glow hot!)
+      cctx.fillStyle = '#0d1015';
+      cctx.fillRect(10, y + 3, size - 20, Math.round(step * 0.44));
+
+      const glowGrad = ectx.createLinearGradient(0, y + 3, 0, y + 3 + step * 0.44);
+      glowGrad.addColorStop(0.0, '#666666');
+      glowGrad.addColorStop(0.5, '#ffffff');
+      glowGrad.addColorStop(1.0, '#555555');
+      ectx.fillStyle = glowGrad;
+      ectx.fillRect(14, y + 4, size - 28, Math.round(step * 0.40));
+
+      // Raised metallic louver lip highlight
+      cctx.fillStyle = '#475061';
+      cctx.fillRect(8, y + Math.round(step * 0.50), size - 16, 3);
+    }
+
+    const louverColorTex = new THREE.CanvasTexture(cCanvas);
+    louverColorTex.wrapS = THREE.ClampToEdgeWrapping;
+    louverColorTex.wrapT = THREE.RepeatWrapping;
+    louverColorTex.colorSpace = THREE.SRGBColorSpace;
+
+    const louverEmissiveTex = new THREE.CanvasTexture(eCanvas);
+    louverEmissiveTex.wrapS = THREE.ClampToEdgeWrapping;
+    louverEmissiveTex.wrapT = THREE.RepeatWrapping;
+
+    return { louverColorTex, louverEmissiveTex };
+  }
+
+  private createExhaustPlumeMaterial(
+    innerHex: number,
+    outerHex: number,
+    opacity: number
+  ): THREE.ShaderMaterial {
+    return new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      uniforms: {
+        uColorInner: { value: new THREE.Color(innerHex) },
+        uColorOuter: { value: new THREE.Color(outerHex) },
+        uOpacity: { value: opacity },
+        uTime: { value: 0 },
+      },
+      vertexShader: `
+        varying vec2 vUv;
+        varying vec3 vWorldPos;
+        varying vec3 vWorldNormal;
+        void main() {
+          vUv = uv;
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          vWorldPos = wp.xyz;
+          vWorldNormal = normalize(mat3(modelMatrix) * normal);
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 uColorInner;
+        uniform vec3 uColorOuter;
+        uniform float uOpacity;
+        uniform float uTime;
+        varying vec2 vUv;
+        varying vec3 vWorldPos;
+        varying vec3 vWorldNormal;
+        void main() {
+          vec3 N = normalize(vWorldNormal) * (gl_FrontFacing ? 1.0 : -1.0);
+          vec3 V = normalize(cameraPosition - vWorldPos);
+          float ndv = clamp(abs(dot(N, V)), 0.0, 1.0);
+          float axial = clamp(vUv.y, 0.0, 1.0);
+          float fres = pow(ndv, 1.45);
+          float tipFade = pow(max(0.0, 1.0 - axial), 1.35) * smoothstep(0.0, 0.08, axial);
+          float turb = 0.84 + 0.16 * sin(axial * 28.0 - uTime * 38.0 + sin(vUv.x * 18.85) * 2.0);
+          float diamonds = pow(max(0.0, sin(axial * 23.0 - uTime * 17.0)), 6.0) * (1.0 - axial) * 1.05;
+          vec3 col = mix(uColorOuter, uColorInner, clamp(fres * 0.82 + diamonds, 0.0, 1.0));
+          float alpha = fres * tipFade * turb * uOpacity + diamonds * fres * uOpacity * 0.65;
+          if (alpha <= 0.004) discard;
+          gl_FragColor = vec4(col * (1.28 + diamonds * 0.9), clamp(alpha, 0.0, 1.0));
+        }
+      `,
+    });
+  }
+
+  private createPlasmaShaderMaterial(
+    innerHex: number,
+    outerHex: number,
+    opacity: number,
+    intensity: number
+  ): THREE.ShaderMaterial {
+    return new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      uniforms: {
+        uColorInner: { value: new THREE.Color(innerHex) },
+        uColorOuter: { value: new THREE.Color(outerHex) },
+        uOpacity: { value: opacity },
+        uIntensity: { value: intensity },
+        uTime: { value: 0 },
+      },
+      vertexShader: `
+        varying vec2 vUv;
+        varying vec3 vWorldPos;
+        varying vec3 vWorldNormal;
+        void main() {
+          vUv = uv;
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          vWorldPos = wp.xyz;
+          vWorldNormal = normalize(mat3(modelMatrix) * normal);
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 uColorInner;
+        uniform vec3 uColorOuter;
+        uniform float uOpacity;
+        uniform float uIntensity;
+        uniform float uTime;
+        varying vec2 vUv;
+        varying vec3 vWorldPos;
+        varying vec3 vWorldNormal;
+        void main() {
+          vec3 N = normalize(vWorldNormal) * (gl_FrontFacing ? 1.0 : -1.0);
+          vec3 V = normalize(cameraPosition - vWorldPos);
+          float ndv = clamp(abs(dot(N, V)), 0.0, 1.0);
+          float span = sin(clamp(vUv.y, 0.0, 1.0) * 3.14159);
+          float core = pow(ndv, 1.25);
+          float pulse = 0.78 + 0.22 * sin(vUv.y * 34.0 - uTime * 28.0) * cos(vUv.x * 12.56 + uTime * 19.0);
+          vec3 col = mix(uColorOuter, uColorInner, pow(ndv, 2.0));
+          float alpha = core * (0.35 + 0.65 * span) * pulse * uOpacity;
+          if (alpha <= 0.004) discard;
+          gl_FragColor = vec4(col * uIntensity, clamp(alpha, 0.0, 1.0));
+        }
+      `,
+    });
+  }
+
   private createMaterials() {
     const { dustColorTex, dustRoughnessTex } = this.createCabinDustTextures();
     const { cableColorTex, cableBumpTex } = this.createCableTextures();
+    const { titaniumColorTex, titaniumRoughTex } = this.createEngineTitaniumTextures();
+    const { louverColorTex, louverEmissiveTex } = this.createHeatLouverTextures();
     this.conduitEnergyMat = new THREE.MeshStandardMaterial({
       color: 0xc87a34,
       emissive: 0x451a03,
@@ -810,29 +1095,56 @@ export class PodMeshBuilder {
     });
     return {
       steel: new THREE.MeshStandardMaterial({
-        color: 0x9aa4b0,
+        color: 0xb6c0cc,
+        map: titaniumColorTex,
+        roughnessMap: titaniumRoughTex,
         metalness: 0.88,
-        roughness: 0.28,
+        roughness: 0.34,
+      }),
+      engineDarkSlate: new THREE.MeshStandardMaterial({
+        color: 0x3a495c,
+        roughnessMap: dustRoughnessTex,
+        metalness: 0.72,
+        roughness: 0.54,
+      }),
+      louverBase: new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        map: louverColorTex,
+        emissive: 0x1f242c,
+        emissiveMap: louverEmissiveTex,
+        emissiveIntensity: 0,
+        metalness: 0.80,
+        roughness: 0.40,
+      }),
+      copperCoil: new THREE.MeshStandardMaterial({
+        color: 0xcc7730,
+        emissive: 0x5c2400,
+        emissiveIntensity: 0.28,
+        metalness: 0.88,
+        roughness: 0.24,
       }),
       gunmetal: new THREE.MeshStandardMaterial({
-        color: 0x2b3038,
-        metalness: 0.82,
-        roughness: 0.42,
+        color: 0x262c35,
+        metalness: 0.84,
+        roughness: 0.38,
       }),
       yellow: new THREE.MeshStandardMaterial({
-        color: 0xe59a18,
-        metalness: 0.45,
-        roughness: 0.32,
+        color: 0xea580c,
+        roughnessMap: dustRoughnessTex,
+        metalness: 0.42,
+        roughness: 0.46,
       }),
       blue: new THREE.MeshStandardMaterial({
-        color: 0x24529a,
-        metalness: 0.65,
-        roughness: 0.3,
+        color: 0x284e88,
+        roughnessMap: dustRoughnessTex,
+        metalness: 0.64,
+        roughness: 0.38,
       }),
       maroon: new THREE.MeshStandardMaterial({
-        color: 0x7a302a,
-        metalness: 0.5,
-        roughness: 0.45,
+        color: 0x3a4657,
+        roughnessMap: dustRoughnessTex,
+        metalness: 0.68,
+        roughness: 0.48,
       }),
       cockpitSilver: new THREE.MeshStandardMaterial({
         color: 0xd4ccbe,
@@ -869,10 +1181,11 @@ export class PodMeshBuilder {
         clearcoatRoughness: 0.04,
       }),
       spinner: new THREE.MeshStandardMaterial({
-        color: 0xf09c14,
-        metalness: 0.72,
+        color: 0xea580c,
+        metalness: 0.70,
         roughness: 0.22,
-        emissive: 0x552200,
+        emissive: 0x662000,
+        emissiveIntensity: 0.45,
       }),
       copper: new THREE.MeshStandardMaterial({
         color: 0xb87333,
@@ -925,8 +1238,25 @@ export class PodMeshBuilder {
     sideSign: number,
     mats: ReturnType<PodMeshBuilder['createMaterials']>
   ): EngineVisualRefs {
+    // 1B · Desert Viper (Exposed Core): Split Viper Slate Armor + Open Copper-Coil Turbine Bays
     const nozzleMat = mats.gunmetal.clone();
+    nozzleMat.color.setHex(0x494b5f);
+    nozzleMat.metalness = 0.88;
+    nozzleMat.roughness = 0.28;
     const tailSpikeMat = mats.steel.clone();
+    const louverMat = mats.louverBase.clone();
+    const afterburnerMat = new THREE.MeshStandardMaterial({
+      color: 0xffba52,
+      emissive: 0xff7722,
+      emissiveIntensity: 0.95,
+      metalness: 0.2,
+      roughness: 0.2,
+    });
+    const dorsalArmorMat = mats.cabinSlate.clone();
+    dorsalArmorMat.side = THREE.DoubleSide;
+    const chinArmorMat = mats.engineDarkSlate.clone();
+    chinArmorMat.side = THREE.DoubleSide;
+
     const heatMaterials: HeatMaterialEntry[] = [
       {
         mat: nozzleMat,
@@ -943,85 +1273,145 @@ export class PodMeshBuilder {
     root.rotation.order = 'YXZ';
     root.position.set(xPos, 0, 0);
 
-    // 1. Stepped cylindrical barrel (LatheGeometry rotated to align with Z: z=-3.1 to z=-0.1)
+    // 1. Recessed Brushed-Titanium Inner Compressor Core (narrowed in mid-bay so copper coils show!)
     const barrelPts = [
       new THREE.Vector2(0.01, 0.0),
-      new THREE.Vector2(0.43, 0.0),
-      new THREE.Vector2(0.48, 0.25),
-      new THREE.Vector2(0.48, 0.85),
-      new THREE.Vector2(0.44, 0.92),
-      new THREE.Vector2(0.44, 1.35),
-      new THREE.Vector2(0.49, 1.42),
-      new THREE.Vector2(0.49, 2.35),
-      new THREE.Vector2(0.45, 2.45),
-      new THREE.Vector2(0.46, 2.85),
-      new THREE.Vector2(0.40, 3.0),
-      new THREE.Vector2(0.01, 3.0),
+      new THREE.Vector2(0.44, 0.04),
+      new THREE.Vector2(0.46, 0.48),
+      new THREE.Vector2(0.36, 0.66),
+      new THREE.Vector2(0.36, 2.02),
+      new THREE.Vector2(0.45, 2.20),
+      new THREE.Vector2(0.45, 2.80),
+      new THREE.Vector2(0.39, 3.08),
+      new THREE.Vector2(0.01, 3.08),
     ];
     const barrelGeo = new THREE.LatheGeometry(barrelPts, 36);
     barrelGeo.rotateX(Math.PI / 2);
-    barrelGeo.translate(0, 0, -3.1);
+    barrelGeo.translate(0, 0, -3.2);
     const barrelMesh = new THREE.Mesh(barrelGeo, mats.steel);
     barrelMesh.castShadow = true;
     root.add(barrelMesh);
 
-    // Cobalt-blue structural collar (z = -2.35 to -1.95)
-    const collarGeo = new THREE.CylinderGeometry(0.505, 0.505, 0.42, 32);
-    collarGeo.rotateX(Math.PI / 2);
-    collarGeo.translate(0, 0, -2.15);
-    const collarMesh = new THREE.Mesh(collarGeo, mats.blue);
-    collarMesh.castShadow = true;
-    root.add(collarMesh);
-
-    // Yellow mid-flank armor panels
-    const panelGeos: THREE.BufferGeometry[] = [];
-    for (const s of [-1, 1]) {
-      const pg = new THREE.BoxGeometry(0.08, 0.34, 0.72);
-      pg.translate(s * 0.49, 0.05, -1.65);
-      panelGeos.push(pg);
+    // 2. Exposed Mechanical Mid-Bay: 5 Gleaming Copper Thermal-Transfer Induction Rings
+    const coilGeos: THREE.BufferGeometry[] = [];
+    for (let k = 0; k < 5; k++) {
+      const coil = new THREE.TorusGeometry(0.425, 0.038, 10, 28);
+      coil.translate(0, 0, -2.42 + k * 0.27);
+      coilGeos.push(coil);
     }
-    const intakeLipGeo = new THREE.TorusGeometry(0.47, 0.06, 12, 32);
-    intakeLipGeo.translate(0, 0, -3.08);
-    panelGeos.push(intakeLipGeo);
-    const yellowMerged = mergeGeometries(panelGeos);
-    if (yellowMerged) {
-      const ym = new THREE.Mesh(yellowMerged, mats.yellow);
-      ym.castShadow = true;
-      root.add(ym);
+    const coilsMerged = mergeGeometries(coilGeos);
+    if (coilsMerged) {
+      const cm = new THREE.Mesh(coilsMerged, mats.copperCoil);
+      cm.castShadow = true;
+      root.add(cm);
     }
 
-    // 2. Procedural Greeble Layer: 24 axial cooling pipes + 32 radial blocks + fuel manifolds
-    const gunmetalGeos: THREE.BufferGeometry[] = [];
-    for (let i = 0; i < 24; i++) {
-      const ang = (i / 24) * Math.PI * 2;
-      const pipe = new THREE.CylinderGeometry(0.018, 0.018, 2.4, 6);
-      pipe.rotateX(Math.PI / 2);
-      pipe.translate(Math.cos(ang) * 0.495, Math.sin(ang) * 0.495, -1.65);
-      gunmetalGeos.push(pipe);
+    // 4 Axial Dark-Gunmetal Structural Truss Roll-Rails bridging the open side bays + manifold piping
+    const frameGeos: THREE.BufferGeometry[] = [];
+    for (const ang of [0.22, -0.22, Math.PI - 0.22, Math.PI + 0.22]) {
+      const rail = new THREE.CylinderGeometry(0.028, 0.028, 1.88, 8);
+      rail.rotateX(Math.PI / 2);
+      rail.translate(Math.cos(ang) * 0.48, Math.sin(ang) * 0.48, -1.86);
+      frameGeos.push(rail);
     }
-    for (let i = 0; i < 32; i++) {
-      const ang = (i / 32) * Math.PI * 2;
-      const zOff = -0.6 - (i % 4) * 0.45;
-      const blk = new THREE.BoxGeometry(0.09, 0.09, 0.24);
-      blk.rotateZ(ang);
-      blk.translate(Math.cos(ang) * 0.49, Math.sin(ang) * 0.49, zOff);
-      gunmetalGeos.push(blk);
+    // End-cap bulkhead rings framing the open mid-bay
+    for (const zBulk of [-2.58, -1.14]) {
+      const ring = new THREE.TorusGeometry(0.465, 0.032, 8, 28);
+      ring.translate(0, 0, zBulk);
+      frameGeos.push(ring);
     }
-    const greebleMerged = mergeGeometries(gunmetalGeos);
-    if (greebleMerged) {
-      const gm = new THREE.Mesh(greebleMerged, mats.gunmetal);
-      gm.castShadow = true;
-      root.add(gm);
+    // Heavy outer intake bezel ring
+    const outerLipGeo = new THREE.TorusGeometry(0.48, 0.072, 12, 32);
+    outerLipGeo.translate(0, 0, -3.12);
+    frameGeos.push(outerLipGeo);
+
+    const frameMerged = mergeGeometries(frameGeos);
+    if (frameMerged) {
+      const fm = new THREE.Mesh(frameMerged, mats.gunmetal);
+      fm.castShadow = true;
+      root.add(fm);
     }
 
-    // 16 angled rear exhaust nozzle petals (isolated material for thermal redness)
+    // 3. Split Interceptor-Slate Dorsal Armor Spine & Dark-Slate Chin Fairing (Open Side Bays!)
+    const dorsalPts = [
+      new THREE.Vector2(0.495, 0.24),
+      new THREE.Vector2(0.522, 0.52),
+      new THREE.Vector2(0.522, 2.28),
+      new THREE.Vector2(0.485, 2.86),
+    ];
+    const dorsalGeo = new THREE.LatheGeometry(dorsalPts, 18, Math.PI * 0.74, Math.PI * 0.52);
+    dorsalGeo.rotateX(Math.PI / 2);
+    dorsalGeo.translate(0, 0, -3.2);
+    const dorsalMesh = new THREE.Mesh(dorsalGeo, dorsalArmorMat);
+    dorsalMesh.castShadow = true;
+    root.add(dorsalMesh);
+
+    const chinPts = [
+      new THREE.Vector2(0.48, 0.32),
+      new THREE.Vector2(0.502, 1.88),
+      new THREE.Vector2(0.465, 2.65),
+    ];
+    const chinGeo = new THREE.LatheGeometry(chinPts, 16, -Math.PI * 0.24, Math.PI * 0.48);
+    chinGeo.rotateX(Math.PI / 2);
+    chinGeo.translate(0, 0, -3.2);
+    const chinMesh = new THREE.Mesh(chinGeo, chinArmorMat);
+    chinMesh.castShadow = true;
+    root.add(chinMesh);
+
+    // Racing-orange dorsal hood strip + recessed inner intake collar + cobalt trim accents
+    const orangeAccentGeos: THREE.BufferGeometry[] = [];
+    const dorsalOrange = new THREE.BoxGeometry(0.20, 0.044, 1.78);
+    dorsalOrange.translate(0, 0.535, -1.78);
+    orangeAccentGeos.push(dorsalOrange);
+    const innerLipGeo = new THREE.TorusGeometry(0.45, 0.030, 10, 32);
+    innerLipGeo.translate(0, 0, -3.20);
+    orangeAccentGeos.push(innerLipGeo);
+    const orangeMerged = mergeGeometries(orangeAccentGeos);
+    if (orangeMerged) {
+      const om = new THREE.Mesh(orangeMerged, mats.cabinOrange);
+      om.castShadow = true;
+      root.add(om);
+    }
+
+    const cobaltTrimGeo = new THREE.BoxGeometry(0.08, 0.038, 0.96);
+    cobaltTrimGeo.translate(sideSign * 0.22, 0.50, -2.12);
+    root.add(new THREE.Mesh(cobaltTrimGeo, mats.blue));
+
+    // Burnished copper intake structural collar & aft manifold ring
+    const copperGeos: THREE.BufferGeometry[] = [];
+    for (const zRing of [-2.86, -0.42]) {
+      const ring = new THREE.TorusGeometry(zRing < -1 ? 0.51 : 0.46, 0.024, 8, 28);
+      ring.translate(0, 0, zRing);
+      copperGeos.push(ring);
+    }
+    const copperMerged = mergeGeometries(copperGeos);
+    if (copperMerged) {
+      root.add(new THREE.Mesh(copperMerged, mats.copper));
+    }
+
+    // 4. Large Dual-Flank Slatted Heat-Sink Louvers (glow molten orange-gold with per-engine heat!)
+    const louverGeos: THREE.BufferGeometry[] = [];
+    for (const fs of [-1, 1] as const) {
+      const lGeo = new THREE.BoxGeometry(0.13, 0.24, 0.92);
+      lGeo.translate(fs * 0.47, 0.04, -0.78);
+      louverGeos.push(lGeo);
+    }
+    const louverMerged = mergeGeometries(louverGeos);
+    if (louverMerged) {
+      const lm = new THREE.Mesh(louverMerged, louverMat);
+      lm.castShadow = true;
+      root.add(lm);
+    }
+
+    // 5. Layered 18-Petal Overlapping Titanium Iris Exhaust Nozzle + Glowing Inner Afterburner Ring
     const nozzleGeos: THREE.BufferGeometry[] = [];
-    for (let i = 0; i < 16; i++) {
-      const ang = (i / 16) * Math.PI * 2;
-      const petal = new THREE.BoxGeometry(0.11, 0.035, 0.36);
-      petal.rotateX(0.16);
+    for (let i = 0; i < 18; i++) {
+      const ang = (i / 18) * Math.PI * 2;
+      const rad = i % 2 === 0 ? 0.38 : 0.356;
+      const petal = new THREE.BoxGeometry(0.115, 0.034, 0.45);
+      petal.rotateX(0.21);
       petal.rotateZ(ang);
-      petal.translate(Math.cos(ang) * 0.37, Math.sin(ang) * 0.37, -0.02);
+      petal.translate(Math.cos(ang) * rad, Math.sin(ang) * rad, 0.05);
       nozzleGeos.push(petal);
     }
     const nozzleMerged = mergeGeometries(nozzleGeos);
@@ -1031,41 +1421,54 @@ export class PodMeshBuilder {
       root.add(nm);
     }
 
-    // Copper/brass fuel manifold rings
-    const copperGeos: THREE.BufferGeometry[] = [];
-    for (const zRing of [-2.48, -1.35, -0.75]) {
-      const ring = new THREE.TorusGeometry(0.495, 0.022, 8, 28);
-      ring.translate(0, 0, zRing);
-      copperGeos.push(ring);
-    }
-    const copperMerged = mergeGeometries(copperGeos);
-    if (copperMerged) {
-      root.add(new THREE.Mesh(copperMerged, mats.copper));
-    }
+    const afterburnerRingGeo = new THREE.TorusGeometry(0.30, 0.036, 10, 26);
+    afterburnerRingGeo.translate(0, 0, -0.02);
+    root.add(new THREE.Mesh(afterburnerRingGeo, afterburnerMat));
 
-    // Ventral Maroon Belly Tank (isolated group for physics detachment)
+    // 6. Cradled Twin-Band Ventral Fuel Drum (isolated group for physics detachment)
     const bellyGroup = new THREE.Group();
-    bellyGroup.position.set(0, -0.44, -2.2);
-    const bellyGeo = new THREE.SphereGeometry(0.45, 18, 12);
-    bellyGeo.scale(0.68, 0.52, 1.85);
-    const bellyMesh = new THREE.Mesh(bellyGeo, mats.maroon);
+    bellyGroup.position.set(0, -0.52, -2.05);
+    const bellyPts = [
+      new THREE.Vector2(0.01, -0.90),
+      new THREE.Vector2(0.22, -0.68),
+      new THREE.Vector2(0.24, 0.52),
+      new THREE.Vector2(0.18, 0.80),
+      new THREE.Vector2(0.01, 0.92),
+    ];
+    const bellyGeo = new THREE.LatheGeometry(bellyPts, 20);
+    bellyGeo.rotateX(Math.PI / 2);
+    const bellyMesh = new THREE.Mesh(bellyGeo, mats.engineDarkSlate);
     bellyMesh.castShadow = true;
     bellyGroup.add(bellyMesh);
+
+    const strapGeos: THREE.BufferGeometry[] = [];
+    for (const zs of [-0.43, 0.39]) {
+      const st = new THREE.TorusGeometry(0.255, 0.024, 8, 20);
+      st.translate(0, 0, zs);
+      strapGeos.push(st);
+    }
+    const feedPipe = new THREE.CylinderGeometry(0.024, 0.024, 0.44, 8);
+    feedPipe.translate(sideSign * 0.24, 0.18, 0.40);
+    strapGeos.push(feedPipe);
+    const strapsMerged = mergeGeometries(strapGeos);
+    if (strapsMerged) {
+      bellyGroup.add(new THREE.Mesh(strapsMerged, mats.copper));
+    }
     root.add(bellyGroup);
 
-    // 3. Intake Spinning Fan (28 angled blades) & Amber Bullet Nose Cone (z = -3.15 to -3.65)
+    // 7. Intake Spinning Fan (28 angled blades) & Orange Bullet Nose Cone
     const intakeGroup = new THREE.Group();
-    intakeGroup.position.set(0, 0, -3.11);
+    intakeGroup.position.set(0, 0, -3.14);
 
     const fanGroup = new THREE.Group();
     fanGroup.position.set(0, 0, 0.01);
     const bladeGeos: THREE.BufferGeometry[] = [];
     for (let i = 0; i < 28; i++) {
       const ang = (i / 28) * Math.PI * 2;
-      const blade = new THREE.BoxGeometry(0.022, 0.24, 0.07);
+      const blade = new THREE.BoxGeometry(0.022, 0.25, 0.075);
       blade.rotateY(0.45);
       blade.rotateZ(ang);
-      blade.translate(Math.cos(ang) * 0.31, Math.sin(ang) * 0.31, 0);
+      blade.translate(Math.cos(ang) * 0.30, Math.sin(ang) * 0.30, 0);
       bladeGeos.push(blade);
     }
     const fanMerged = mergeGeometries(bladeGeos);
@@ -1086,50 +1489,62 @@ export class PodMeshBuilder {
     intakeGroup.add(new THREE.Mesh(spinnerGeo, mats.spinner));
     root.add(intakeGroup);
 
-    // 4. Three Forward Yellow Air-Scoop / Airbrake Flaps (z = -3.05 to -4.80)
+    // 8. Three Framed/Skeletonized Airbrake Scoops w/ Recessed Titanium Vane & Copper Actuator Piston
     const flapConfigs = [
-      { angle: Math.PI / 2, width: 0.48, hasGlyph: true }, // 12 o'clock top blade
-      { angle: Math.PI / 2 + sideSign * THREE.MathUtils.degToRad(125), width: 0.36, hasGlyph: true }, // outer-lower
-      { angle: Math.PI / 2 - sideSign * THREE.MathUtils.degToRad(125), width: 0.34, hasGlyph: false }, // inner-lower
+      { angle: Math.PI / 2, width: 0.48 }, // 12 o'clock top blade
+      { angle: Math.PI / 2 + sideSign * THREE.MathUtils.degToRad(123), width: 0.37 }, // outer-lower
+      { angle: Math.PI / 2 - sideSign * THREE.MathUtils.degToRad(123), width: 0.35 }, // inner-lower
     ];
     const flaps: EngineVisualRefs['flaps'] = [];
 
     for (const cfg of flapConfigs) {
       const hingeOffset = new THREE.Group();
-      hingeOffset.position.set(Math.cos(cfg.angle) * 0.47, Math.sin(cfg.angle) * 0.47, -3.05);
+      hingeOffset.position.set(Math.cos(cfg.angle) * 0.49, Math.sin(cfg.angle) * 0.49, -3.10);
 
       const pivot = new THREE.Group();
       hingeOffset.add(pivot);
 
-      const bladeShape = new THREE.Shape();
+      // Tapered beveled interceptor-slate scoop blade
       const hw = cfg.width * 0.5;
-      const len = 1.75;
+      const bladeShape = new THREE.Shape();
       bladeShape.moveTo(-hw, 0);
-      bladeShape.lineTo(-hw, len - hw);
-      bladeShape.absarc(0, len - hw, hw, Math.PI, 0, true);
+      bladeShape.lineTo(-hw * 0.78, 1.50);
+      bladeShape.lineTo(0, 1.82);
+      bladeShape.lineTo(hw * 0.78, 1.50);
       bladeShape.lineTo(hw, 0);
       bladeShape.closePath();
 
       const bladeGeo = new THREE.ExtrudeGeometry(bladeShape, {
-        depth: 0.035,
+        depth: 0.044,
         bevelEnabled: true,
-        bevelSize: 0.008,
-        bevelThickness: 0.008,
+        bevelSize: 0.010,
+        bevelThickness: 0.010,
         bevelSegments: 2,
       });
-      // Orient blade extending forward (-Z) and flat tangentially around the engine
       bladeGeo.rotateX(-Math.PI / 2);
       bladeGeo.rotateZ(cfg.angle - Math.PI / 2);
-      const bladeMesh = new THREE.Mesh(bladeGeo, mats.yellow);
+      const bladeMesh = new THREE.Mesh(bladeGeo, mats.cabinSlate);
       bladeMesh.castShadow = true;
       pivot.add(bladeMesh);
 
-      if (cfg.hasGlyph) {
-        const glyphGeo = new THREE.BoxGeometry(cfg.width * 0.45, 0.052, 0.22);
-        glyphGeo.rotateZ(cfg.angle - Math.PI / 2);
-        glyphGeo.translate(0, 0, -1.35);
-        pivot.add(new THREE.Mesh(glyphGeo, mats.blue));
-      }
+      // Recessed brushed-titanium inner structural vane
+      const vaneGeo = new THREE.BoxGeometry(cfg.width * 0.46, 0.062, 0.90);
+      vaneGeo.rotateZ(cfg.angle - Math.PI / 2);
+      vaneGeo.translate(0, 0, -0.78);
+      pivot.add(new THREE.Mesh(vaneGeo, mats.steel));
+
+      // Racing-orange tip accent plate
+      const tipGeo = new THREE.BoxGeometry(cfg.width * 0.64, 0.068, 0.34);
+      tipGeo.rotateZ(cfg.angle - Math.PI / 2);
+      tipGeo.translate(0, 0, -1.42);
+      pivot.add(new THREE.Mesh(tipGeo, mats.cabinOrange));
+
+      // Visible burnished-copper hydraulic actuator piston underneath the scoop
+      const pistonGeo = new THREE.CylinderGeometry(0.026, 0.026, 0.72, 8);
+      pistonGeo.rotateX(Math.PI / 2);
+      pistonGeo.translate(0, -0.055, -0.38);
+      pistonGeo.rotateZ(cfg.angle - Math.PI / 2);
+      pivot.add(new THREE.Mesh(pistonGeo, mats.copper));
 
       root.add(hingeOffset);
 
@@ -1138,52 +1553,55 @@ export class PodMeshBuilder {
       flaps.push({ hingeOffset, pivot, axis, sign: 1 });
     }
 
-    // 3 small curved silver auxiliary guide vanes around lower cowling rim
+    // 3 compact titanium auxiliary guide vanes around lower cowling rim
     for (let v = 0; v < 3; v++) {
       const vang = -Math.PI / 2 + (v - 1) * 0.55;
-      const vaneGeo = new THREE.BoxGeometry(0.14, 0.025, 0.35);
+      const vaneGeo = new THREE.BoxGeometry(0.14, 0.025, 0.34);
       vaneGeo.rotateZ(vang - Math.PI / 2);
-      vaneGeo.translate(Math.cos(vang) * 0.52, Math.sin(vang) * 0.52, -3.12);
+      vaneGeo.translate(Math.cos(vang) * 0.53, Math.sin(vang) * 0.53, -3.14);
       root.add(new THREE.Mesh(vaneGeo, mats.steel));
     }
 
-    // 5. Rear Exhaust Tail Spike & Variable Jet Plume
-    const tailSpikeGeo = new THREE.ConeGeometry(0.24, 0.72, 20);
+    // 9. Rear Exhaust Tail Spike & Volumetric GLSL Mach-Diamond Jet Plumes
+    const tailSpikePts = [
+      new THREE.Vector2(0.22, -0.12),
+      new THREE.Vector2(0.16, 0.14),
+      new THREE.Vector2(0.001, 0.62),
+    ];
+    const tailSpikeGeo = new THREE.LatheGeometry(tailSpikePts, 20);
     tailSpikeGeo.rotateX(Math.PI / 2);
-    tailSpikeGeo.translate(0, 0, 0.22);
     const tailSpike = new THREE.Mesh(tailSpikeGeo, tailSpikeMat);
     tailSpike.castShadow = true;
     root.add(tailSpike);
 
-    const coreGeo = new THREE.ConeGeometry(0.20, 1.4, 16);
-    coreGeo.translate(0, 0.7, 0);
-    coreGeo.rotateX(Math.PI / 2);
-    const exhaustCore = new THREE.Mesh(
-      coreGeo,
-      new THREE.MeshBasicMaterial({
-        color: 0xcceeff,
-        blending: THREE.AdditiveBlending,
-        transparent: true,
-        opacity: 0.92,
-        depthWrite: false,
-      })
+    const corePlumeGeo = new THREE.LatheGeometry(
+      [
+        new THREE.Vector2(0.20, 0.0),
+        new THREE.Vector2(0.21, 0.22),
+        new THREE.Vector2(0.14, 0.88),
+        new THREE.Vector2(0.015, 1.58),
+      ],
+      18
     );
+    corePlumeGeo.rotateX(Math.PI / 2);
+    const exhaustCoreMat = this.createExhaustPlumeMaterial(0xeef8ff, 0xdcf4ff, 0.96);
+    const exhaustCore = new THREE.Mesh(corePlumeGeo, exhaustCoreMat);
     exhaustCore.position.set(0, 0, 0.05);
     root.add(exhaustCore);
 
-    const outerGeo = new THREE.ConeGeometry(0.36, 2.0, 16);
-    outerGeo.translate(0, 1.0, 0);
-    outerGeo.rotateX(Math.PI / 2);
-    const exhaustOuter = new THREE.Mesh(
-      outerGeo,
-      new THREE.MeshBasicMaterial({
-        color: 0xff7711,
-        blending: THREE.AdditiveBlending,
-        transparent: true,
-        opacity: 0.65,
-        depthWrite: false,
-      })
+    const outerPlumeGeo = new THREE.LatheGeometry(
+      [
+        new THREE.Vector2(0.34, 0.0),
+        new THREE.Vector2(0.36, 0.26),
+        new THREE.Vector2(0.27, 1.08),
+        new THREE.Vector2(0.13, 1.88),
+        new THREE.Vector2(0.01, 2.38),
+      ],
+      22
     );
+    outerPlumeGeo.rotateX(Math.PI / 2);
+    const exhaustOuterMat = this.createExhaustPlumeMaterial(0xdcf4ff, 0xff7714, 0.88);
+    const exhaustOuter = new THREE.Mesh(outerPlumeGeo, exhaustOuterMat);
     exhaustOuter.position.set(0, 0, 0.05);
     root.add(exhaustOuter);
 
@@ -1199,36 +1617,39 @@ export class PodMeshBuilder {
         depthWrite: false,
       })
     );
-    reversePuff.position.set(0, 0, -3.55);
+    reversePuff.position.set(0, 0, -3.58);
     reversePuff.visible = false;
     root.add(reversePuff);
 
-    // 6. Inner Plasma Emitter Dish & Dummy
+    // 10. Shrouded Inner Plasma Emitter w/ Copper Focus Ring & Dummy
     const emitterGroup = new THREE.Group();
-    emitterGroup.position.set(-sideSign * 0.49, 0, -2.25);
-    const dishGeo = new THREE.CylinderGeometry(0.16, 0.2, 0.08, 16);
+    emitterGroup.position.set(-sideSign * 0.47, 0, -2.25);
+    const dishGeo = new THREE.CylinderGeometry(0.17, 0.23, 0.14, 16);
     dishGeo.rotateZ(Math.PI / 2);
     emitterGroup.add(new THREE.Mesh(dishGeo, mats.gunmetal));
-    const glowRingGeo = new THREE.TorusGeometry(0.14, 0.025, 8, 20);
+    const focusRingGeo = new THREE.TorusGeometry(0.19, 0.022, 8, 20);
+    focusRingGeo.rotateY(Math.PI / 2);
+    focusRingGeo.translate(-sideSign * 0.04, 0, 0);
+    emitterGroup.add(new THREE.Mesh(focusRingGeo, mats.copper));
+    const glowRingGeo = new THREE.TorusGeometry(0.14, 0.028, 8, 20);
     glowRingGeo.rotateY(Math.PI / 2);
+    glowRingGeo.translate(-sideSign * 0.08, 0, 0);
     emitterGroup.add(new THREE.Mesh(glowRingGeo, mats.plasmaRing));
     root.add(emitterGroup);
 
     const emitterWorldDummy = new THREE.Object3D();
-    emitterWorldDummy.position.set(-sideSign * 0.52, 0, -2.25);
+    emitterWorldDummy.position.set(-sideSign * 0.56, 0, -2.25);
     root.add(emitterWorldDummy);
 
-    // 7. Articulated Top-Rear Tether Pylon, Gimbal Yoke & Hydraulic Conduit Manifold
+    // 11. Articulated Top-Rear Tether Pylon, Gimbal Yoke & Hydraulic Conduit Manifold
     const pylonGroup = new THREE.Group();
     pylonGroup.position.set(-sideSign * 0.14, 0.47, -1.06);
 
-    // Curved mounting saddle bolted onto the engine barrel
     const saddleGeo = new THREE.BoxGeometry(0.24, 0.08, 0.56);
     const saddleMesh = new THREE.Mesh(saddleGeo, mats.gunmetal);
     saddleMesh.castShadow = true;
     pylonGroup.add(saddleMesh);
 
-    // Twin gusseted steel pylon cheeks rising to the gimbal yoke
     for (const side of [-1, 1] as const) {
       const cheekGeo = new THREE.BoxGeometry(0.042, 0.16, 0.34);
       cheekGeo.translate(side * 0.085, 0.085, -0.02);
@@ -1237,12 +1658,10 @@ export class PodMeshBuilder {
       pylonGroup.add(cheek);
     }
 
-    // Yellow hazard trim tab on outer pylon flank
     const pylonTrimGeo = new THREE.BoxGeometry(0.024, 0.075, 0.26);
     pylonTrimGeo.translate(sideSign * 0.115, 0.06, -0.03);
-    pylonGroup.add(new THREE.Mesh(pylonTrimGeo, mats.yellow));
+    pylonGroup.add(new THREE.Mesh(pylonTrimGeo, mats.cabinOrange));
 
-    // Heavy swivel clevis barrel & horizontal copper pivot pin
     const gimbalGeo = new THREE.CylinderGeometry(0.068, 0.074, 0.22, 14);
     gimbalGeo.rotateX(Math.PI / 2);
     gimbalGeo.translate(0, 0.125, 0.06);
@@ -1253,7 +1672,6 @@ export class PodMeshBuilder {
     pivotPinGeo.translate(0, 0.125, 0.0);
     pylonGroup.add(new THREE.Mesh(pivotPinGeo, mats.copper));
 
-    // Aft-facing ribbed strain-relief boot where the braided cable exits
     const bootGeo = new THREE.CylinderGeometry(0.048, 0.066, 0.18, 12);
     bootGeo.rotateX(Math.PI / 2);
     bootGeo.translate(0, 0.125, 0.19);
@@ -1263,7 +1681,6 @@ export class PodMeshBuilder {
     bootRingGeo.translate(0, 0.125, 0.24);
     pylonGroup.add(new THREE.Mesh(bootRingGeo, mats.copper));
 
-    // Secondary hydraulic/telemetry manifold ports under the boot
     for (const ps of [-1, 1] as const) {
       const portGeo = new THREE.CylinderGeometry(0.02, 0.024, 0.14, 8);
       portGeo.rotateX(Math.PI / 2);
@@ -1277,27 +1694,40 @@ export class PodMeshBuilder {
     pylonDummy.position.set(-sideSign * 0.14, 0.595, -0.82);
     root.add(pylonDummy);
 
-    // 8. Optional Pod Modification Attachments (all hidden for stock unmodified pod)
+    // 12. Upgraded 1B Conformal Mechanical Modification Kits (all hidden for stock pod)
     const modNitroGroup = new THREE.Group();
     const nitroTankMat = new THREE.MeshStandardMaterial({
       color: 0xea580c,
       metalness: 0.65,
       roughness: 0.25,
       emissive: 0x7c2d12,
-      emissiveIntensity: 0.6,
+      emissiveIntensity: 0.65,
     });
-    const nitroCanisterGeo = new THREE.CapsuleGeometry(0.14, 0.95, 8, 16);
-    nitroCanisterGeo.rotateX(Math.PI / 2);
-    const nitroCanister = new THREE.Mesh(nitroCanisterGeo, nitroTankMat);
-    nitroCanister.position.set(sideSign * 0.34, 0.44, -1.5);
-    nitroCanister.castShadow = true;
-    modNitroGroup.add(nitroCanister);
-    const nitroStrapGeo = new THREE.TorusGeometry(0.15, 0.022, 6, 16);
-    for (const zBand of [-1.8, -1.2]) {
-      const band = new THREE.Mesh(nitroStrapGeo, mats.gunmetal);
-      band.position.set(sideSign * 0.34, 0.44, zBand);
+    const nitroMainGeo = new THREE.CapsuleGeometry(0.115, 0.96, 8, 16);
+    nitroMainGeo.rotateX(Math.PI / 2);
+    const nitroMain = new THREE.Mesh(nitroMainGeo, nitroTankMat);
+    nitroMain.position.set(sideSign * 0.35, 0.48, -1.52);
+    nitroMain.castShadow = true;
+    modNitroGroup.add(nitroMain);
+
+    const nitroAuxGeo = new THREE.CapsuleGeometry(0.085, 0.76, 8, 14);
+    nitroAuxGeo.rotateX(Math.PI / 2);
+    const nitroAux = new THREE.Mesh(nitroAuxGeo, nitroTankMat);
+    nitroAux.position.set(sideSign * 0.50, 0.35, -1.50);
+    nitroAux.castShadow = true;
+    modNitroGroup.add(nitroAux);
+
+    const nitroBandGeo = new THREE.TorusGeometry(0.125, 0.022, 6, 16);
+    for (const zBand of [-1.82, -1.22]) {
+      const band = new THREE.Mesh(nitroBandGeo, mats.gunmetal);
+      band.position.set(sideSign * 0.35, 0.48, zBand);
       modNitroGroup.add(band);
     }
+    const nitroPipeGeo = new THREE.CylinderGeometry(0.024, 0.024, 0.62, 8);
+    nitroPipeGeo.rotateX(Math.PI / 2);
+    const nitroPipe = new THREE.Mesh(nitroPipeGeo, mats.copper);
+    nitroPipe.position.set(sideSign * 0.43, 0.41, -0.88);
+    modNitroGroup.add(nitroPipe);
     modNitroGroup.visible = false;
     root.add(modNitroGroup);
 
@@ -1305,20 +1735,34 @@ export class PodMeshBuilder {
     const coolantTankMat = new THREE.MeshStandardMaterial({
       color: 0x0ea5e9,
       metalness: 0.55,
-      roughness: 0.2,
+      roughness: 0.20,
       emissive: 0x0369a1,
-      emissiveIntensity: 0.85,
+      emissiveIntensity: 0.90,
     });
-    const coolantCanisterGeo = new THREE.CapsuleGeometry(0.14, 0.95, 8, 16);
+    const coolantCanisterGeo = new THREE.CapsuleGeometry(0.115, 1.0, 8, 16);
     coolantCanisterGeo.rotateX(Math.PI / 2);
     const coolantCanister = new THREE.Mesh(coolantCanisterGeo, coolantTankMat);
-    coolantCanister.position.set(sideSign * 0.34, 0.44, -1.5);
+    coolantCanister.position.set(sideSign * 0.36, 0.48, -1.48);
     coolantCanister.castShadow = true;
     modCoolantGroup.add(coolantCanister);
-    const cryoPipeGeo = new THREE.CylinderGeometry(0.032, 0.032, 0.7, 8);
+
+    // 6 Finned cryo-radiator cooling plates along the coolant pod
+    const cryoFinGeos: THREE.BufferGeometry[] = [];
+    for (let f = 0; f < 6; f++) {
+      const fin = new THREE.BoxGeometry(0.30, 0.18, 0.036);
+      fin.translate(sideSign * 0.39, 0.46, -1.96 + f * 0.20);
+      cryoFinGeos.push(fin);
+    }
+    const cryoFinsMerged = mergeGeometries(cryoFinGeos);
+    if (cryoFinsMerged) {
+      const cfm = new THREE.Mesh(cryoFinsMerged, coolantTankMat);
+      cfm.castShadow = true;
+      modCoolantGroup.add(cfm);
+    }
+    const cryoPipeGeo = new THREE.CylinderGeometry(0.032, 0.032, 0.72, 8);
     cryoPipeGeo.rotateX(Math.PI / 2);
     const cryoPipe = new THREE.Mesh(cryoPipeGeo, mats.steel);
-    cryoPipe.position.set(sideSign * 0.42, 0.32, -0.85);
+    cryoPipe.position.set(sideSign * 0.44, 0.34, -0.85);
     modCoolantGroup.add(cryoPipe);
     modCoolantGroup.visible = false;
     root.add(modCoolantGroup);
@@ -1327,25 +1771,42 @@ export class PodMeshBuilder {
     const aeroFinMat = new THREE.MeshStandardMaterial({
       color: 0xf97316,
       metalness: 0.45,
-      roughness: 0.32,
+      roughness: 0.30,
       emissive: 0x7c2d12,
-      emissiveIntensity: 0.45,
+      emissiveIntensity: 0.50,
     });
     const finGroup = new THREE.Group();
-    finGroup.position.set(sideSign * 0.43, 0.03, -1.35);
-    finGroup.rotation.z = sideSign * (Math.PI / 4);
+    finGroup.position.set(sideSign * 0.48, 0.10, -1.35);
+    finGroup.rotation.z = sideSign * 0.56;
 
-    const wingGeo = new THREE.BoxGeometry(0.72, 0.045, 1.35);
-    wingGeo.rotateY(sideSign * -0.26);
-    const wingMesh = new THREE.Mesh(wingGeo, mats.cabinOrange);
-    wingMesh.position.set(sideSign * 0.36, 0, 0);
+    // Sculpted beveled swept delta-wing stabilizer in weathered interceptor slate
+    const wingShape = new THREE.Shape();
+    wingShape.moveTo(0, 0.74);
+    wingShape.lineTo(sideSign * 0.95, -0.16);
+    wingShape.lineTo(sideSign * 0.88, -0.60);
+    wingShape.lineTo(0, -0.52);
+    wingShape.closePath();
+    const wingGeo = new THREE.ExtrudeGeometry(wingShape, {
+      depth: 0.042,
+      bevelEnabled: true,
+      bevelSize: 0.008,
+      bevelThickness: 0.008,
+      bevelSegments: 2,
+    });
+    wingGeo.rotateX(-Math.PI / 2);
+    wingGeo.translate(0, -0.021, 0);
+    const wingMesh = new THREE.Mesh(wingGeo, mats.cabinSlate);
     wingMesh.castShadow = true;
     finGroup.add(wingMesh);
 
-    const tipGeo = new THREE.BoxGeometry(0.12, 0.055, 1.05);
-    tipGeo.rotateY(sideSign * -0.26);
+    // Brushed-titanium structural spar + glowing orange angled wingtip winglet
+    const sparGeo = new THREE.BoxGeometry(0.75, 0.068, 0.09);
+    sparGeo.translate(sideSign * 0.42, 0, -0.15);
+    finGroup.add(new THREE.Mesh(sparGeo, mats.steel));
+
+    const tipGeo = new THREE.BoxGeometry(0.062, 0.22, 0.52);
+    tipGeo.translate(sideSign * 0.92, 0.09, 0.36);
     const tipMesh = new THREE.Mesh(tipGeo, aeroFinMat);
-    tipMesh.position.set(sideSign * 0.70, 0, -0.07);
     tipMesh.castShadow = true;
     finGroup.add(tipMesh);
 
@@ -1361,6 +1822,10 @@ export class PodMeshBuilder {
       flaps,
       exhaustCore,
       exhaustOuter,
+      exhaustCoreMat,
+      exhaustOuterMat,
+      afterburnerMat,
+      louverMat,
       reversePuff,
       emitterWorldDummy,
       pylonDummy,
@@ -2497,6 +2962,88 @@ export class PodMeshBuilder {
     return parts;
   }
 
+  private updatePlasmaTubeGeometry(
+    buf: CableBuffer,
+    pts: THREE.Vector3[],
+    baseRadius: number,
+    midBulge: number
+  ): void {
+    const pos = buf.positions;
+    let ptr = 0;
+    for (let r = 0; r <= buf.rings; r++) {
+      const u = r / buf.rings;
+      const pt = pts[r];
+      const prev = pts[Math.max(0, r - 1)];
+      const next = pts[Math.min(buf.rings, r + 1)];
+      this.tmpTan.subVectors(next, prev);
+      if (this.tmpTan.lengthSq() < 1e-6) this.tmpTan.set(1, 0, 0);
+      else this.tmpTan.normalize();
+
+      this.tmpNorm.crossVectors(this.tmpUp, this.tmpTan);
+      if (this.tmpNorm.lengthSq() < 1e-5) this.tmpNorm.set(0, 0, 1);
+      else this.tmpNorm.normalize();
+      this.tmpBinorm.crossVectors(this.tmpTan, this.tmpNorm).normalize();
+
+      const rad = baseRadius * (1 + midBulge * Math.sin(u * Math.PI));
+      for (let s = 0; s <= buf.sides; s++) {
+        const ang = (s / buf.sides) * Math.PI * 2;
+        const ca = Math.cos(ang) * rad;
+        const sa = Math.sin(ang) * rad;
+        pos[ptr++] = pt.x + this.tmpNorm.x * ca + this.tmpBinorm.x * sa;
+        pos[ptr++] = pt.y + this.tmpNorm.y * ca + this.tmpBinorm.y * sa;
+        pos[ptr++] = pt.z + this.tmpNorm.z * ca + this.tmpBinorm.z * sa;
+      }
+    }
+    buf.geometry.attributes.position.needsUpdate = true;
+    buf.geometry.computeVertexNormals();
+  }
+
+  private updateVolumetricPlasma(
+    start: THREE.Vector3,
+    end: THREE.Vector3,
+    elapsedTime: number,
+    primaryJitter: number,
+    secondaryJitter: number,
+    opacityScale: number,
+    whipYScale: number
+  ): void {
+    for (let i = 0; i <= PLASMA_SEGMENTS; i++) {
+      const u = i / PLASMA_SEGMENTS;
+      const env = Math.sin(u * Math.PI);
+      const bx = THREE.MathUtils.lerp(start.x, end.x, u);
+      const by = THREE.MathUtils.lerp(start.y, end.y, u);
+      const bz = THREE.MathUtils.lerp(start.z, end.z, u);
+
+      const jy =
+        (Math.sin(elapsedTime * 26 + i * 2.3) * 0.6 +
+          Math.cos(elapsedTime * 43 + i * 5.1) * 0.4) *
+          primaryJitter *
+          env +
+        whipYScale * env;
+      const jz =
+        (Math.cos(elapsedTime * 21 + i * 3.1) * 0.6 +
+          Math.sin(elapsedTime * 37 + i * 4.2) * 0.4) *
+        primaryJitter *
+        env;
+      this.plasmaPtsPrimary[i].set(bx, by + jy, bz + jz);
+
+      const sy = Math.sin(elapsedTime * 38 + i * 4.5) * secondaryJitter * env;
+      const sz = Math.cos(elapsedTime * 33 + i * 3.9) * secondaryJitter * env;
+      this.plasmaPtsSecondary[i].set(bx, by + jy + sy, bz + jz + sz);
+    }
+
+    this.updatePlasmaTubeGeometry(this.plasmaCoreBuf, this.plasmaPtsPrimary, 0.028, 0.38);
+    this.updatePlasmaTubeGeometry(this.plasmaHaloBuf, this.plasmaPtsPrimary, 0.068, 0.65);
+    this.updatePlasmaTubeGeometry(this.plasmaArc2Buf, this.plasmaPtsSecondary, 0.013, 0.25);
+
+    this.plasmaCoreMat.uniforms.uTime.value = elapsedTime;
+    this.plasmaHaloMat.uniforms.uTime.value = elapsedTime;
+    this.plasmaArc2Mat.uniforms.uTime.value = elapsedTime;
+    this.plasmaCoreMat.uniforms.uOpacity.value = 0.98 * opacityScale;
+    this.plasmaHaloMat.uniforms.uOpacity.value = 0.48 * opacityScale;
+    this.plasmaArc2Mat.uniforms.uOpacity.value = 0.85 * opacityScale;
+  }
+
   public detachCablesAndPlasmaToGroup(targetGroup: THREE.Group): void {
     this.damperLight.intensity = 0;
     this.leftCable.group.position.set(0, 0, 0);
@@ -2507,12 +3054,10 @@ export class PodMeshBuilder {
     this.rightCable.group.scale.set(1, 1, 1);
     targetGroup.add(this.leftCable.group, this.rightCable.group);
 
-    for (const arc of this.plasmaLines) {
-      arc.line.position.set(0, 0, 0);
-      arc.line.rotation.set(0, 0, 0);
-      arc.line.scale.set(1, 1, 1);
-      targetGroup.add(arc.line);
-    }
+    this.plasmaGroup.position.set(0, 0, 0);
+    this.plasmaGroup.rotation.set(0, 0, 0);
+    this.plasmaGroup.scale.set(1, 1, 1);
+    targetGroup.add(this.plasmaGroup);
   }
 
   public updateSeveredWorldCable(
@@ -2544,34 +3089,22 @@ export class PodMeshBuilder {
     snapProgress: number
   ): void {
     if (snapProgress >= 1) {
-      for (const arc of this.plasmaLines) {
-        arc.line.visible = false;
-      }
+      this.plasmaGroup.visible = false;
       return;
     }
 
-    for (let l = 0; l < this.plasmaLines.length; l++) {
-      const arc = this.plasmaLines[l];
-      arc.line.visible = true;
-      const mat = arc.line.material as THREE.LineBasicMaterial;
-      mat.opacity = (l === 2 ? 1.0 : 0.85) * Math.pow(1 - snapProgress, 1.3);
-
-      const pos = arc.positions;
-      const wildScale = arc.jitterScale * (1.8 + snapProgress * 9.5);
-      for (let i = 0; i <= PLASMA_SEGMENTS; i++) {
-        const u = i / PLASMA_SEGMENTS;
-        const env = Math.sin(u * Math.PI);
-        // Whip outward as binder snaps
-        const whipY = env * snapProgress * 1.6 * (l - 1 + (Math.random() - 0.5));
-        const jx = (Math.random() - 0.5) * wildScale * env;
-        const jy = (Math.random() - 0.5) * wildScale * env + whipY;
-        const jz = (Math.random() - 0.5) * wildScale * env;
-        pos[i * 3] = THREE.MathUtils.lerp(leftWorld.x, rightWorld.x, u) + jx;
-        pos[i * 3 + 1] = THREE.MathUtils.lerp(leftWorld.y, rightWorld.y, u) + jy;
-        pos[i * 3 + 2] = THREE.MathUtils.lerp(leftWorld.z, rightWorld.z, u) + jz;
-      }
-      arc.line.geometry.attributes.position.needsUpdate = true;
-    }
+    this.plasmaGroup.visible = true;
+    const opacityScale = Math.pow(1 - snapProgress, 1.3);
+    const wild = 0.08 * (1.8 + snapProgress * 7.5);
+    this.updateVolumetricPlasma(
+      leftWorld,
+      rightWorld,
+      performance.now() * 0.001,
+      wild,
+      wild * 1.35,
+      opacityScale,
+      snapProgress * 1.25
+    );
   }
 
   public updateDetachedEngineVisuals(
@@ -2589,25 +3122,35 @@ export class PodMeshBuilder {
     const heatFrac = THREE.MathUtils.clamp(heat / 100, 0, 1);
     for (let i = 0; i < eng.heatMaterials.length; i++) {
       const entry = eng.heatMaterials[i];
-      entry.mat.color.copy(entry.baseColor).lerp(this.heatColor, heatFrac * 0.78);
-      entry.mat.emissive.copy(entry.baseEmissive).lerp(this.heatEmissiveColor, heatFrac * 0.9);
+      entry.mat.color.copy(entry.baseColor).lerp(this.heatColor, heatFrac * 0.72);
+      entry.mat.emissive.copy(entry.baseEmissive).lerp(this.heatEmissiveColor, heatFrac * 0.88);
       entry.mat.emissiveIntensity = 1.0 + heatFrac * 2.0;
     }
+
+    const louverHeat = THREE.MathUtils.smoothstep(heatFrac, 0.08, 1.0);
+    eng.louverMat.emissive
+      .copy(this.louverCoolColor)
+      .lerp(this.louverHotEmissive, Math.min(1, louverHeat * 1.15));
+    eng.louverMat.emissiveIntensity = louverHeat * 2.0;
 
     if (roguePower > 0.02) {
       eng.exhaustCore.visible = true;
       eng.exhaustOuter.visible = true;
       const sputter = 0.35 + Math.random() * 1.1;
       const flicker = (0.85 + Math.sin(elapsedTime * 52) * 0.15) * sputter;
-      const lenScale = (0.3 + roguePower * 1.5) * flicker;
-      const radScale = 0.6 + roguePower * 0.5;
-      eng.exhaustCore.scale.set(radScale, lenScale * 0.85, radScale);
-      eng.exhaustOuter.scale.set(radScale * 1.2, lenScale, radScale * 1.2);
-      const outerMat = eng.exhaustOuter.material as THREE.MeshBasicMaterial;
-      outerMat.color.copy(Math.random() < 0.4 ? this.overloadOuterColor : this.normalOuterColor);
+      const lenScale = (0.35 + roguePower * 1.4) * flicker;
+      const radScale = 0.65 + roguePower * 0.45;
+      eng.exhaustCore.scale.set(radScale, radScale, lenScale * 0.85);
+      eng.exhaustOuter.scale.set(radScale * 1.15, radScale * 1.15, lenScale);
+      const outerColor = eng.exhaustOuterMat.uniforms.uColorOuter.value as THREE.Color;
+      outerColor.copy(Math.random() < 0.4 ? this.overloadOuterColor : this.normalOuterColor);
+      eng.exhaustOuterMat.uniforms.uTime.value = elapsedTime;
+      eng.exhaustCoreMat.uniforms.uTime.value = elapsedTime;
+      eng.afterburnerMat.emissiveIntensity = 0.9 + roguePower * 1.2;
     } else {
       eng.exhaustCore.visible = false;
       eng.exhaustOuter.visible = false;
+      eng.afterburnerMat.emissiveIntensity = 0.15;
     }
   }
 
@@ -2626,16 +3169,17 @@ export class PodMeshBuilder {
   public restoreAfterDisassembly(mod: PodModificationId): void {
     this.damperLight.intensity = 0;
     this.podRoot.add(this.leftCable.group, this.rightCable.group);
-    for (let i = 0; i < this.plasmaLines.length; i++) {
-      const arc = this.plasmaLines[i];
-      arc.line.visible = true;
-      (arc.line.material as THREE.LineBasicMaterial).opacity = i === 2 ? 0.95 : 0.72;
-      this.podRoot.add(arc.line);
-    }
+    this.plasmaGroup.visible = true;
+    this.plasmaCoreMat.uniforms.uOpacity.value = 0.98;
+    this.plasmaHaloMat.uniforms.uOpacity.value = 0.48;
+    this.plasmaArc2Mat.uniforms.uOpacity.value = 0.85;
+    this.podRoot.add(this.plasmaGroup);
     for (const eng of [this.leftEngine, this.rightEngine]) {
       eng.exhaustCore.visible = false;
       eng.exhaustOuter.visible = false;
       eng.reversePuff.visible = false;
+      eng.louverMat.emissiveIntensity = 0;
+      eng.afterburnerMat.emissiveIntensity = 0.25;
     }
     this.setModification(mod);
   }
