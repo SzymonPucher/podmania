@@ -1,18 +1,20 @@
 import * as THREE from 'three';
 import type { MapBiome, PodTelemetry } from '../types';
 import {
-  ASYM_FORK_DIVIDER_X,
   computeSurfaceBaseColor,
   getBiomeSurfaceIrradiance,
+  HAZARD_CORE_U,
+  type SurfaceSampleContext,
+} from '../world/BiomeTextures';
+import {
+  ASYM_FORK_DIVIDER_X,
   getIonConduitCenter,
   getSiltRibbonCenter,
   getThermalStreamCenter,
-  HAZARD_CORE_U,
   ION_CONDUIT_HALF_WIDTH,
   SILT_RIBBON_HALF_WIDTH,
   THERMAL_STREAM_HALF_WIDTH,
-  type SurfaceSampleContext,
-} from '../world/BiomeTextures';
+} from '../world/track/surfaceLanes';
 import { getHullMalfunctionTier } from './PodConfig';
 
 export type { SurfaceSampleContext };

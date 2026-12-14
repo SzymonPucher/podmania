@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import type { AudioEngine } from '../core/AudioEngine';
 import type { PodModificationId, PodTelemetry, WreckImpactInfo } from '../types';
-import { getCrosswindAccel, type TrackBuilder } from '../world/TrackBuilder';
+import type { TrackBuilder } from '../world/TrackBuilder';
+import { getCrosswindAccel } from '../world/track/featureShapes';
 import { POD_CONFIG } from './PodConfig';
 import type { DetachablePartDescriptor, PodMeshBuilder } from './PodMeshBuilder';
 import type { PodVFX } from './PodVFX';
