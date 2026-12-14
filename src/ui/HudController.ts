@@ -302,6 +302,9 @@ export class HudController {
 
     // Unified Race Setup Navigation
     document.getElementById('btn-menu-start')?.addEventListener('click', () => {
+      if (this.currentMod !== 'none') {
+        this.actions.onSelectModification('none');
+      }
       if (this.actions.shouldSuggestHowToPlay()) {
         this.setHowToPlaySuggestionVisible(true);
         return;
