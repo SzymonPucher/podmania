@@ -150,8 +150,8 @@ export class PodMeshBuilder {
 
   private flapFlareLeft = 0;
   private flapFlareRight = 0;
-  private readonly normalOuterColor = new THREE.Color(0xff7714);
-  private readonly normalInnerColor = new THREE.Color(0xdcf4ff);
+  private readonly normalOuterColor = new THREE.Color(0xff5a08);
+  private readonly normalInnerColor = new THREE.Color(0xffe49e);
   private readonly boostOuterColor = new THREE.Color(0x38bdf8);
   private readonly boostInnerColor = new THREE.Color(0xe6f9ff);
   private readonly nitroOuterColor = new THREE.Color(0xf43f5e);
@@ -966,18 +966,20 @@ export class PodMeshBuilder {
   private createExhaustPlumeMaterial(
     innerHex: number,
     outerHex: number,
-    opacity: number
+    opacity: number,
+    additive: boolean
   ): THREE.ShaderMaterial {
     return new THREE.ShaderMaterial({
       transparent: true,
       depthWrite: false,
-      blending: THREE.AdditiveBlending,
+      blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
       side: THREE.DoubleSide,
       uniforms: {
         uColorInner: { value: new THREE.Color(innerHex) },
         uColorOuter: { value: new THREE.Color(outerHex) },
         uOpacity: { value: opacity },
         uTime: { value: 0 },
+        uAdditive: { value: additive ? 1.0 : 0.0 },
       },
       vertexShader: `
         varying vec2 vUv;
@@ -996,6 +998,7 @@ export class PodMeshBuilder {
         uniform vec3 uColorOuter;
         uniform float uOpacity;
         uniform float uTime;
+        uniform float uAdditive;
         varying vec2 vUv;
         varying vec3 vWorldPos;
         varying vec3 vWorldNormal;
@@ -1004,14 +1007,17 @@ export class PodMeshBuilder {
           vec3 V = normalize(cameraPosition - vWorldPos);
           float ndv = clamp(abs(dot(N, V)), 0.0, 1.0);
           float axial = clamp(vUv.y, 0.0, 1.0);
-          float fres = pow(ndv, 1.45);
-          float tipFade = pow(max(0.0, 1.0 - axial), 1.35) * smoothstep(0.0, 0.08, axial);
-          float turb = 0.84 + 0.16 * sin(axial * 28.0 - uTime * 38.0 + sin(vUv.x * 18.85) * 2.0);
-          float diamonds = pow(max(0.0, sin(axial * 23.0 - uTime * 17.0)), 6.0) * (1.0 - axial) * 1.05;
-          vec3 col = mix(uColorOuter, uColorInner, clamp(fres * 0.82 + diamonds, 0.0, 1.0));
-          float alpha = fres * tipFade * turb * uOpacity + diamonds * fres * uOpacity * 0.65;
+          // Keep strong visibility even when viewed nearly end-on from Chase Cam
+          float edgeSoft = mix(0.62, 1.0, pow(ndv, 0.55));
+          float tipFade = pow(max(0.0, 1.0 - axial), 0.72) * smoothstep(0.0, 0.03, axial);
+          float turb = 0.88 + 0.12 * sin(axial * 26.0 - uTime * 38.0 + sin(vUv.x * 18.85) * 2.0);
+          float diamonds = pow(max(0.0, sin(axial * 22.0 - uTime * 17.0)), 5.0) * (1.0 - axial * 0.85);
+          float coreMix = clamp((1.0 - axial) * 0.45 + pow(ndv, 1.2) * 0.35 + diamonds * 0.85, 0.0, 1.0);
+          vec3 col = mix(uColorOuter, uColorInner, coreMix);
+          float boost = mix(1.45, 1.85, uAdditive) + diamonds * 1.1;
+          float alpha = clamp((edgeSoft * tipFade * turb + diamonds * 0.35) * uOpacity, 0.0, 1.0);
           if (alpha <= 0.004) discard;
-          gl_FragColor = vec4(col * (1.28 + diamonds * 0.9), clamp(alpha, 0.0, 1.0));
+          gl_FragColor = vec4(col * boost, alpha);
         }
       `,
     });
@@ -1576,33 +1582,35 @@ export class PodMeshBuilder {
 
     const corePlumeGeo = new THREE.LatheGeometry(
       [
-        new THREE.Vector2(0.20, 0.0),
-        new THREE.Vector2(0.21, 0.22),
-        new THREE.Vector2(0.14, 0.88),
-        new THREE.Vector2(0.015, 1.58),
+        new THREE.Vector2(0.22, 0.0),
+        new THREE.Vector2(0.24, 0.24),
+        new THREE.Vector2(0.17, 0.96),
+        new THREE.Vector2(0.02, 1.75),
       ],
       18
     );
     corePlumeGeo.rotateX(Math.PI / 2);
-    const exhaustCoreMat = this.createExhaustPlumeMaterial(0xeef8ff, 0xdcf4ff, 0.96);
+    const exhaustCoreMat = this.createExhaustPlumeMaterial(0xffffff, 0xffe6a3, 0.98, true);
     const exhaustCore = new THREE.Mesh(corePlumeGeo, exhaustCoreMat);
     exhaustCore.position.set(0, 0, 0.05);
+    exhaustCore.renderOrder = 2;
     root.add(exhaustCore);
 
     const outerPlumeGeo = new THREE.LatheGeometry(
       [
-        new THREE.Vector2(0.34, 0.0),
-        new THREE.Vector2(0.36, 0.26),
-        new THREE.Vector2(0.27, 1.08),
-        new THREE.Vector2(0.13, 1.88),
-        new THREE.Vector2(0.01, 2.38),
+        new THREE.Vector2(0.36, 0.0),
+        new THREE.Vector2(0.40, 0.28),
+        new THREE.Vector2(0.31, 1.18),
+        new THREE.Vector2(0.16, 2.02),
+        new THREE.Vector2(0.015, 2.55),
       ],
       22
     );
     outerPlumeGeo.rotateX(Math.PI / 2);
-    const exhaustOuterMat = this.createExhaustPlumeMaterial(0xdcf4ff, 0xff7714, 0.88);
+    const exhaustOuterMat = this.createExhaustPlumeMaterial(0xffe08a, 0xff5a08, 0.94, false);
     const exhaustOuter = new THREE.Mesh(outerPlumeGeo, exhaustOuterMat);
     exhaustOuter.position.set(0, 0, 0.05);
+    exhaustOuter.renderOrder = 1;
     root.add(exhaustOuter);
 
     const puffGeo = new THREE.SphereGeometry(0.45, 12, 10);
