@@ -150,8 +150,8 @@ export class PodMeshBuilder {
 
   private flapFlareLeft = 0;
   private flapFlareRight = 0;
-  private readonly normalOuterColor = new THREE.Color(0xff5a08);
-  private readonly normalInnerColor = new THREE.Color(0xffe49e);
+  private readonly normalOuterColor = new THREE.Color(0xff6610);
+  private readonly normalInnerColor = new THREE.Color(0xffe0a0);
   private readonly boostOuterColor = new THREE.Color(0x38bdf8);
   private readonly boostInnerColor = new THREE.Color(0xe6f9ff);
   private readonly nitroOuterColor = new THREE.Color(0xf43f5e);
@@ -1007,15 +1007,15 @@ export class PodMeshBuilder {
           vec3 V = normalize(cameraPosition - vWorldPos);
           float ndv = clamp(abs(dot(N, V)), 0.0, 1.0);
           float axial = clamp(vUv.y, 0.0, 1.0);
-          // Keep strong visibility even when viewed nearly end-on from Chase Cam
-          float edgeSoft = mix(0.62, 1.0, pow(ndv, 0.55));
-          float tipFade = pow(max(0.0, 1.0 - axial), 0.72) * smoothstep(0.0, 0.03, axial);
-          float turb = 0.88 + 0.12 * sin(axial * 26.0 - uTime * 38.0 + sin(vUv.x * 18.85) * 2.0);
-          float diamonds = pow(max(0.0, sin(axial * 22.0 - uTime * 17.0)), 5.0) * (1.0 - axial * 0.85);
-          float coreMix = clamp((1.0 - axial) * 0.45 + pow(ndv, 1.2) * 0.35 + diamonds * 0.85, 0.0, 1.0);
+          // Balanced Fresnel softness: visible from Chase Cam without blowing out
+          float edgeSoft = mix(0.36, 1.0, pow(ndv, 0.90));
+          float tipFade = pow(max(0.0, 1.0 - axial), 1.05) * smoothstep(0.0, 0.05, axial);
+          float turb = 0.86 + 0.14 * sin(axial * 26.0 - uTime * 38.0 + sin(vUv.x * 18.85) * 2.0);
+          float diamonds = pow(max(0.0, sin(axial * 22.0 - uTime * 17.0)), 5.5) * (1.0 - axial * 0.85);
+          float coreMix = clamp((1.0 - axial) * 0.35 + pow(ndv, 1.25) * 0.35 + diamonds * 0.75, 0.0, 1.0);
           vec3 col = mix(uColorOuter, uColorInner, coreMix);
-          float boost = mix(1.45, 1.85, uAdditive) + diamonds * 1.1;
-          float alpha = clamp((edgeSoft * tipFade * turb + diamonds * 0.35) * uOpacity, 0.0, 1.0);
+          float boost = mix(1.12, 1.38, uAdditive) + diamonds * 0.65;
+          float alpha = clamp((edgeSoft * tipFade * turb + diamonds * 0.25) * uOpacity, 0.0, 1.0);
           if (alpha <= 0.004) discard;
           gl_FragColor = vec4(col * boost, alpha);
         }
@@ -1582,15 +1582,15 @@ export class PodMeshBuilder {
 
     const corePlumeGeo = new THREE.LatheGeometry(
       [
-        new THREE.Vector2(0.22, 0.0),
-        new THREE.Vector2(0.24, 0.24),
-        new THREE.Vector2(0.17, 0.96),
-        new THREE.Vector2(0.02, 1.75),
+        new THREE.Vector2(0.21, 0.0),
+        new THREE.Vector2(0.22, 0.23),
+        new THREE.Vector2(0.155, 0.92),
+        new THREE.Vector2(0.018, 1.66),
       ],
       18
     );
     corePlumeGeo.rotateX(Math.PI / 2);
-    const exhaustCoreMat = this.createExhaustPlumeMaterial(0xffffff, 0xffe6a3, 0.98, true);
+    const exhaustCoreMat = this.createExhaustPlumeMaterial(0xfff4d6, 0xffd88a, 0.76, true);
     const exhaustCore = new THREE.Mesh(corePlumeGeo, exhaustCoreMat);
     exhaustCore.position.set(0, 0, 0.05);
     exhaustCore.renderOrder = 2;
@@ -1598,16 +1598,16 @@ export class PodMeshBuilder {
 
     const outerPlumeGeo = new THREE.LatheGeometry(
       [
-        new THREE.Vector2(0.36, 0.0),
-        new THREE.Vector2(0.40, 0.28),
-        new THREE.Vector2(0.31, 1.18),
-        new THREE.Vector2(0.16, 2.02),
-        new THREE.Vector2(0.015, 2.55),
+        new THREE.Vector2(0.35, 0.0),
+        new THREE.Vector2(0.38, 0.27),
+        new THREE.Vector2(0.29, 1.12),
+        new THREE.Vector2(0.145, 1.94),
+        new THREE.Vector2(0.012, 2.45),
       ],
       22
     );
     outerPlumeGeo.rotateX(Math.PI / 2);
-    const exhaustOuterMat = this.createExhaustPlumeMaterial(0xffe08a, 0xff5a08, 0.94, false);
+    const exhaustOuterMat = this.createExhaustPlumeMaterial(0xffd27a, 0xff6610, 0.68, false);
     const exhaustOuter = new THREE.Mesh(outerPlumeGeo, exhaustOuterMat);
     exhaustOuter.position.set(0, 0, 0.05);
     exhaustOuter.renderOrder = 1;
