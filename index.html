@@ -4971,8 +4971,8 @@
 
       .boot-ambient-pulse {
         position: absolute;
-        width: min(520px, 88vw);
-        height: min(520px, 88vw);
+        width: min(520px, 88vmin);
+        height: min(520px, 88vmin);
         border-radius: 50%;
         background: radial-gradient(
           circle,
@@ -4989,6 +4989,8 @@
         position: relative;
         width: 184px;
         height: 184px;
+        flex-shrink: 0;
+        aspect-ratio: 1 / 1;
         border-radius: 50%;
         display: flex;
         align-items: center;
@@ -5006,7 +5008,7 @@
 
       .boot-ring {
         position: absolute;
-        inset: -2px;
+        inset: 0;
         border-radius: 50%;
         border: 2px solid transparent;
         border-top-color: #38bdf8;
@@ -5018,8 +5020,8 @@
 
       .boot-pod-svg {
         position: relative;
-        width: 156px;
-        height: 156px;
+        width: 85%;
+        height: 85%;
         overflow: visible;
       }
 
@@ -5284,6 +5286,41 @@
         30% {
           transform: translateY(-4px);
           opacity: 1;
+        }
+      }
+
+      @media (orientation: landscape) and (max-height: 540px),
+        (max-height: 460px) {
+        #boot-loader,
+        #race-loader {
+          gap: 10px;
+          padding: calc(12px + env(safe-area-inset-top, 0px))
+            calc(18px + env(safe-area-inset-right, 0px))
+            calc(12px + env(safe-area-inset-bottom, 0px))
+            calc(18px + env(safe-area-inset-left, 0px));
+        }
+
+        .boot-stage {
+          width: clamp(112px, 34vh, 152px);
+          height: clamp(112px, 34vh, 152px);
+          width: clamp(112px, 34dvh, 152px);
+          height: clamp(112px, 34dvh, 152px);
+        }
+
+        .boot-brand {
+          font-size: clamp(22px, 6.5vh, 30px);
+          font-size: clamp(22px, 6.5dvh, 30px);
+        }
+
+        .race-loader-title {
+          margin-top: -6px;
+          font-size: clamp(20px, 6vh, 28px);
+          font-size: clamp(20px, 6dvh, 28px);
+        }
+
+        .race-loader-subtitle {
+          margin-top: -6px;
+          font-size: 12px;
         }
       }
 
