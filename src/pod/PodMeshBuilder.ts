@@ -1007,15 +1007,15 @@ export class PodMeshBuilder {
           vec3 V = normalize(cameraPosition - vWorldPos);
           float ndv = clamp(abs(dot(N, V)), 0.0, 1.0);
           float axial = clamp(vUv.y, 0.0, 1.0);
-          // Balanced Fresnel softness: visible from Chase Cam without blowing out
-          float edgeSoft = mix(0.36, 1.0, pow(ndv, 0.90));
-          float tipFade = pow(max(0.0, 1.0 - axial), 1.05) * smoothstep(0.0, 0.05, axial);
-          float turb = 0.86 + 0.14 * sin(axial * 26.0 - uTime * 38.0 + sin(vUv.x * 18.85) * 2.0);
-          float diamonds = pow(max(0.0, sin(axial * 22.0 - uTime * 17.0)), 5.5) * (1.0 - axial * 0.85);
-          float coreMix = clamp((1.0 - axial) * 0.35 + pow(ndv, 1.25) * 0.35 + diamonds * 0.75, 0.0, 1.0);
+          // Balanced Fresnel softness: punchy visibility from Chase Cam with soft volumetric edges
+          float edgeSoft = mix(0.46, 1.0, pow(ndv, 0.78));
+          float tipFade = pow(max(0.0, 1.0 - axial), 0.92) * smoothstep(0.0, 0.04, axial);
+          float turb = 0.87 + 0.13 * sin(axial * 26.0 - uTime * 38.0 + sin(vUv.x * 18.85) * 2.0);
+          float diamonds = pow(max(0.0, sin(axial * 22.0 - uTime * 17.0)), 5.2) * (1.0 - axial * 0.85);
+          float coreMix = clamp((1.0 - axial) * 0.39 + pow(ndv, 1.2) * 0.35 + diamonds * 0.80, 0.0, 1.0);
           vec3 col = mix(uColorOuter, uColorInner, coreMix);
-          float boost = mix(1.12, 1.38, uAdditive) + diamonds * 0.65;
-          float alpha = clamp((edgeSoft * tipFade * turb + diamonds * 0.25) * uOpacity, 0.0, 1.0);
+          float boost = mix(1.24, 1.56, uAdditive) + diamonds * 0.82;
+          float alpha = clamp((edgeSoft * tipFade * turb + diamonds * 0.29) * uOpacity, 0.0, 1.0);
           if (alpha <= 0.004) discard;
           gl_FragColor = vec4(col * boost, alpha);
         }
@@ -1590,7 +1590,7 @@ export class PodMeshBuilder {
       18
     );
     corePlumeGeo.rotateX(Math.PI / 2);
-    const exhaustCoreMat = this.createExhaustPlumeMaterial(0xfff4d6, 0xffd88a, 0.76, true);
+    const exhaustCoreMat = this.createExhaustPlumeMaterial(0xfff4d6, 0xffd88a, 0.86, true);
     const exhaustCore = new THREE.Mesh(corePlumeGeo, exhaustCoreMat);
     exhaustCore.position.set(0, 0, 0.05);
     exhaustCore.renderOrder = 2;
@@ -1607,7 +1607,7 @@ export class PodMeshBuilder {
       22
     );
     outerPlumeGeo.rotateX(Math.PI / 2);
-    const exhaustOuterMat = this.createExhaustPlumeMaterial(0xffd27a, 0xff6610, 0.68, false);
+    const exhaustOuterMat = this.createExhaustPlumeMaterial(0xffd27a, 0xff6610, 0.78, false);
     const exhaustOuter = new THREE.Mesh(outerPlumeGeo, exhaustOuterMat);
     exhaustOuter.position.set(0, 0, 0.05);
     exhaustOuter.renderOrder = 1;
