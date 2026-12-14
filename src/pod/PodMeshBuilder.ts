@@ -1007,15 +1007,15 @@ export class PodMeshBuilder {
           vec3 V = normalize(cameraPosition - vWorldPos);
           float ndv = clamp(abs(dot(N, V)), 0.0, 1.0);
           float axial = clamp(vUv.y, 0.0, 1.0);
-          // Balanced Fresnel softness: punchy visibility from Chase Cam with soft volumetric edges
+          // Balanced Fresnel softness: punchy visibility from Chase Cam with smooth flame flow
           float edgeSoft = mix(0.46, 1.0, pow(ndv, 0.78));
           float tipFade = pow(max(0.0, 1.0 - axial), 0.92) * smoothstep(0.0, 0.04, axial);
-          float turb = 0.87 + 0.13 * sin(axial * 26.0 - uTime * 38.0 + sin(vUv.x * 18.85) * 2.0);
-          float diamonds = pow(max(0.0, sin(axial * 22.0 - uTime * 17.0)), 5.2) * (1.0 - axial * 0.85);
-          float coreMix = clamp((1.0 - axial) * 0.39 + pow(ndv, 1.2) * 0.35 + diamonds * 0.80, 0.0, 1.0);
+          float turb = 0.93 + 0.07 * sin(axial * 10.0 - uTime * 30.0 + sin(vUv.x * 12.56) * 2.4);
+          float diamonds = pow(max(0.0, sin(axial * 12.0 - uTime * 14.0)), 3.0) * (1.0 - axial * 0.85);
+          float coreMix = clamp((1.0 - axial) * 0.44 + pow(ndv, 1.2) * 0.36 + diamonds * 0.18, 0.0, 1.0);
           vec3 col = mix(uColorOuter, uColorInner, coreMix);
-          float boost = mix(1.24, 1.56, uAdditive) + diamonds * 0.82;
-          float alpha = clamp((edgeSoft * tipFade * turb + diamonds * 0.29) * uOpacity, 0.0, 1.0);
+          float boost = mix(1.30, 1.62, uAdditive) + diamonds * 0.20;
+          float alpha = clamp((edgeSoft * tipFade * turb + diamonds * 0.06) * uOpacity, 0.0, 1.0);
           if (alpha <= 0.004) discard;
           gl_FragColor = vec4(col * boost, alpha);
         }
