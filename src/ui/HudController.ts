@@ -19,6 +19,7 @@ import {
   MAP_REGISTRY,
 } from '../maps/mapRegistry';
 import { DEV_MAP_CARDS } from '../maps/dev/devTestMaps';
+import { isAiRaceMap, type AiRaceStanding } from '../race/AiRaceManager';
 import { BIOME_TILE_META, getMapBannerAsset } from './BiomeTileArt';
 import {
   getHullPerformanceScale,
@@ -79,6 +80,8 @@ export type MenuScreen = 'home' | 'options' | 'map' | 'leaderboard' | 'updates';
 
 export interface HudActions {
   onSelectMap: (mapId: string) => void;
+  /** Start the map in "Race vs AI" mode (only offered on maps in AI_RACE_MAP_IDS). */
+  onSelectMapVsAi: (mapId: string) => void;
   onSelectModification: (modId: PodModificationId) => void;
   onPause: () => void;
   onResume: () => void;
@@ -150,6 +153,8 @@ export class HudController {
   private readonly timerEl = document.getElementById('hud-timer')!;
   private readonly fpsEl = document.getElementById('hud-fps')!;
   private readonly lapProgressEl = document.getElementById('hud-lap-progress')!;
+  private readonly racePosEl = document.getElementById('hud-race-pos')!;
+  private lastRacePosText: string | null = null;
   private readonly cpProgressEl = document.getElementById('hud-cp-progress')!;
   private readonly splitPillEl = document.getElementById('hud-split-pill')!;
 
@@ -204,6 +209,7 @@ export class HudController {
   private readonly finishSyncNoticeEl = document.getElementById('finish-sync-notice')!;
   private readonly finishLbWrapEl = document.getElementById('finish-leaderboard-wrap')!;
   private readonly finishLbRankEl = document.getElementById('finish-lb-rank')!;
+  private readonly finishLbHeadingEl = document.getElementById('finish-lb-heading');
   private readonly finishLbTableEl = document.getElementById('finish-lb-table')!;
 
   private readonly authSignedOutEl = document.getElementById('menu-auth-signed-out')!;
@@ -1258,6 +1264,11 @@ export class HudController {
               ${statusHtml}
               <button type="button" class="btn btn-map-lb" data-lb-map-id="${map.id}" title="View Track Rankings">🏆 Ranks</button>
             </div>
+            ${
+              map.playable && isAiRaceMap(map.id)
+                ? `<button type="button" class="btn btn-map-ai" data-ai-map-id="${map.id}" title="Race 3 AI opponents (results are not saved to records)">⚔ Race vs AI <span class="btn-map-ai-tag">Beta</span></button>`
+                : ''
+            }
           </div>
         </div>
       `;
@@ -1274,6 +1285,10 @@ export class HudController {
           if (e.animationName === 'raceShockwave') playBtn.classList.remove('is-launching');
         });
         playBtn.addEventListener('click', () => this.actions.onSelectMap(map.id));
+      }
+      const aiBtn = card.querySelector<HTMLButtonElement>('button[data-ai-map-id]');
+      if (aiBtn) {
+        aiBtn.addEventListener('click', () => this.actions.onSelectMapVsAi(map.id));
       }
       const lbBtn = card.querySelector<HTMLButtonElement>('button[data-lb-map-id]');
       if (lbBtn) {
@@ -1462,8 +1477,52 @@ export class HudController {
     }
 
     this.finishLbWrapEl.classList.remove('hidden');
+    if (this.finishLbHeadingEl) this.finishLbHeadingEl.textContent = 'Track Standings';
     this.finishLbRankEl.textContent = 'Loading…';
     this.finishLbTableEl.innerHTML = '<div class="lb-empty">Loading track standings…</div>';
+  }
+
+  /** Shows the race position pill (e.g. "P2 / 4") in AI races; `null` hides it. */
+  public setRacePosition(text: string | null): void {
+    if (text === this.lastRacePosText) return;
+    this.lastRacePosText = text;
+    this.racePosEl.classList.toggle('hidden', text === null);
+    if (text !== null) this.racePosEl.textContent = text;
+  }
+
+  /** Replaces the finish screen's leaderboard with the AI race finishing order. */
+  public showAiRaceResults(standings: AiRaceStanding[], position: number, total: number): void {
+    this.finishTitleEl.textContent =
+      position === 1 ? 'VICTORY! P1' : `Finished P${position} of ${total}`;
+    this.finishGuestBannerEl.classList.add('hidden');
+    this.finishSyncNoticeEl.textContent = '';
+    this.finishSyncNoticeEl.classList.add('hidden');
+    this.finishLbWrapEl.classList.remove('hidden');
+    if (this.finishLbHeadingEl) this.finishLbHeadingEl.textContent = 'Race Results';
+    this.finishLbRankEl.textContent = 'AI race · not saved to records';
+    const rows = standings
+      .map((s, i) => {
+        const rank = i + 1;
+        const rankCls = rank <= 3 ? `lb-rank-${rank}` : '';
+        const result =
+          s.finishedMs !== null
+            ? formatTimeMs(s.finishedMs)
+            : `${Math.round(s.gapM)} m to go`;
+        return `
+          <tr class="${s.isPlayer ? 'lb-row-me' : ''}">
+            <td class="lb-rank ${rankCls}">${this.formatRankWithPodium(rank)}</td>
+            <td><span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${s.color};margin-right:7px;"></span>${this.escapeHtml(s.name)}</td>
+            <td class="lb-time">${result}</td>
+          </tr>
+        `;
+      })
+      .join('');
+    this.finishLbTableEl.innerHTML = `
+      <table class="lb-table">
+        <thead><tr><th>#</th><th>Pilot</th><th>Time</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table>
+    `;
   }
 
   public setWorldRecords(records: Record<string, TrackLeaderboardEntry>): void {

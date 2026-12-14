@@ -47,6 +47,7 @@ import { ChaseCamera } from './world/ChaseCamera';
 import { CheckpointSystem } from './world/CheckpointSystem';
 import { EnvironmentSetup } from './world/EnvironmentSetup';
 import { TrackBuilder } from './world/TrackBuilder';
+import { AiRaceManager, isAiRaceMap } from './race/AiRaceManager';
 
 /** Resolves after the browser has had a chance to render a frame (with a fallback for hidden tabs). */
 function waitForPaint(): Promise<void> {
@@ -96,6 +97,9 @@ class PodManiaApp {
   private checkpoints: CheckpointSystem | null = null;
   private isDevMap = false;
   private initialDevFeat: string | null = null;
+  /** "Race vs AI" was picked for the current map (cleared by a normal Race). */
+  private aiRaceRequested = false;
+  private aiRace: AiRaceManager | null = null;
 
   private raceState: RaceState = 'MENU';
   private lastFinishedRun: {
@@ -220,6 +224,12 @@ class PodManiaApp {
     this.hud = new HudController({
       onSelectMap: (mapId) => {
         this.initialDevFeat = null;
+        this.aiRaceRequested = false;
+        this.loadAndStartMap(mapId);
+      },
+      onSelectMapVsAi: (mapId) => {
+        this.initialDevFeat = null;
+        this.aiRaceRequested = true;
         this.loadAndStartMap(mapId);
       },
       onSelectModification: (modId) => this.selectModification(modId),
@@ -339,6 +349,10 @@ class PodManiaApp {
   }
 
   private loadMapScene(mapId: string): void {
+    if (this.aiRace) {
+      this.aiRace.dispose();
+      this.aiRace = null;
+    }
     if (this.track) {
       this.scene.remove(this.track.group);
       this.track.dispose();
@@ -368,6 +382,8 @@ class PodManiaApp {
 
     this.scene.add(this.track.group);
     this.scene.add(this.checkpoints.group);
+    // Build opponents now so their meshes are compiled behind the loading screen.
+    this.syncAiRace();
 
     this.resetPodToStart();
   }
@@ -402,6 +418,10 @@ class PodManiaApp {
     this.input.clearAll();
     (document.activeElement as HTMLElement | null)?.blur();
     this.showRaceLoader(map.name, map.subtitle);
+    const eyebrowEl = document.getElementById('race-loader-eyebrow');
+    if (eyebrowEl) {
+      eyebrowEl.textContent = this.aiRaceRequested && isAiRaceMap(mapId) ? 'Race vs AI' : 'Time Trial';
+    }
 
     try {
       // Let the overlay fade in and paint before blocking the main thread.
@@ -495,6 +515,9 @@ class PodManiaApp {
     }
     (document.activeElement as HTMLElement | null)?.blur();
     this.resetPodToStart();
+    this.syncAiRace();
+    this.aiRace?.resetGrid(this.physics.state.pos);
+    this.hud.setRacePosition(this.aiRace ? `P${this.aiRace.getPlayerPosition()} / ${this.aiRace.totalRacers}` : null);
     this.lastFinishedRun = null;
     this.raceTimeMs = 0;
     this.countdownSec = 2.4;
@@ -518,6 +541,23 @@ class PodManiaApp {
     this.fullscreen.setWakeLockActive(true);
     this.audio.playCountdownBeep(false);
     this.audio.resumeRaceMusic();
+  }
+
+  /** Creates or removes the AI opponents to match the requested mode and the loaded track. */
+  private syncAiRace(): void {
+    const wanted =
+      this.aiRaceRequested && this.track !== null && !this.isDevMap && isAiRaceMap(this.activeMap.id);
+    if (this.aiRace && (!wanted || this.aiRace.track !== this.track)) {
+      this.aiRace.dispose();
+      this.aiRace = null;
+    }
+    if (wanted && !this.aiRace && this.track) {
+      this.aiRace = new AiRaceManager(this.scene, this.track, this.activeMap.laps ?? 1);
+      this.aiRace.bindPlayer(this.physics);
+    }
+    if (import.meta.env.DEV) {
+      (window as unknown as { __aiRace?: AiRaceManager | null }).__aiRace = this.aiRace;
+    }
   }
 
   private respawnAtCheckpoint(): void {
@@ -706,6 +746,7 @@ class PodManiaApp {
     this.lastFinishedRun = null;
     this.wreckTimerSec = 0;
     this.raceState = 'MENU';
+    this.hud.setRacePosition(null);
     this.hud.renderMapMenu(this.storage, this.selectedMod);
     this.syncAuthUi();
     this.hud.setState('MENU', menuScreen);
@@ -891,6 +932,25 @@ class PodManiaApp {
     const achievedAt = Date.now();
     const { stars, score } = computeStarsAndScore(this.activeMap.id, finishMs);
     const user = this.auth.getUser();
+
+    if (this.aiRace) {
+      // Races against AI never save records, PBs or leaderboard times: contact with
+      // opponents and their pace change lap times, so they are not comparable runs.
+      this.aiRace.markPlayerFinished(finishMs);
+      this.lastFinishedRun = null;
+      this.hud.setState('FINISHED');
+      this.fullscreen.setWakeLockActive(false);
+      this.hud.showFinishScreen({ timeMs: finishMs, stars, score, isNewPB: false, isSignedIn: true });
+      this.hud.showAiRaceResults(
+        this.aiRace.getStandings(),
+        this.aiRace.getPlayerPosition(),
+        this.aiRace.totalRacers
+      );
+      this.hud.setRacePosition(null);
+      this.audio.playCheckpoint(true);
+      this.audio.updateEngines(0, 0, 0, 0, false, false);
+      return;
+    }
 
     if (getDevTestMap(this.activeMap.id)) {
       // Dev test maps never save records or submit to leaderboards
@@ -1140,6 +1200,11 @@ class PodManiaApp {
           allowDrive,
           this.raceState === 'RACING'
         );
+        if (this.aiRace) {
+          const phase = this.raceState === 'RACING' ? 'RACING' : 'COUNTDOWN';
+          this.aiRace.step(FIXED_DT, phase, this.raceTimeMs, this.physics);
+          this.aiRace.resolveCollisions(this.physics, phase === 'RACING');
+        }
         this.accumulator -= FIXED_DT;
 
         const st = this.physics.state;
@@ -1284,6 +1349,12 @@ class PodManiaApp {
           (renderSt.pos.x - nearSlice.center.x) * nearSlice.right.x +
           (renderSt.pos.z - nearSlice.center.z) * nearSlice.right.z;
         this.podMesh.update(renderSt, dt, this.elapsedTime);
+        if (this.aiRace) {
+          this.aiRace.updateVisuals(this.accumulator / FIXED_DT, dt, this.elapsedTime);
+          this.hud.setRacePosition(
+            `P${this.aiRace.getPlayerPosition()} / ${this.aiRace.totalRacers}`
+          );
+        }
         this.podVfx.update(renderSt, dt, {
           feature: nearSlice.feature,
           lateralOffset,
