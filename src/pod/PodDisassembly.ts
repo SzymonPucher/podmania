@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import type { AudioEngine } from '../core/AudioEngine';
 import type { PodModificationId, PodTelemetry, WreckImpactInfo } from '../types';
-import { getCrosswindAccel, type TrackBuilder } from '../world/TrackBuilder';
+import type { TrackBuilder } from '../world/TrackBuilder';
+import { getCrosswindAccel } from '../world/track/featureShapes';
 import { POD_CONFIG } from './PodConfig';
 import type { DetachablePartDescriptor, PodMeshBuilder } from './PodMeshBuilder';
 import type { PodVFX } from './PodVFX';
@@ -116,12 +117,12 @@ export class PodDisassembly {
     this.group.add(this.shrapnelMesh);
 
     const palette = [
-      new THREE.Color(0x9aa4b0), // steel
-      new THREE.Color(0xe59a18), // yellow flap armor
-      new THREE.Color(0x24529a), // cobalt collar
-      new THREE.Color(0x2b3038), // gunmetal greeble
-      new THREE.Color(0x7a302a), // maroon tank
-      new THREE.Color(0xb87333), // copper ring
+      new THREE.Color(0xb6c0cc), // brushed titanium
+      new THREE.Color(0x4c5d73), // interceptor slate armor
+      new THREE.Color(0xea580c), // racing orange trim
+      new THREE.Color(0x262c35), // forged gunmetal frame
+      new THREE.Color(0x3a495c), // dark slate belly drum
+      new THREE.Color(0xc27432), // burnished copper coil
     ];
 
     for (let i = 0; i < SHRAPNEL_COUNT; i++) {

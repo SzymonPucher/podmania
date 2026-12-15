@@ -1,4 +1,5 @@
-import type { SampledSlice, TrackBuilder } from '../world/TrackBuilder';
+import type { TrackBuilder } from '../world/TrackBuilder';
+import type { SampledSlice } from '../world/track/trackTypes';
 
 /** Lateral grip the speed profile assumes for corners (m/s^2). */
 const AI_LATERAL_ACCEL = 30;

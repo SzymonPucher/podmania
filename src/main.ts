@@ -26,7 +26,8 @@ import { computeStarsAndScore } from './core/Scoring';
 import { StorageManager } from './core/StorageManager';
 import { getMapById } from './maps/mapRegistry';
 import { getDevTestMap } from './maps/dev/devTestMaps';
-import { findDevMapForFeature, getTerrainLabel } from './maps/dev/terrainCatalog';
+import { findDevMapForFeature } from './maps/dev/terrainCatalog';
+import { getTerrainLabel } from './maps/featureLabels';
 import { FIXED_DT, WRECK_ANIM_DURATION_SEC } from './pod/PodConfig';
 import { PodDisassembly } from './pod/PodDisassembly';
 import { PodMeshBuilder } from './pod/PodMeshBuilder';
@@ -362,8 +363,9 @@ class PodManiaApp {
       this.checkpoints.dispose();
     }
 
-    this.activeMap = getDevTestMap(mapId) ?? getMapById(mapId);
-    this.isDevMap = Boolean(getDevTestMap(mapId));
+    const devMap = getDevTestMap(mapId);
+    this.activeMap = devMap ?? getMapById(mapId);
+    this.isDevMap = devMap !== null;
     const biome = this.activeMap.biome ?? 'desert';
     this.env.setBiome(biome);
     this.podVfx.setBiomeDustColor(biome);
@@ -952,7 +954,7 @@ class PodManiaApp {
       return;
     }
 
-    if (getDevTestMap(this.activeMap.id)) {
+    if (this.isDevMap) {
       // Dev test maps never save records or submit to leaderboards
       this.lastFinishedRun = null;
       this.hud.setState('FINISHED');
@@ -1363,7 +1365,7 @@ class PodManiaApp {
         });
         this.chaseCam.update(this.camera, renderSt, dt);
         const inCave = nearSlice.feature === 'cave' || nearSlice.feature === 'stalactite_corridor';
-        this.track.update(renderSt.pos, this.elapsedTime, dt);
+        this.track.update(renderSt.pos, this.elapsedTime);
         this.env.update(renderSt.pos, inCave, this.elapsedTime, dt);
         this.audio.updateEngines(
           st.pLeft,
@@ -1436,7 +1438,7 @@ class PodManiaApp {
         this.tmpWreckFocusPos.y
       ).feature;
       const inCave = nearFeat === 'cave' || nearFeat === 'stalactite_corridor';
-      this.track.update(this.tmpWreckFocusPos, this.elapsedTime, dt);
+      this.track.update(this.tmpWreckFocusPos, this.elapsedTime);
       this.env.update(this.tmpWreckFocusPos, inCave, this.elapsedTime, dt);
 
       this.hud.updateWreckSequence(

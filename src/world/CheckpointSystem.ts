@@ -1,7 +1,8 @@
 ﻿import * as THREE from 'three';
 import type { MapBiome, TrackFeature } from '../types';
 import { BIOME_PALETTES, getStoneGateTextures } from './BiomeTextures';
-import type { CheckpointMarkerData, TrackBuilder } from './TrackBuilder';
+import type { TrackBuilder } from './TrackBuilder';
+import type { CheckpointMarkerData } from './track/trackTypes';
 
 export interface CheckpointSnapshot {
   pos: THREE.Vector3;
