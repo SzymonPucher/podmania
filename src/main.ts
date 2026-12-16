@@ -387,7 +387,6 @@ class PodManiaApp {
         raw: (opts: AiHarnessOptions) => runAiHarness(opts, findMapById),
         course: (mapId: string) => buildAiCourse(mapId, findMapById),
       };
-      (window as unknown as Record<string, unknown>).__app = this; // TEMP-TEST-HOOK
     }
     requestAnimationFrame((t) => this.loop(t));
   }

@@ -503,7 +503,7 @@ export const AI_DIFFICULTIES: Record<AiDifficulty, AiDifficultyDef> = {
   legend: {
     id: 'legend',
     label: 'Legend',
-    blurb: 'Flat-out rivals. Every flare, every boost, no catch-up.',
+    blurb: 'Flat-out rivals: every flare, every boost, and almost no catch-up.',
     paceMul: 1,
     throttleCap: 1,
     mistakeMul: 0.5,
