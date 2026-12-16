@@ -1044,6 +1044,14 @@ export class TrackBuilder {
     return mat;
   }
 
+  /**
+   * Solid obstacles (rocks, pillars, wreckage, hurdle walls) registered on this route only, not on
+   * its fork branches. Read-only view for the AI lane analysis.
+   */
+  public getObstacles(): readonly Obstacle[] {
+    return this.obstacles;
+  }
+
   /** @internal Shared with the builders in ./track/. */
   registerObstacle(obs: Obstacle): void {
     const idx = this.obstacles.length;

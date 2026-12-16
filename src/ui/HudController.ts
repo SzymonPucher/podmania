@@ -19,7 +19,7 @@ import {
   MAP_REGISTRY,
 } from '../maps/mapRegistry';
 import { DEV_MAP_CARDS } from '../maps/dev/devTestMaps';
-import { isAiRaceMap, type AiRaceStanding } from '../race/AiRaceManager';
+import type { AiRaceStanding } from '../race/AiRaceManager';
 import { BIOME_TILE_META, getMapBannerUrl } from './BiomeTileArt';
 import {
   getHullPerformanceScale,
@@ -80,8 +80,6 @@ export type MenuScreen = 'home' | 'options' | 'map' | 'leaderboard' | 'updates';
 
 export interface HudActions {
   onSelectMap: (mapId: string) => void;
-  /** Start the map in "Race vs AI" mode (only offered on maps in AI_RACE_MAP_IDS). */
-  onSelectMapVsAi: (mapId: string) => void;
   onSelectModification: (modId: PodModificationId) => void;
   onPause: () => void;
   onResume: () => void;
@@ -91,6 +89,8 @@ export interface HudActions {
   onBackToMenu: () => void;
   onToggleFullscreen: () => void;
   onOpenHowToPlay: () => void;
+  /** Opens the Canyon Crown AI race campaign. */
+  onOpenCampaign: () => void;
   shouldSuggestHowToPlay: () => boolean;
   onDismissHowToPlaySuggestion: () => void;
   onDismissNewPilotTip: () => void;
@@ -339,6 +339,7 @@ export class HudController {
       }
       this.actions.onOpenHowToPlay();
     });
+    document.getElementById('btn-menu-campaign')?.addEventListener('click', () => this.actions.onOpenCampaign());
     document.getElementById('btn-menu-leaderboards')?.addEventListener('click', () => {
       this.lbReturnScreen = 'home';
       this.actions.onOpenLeaderboards();
@@ -1266,11 +1267,6 @@ export class HudController {
               ${statusHtml}
               <button type="button" class="btn btn-map-lb" data-lb-map-id="${map.id}" title="View Track Rankings">🏆 Ranks</button>
             </div>
-            ${
-              map.playable && isAiRaceMap(map.id)
-                ? `<button type="button" class="btn btn-map-ai" data-ai-map-id="${map.id}" title="Race 3 AI opponents (results are not saved to records)">⚔ Race vs AI <span class="btn-map-ai-tag">Beta</span></button>`
-                : ''
-            }
           </div>
         </div>
       `;
@@ -1287,10 +1283,6 @@ export class HudController {
           if (e.animationName === 'raceShockwave') playBtn.classList.remove('is-launching');
         });
         playBtn.addEventListener('click', () => this.actions.onSelectMap(map.id));
-      }
-      const aiBtn = card.querySelector<HTMLButtonElement>('button[data-ai-map-id]');
-      if (aiBtn) {
-        aiBtn.addEventListener('click', () => this.actions.onSelectMapVsAi(map.id));
       }
       const lbBtn = card.querySelector<HTMLButtonElement>('button[data-lb-map-id]');
       if (lbBtn) {
@@ -1490,6 +1482,11 @@ export class HudController {
     this.lastRacePosText = text;
     this.racePosEl.classList.toggle('hidden', text === null);
     if (text !== null) this.racePosEl.textContent = text;
+  }
+
+  /** AI campaign races show their own results screen instead of the time-trial finish card. */
+  public setFinishOverlayVisible(visible: boolean): void {
+    this.finishEl.classList.toggle('hidden', !visible);
   }
 
   /** Replaces the finish screen's leaderboard with the AI race finishing order. */

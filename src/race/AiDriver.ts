@@ -1,16 +1,42 @@
-import { POD_CONFIG } from '../pod/PodConfig';
-import type { InputSnapshot, PodTelemetry } from '../types';
-import type { AiRacingLine } from './AiRacingLine';
+import { getHullPerformanceScale, POD_CONFIG } from '../pod/PodConfig';
+import type { InputSnapshot, MapBiome, PodModificationId, PodTelemetry } from '../types';
+import type { AiCourse, CourseNav, LinePoint } from './AiCourse';
+import { LINE_HEATPROOF, LINE_STANDARD, type AiLineProfile } from './AiRoute';
+import type { AiDifficultyDef, RivalTraits } from './RivalRoster';
 
-export interface AiSkill {
-  /** Multiplier on the racing line's target speed. */
-  speedScale: number;
-  /** Permanent lateral preference from the racing line (m), so the field does not drive in single file. */
-  laneBias: number;
-  /** Multiplier on the steering look-ahead distance (higher = smoother, later turn-in). */
-  lookAheadScale: number;
-  /** Highest forward throttle the driver uses on the ground (0..1). */
-  maxThrottle: number;
+/** Players can only reverse an engine to -30%; AI drivers get the same range. */
+const REVERSE_MIN = -0.3;
+const MAX_DIFF = 1.3;
+const SF_K = 80 / (1 - POD_CONFIG.highSpeedTurnScale);
+/** Lateral grip multiplier of the crosswind_zone surface (see surfaceTable). */
+const CROSSWIND_GRIP = 0.65;
+/** How hard the nose is turned toward the crosswind crab angle (1/s per rad). */
+const CRAB_GAIN = 3;
+/** Steering look-ahead: base metres plus metres per m/s, capped (scaled by the rival's trait). */
+const LOOK_BASE = 10;
+const LOOK_PER_MS = 0.55;
+const LOOK_MAX = 80;
+/** Yaw-rate error feedback in the steering mix. */
+const YAW_RATE_GAIN = 0.35;
+/** Air control: heading correction per metre of predicted landing miss, and yaw gain. */
+const AIR_LATERAL_GAIN = 0.015;
+const AIR_YAW_GAIN = 3.2;
+/** Engine heat to arrive at a gap's approach with: nitro take-off run / full-power run. */
+const PREP_HEAT_BOOST = 34;
+const PREP_HEAT_FULL = 56;
+/** Fastest planned cool-down (%/s): about 70% power, so the pod keeps most of its speed. */
+const PREP_MAX_COOL = -6;
+/** Below this hull (%), nitro is never lit: the burn would wreck the pod. */
+const NITRO_HULL_MIN = 12;
+/** Engine heat to leave a hot stretch with (%): some margin under the overheat cut-out. */
+const HOT_EXIT_HEAT = 86;
+/** Coolest entry worth planning for: long hot stretches are survived by throttling inside. */
+const HOT_ENTRY_MIN = 38;
+/** Line points after a landing checked against the speed a full vector boost would bring (m). */
+const BOOST_CHECK_M = [30, 90, 160, 240];
+
+function clamp(v: number, lo: number, hi: number): number {
+  return v < lo ? lo : v > hi ? hi : v;
 }
 
 function wrapAngle(a: number): number {
@@ -19,14 +45,106 @@ function wrapAngle(a: number): number {
   return a;
 }
 
+/** Splits a base throttle and a steering differential (right - left) into the two engines. */
+function mixEngines(base: number, diff: number): [number, number] {
+  let left = base - diff * 0.5;
+  let right = base + diff * 0.5;
+  const hi = Math.max(left, right);
+  if (hi > 1) {
+    left -= hi - 1;
+    right -= hi - 1;
+  }
+  const lo = Math.min(left, right);
+  if (lo < REVERSE_MIN) {
+    left += REVERSE_MIN - lo;
+    right += REVERSE_MIN - lo;
+  }
+  return [clamp(left, REVERSE_MIN, 1), clamp(right, REVERSE_MIN, 1)];
+}
+
+function newLinePoint(): LinePoint {
+  return { route: null!, idx: 0, x: 0, z: 0, rx: 1, rz: 0, offset: 0, speed: 0, heading: 0 };
+}
+
+/** Small deterministic PRNG so harness runs are reproducible. */
+export class Rng {
+  private s: number;
+  constructor(seed: number) {
+    this.s = seed >>> 0 || 1;
+  }
+  public next(): number {
+    let x = this.s;
+    x ^= x << 13;
+    x ^= x >>> 17;
+    x ^= x << 5;
+    this.s = x >>> 0;
+    return this.s / 4294967296;
+  }
+}
+
+/** Straight-line top speed (m/s) of a healthy pod with this mod at full forward thrust (no nitro). */
+export function podTopSpeed(mod: PodModificationId): number {
+  const scale =
+    mod === 'nitro'
+      ? POD_CONFIG.nitroWeightScale
+      : mod === 'cooled'
+        ? POD_CONFIG.cooledWeightScale
+        : mod === 'flying'
+          ? POD_CONFIG.flyingSpeedScale
+          : 1;
+  const a = POD_CONFIG.maxForwardAccel * scale;
+  const l = POD_CONFIG.linearDrag;
+  const q = POD_CONFIG.quadDrag;
+  return (-l + Math.sqrt(l * l + 4 * q * a)) / (2 * q);
+}
+
+/** Engine heat change (%/s) at forward power p, before biome / mod multipliers (PodPhysics). */
+function engineHeatRate(p: number): number {
+  const a = clamp(Math.abs(p), 0, 1);
+  if (a >= 0.7) return -POD_CONFIG.coolRate70 + (POD_CONFIG.overheatRate100 + POD_CONFIG.coolRate70) * ((a - 0.7) / 0.3);
+  if (a >= 0.3) return -POD_CONFIG.coolRate30 + (POD_CONFIG.coolRate30 - POD_CONFIG.coolRate70) * ((a - 0.3) / 0.4);
+  return -POD_CONFIG.coolRateIdle + (POD_CONFIG.coolRateIdle - POD_CONFIG.coolRate30) * (a / 0.3);
+}
+
+/** Inverse of engineHeatRate: highest power whose heat change is at most `rate` (%/s). */
+function powerForHeatRate(rate: number): number {
+  if (rate >= POD_CONFIG.overheatRate100) return 1;
+  if (rate >= -POD_CONFIG.coolRate70) {
+    return 0.7 + 0.3 * ((rate + POD_CONFIG.coolRate70) / (POD_CONFIG.overheatRate100 + POD_CONFIG.coolRate70));
+  }
+  if (rate >= -POD_CONFIG.coolRate30) {
+    return 0.3 + 0.4 * ((rate + POD_CONFIG.coolRate30) / (POD_CONFIG.coolRate30 - POD_CONFIG.coolRate70));
+  }
+  if (rate >= -POD_CONFIG.coolRateIdle) {
+    return 0.3 * ((rate + POD_CONFIG.coolRateIdle) / (POD_CONFIG.coolRateIdle - POD_CONFIG.coolRate30));
+  }
+  return 0;
+}
+
+export interface DriverStats {
+  nitroSec: number;
+  coolantSec: number;
+  vectorBoosts: number;
+  hardLandings: number;
+  overheats: number;
+  mistakes: number;
+}
+
+/** Things the driver wants the race manager / HUD to know about this tick. */
+export const DRIVER_EVENT_NONE = 0;
+export const DRIVER_EVENT_NITRO = 1;
+export const DRIVER_EVENT_COOLANT = 2;
+
 /**
- * Turns the racing line into engine inputs for one AI pod.
+ * Turns the course's racing lines into engine inputs for one rival pod, with the same input
+ * range and rules as a player: differential thrust steering, reverse capped at -30%, heat,
+ * hull, nitro / coolant tanks and the airborne rules (engines-off coast and flare landings).
  *
- * The pod steers by differential thrust (right engine stronger = turn left, +yaw), so the
- * driver uses pure pursuit: aim at a look-ahead point on the line, convert the heading
- * error to a desired yaw rate, and feed-forward the thrust difference that holds that
- * yaw rate in the physics model. It also manages engine heat and the airborne rules
- * (no thrust high in the air, fire the engines just before touchdown).
+ * Each pod mod is driven to its strengths:
+ * - Nitro: bursts on long straights, to pass or defend, and dumps the tank on the last lap.
+ * - Cooled: follows the heat-proof racing line (hot fast lanes) and holds 100% on coolant.
+ * - Flying: keeps thrusting and steering through the air (no damage), lands engines-on.
+ * - Stock: cuts the engines in the air and flares every landing for a full vector boost.
  */
 export class AiDriver {
   public readonly input: InputSnapshot = {
@@ -38,111 +156,508 @@ export class AiDriver {
     gamepadConnected: false,
   };
 
-  /** Extra lateral offset requested for overtaking / avoiding (m). */
-  public desiredShift = 0;
-  private shift = 0;
-  /** Rubber-band multiplier applied on top of the skill's speed scale. */
-  public paceScale = 1;
+  public readonly profile: AiLineProfile;
+  public readonly stats: DriverStats = {
+    nitroSec: 0,
+    coolantSec: 0,
+    vectorBoosts: 0,
+    hardLandings: 0,
+    overheats: 0,
+    mistakes: 0,
+  };
 
-  constructor(public readonly skill: AiSkill) {}
+  // ---- Set by the race manager every tick ----
+  /** Lateral offset from the racing line for passing / defending (m). */
+  public desiredShift = 0;
+  /** Pace manager multiplier (catch-up), 1 = neutral. */
+  public paceScale = 1;
+  /** Do not drive faster than this (following a pod that cannot be passed). */
+  public speedLimit = Infinity;
+  /** Straight-line speed this difficulty cruises at (m/s); Infinity on Legend. */
+  private readonly cruiseSpeed: number;
+  /**
+   * Next void gap on the planned route: its take-off speed (0 = none in planning range) and
+   * the distance to its approach. -1 for gapOverride means "use the line's own gap data";
+   * otherwise it replaces the line's gapNeed (a planned branch skips the main route's gap).
+   */
+  public prepNeed = 0;
+  public prepDist = Infinity;
+  public gapOverride = -1;
+  /** Attacking a pod just ahead / defending against one just behind. */
+  public attacking = false;
+  public defending = false;
+  public lastLap = false;
+  /** Laps still to run after the current one. */
+  public lapsAfterThis = 0;
+  /** Seconds left before the driver reacts to the start signal. */
+  public startDelay = 0;
+
+  /** One-shot event for barks / HUD (DRIVER_EVENT_*). */
+  public event = DRIVER_EVENT_NONE;
+
+  private shift = 0;
+  private nitroTimer = 0;
+  private nitroCooldown = 0;
+  private coolantOn = false;
+  private coolingDip = false;
+  private lateBrakeTimer = 0;
+  private wobbleTimer = 0;
+  private wobblePhase = 0;
+  private mistakeCooldown = 3;
+  private airPlanMiss = false;
+  private wasGrounded = true;
+  private wasOverheated = false;
+  private readonly heatMul: number;
+  private readonly coolMul: number;
+  private readonly tgt: LinePoint = newLinePoint();
+  private readonly spd: LinePoint = newLinePoint();
+  private readonly air: LinePoint = newLinePoint();
+  private readonly aft: LinePoint = newLinePoint();
+  private landT = 1;
+  private landCalcTimer = 0;
+  private justTookOff = true;
+  private longFlight = false;
+
+  constructor(
+    public readonly traits: RivalTraits,
+    public readonly mod: PodModificationId,
+    public readonly difficulty: AiDifficultyDef,
+    biome: MapBiome,
+    private readonly rng: Rng
+  ) {
+    this.profile = mod === 'cooled' ? LINE_HEATPROOF : LINE_STANDARD;
+    // Below Legend the whole lap is slower, straights included (corners alone barely matter)
+    this.cruiseSpeed = difficulty.paceMul < 0.999 ? podTopSpeed(mod) * difficulty.paceMul : Infinity;
+    const glacier = biome === 'glacier';
+    this.heatMul =
+      (glacier ? POD_CONFIG.glacierHeatRateMult : 1) * (mod === 'cooled' ? POD_CONFIG.cooledPassiveHeatRateMult : 1);
+    this.coolMul =
+      (glacier ? POD_CONFIG.glacierCoolRateMult : 1) * (mod === 'cooled' ? POD_CONFIG.cooledPassiveCoolRateMult : 1);
+  }
 
   public reset(): void {
     this.desiredShift = 0;
     this.shift = 0;
     this.paceScale = 1;
+    this.speedLimit = Infinity;
+    this.attacking = false;
+    this.defending = false;
+    this.nitroTimer = 0;
+    this.nitroCooldown = 0;
+    this.coolantOn = false;
+    this.coolingDip = false;
+    this.lateBrakeTimer = 0;
+    this.wobbleTimer = 0;
+    this.airPlanMiss = false;
+    this.wasGrounded = true;
+    this.wasOverheated = false;
+    this.event = DRIVER_EVENT_NONE;
+    this.landT = 1;
+    this.landCalcTimer = 0;
+    this.justTookOff = true;
+    this.longFlight = false;
     this.idle();
   }
 
   public idle(): void {
     this.input.targetLeft = 0;
     this.input.targetRight = 0;
+    this.input.spaceHeld = false;
   }
 
-  public update(st: PodTelemetry, line: AiRacingLine, idx: number, dt: number): void {
-    const speed = Math.hypot(st.vel.x, st.vel.z);
+  /** Lateral offset the driver is currently steering at, relative to its racing line (m). */
+  public get currentShift(): number {
+    return this.shift;
+  }
 
-    // Ease the overtaking offset in and out so the pod does not snap sideways.
-    const shiftRate = 4.5 * dt;
-    this.shift += Math.max(-shiftRate, Math.min(shiftRate, this.desiredShift - this.shift));
+  public get nitroBurning(): boolean {
+    return this.nitroTimer > 0;
+  }
 
-    // --- Steering: pure pursuit on the (shifted) racing line ---
-    const lookAheadM = (9 + speed * 0.42) * this.skill.lookAheadScale;
-    const tIdx = line.indexAtDistance(line.dist[idx] + lookAheadM);
-    const lim = Math.max(0, line.halfWidth[tIdx] - 5);
-    const lat = Math.max(
-      -lim,
-      Math.min(lim, line.offset[tIdx] + this.skill.laneBias + this.shift)
-    );
-    const tx = line.cx[tIdx] + line.rx[tIdx] * lat;
-    const tz = line.cz[tIdx] + line.rz[tIdx] * lat;
-    const targetYaw = Math.atan2(-(tx - st.pos.x), -(tz - st.pos.z));
-    const headingErr = wrapAngle(targetYaw - st.yaw);
-
-    const speedFactor = 1 / (1 + (speed / 80) * (1 - POD_CONFIG.highSpeedTurnScale));
-    const yawDamp = st.isGrounded ? POD_CONFIG.yawDampingGrounded : POD_CONFIG.yawDampingAirborne;
-    const desiredOmega = Math.max(-2.6, Math.min(2.6, headingErr * 3.2));
-    let diff =
-      (desiredOmega * yawDamp) / (POD_CONFIG.baseTurnAccel * speedFactor) +
-      (desiredOmega - st.omegaYaw) * 0.35;
-    diff = Math.max(-1.7, Math.min(1.7, diff));
-
-    // --- Throttle: track the speed profile a little ahead of the pod ---
-    const sIdx = line.indexAtDistance(line.dist[idx] + 6 + speed * 0.25);
-    const vTarget = line.targetSpeed[sIdx] * this.skill.speedScale * this.paceScale;
-    const err = vTarget - speed;
-    let base: number;
-    if (err > 3) base = this.skill.maxThrottle;
-    else if (err > -2) base = 0.55 + err * 0.12;
-    else if (err > -9) base = 0.1;
-    else base = -0.6;
-    // A big heading error means we are off line: ease off so the turn can happen.
-    if (Math.abs(headingErr) > 0.7 && speed > 30) base = Math.min(base, 0.2);
-
-    let left = base - diff * 0.5;
-    let right = base + diff * 0.5;
-    const over = Math.max(left, right) - 1;
-    if (over > 0) {
-      left -= over;
-      right -= over;
-    }
-
-    // --- Heat management: 80% power is heat-neutral, so back off before overheating ---
-    left = Math.min(left, this.heatCap(st.heatLeft));
-    right = Math.min(right, this.heatCap(st.heatRight));
-
-    // --- Airborne rules ---
-    // Same technique a good player uses: cut both engines as soon as the pod leaves the
-    // ground (>= minEnginesOffSec of coasting arms the landing), then fire both engines in
-    // the flare window just before touchdown for a vector-boost landing instead of a hard impact.
-    // On long jumps the track keeps curving under the pod, so it still steers in the air with
-    // pure counter-thrust (one engine forward, one reverse), but stops early enough to coast
-    // for the landing again.
-    if (!st.isGrounded) {
-      const tti = st.timeToImpact;
-      if (st.coastReady && tti <= POD_CONFIG.thrustFlareWindowSec) {
-        left = 1;
-        right = 1;
-      } else if (tti > 0.55 && Math.abs(diff) > 0.12) {
-        const high = st.clearance > POD_CONFIG.highAirDamageClearance;
-        const k = Math.max(-1, Math.min(1, diff)) * (high ? 0.45 : 0.8);
-        left = -k;
-        right = k;
-      } else {
-        left = 0;
-        right = 0;
-      }
-      this.input.targetLeft = left;
-      this.input.targetRight = right;
+  public update(st: PodTelemetry, course: AiCourse, nav: CourseNav, dt: number): void {
+    this.event = DRIVER_EVENT_NONE;
+    if (this.startDelay > 0) {
+      this.startDelay -= dt;
+      this.idle();
       return;
     }
+    const route = course.routeOf(nav);
+    const line = route.lines[this.profile];
+    const idx = nav.idx;
+    const vx = st.vel.x;
+    const vz = st.vel.z;
+    const v = Math.hypot(vx, vz);
+    const heat = Math.max(st.heatLeft, st.heatRight);
+    const overheated = st.overheatedLeft || st.overheatedRight;
+    if (overheated && !this.wasOverheated) this.stats.overheats++;
+    this.wasOverheated = overheated;
 
-    this.input.targetLeft = Math.max(-1, Math.min(1, left));
-    this.input.targetRight = Math.max(-1, Math.min(1, right));
+    // ---------------- Landing bookkeeping ----------------
+    if (st.lastLandingEvent === 'vector_boost') this.stats.vectorBoosts++;
+    else if (st.lastLandingEvent === 'hard_impact') this.stats.hardLandings++;
+    if (!st.isGrounded && this.wasGrounded) {
+      // Took off: decide now whether this landing will be flared cleanly.
+      const miss = (1 - this.traits.landingSkill) * this.difficulty.mistakeMul * 0.6;
+      this.airPlanMiss = this.rng.next() < miss;
+      if (this.airPlanMiss) this.stats.mistakes++;
+    }
+    this.wasGrounded = st.isGrounded;
+
+    // ---------------- Mistakes (honest, occasional) ----------------
+    this.mistakeCooldown -= dt;
+    if (this.lateBrakeTimer > 0) this.lateBrakeTimer -= dt;
+    if (this.wobbleTimer > 0) this.wobbleTimer -= dt;
+    if (this.mistakeCooldown <= 0 && st.isGrounded && v > 40) {
+      this.mistakeCooldown = 2.5;
+      const p = (1 - this.traits.consistency) * this.difficulty.mistakeMul * 0.22;
+      const roll = this.rng.next();
+      if (roll < p * 0.5) {
+        this.lateBrakeTimer = 2.2;
+        this.stats.mistakes++;
+      } else if (roll < p) {
+        this.wobbleTimer = 1.2;
+        this.wobblePhase = this.rng.next() * 6.28;
+        this.stats.mistakes++;
+      }
+    }
+
+    // ---------------- Cooling dips (thermal streams, wet channels) ----------------
+    let dip = NaN;
+    if (this.mod !== 'cooled' || this.coolingDip) {
+      const coolLat = route.coolLane[idx];
+      if (!Number.isNaN(coolLat)) {
+        if (!this.coolingDip && heat > Math.min(84, this.traits.heatCeiling - 6)) this.coolingDip = true;
+      }
+      if (this.coolingDip) {
+        if (heat < 40 || Number.isNaN(coolLat)) this.coolingDip = false;
+        else dip = coolLat - line.offset[idx];
+      }
+    }
+
+    // ---------------- Lateral shift (passing, defending, dipping) ----------------
+    const want = !Number.isNaN(dip) ? dip : this.desiredShift;
+    const shiftRate = (2.5 + this.traits.aggression * 3) * dt;
+    this.shift += clamp(want - this.shift, -shiftRate, shiftRate);
+
+    // ---------------- Steering: pure pursuit on the planned racing line ----------------
+    const look = clamp((LOOK_BASE + LOOK_PER_MS * v) * this.traits.lookAhead, 9, LOOK_MAX);
+    course.lineAhead(nav, look, this.profile, this.tgt);
+    const tRoute = this.tgt.route;
+    const sh = this.clampShift(tRoute, this.tgt.idx, this.tgt.offset, this.shift);
+    const tx = this.tgt.x + this.tgt.rx * sh;
+    const tz = this.tgt.z + this.tgt.rz * sh;
+    const dx = tx - st.pos.x;
+    const dz = tz - st.pos.z;
+    const dist = Math.max(6, Math.hypot(dx, dz));
+    const heading = v > 12 ? Math.atan2(-vx, -vz) : st.yaw;
+    const alpha = wrapAngle(Math.atan2(-dx, -dz) - heading);
+    let omegaDes = (2 * Math.max(v, 8) * Math.sin(alpha)) / dist;
+    if (this.wobbleTimer > 0) {
+      omegaDes += Math.sin(this.wobblePhase + this.wobbleTimer * 9) * 0.35;
+    }
+    // Crosswind: crab into the gale. Pure pursuit alone only finds the crab angle after the pod
+    // has drifted metres downwind, which on an open ridge means falling off. Point the nose
+    // upwind by the angle at which grip and thrust cancel the gust, read slightly ahead.
+    if (st.isGrounded && v > 15) {
+      let wi = idx;
+      const ahead = route.dist[idx] + v * 0.25;
+      for (let s = 0; s < 12 && route.dist[route.wrap(wi + 1)] > route.dist[wi] && route.dist[wi] < ahead; s++) {
+        wi = route.wrap(wi + 1);
+      }
+      const gust = route.windAccel[wi];
+      if (gust !== 0) {
+        const push = gust * (0.35 + 0.65 * clamp(v / 28, 0, 1));
+        const grip = POD_CONFIG.dirtLateralGrip * CROSSWIND_GRIP;
+        const crab = clamp(push / (POD_CONFIG.maxForwardAccel * 0.8 + grip * v), -0.45, 0.45);
+        const slip = wrapAngle(st.yaw - heading);
+        omegaDes += (crab - slip) * CRAB_GAIN;
+      }
+    }
+    omegaDes = clamp(omegaDes, -2.4, 2.4);
+
+    const sf = 1 / (1 + v / SF_K);
+    const auth = st.isGrounded ? 1 : POD_CONFIG.airborneTurnScale;
+    const damp = st.isGrounded ? POD_CONFIG.yawDampingGrounded : POD_CONFIG.yawDampingAirborne;
+    const k = POD_CONFIG.baseTurnAccel * sf * auth;
+    let diff = (omegaDes * damp) / k + (omegaDes - st.omegaYaw) * YAW_RATE_GAIN;
+    // Crosswind turns the pod (weathervane): cancel it.
+    const wind = route.windAccel[idx];
+    if (wind !== 0) {
+      const ramp = 0.35 + 0.65 * clamp(v / 28, 0, 1);
+      diff += ((wind / 72) * 1.25 * ramp) / k;
+    }
+    diff = clamp(diff, -MAX_DIFF, MAX_DIFF);
+
+    // ---------------- Throttle: track the speed profile ----------------
+    course.lineAhead(nav, 3 + v * 0.16, this.profile, this.spd);
+    let vt = this.spd.speed * this.traits.pace * this.difficulty.paceMul * this.paceScale;
+    if (this.lateBrakeTimer > 0) vt *= 1.07;
+    const cruise = this.cruiseSpeed * this.paceScale;
+    const cruising = vt > cruise;
+    if (cruising) vt = cruise;
+    vt = Math.min(vt, this.speedLimit);
+    // Committed to a void gap: never arrive below the take-off speed it needs.
+    // (The need already carries a margin; more speed only launches the pod off crests early.)
+    const gapNeed = this.gapOverride >= 0 ? this.gapOverride : line.gapNeed[idx];
+    if (gapNeed > 0) vt = Math.max(vt, gapNeed + 2);
+    // Gap ahead: arrive cool enough to afford a full-power (or nitro) take-off run.
+    let prepRate = Infinity;
+    let prepBoost = false;
+    if (this.prepNeed > 0 && gapNeed <= 0) {
+      const stockReach = podTopSpeed(this.mod) * getHullPerformanceScale(st.hullIntegrity) - 3;
+      prepBoost = this.mod === 'nitro' && this.prepNeed > stockReach - 2;
+      const target = prepBoost ? PREP_HEAT_BOOST : this.prepNeed > stockReach - 16 ? PREP_HEAT_FULL : 101;
+      if (heat > target - 3) {
+        const time = this.prepDist / Math.max(v, 40);
+        prepRate = clamp((target - heat) / Math.max(0.6, time), PREP_MAX_COOL, 10);
+      }
+    }
+    // Hot surface ahead: arrive with room to soak it up (inside it the heat governor throttles
+    // back as usual). Coolant pods with a full enough tank handle it with coolant instead.
+    const hotLoad = line.hotLoad[idx];
+    if (hotLoad > 0 && line.hotDist[idx] > 0 && !(this.mod === 'cooled' && st.modTankSec > 1.5)) {
+      const target = clamp(HOT_EXIT_HEAT - hotLoad * this.heatMul * 0.5, HOT_ENTRY_MIN, 90);
+      if (heat > target - 3) {
+        const time = line.hotDist[idx] / Math.max(v, 40);
+        prepRate = Math.min(prepRate, clamp((target - heat) / Math.max(0.6, time), PREP_MAX_COOL, 10));
+      }
+    }
+    const err = vt - v;
+    const drag = (POD_CONFIG.linearDrag * v + POD_CONFIG.quadDrag * v * v) / POD_CONFIG.maxForwardAccel;
+    let base = clamp(drag, 0, 1) + err * 0.1;
+    if (err < -7) base = REVERSE_MIN;
+    // Above cruise speed only (after a boost or downhill): coast down instead of braking
+    if (cruising && err < 0 && vt >= cruise - 0.01) base = Math.max(base, 0);
+    if (Math.abs(alpha) > 0.6 && v > 30) base = Math.min(base, 0.25);
+    // A committed gap jump gets full power on every difficulty
+    base = clamp(base, REVERSE_MIN, gapNeed > 0 ? 1 : this.difficulty.throttleCap);
+
+    // ---------------- Pod mod tactics ----------------
+    let space = false;
+    const lat = route.lateralOf(idx, st.pos.x, st.pos.z);
+    const surfHeat = route.heatAt(idx, lat);
+    let coolant = 0;
+    if (this.mod === 'nitro') {
+      space = this.nitroTactics(st, line.straightAhead[idx], v, vt, heat, dt, gapNeed, prepBoost);
+      if (space) base = 1;
+    } else if (this.mod === 'cooled') {
+      const hot = heat > 74 && (base > 0.75 || surfHeat > 0);
+      const veryHot = heat > 62 && surfHeat > 8;
+      // Cooling down for a gap's take-off run: coolant instead of lifting.
+      const prepping = prepRate < 0 && heat > PREP_HEAT_FULL - 4;
+      this.coolantOn = st.modTankSec > 0.05 && (hot || veryHot || prepping || (this.coolantOn && heat > 55));
+      if (this.coolantOn) {
+        space = true;
+        coolant = POD_CONFIG.coolantCoolRate;
+        this.stats.coolantSec += dt;
+        if (st.modTankSec > st.modTankMaxSec - 0.05) this.event = DRIVER_EVENT_COOLANT;
+      }
+    }
+
+    // ---------------- Heat governor ----------------
+    if (!space || this.mod !== 'nitro') {
+      const cap = this.heatCap(heat, surfHeat, coolant, prepRate);
+      if (base > cap) base = cap;
+    }
+
+    // ---------------- Mix into the two engines ----------------
+    let [left, right] = mixEngines(base, diff);
+    if (space && this.mod === 'nitro') {
+      // Nitro needs both engines pushing forward; keep a little differential for steering.
+      left = clamp(left, 0.35, 1);
+      right = clamp(right, 0.35, 1);
+    }
+
+    // ---------------- Airborne ----------------
+    if (!st.isGrounded) {
+      space = false;
+      this.landCalcTimer -= dt;
+      if (this.landCalcTimer <= 0 || this.justTookOff) {
+        this.landCalcTimer = 0.05;
+        this.landT = this.estimateLanding(st, course);
+      } else {
+        this.landT = Math.max(0, this.landT - dt);
+      }
+      const tti = st.timeToImpact;
+      const tl = Number.isFinite(tti) && tti < 1 ? Math.min(tti, this.landT) : this.landT;
+      if (this.justTookOff) this.longFlight = tl > 0.7;
+      this.justTookOff = false;
+
+      // Heading to land with: along the line at the predicted landing point, nudged back toward
+      // the line; earlier in the flight point at the landing target so the arc bends toward it
+      // (in the air the pod's velocity slowly follows its heading).
+      course.lineAhead(nav, Math.max(8, v * tl) + 8, this.profile, this.air);
+      const ar = this.air.route;
+      const px = st.pos.x + vx * tl;
+      const pz = st.pos.z + vz * tl;
+      const latErr = ar.lateralOf(this.air.idx, px, pz) - this.air.offset;
+      const hLand = this.air.heading + clamp(latErr * AIR_LATERAL_GAIN, -0.3, 0.3);
+      const chord = Math.atan2(-(this.air.x - st.pos.x), -(this.air.z - st.pos.z));
+      const wChord = clamp((tl - 0.5) / 0.8, 0, 1);
+      const hDes = hLand + wrapAngle(chord - hLand) * wChord;
+      const yawErr = wrapAngle(hDes - st.yaw);
+      const kA = POD_CONFIG.baseTurnAccel * sf * POD_CONFIG.airborneTurnScale;
+      const wDes = clamp(yawErr * AIR_YAW_GAIN, -1.6, 1.6);
+      const dAir = clamp((wDes * POD_CONFIG.yawDampingAirborne) / kA + (wDes - st.omegaYaw) * 0.3, -MAX_DIFF, MAX_DIFF);
+
+      if (this.mod === 'flying') {
+        // Flying engines: thrust and steer freely through the air, land engines-on (damped).
+        [left, right] = mixEngines(Math.max(base, 0.2), dAir);
+        if (tl < 0.35) {
+          left = Math.max(left, 0.4);
+          right = Math.max(right, 0.4);
+        }
+      } else {
+        // Flare inside the physics' own ignition window (its time-to-impact estimate).
+        const flareAt = POD_CONFIG.thrustFlareWindowSec * (this.airPlanMiss ? 0.15 : 0.93);
+        const inGrace = st.airTime < POD_CONFIG.takeoffThrustGraceSec;
+        left = 0;
+        right = 0;
+        if (st.coastReady && Number.isFinite(tti) && tti <= flareAt) {
+          // Fire both engines right before touchdown: vector boost landing. Where the line has
+          // to be slower within the boost's reach (a corner, a cave roof), only feather them: a
+          // soft flare still lands cleanly but adds less than half the boost.
+          const flare = this.boostFits(st, course, nav, v, tl) ? 1 : 0.05;
+          left = flare;
+          right = flare;
+        } else if (
+          (Math.abs(yawErr) > 0.03 || Math.abs(st.omegaYaw) > 0.2) &&
+          ((inGrace && this.longFlight) || tl > 0.42)
+        ) {
+          if (st.clearance > POD_CONFIG.highAirDamageClearance - 0.6 && !inGrace) {
+            // Reverse-only differential turns the pod without forward thrust (no hull damage).
+            const kk = clamp(dAir / 0.6, -1, 1);
+            if (kk > 0) left = REVERSE_MIN * kk;
+            else right = REVERSE_MIN * -kk;
+          } else {
+            left = clamp(-dAir * 0.5, REVERSE_MIN, 1);
+            right = clamp(dAir * 0.5, REVERSE_MIN, 1);
+          }
+        }
+      }
+    } else {
+      this.justTookOff = true;
+    }
+
+    this.input.targetLeft = left;
+    this.input.targetRight = right;
+    this.input.spaceHeld = space;
   }
 
-  private heatCap(heat: number): number {
-    if (heat > 93) return 0.45;
-    if (heat > 82) return 0.78;
-    return 1;
+  /** Lateral shift kept inside the corridor and out of blocked lanes at a line point. */
+  private clampShift(route: AiCourse['main'], i: number, base: number, shift: number): number {
+    if (shift === 0) return 0;
+    const hw = route.halfWidth[i];
+    let lat = clamp(base + shift, -hw + 3.2, hw - 3.2);
+    if (!route.isLaneFree(i, lat)) {
+      lat = clamp(base + shift * 0.5, -hw + 3.2, hw - 3.2);
+      if (!route.isLaneFree(i, lat)) lat = base;
+    }
+    return lat - base;
   }
+
+  /** Seconds until the pod comes down on the floor below its ballistic path. */
+  private estimateLanding(st: PodTelemetry, course: AiCourse): number {
+    const g = POD_CONFIG.gravity;
+    const touch = POD_CONFIG.hoverHeight * 1.22;
+    const track = course.track;
+    for (let t = 0.05; t <= 3; t += 0.05) {
+      const px = st.pos.x + st.vel.x * t;
+      const pz = st.pos.z + st.vel.z * t;
+      const py = st.pos.y + st.vel.y * t - 0.5 * g * t * t;
+      const gr = track.sampleGround(px, py + 1, pz);
+      if (gr.found && py - gr.groundY <= touch) return t;
+    }
+    return 3;
+  }
+
+  /**
+   * Whether a full vector boost on this landing stays within the line's speed over the next
+   * stretch (the boost adds up to 43 m/s at once, then pushes on for about 2.5 s).
+   */
+  private boostFits(st: PodTelemetry, course: AiCourse, nav: CourseNav, v: number, tl: number): boolean {
+    const scale = this.mod === 'nitro' ? POD_CONFIG.nitroVectorBoostScale : this.mod === 'cooled' ? POD_CONFIG.cooledVectorBoostScale : 1;
+    const jump = clamp((st.airTime + tl - POD_CONFIG.minAirTimeForLandingCheck) / 1.8, 0.25, 1);
+    const boosted = Math.max(v, 36) + (POD_CONFIG.vectorBoostBaseAddMs + jump * POD_CONFIG.vectorBoostBigJumpAddMs) * scale;
+    const land = Math.max(8, v * tl);
+    for (const ahead of BOOST_CHECK_M) {
+      course.lineAhead(nav, land + ahead, this.profile, this.aft);
+      if (this.aft.speed < boosted - 4) return false;
+    }
+    return true;
+  }
+
+  /** Highest throttle that keeps engine heat under the driver's ceiling. */
+  private heatCap(heat: number, surfHeat: number, coolant: number, prepRate: number): number {
+    const ceiling = Math.min(92, this.traits.heatCeiling);
+    // Desired heat change: approach the ceiling, never above +10%/s
+    let desired = heat < ceiling - 14 && surfHeat <= 0 ? Infinity : clamp((ceiling - heat) * 1.3, -25, 10);
+    if (prepRate < desired) desired = prepRate;
+    if (desired === Infinity) return 1;
+    const surf = surfHeat * this.heatMul;
+    const need = desired - surf;
+    const raw = need >= 0 ? need / this.heatMul : need / this.coolMul;
+    return powerForHeatRate(raw + coolant);
+  }
+
+  /** Decides nitro bursts; returns true while the nitro should be held. */
+  private nitroTactics(
+    st: PodTelemetry,
+    straight: number,
+    v: number,
+    vt: number,
+    heat: number,
+    dt: number,
+    gapNeed: number,
+    prepBoost: boolean
+  ): boolean {
+    if (this.nitroCooldown > 0) this.nitroCooldown -= dt;
+    const tank = st.modTankSec;
+    const hull = st.hullIntegrity;
+    const eager = this.traits.nitroEagerness;
+    // Hull budget: keep enough hull for the laps still to come.
+    const hullFloor = this.lastLap ? 28 : 40 + 12 * this.lapsAfterThis;
+    const heatStop = Math.min(90, this.traits.heatCeiling - 3);
+    // A void gap ahead that needs more speed than we carry: boost for it whatever the budget,
+    // unless the hull is too far gone to survive the burn (nitro wears the hull).
+    const gapBoost = gapNeed > 0 && v < gapNeed + 4 && heat < heatStop + 4 && hull > NITRO_HULL_MIN;
+    if (this.nitroTimer > 0) {
+      this.nitroTimer -= dt;
+      const stop =
+        tank <= 0.02 ||
+        (!gapBoost &&
+          (prepBoost || heat > heatStop || hull < hullFloor - 6 || straight < 70 + v * 0.6 || vt < v - 2)) ||
+        !st.isGrounded;
+      if (stop) {
+        this.nitroTimer = 0;
+        this.nitroCooldown = 1.2;
+        return false;
+      }
+      this.stats.nitroSec += dt;
+      return true;
+    }
+    if (gapBoost && tank > 0.2 && st.isGrounded) {
+      this.nitroTimer = Math.min(tank, 1.5);
+      this.event = DRIVER_EVENT_NITRO;
+      this.stats.nitroSec += dt;
+      return true;
+    }
+    // Saving heat and fuel for a gap's take-off run
+    if (prepBoost) return false;
+    if (this.nitroCooldown > 0 || tank < 0.4 || !st.isGrounded || hull < hullFloor) return false;
+    const minStraight = (this.attacking || this.defending ? 150 : 300 - 110 * eager) + v * 0.8;
+    if (straight < minStraight || vt < v + 6 || v < 35) return false;
+    const heatRoom = heatStop - 2 - heat;
+    const burst = Math.min(tank, heatRoom / (POD_CONFIG.nitroOverheatRate * this.heatMul), 1.6 + 2.4 * eager);
+    if (burst < 0.8) return false;
+    this.nitroTimer = burst;
+    this.event = DRIVER_EVENT_NITRO;
+    this.stats.nitroSec += dt;
+    return true;
+  }
+}
+
+/** Equilibrium engine heat change at a constant power, exported for tests / tuning. */
+export function aiEngineHeatRate(p: number): number {
+  return engineHeatRate(p);
 }

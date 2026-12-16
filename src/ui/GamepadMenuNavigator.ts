@@ -330,6 +330,18 @@ export class GamepadMenuNavigator {
       };
     }
 
+    const campaignOverlay = document.getElementById('cc-overlay');
+    if (campaignOverlay && !campaignOverlay.classList.contains('hidden')) {
+      return {
+        id: 'campaign',
+        root: campaignOverlay,
+        includeCookieBanner: false,
+        scrollContainer: campaignOverlay.querySelector<HTMLElement>('.cc-card'),
+        defaultSelector: '.cc-race-btn, .cc-actions .btn-primary, .cc-event:not(:disabled)',
+        hasTabs: false,
+      };
+    }
+
     const finishOverlay = document.getElementById('finish-overlay');
     if (finishOverlay && !finishOverlay.classList.contains('hidden')) {
       return {

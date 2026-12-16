@@ -26,6 +26,7 @@ import { computeStarsAndScore } from './core/Scoring';
 import { StorageManager } from './core/StorageManager';
 import { getMapById } from './maps/mapRegistry';
 import { getDevTestMap } from './maps/dev/devTestMaps';
+import { isCampaignMap } from './maps/campaign/campaignMaps';
 import { findDevMapForFeature } from './maps/dev/terrainCatalog';
 import { getTerrainLabel } from './maps/featureLabels';
 import { FIXED_DT, WRECK_ANIM_DURATION_SEC } from './pod/PodConfig';
@@ -48,7 +49,18 @@ import { ChaseCamera } from './world/ChaseCamera';
 import { CheckpointSystem } from './world/CheckpointSystem';
 import { EnvironmentSetup } from './world/EnvironmentSetup';
 import { TrackBuilder } from './world/TrackBuilder';
-import { AiRaceManager, isAiRaceMap } from './race/AiRaceManager';
+import { AiRaceManager, type AiRaceSetup } from './race/AiRaceManager';
+import type { AiCourse } from './race/AiCourse';
+import { CampaignUi, type AiRaceRequest } from './ui/CampaignUi';
+import { buildAiCourse, formatHarnessResult, runAiHarness, type AiHarnessOptions } from './race/AiHarness';
+import { findMapById } from './maps/mapLookup';
+
+/** Engine lock after a jump start in an AI race (rivals share the race clock, so no time penalty). */
+const AI_FALSE_START_LOCK_SEC = 1.5;
+/** Seconds a respawned player passes through rivals. */
+const AI_PLAYER_RESPAWN_GHOST_SEC = 2.0;
+/** How often the race position tower is redrawn. */
+const AI_TOWER_REFRESH_SEC = 0.2;
 
 /** Resolves after the browser has had a chance to render a frame (with a fallback for hidden tabs). */
 function waitForPaint(): Promise<void> {
@@ -98,9 +110,20 @@ class PodManiaApp {
   private checkpoints: CheckpointSystem | null = null;
   private isDevMap = false;
   private initialDevFeat: string | null = null;
-  /** "Race vs AI" was picked for the current map (cleared by a normal Race). */
-  private aiRaceRequested = false;
+  /** AI race to run when `aiRaceMapId` starts (campaign / free race); null = time trial. */
+  private aiRaceSetup: AiRaceSetup | null = null;
+  private aiRaceMapId: string | null = null;
   private aiRace: AiRaceManager | null = null;
+  /** The setup the live `aiRace` was built from (a new setup rebuilds the field). */
+  private aiRaceBuiltFrom: AiRaceSetup | null = null;
+  /** Racing lines for the loaded track, reused when a new field is built on it. */
+  private aiCourseCache: { track: TrackBuilder; course: AiCourse } | null = null;
+  /** Campaign event or Free Race the current AI race came from. */
+  private aiRaceRequest: AiRaceRequest | null = null;
+  private readonly campaignUi: CampaignUi;
+  /** Seconds the player's engines stay locked after a false start in an AI race. */
+  private engineLockSec = 0;
+  private towerRefreshSec = 0;
 
   private raceState: RaceState = 'MENU';
   private lastFinishedRun: {
@@ -225,12 +248,9 @@ class PodManiaApp {
     this.hud = new HudController({
       onSelectMap: (mapId) => {
         this.initialDevFeat = null;
-        this.aiRaceRequested = false;
-        this.loadAndStartMap(mapId);
-      },
-      onSelectMapVsAi: (mapId) => {
-        this.initialDevFeat = null;
-        this.aiRaceRequested = true;
+        this.aiRaceSetup = null;
+        this.aiRaceMapId = null;
+        this.aiRaceRequest = null;
         this.loadAndStartMap(mapId);
       },
       onSelectModification: (modId) => this.selectModification(modId),
@@ -239,14 +259,20 @@ class PodManiaApp {
       onRestart: () => this.startCountdown(),
       onRespawn: () => this.respawnAtCheckpoint(),
       onTeleportCheckpoint: (gateIndex) => this.teleportToCheckpoint(gateIndex),
-      onBackToMenu: () =>
+      onBackToMenu: () => {
+        if (this.aiRaceRequest) {
+          this.returnToCampaign();
+          return;
+        }
         this.showMenu(
           this.raceState === 'FINISHED' || this.raceState === 'PAUSED'
             ? 'map'
             : 'home'
-        ),
+        );
+      },
       onToggleFullscreen: () => this.fullscreen.toggle(),
       onOpenHowToPlay: () => this.howToPlay.open(),
+      onOpenCampaign: () => this.campaignUi.openHub(),
       shouldSuggestHowToPlay: () => {
         if (hasHowToPlaySuggestionCookie()) return false;
         if (this.auth.getUser() !== null && this.storage.hasAnyBestTime()) return false;
@@ -274,6 +300,14 @@ class PodManiaApp {
         this.leaderboard.getTrackLeaderboard(mapId, this.auth.getUser()?.uid ?? null, forceRefresh),
       onFetchGlobalLeaderboard: (forceRefresh) =>
         this.leaderboard.getGlobalLeaderboard(this.auth.getUser()?.uid ?? null, forceRefresh),
+    });
+    this.campaignUi = new CampaignUi({
+      onStartRace: (req) => this.startAiRace(req),
+      onClose: () => {
+        if (this.raceState !== 'MENU') this.showMenu('home');
+      },
+      onSelectModification: (modId) => this.selectModification(modId),
+      getSelectedModification: () => this.selectedMod,
     });
     const savedSfxVolume = this.storage.getSfxVolume();
     const savedMusicVolume = this.storage.getMusicVolume();
@@ -346,6 +380,15 @@ class PodManiaApp {
     });
 
     this.registerServiceWorker();
+    if (import.meta.env.DEV) {
+      // Dev-only headless race simulator: await __aiHarness.run({ mapId: 'map7_emerald_oasis_loop' })
+      (window as unknown as Record<string, unknown>).__aiHarness = {
+        run: async (opts: AiHarnessOptions) => formatHarnessResult(await runAiHarness(opts, findMapById)),
+        raw: (opts: AiHarnessOptions) => runAiHarness(opts, findMapById),
+        course: (mapId: string) => buildAiCourse(mapId, findMapById),
+      };
+      (window as unknown as Record<string, unknown>).__app = this; // TEMP-TEST-HOOK
+    }
     requestAnimationFrame((t) => this.loop(t));
   }
 
@@ -353,7 +396,9 @@ class PodManiaApp {
     if (this.aiRace) {
       this.aiRace.dispose();
       this.aiRace = null;
+      this.aiRaceBuiltFrom = null;
     }
+    this.aiCourseCache = null;
     if (this.track) {
       this.scene.remove(this.track.group);
       this.track.dispose();
@@ -364,7 +409,7 @@ class PodManiaApp {
     }
 
     const devMap = getDevTestMap(mapId);
-    this.activeMap = devMap ?? getMapById(mapId);
+    this.activeMap = devMap ?? findMapById(mapId) ?? getMapById(mapId);
     this.isDevMap = devMap !== null;
     const biome = this.activeMap.biome ?? 'desert';
     this.env.setBiome(biome);
@@ -416,13 +461,20 @@ class PodManiaApp {
   private async loadMapWithLoadingScreen(mapId: string): Promise<void> {
     this.isLoadingMap = true;
     const shownAt = performance.now();
-    const map = getDevTestMap(mapId) ?? getMapById(mapId);
+    const map = findMapById(mapId) ?? getMapById(mapId);
     this.input.clearAll();
     (document.activeElement as HTMLElement | null)?.blur();
     this.showRaceLoader(map.name, map.subtitle);
     const eyebrowEl = document.getElementById('race-loader-eyebrow');
     if (eyebrowEl) {
-      eyebrowEl.textContent = this.aiRaceRequested && isAiRaceMap(mapId) ? 'Race vs AI' : 'Time Trial';
+      const req = this.aiRaceSetup && this.aiRaceMapId === mapId ? this.aiRaceRequest : null;
+      eyebrowEl.textContent = req
+        ? req.eventId
+          ? 'Canyon Crown Campaign'
+          : 'Free Race vs AI'
+        : isCampaignMap(mapId)
+          ? 'Race vs AI'
+          : 'Time Trial';
     }
 
     try {
@@ -520,6 +572,11 @@ class PodManiaApp {
     this.syncAiRace();
     this.aiRace?.resetGrid(this.physics.state.pos);
     this.hud.setRacePosition(this.aiRace ? `P${this.aiRace.getPlayerPosition()} / ${this.aiRace.totalRacers}` : null);
+    this.campaignUi.close();
+    this.campaignUi.setRaceHudVisible(this.aiRace !== null);
+    if (this.aiRace) this.campaignUi.updateTower(this.aiRace.getStandings());
+    this.engineLockSec = 0;
+    this.towerRefreshSec = 0;
     this.lastFinishedRun = null;
     this.raceTimeMs = 0;
     this.countdownSec = 2.4;
@@ -548,18 +605,73 @@ class PodManiaApp {
   /** Creates or removes the AI opponents to match the requested mode and the loaded track. */
   private syncAiRace(): void {
     const wanted =
-      this.aiRaceRequested && this.track !== null && !this.isDevMap && isAiRaceMap(this.activeMap.id);
-    if (this.aiRace && (!wanted || this.aiRace.track !== this.track)) {
+      this.aiRaceSetup !== null && this.track !== null && this.activeMap.id === this.aiRaceMapId;
+    if (
+      this.aiRace &&
+      (!wanted || this.aiRace.track !== this.track || this.aiRaceBuiltFrom !== this.aiRaceSetup)
+    ) {
       this.aiRace.dispose();
       this.aiRace = null;
+      this.aiRaceBuiltFrom = null;
     }
-    if (wanted && !this.aiRace && this.track) {
-      this.aiRace = new AiRaceManager(this.scene, this.track, this.activeMap.laps ?? 1);
+    if (wanted && !this.aiRace && this.track && this.aiRaceSetup) {
+      const course = this.aiCourseCache?.track === this.track ? this.aiCourseCache.course : undefined;
+      this.aiRace = new AiRaceManager(this.scene, this.track, this.aiRaceSetup, course);
+      this.aiCourseCache = { track: this.track, course: this.aiRace.course };
+      this.aiRaceBuiltFrom = this.aiRaceSetup;
       this.aiRace.bindPlayer(this.physics);
     }
+    // AI races pick their own lap count; time trials use the map's
+    this.checkpoints?.setTotalLaps(this.aiRace ? this.aiRace.laps : this.activeMap.laps ?? 1);
     if (import.meta.env.DEV) {
-      (window as unknown as { __aiRace?: AiRaceManager | null }).__aiRace = this.aiRace;
+      const w = window as unknown as Record<string, unknown>;
+      w.__aiRace = this.aiRace;
     }
+  }
+
+  /** Starts a campaign event or Free Race from the campaign screens. */
+  private startAiRace(req: AiRaceRequest): void {
+    if (this.isLoadingMap) return;
+    this.initialDevFeat = null;
+    this.aiRaceRequest = req;
+    this.aiRaceSetup = {
+      rivals: req.rivals.map((r) => ({ ...r })),
+      laps: req.laps,
+      difficulty: req.difficulty,
+      featured: req.featured,
+      grid: req.grid,
+      seed: Math.floor(Math.random() * 1e9),
+    };
+    this.aiRaceMapId = req.mapId;
+    if (this.raceState !== 'MENU') {
+      // Coming from a results screen: leave the finished race without flashing the menu
+      // (the race music keeps playing; a new map shows the loading screen first).
+      this.input.clearAll();
+      this.raceState = 'MENU';
+      this.hud.setRacePosition(null);
+      this.hud.setState('MENU', 'home');
+    }
+    this.loadAndStartMap(req.mapId);
+  }
+
+  /** Leaves an AI race for the campaign screen it was started from. */
+  private returnToCampaign(): void {
+    const req = this.aiRaceRequest;
+    this.showMenu('home');
+    this.campaignUi.openForRequest(req);
+  }
+
+  /** Position tower and rival radio, refreshed a few times a second. */
+  private updateAiRaceHud(dt: number): void {
+    if (!this.aiRace) return;
+    for (const ev of this.aiRace.popEvents()) this.campaignUi.pushRadio(ev);
+    this.towerRefreshSec -= dt;
+    if (this.towerRefreshSec > 0) return;
+    this.towerRefreshSec = AI_TOWER_REFRESH_SEC;
+    const standings = this.aiRace.getStandings();
+    this.campaignUi.updateTower(standings);
+    const place = standings.findIndex((s) => s.isPlayer) + 1;
+    this.hud.setRacePosition(`P${place} / ${this.aiRace.totalRacers}`);
   }
 
   private respawnAtCheckpoint(): void {
@@ -576,6 +688,8 @@ class PodManiaApp {
     const snap = this.checkpoints.getSnapshot();
     this.physics.resetToPose(snap.pos, snap.yaw, snap.pitch, snap.modTankSec);
     this.checkpoints.syncPrevPos(snap.pos);
+    // Rivals pass through a freshly respawned pod for a moment, as the player does through theirs
+    this.aiRace?.setPlayerGhost(AI_PLAYER_RESPAWN_GHOST_SEC);
     this.podMesh.update(this.physics.state, 0.016, this.elapsedTime);
     this.chaseCam.snapToPod(this.physics.state);
     this.wreckTimerSec = 0;
@@ -797,6 +911,10 @@ class PodManiaApp {
       this.hud.dismissHowToPlaySuggestionAndContinue();
       return;
     }
+    if (this.campaignUi.isOpen()) {
+      this.campaignUi.back();
+      return;
+    }
     if (this.raceState === 'MENU') {
       this.hud.handleMenuBack();
     } else if (this.raceState === 'RACING' || this.raceState === 'COUNTDOWN') {
@@ -804,12 +922,14 @@ class PodManiaApp {
     } else if (this.raceState === 'PAUSED') {
       this.resumeRace();
     } else if (this.raceState === 'FINISHED') {
-      this.showMenu('map');
+      if (this.aiRaceRequest) this.returnToCampaign();
+      else this.showMenu('map');
     } else if (
       this.raceState === 'WRECKING' ||
       this.raceState === 'WRECKED'
     ) {
-      this.showMenu();
+      if (this.aiRaceRequest) this.returnToCampaign();
+      else this.showMenu();
     }
   }
 
@@ -830,12 +950,17 @@ class PodManiaApp {
       this.hud.cancelKeyListening();
       return;
     }
+    if (this.campaignUi.isOpen()) {
+      this.campaignUi.back();
+      return;
+    }
     if (this.raceState === 'MENU') {
       this.hud.handleMenuBack();
     } else if (this.raceState === 'PAUSED') {
       this.resumeRace();
     } else if (this.raceState === 'FINISHED') {
-      this.showMenu('map');
+      if (this.aiRaceRequest) this.returnToCampaign();
+      else this.showMenu('map');
     }
   }
 
@@ -859,6 +984,8 @@ class PodManiaApp {
   }
 
   private recordMapCollisionCrash(st: { lastLandingDamage: number; lastLandingEvent: string }, isFatal: boolean): boolean {
+    // Never pause an AI race for the new-pilot tip (rival contact counts as a collision)
+    if (this.aiRace) return false;
     const isMapCollision =
       st.lastLandingDamage > 0 &&
       (st.lastLandingEvent === 'hard_impact' ||
@@ -940,15 +1067,24 @@ class PodManiaApp {
       // opponents and their pace change lap times, so they are not comparable runs.
       this.aiRace.markPlayerFinished(finishMs);
       this.lastFinishedRun = null;
+      const standings = this.aiRace.getStandings();
+      const playerPlace = standings.findIndex((s) => s.isPlayer) + 1;
       this.hud.setState('FINISHED');
       this.fullscreen.setWakeLockActive(false);
-      this.hud.showFinishScreen({ timeMs: finishMs, stars, score, isNewPB: false, isSignedIn: true });
-      this.hud.showAiRaceResults(
-        this.aiRace.getStandings(),
-        this.aiRace.getPlayerPosition(),
-        this.aiRace.totalRacers
-      );
       this.hud.setRacePosition(null);
+      this.campaignUi.setRaceHudVisible(false);
+      if (this.aiRaceRequest) {
+        this.hud.setFinishOverlayVisible(false);
+        this.campaignUi.showResults({
+          request: this.aiRaceRequest,
+          standings,
+          playerPlace,
+          totalRacers: this.aiRace.totalRacers,
+        });
+      } else {
+        this.hud.showFinishScreen({ timeMs: finishMs, stars, score, isNewPB: false, isSignedIn: true });
+        this.hud.showAiRaceResults(standings, playerPlace, this.aiRace.totalRacers);
+      }
       this.audio.playCheckpoint(true);
       this.audio.updateEngines(0, 0, 0, 0, false, false);
       return;
@@ -1164,8 +1300,14 @@ class PodManiaApp {
         (inputSnap.targetLeft !== 0 || inputSnap.targetRight !== 0 || nitroJumpStart)
       ) {
         this.falseStartTriggered = true;
-        this.raceTimeMs += 5000;
-        this.hud.showEventBadge('FALSE START! +5.0s PENALTY', 'false_start');
+        if (this.aiRace) {
+          // Rivals share the race clock, so a jump start costs engine time instead of +5 s
+          this.engineLockSec = AI_FALSE_START_LOCK_SEC;
+          this.hud.showEventBadge('FALSE START! ENGINES LOCKED', 'false_start');
+        } else {
+          this.raceTimeMs += 5000;
+          this.hud.showEventBadge('FALSE START! +5.0s PENALTY', 'false_start');
+        }
         this.audio.playImpact(0.45, 'generic');
       }
 
@@ -1195,17 +1337,24 @@ class PodManiaApp {
       this.accumulator += dt;
 
       while (this.accumulator >= FIXED_DT) {
+        // In AI races the engines stay off until GO (and through a false-start lock)
+        const driveNow =
+          allowDrive &&
+          (!this.aiRace || (this.raceState === 'RACING' && this.engineLockSec <= 0));
+        if (this.raceState === 'RACING' && this.engineLockSec > 0) {
+          this.engineLockSec = Math.max(0, this.engineLockSec - FIXED_DT);
+        }
         this.physics.step(
           FIXED_DT,
           inputSnap,
           this.track,
-          allowDrive,
+          driveNow,
           this.raceState === 'RACING'
         );
         if (this.aiRace) {
           const phase = this.raceState === 'RACING' ? 'RACING' : 'COUNTDOWN';
-          this.aiRace.step(FIXED_DT, phase, this.raceTimeMs, this.physics);
-          this.aiRace.resolveCollisions(this.physics, phase === 'RACING');
+          this.aiRace.step(FIXED_DT, phase, this.raceTimeMs, true);
+          this.aiRace.resolveCollisions(phase === 'RACING');
         }
         this.accumulator -= FIXED_DT;
 
@@ -1322,6 +1471,7 @@ class PodManiaApp {
               this.checkpoints.totalCheckpoints,
               delta
             );
+            this.aiRace?.markPlayerLap(cpRes.splitTimeMs);
             const nextLap = this.checkpoints.getCurrentLap();
             const lapText =
               nextLap === this.checkpoints.totalLaps
@@ -1352,10 +1502,8 @@ class PodManiaApp {
           (renderSt.pos.z - nearSlice.center.z) * nearSlice.right.z;
         this.podMesh.update(renderSt, dt, this.elapsedTime);
         if (this.aiRace) {
-          this.aiRace.updateVisuals(this.accumulator / FIXED_DT, dt, this.elapsedTime);
-          this.hud.setRacePosition(
-            `P${this.aiRace.getPlayerPosition()} / ${this.aiRace.totalRacers}`
-          );
+          this.aiRace.updateVisuals(this.accumulator / FIXED_DT, this.elapsedTime, this.camera.position);
+          this.updateAiRaceHud(dt);
         }
         this.podVfx.update(renderSt, dt, {
           feature: nearSlice.feature,
@@ -1415,7 +1563,17 @@ class PodManiaApp {
         if (majorImpactTrauma > 0) {
           this.chaseCam.addTrauma(majorImpactTrauma);
         }
+        if (this.aiRace) {
+          // The race goes on while the player's pod is in pieces
+          this.raceTimeMs += FIXED_DT * 1000;
+          this.aiRace.step(FIXED_DT, 'RACING', this.raceTimeMs, false);
+          this.aiRace.resolveCollisions(false);
+        }
         this.accumulator -= FIXED_DT;
+      }
+      if (this.aiRace) {
+        this.aiRace.updateVisuals(this.accumulator / FIXED_DT, this.elapsedTime, this.camera.position);
+        this.updateAiRaceHud(dt);
       }
 
       this.podVfx.stepParticlesOnly(dt);
@@ -1448,7 +1606,12 @@ class PodManiaApp {
         this.disassembly.getCockpitSpeedKmh()
       );
 
-      if (this.wreckTimerSec <= 0) {
+      if (this.wreckTimerSec <= 0 && this.aiRace) {
+        // AI races keep the clock running, so respawn straight away instead of waiting on a menu
+        this.wreckTimerSec = 0;
+        this.respawnAtCheckpoint();
+        this.hud.showEventBadge('BACK IN THE RACE', 'vector_boost');
+      } else if (this.wreckTimerSec <= 0) {
         this.wreckTimerSec = 0;
         this.raceState = 'WRECKED';
         this.hud.setState('WRECKED');
