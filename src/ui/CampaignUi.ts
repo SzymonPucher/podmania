@@ -86,7 +86,7 @@ export interface CampaignUiActions {
   getSelectedModification: () => PodModificationId;
 }
 
-type Screen = 'hub' | 'briefing' | 'free' | 'results';
+type Screen = 'hub' | 'briefing' | 'paddock' | 'free' | 'results';
 
 const MOD_LABEL: Record<PodModificationId, string> = {
   none: 'Stock',
@@ -165,6 +165,10 @@ export class CampaignUi {
   private readonly radio: HTMLDivElement;
   /** Armed Paddock Plays per event (`eventId -> playId -> approachId`), kept across retries. */
   private readonly armedPlays = new Map<string, Map<string, string>>();
+  /** Previewed approach per `${eventId}:${playId}` while browsing the Paddock screen. */
+  private readonly previewApproaches = new Map<string, string>();
+  /** Currently focused play card on the Paddock screen. */
+  private selectedPlayId: string | null = null;
   private screen: Screen = 'hub';
   private briefingEvent: CampaignEvent | null = null;
   private lastOutcome: RecordedOutcome | null = null;
@@ -231,7 +235,7 @@ export class CampaignUi {
     if (fromResults) this.actions.onLeaveResults?.();
   }
 
-  public openBriefing(eventId: string, focusPaddock = false): void {
+  public openBriefing(eventId: string): void {
     const ev = getCampaignEvent(eventId);
     if (!ev || !this.progress.isUnlocked(ev)) {
       this.openHub();
@@ -241,7 +245,26 @@ export class CampaignUi {
     this.briefingEvent = ev;
     this.screen = 'briefing';
     this.render();
-    this.show(focusPaddock);
+    this.show();
+    if (fromResults) this.actions.onLeaveResults?.();
+  }
+
+  public openPaddock(eventId: string): void {
+    const ev = getCampaignEvent(eventId);
+    const cfg = ev ? getEventPaddock(ev.id) : null;
+    if (!ev || !this.progress.isUnlocked(ev) || !this.progress.isPaddockVisible(ev) || !cfg || cfg.plays.length === 0) {
+      if (ev && this.progress.isUnlocked(ev)) this.openBriefing(ev.id);
+      else this.openHub();
+      return;
+    }
+    const fromResults = this.screen === 'results' && this.isOpen();
+    this.briefingEvent = ev;
+    if (!cfg.plays.some((p) => p.id === this.selectedPlayId)) {
+      this.selectedPlayId = cfg.plays[0].id;
+    }
+    this.screen = 'paddock';
+    this.render();
+    this.show();
     if (fromResults) this.actions.onLeaveResults?.();
   }
 
@@ -270,17 +293,19 @@ export class CampaignUi {
     this.openerEl = null;
   }
 
-  /** Escape / gamepad back: results, briefings and Free Race go to the hub; the hub closes. */
+  /** Escape / gamepad back: paddock returns to briefing; results, briefings and Free Race go to hub; hub closes. */
   public back(): void {
     if (this.screen === 'hub') {
       this.close();
       this.actions.onClose();
+    } else if (this.screen === 'paddock' && this.briefingEvent) {
+      this.openBriefing(this.briefingEvent.id);
     } else {
       this.openHub();
     }
   }
 
-  private show(focusPaddock = false): void {
+  private show(): void {
     if (!this.isOpen() && document.activeElement instanceof HTMLElement) {
       this.openerEl = document.activeElement;
     }
@@ -288,16 +313,9 @@ export class CampaignUi {
     this.overlay.classList.remove('hidden');
     // Hides the main menu behind the campaign screens (and keeps gamepad focus off it)
     document.body.classList.add('cc-open');
-    if (focusPaddock) {
-      const paddock = this.card.querySelector<HTMLElement>('.cc-paddock');
-      const firstPlay = paddock?.querySelector<HTMLElement>('.cc-play-toggle');
-      if (paddock) paddock.scrollIntoView({ block: 'start', behavior: 'smooth' });
-      (firstPlay ?? this.card.querySelector<HTMLElement>('.cc-race-btn'))?.focus({ preventScroll: true });
-      return;
-    }
     this.card.scrollTop = 0;
     const focusTarget = this.card.querySelector<HTMLElement>(
-      '.cc-race-btn, .cc-actions .btn-primary, .cc-event:not(:disabled), button:not(:disabled)'
+      '.cc-arm-btn, .cc-play-tab.is-selected, .cc-race-btn, .cc-actions .btn-primary, .cc-event:not(:disabled), button:not(:disabled)'
     );
     focusTarget?.focus({ preventScroll: true });
   }
@@ -353,6 +371,9 @@ export class CampaignUi {
         break;
       case 'briefing':
         this.card.innerHTML = this.briefingEvent ? this.renderBriefing(this.briefingEvent) : '';
+        break;
+      case 'paddock':
+        this.card.innerHTML = this.briefingEvent ? this.renderPaddock(this.briefingEvent) : '';
         break;
       case 'free':
         this.card.innerHTML = this.renderFreeRace();
@@ -489,87 +510,164 @@ export class CampaignUi {
       .join('')}</div>`;
   }
 
-  private renderPaddockSection(ev: CampaignEvent, armed: ReadonlyMap<string, string>): string {
+  private getPreviewApproachId(eventId: string, play: PaddockPlayDef): string {
+    const armedId = this.armedPlays.get(eventId)?.get(play.id);
+    if (armedId && play.approaches.some((a) => a.id === armedId)) return armedId;
+    const saved = this.previewApproaches.get(`${eventId}:${play.id}`);
+    if (saved && play.approaches.some((a) => a.id === saved)) return saved;
+    return play.approaches[0].id;
+  }
+
+  /** Compact single-row Paddock entry strip shown on the Briefing screen (keeps Briefing uncluttered). */
+  private renderBriefingPaddockBar(ev: CampaignEvent, armed: ReadonlyMap<string, string>): string {
     if (!this.progress.isPaddockVisible(ev)) return '';
     const cfg = getEventPaddock(ev.id);
     if (!cfg) return '';
     if (cfg.lockedNote) {
       return `
-        <div class="cc-block cc-paddock cc-paddock-locked">
-          <div class="cc-paddock-head">
-            <span class="cc-block-title">Before the Grid · Paddock Plays</span>
-            <span class="cc-tier-pill is-clean">✨ Fair Fight Only</span>
+        <div class="cc-paddock-bar is-locked">
+          <div class="cc-paddock-bar-main">
+            <div class="cc-paddock-bar-top">
+              <span class="cc-paddock-bar-title">Paddock Plays</span>
+              <span class="cc-tier-pill is-clean">✨ Fair Fight Only</span>
+            </div>
+            <div class="cc-paddock-bar-sub is-italic">${esc(cfg.lockedNote)}</div>
           </div>
-          <p class="cc-paddock-lock-note">${esc(cfg.lockedNote)}</p>
         </div>`;
     }
     if (cfg.plays.length === 0) return '';
 
     const tier = describePaddockTier(armed.size, cfg.plays.length);
+    const armedChips = cfg.plays
+      .filter((p) => armed.has(p.id))
+      .map((p) => `<span class="cc-armed-chip">${p.icon} ${esc(p.title)}</span>`)
+      .join('');
+    const subHtml =
+      armed.size > 0
+        ? `<div class="cc-armed-chips">${armedChips}</div>`
+        : '<div class="cc-paddock-bar-sub">Optional pre-race schemes to rattle rivals or tamper with their pods.</div>';
     const resetBtn =
       armed.size > 0
-        ? '<button type="button" class="cc-paddock-reset" data-action="clear-plays">Keep it clean</button>'
+        ? '<button type="button" class="cc-paddock-reset" data-action="clear-plays">Reset</button>'
         : '';
 
-    const cards = cfg.plays
-      .map((play: PaddockPlayDef) => {
-        const chosenId = armed.get(play.id);
-        const isArmed = chosenId !== undefined;
-        const approach = play.approaches.find((a) => a.id === chosenId) ?? play.approaches[0];
+    return `
+      <div class="cc-paddock-bar${armed.size > 0 ? ' has-plays' : ''}">
+        <div class="cc-paddock-bar-main">
+          <div class="cc-paddock-bar-top">
+            <span class="cc-paddock-bar-title">Paddock Plays</span>
+            <span class="cc-tier-pill is-${tier.tone}">${tier.tone === 'clean' ? '✨ ' : ''}${esc(tier.label)}</span>
+          </div>
+          ${subHtml}
+        </div>
+        <div class="cc-paddock-bar-actions">
+          ${resetBtn}
+          <button type="button" class="btn btn-secondary cc-paddock-open-btn" data-action="open-paddock" data-value="${ev.id}">${armed.size > 0 ? 'Edit Plays →' : 'Visit Paddock →'}</button>
+        </div>
+      </div>`;
+  }
+
+  /** Dedicated, spacious Paddock screen: 3 tidy selector cards on top + 1 focused story & choice stage below. */
+  private renderPaddock(ev: CampaignEvent): string {
+    const cfg = getEventPaddock(ev.id);
+    if (!cfg || cfg.plays.length === 0) return this.renderBriefing(ev);
+
+    const armed = this.getArmedMap(ev.id);
+    const resolved = resolveEventPaddock(ev, armed);
+    const tier = describePaddockTier(armed.size, cfg.plays.length);
+    const selected = cfg.plays.find((p) => p.id === this.selectedPlayId) ?? cfg.plays[0];
+    this.selectedPlayId = selected.id;
+
+    const tabs = cfg.plays
+      .map((play) => {
+        const isSelected = play.id === selected.id;
+        const isArmed = armed.has(play.id);
         const kindMeta = PLAY_KIND_META[play.kind];
-        let bodyHtml = '';
-        if (isArmed && approach) {
-          const approachPicker =
-            play.approaches.length > 1
-              ? `
-                <div class="cc-approach-wrap">
-                  <span class="cc-approach-label">Choose your angle:</span>
-                  <div class="cc-approach-row" role="radiogroup" aria-label="${esc(play.title)} approach">${play.approaches
-                    .map((a) => {
-                      const on = a.id === approach.id;
-                      return `<button type="button" class="cc-approach-btn${on ? ' is-active' : ''}" data-action="pick-approach" data-play="${play.id}" data-value="${a.id}" role="radio" aria-checked="${on}">${esc(a.label)}</button>`;
-                    })
-                    .join('')}</div>
-                </div>`
-              : '';
-          bodyHtml = `
-            <div class="cc-play-body">
-              ${this.dialogue(play.setup, true)}
-              ${approachPicker}
-              ${this.dialogue(approach.lines, true)}
-              <div class="cc-play-effect"><strong>On track:</strong> ${esc(approach.effectSummary)}</div>
-            </div>`;
-        }
         return `
-          <div class="cc-play-card is-kind-${kindMeta.tone}${isArmed ? ' is-armed' : ''}">
-            <button type="button" class="cc-play-toggle" data-action="toggle-play" data-value="${play.id}" aria-expanded="${isArmed}">
-              <span class="cc-play-icon" aria-hidden="true">${play.icon}</span>
-              <span class="cc-play-head-main">
-                <span class="cc-play-title-row">
-                  <span class="cc-play-title">${esc(play.title)}</span>
-                  <span class="cc-play-kind is-kind-${kindMeta.tone}">${esc(kindMeta.label)}</span>
-                  <span class="cc-play-target">${esc(play.targetLabel)}</span>
-                </span>
-                <span class="cc-play-teaser">${esc(play.teaser)}</span>
-              </span>
-              <span class="cc-play-state">${isArmed ? '✓ Armed' : 'Use play'}</span>
-            </button>
-            ${bodyHtml}
-          </div>`;
+          <button type="button" class="cc-play-tab is-kind-${kindMeta.tone}${isSelected ? ' is-selected' : ''}${isArmed ? ' is-armed' : ''}" data-action="select-play" data-value="${play.id}" aria-pressed="${isSelected}">
+            <span class="cc-play-tab-top">
+              <span class="cc-play-tab-icon" aria-hidden="true">${play.icon}</span>
+              ${isArmed ? '<span class="cc-play-tab-badge">✓ Armed</span>' : ''}
+            </span>
+            <span class="cc-play-tab-title">${esc(play.title)}</span>
+            <span class="cc-play-tab-meta">${esc(kindMeta.label)} · ${esc(play.targetLabel)}</span>
+          </button>`;
       })
       .join('');
 
+    const isSelectedArmed = armed.has(selected.id);
+    const approachId = this.getPreviewApproachId(ev.id, selected);
+    const approach = selected.approaches.find((a) => a.id === approachId) ?? selected.approaches[0];
+    const kindMeta = PLAY_KIND_META[selected.kind];
+
+    const approachPicker =
+      selected.approaches.length > 1
+        ? `
+          <div class="cc-stage-choices">
+            <div class="cc-stage-choices-label">How do you play it?</div>
+            <div class="cc-approach-grid" role="radiogroup" aria-label="${esc(selected.title)} angle">${selected.approaches
+              .map((a) => {
+                const on = a.id === approach.id;
+                return `<button type="button" class="cc-approach-choice${on ? ' is-active' : ''}" data-action="pick-approach" data-play="${selected.id}" data-value="${a.id}" role="radio" aria-checked="${on}">${esc(a.label)}</button>`;
+              })
+              .join('')}</div>
+          </div>`
+        : '';
+
+    const affectedParts: string[] = [];
+    if (resolved.playerGridSlot !== undefined) {
+      affectedParts.push(`<span class="cc-impact-item"><strong>Grid:</strong> Start P${resolved.playerGridSlot + 1}</span>`);
+    }
+    for (const r of ev.rivals) {
+      const tags = resolved.rivalBadges.get(r.id);
+      if (tags && tags.length > 0) {
+        affectedParts.push(`<span class="cc-impact-item"><strong>${esc(RIVALS[r.id].name)}:</strong> ${esc(tags.join(', '))}</span>`);
+      }
+    }
+    const summaryStrip =
+      affectedParts.length > 0
+        ? `<div class="cc-paddock-impact">${affectedParts.join('')}</div>`
+        : `<div class="cc-paddock-impact is-clean">${esc(tier.hint)}</div>`;
+
+    const activeCount = resolved.activePlays.length;
+    const raceBtnLabel =
+      activeCount > 0 ? `Race · ${activeCount} ${activeCount === 1 ? 'play' : 'plays'}` : 'Race Clean';
+    const resetBtn =
+      activeCount > 0
+        ? '<button type="button" class="btn btn-secondary cc-paddock-clear" data-action="clear-plays">Keep It Clean</button>'
+        : '';
+
     return `
-      <div class="cc-block cc-paddock">
-        <div class="cc-paddock-head">
-          <div class="cc-paddock-head-left">
-            <span class="cc-block-title">Before the Grid · Paddock Plays</span>
-            <span class="cc-tier-pill is-${tier.tone}">${tier.tone === 'clean' ? '✨ ' : ''}${esc(tier.label)}</span>
-          </div>
-          ${resetBtn}
+      <div class="cc-header">
+        <button type="button" class="btn btn-secondary cc-back" data-action="briefing" data-value="${ev.id}">← Briefing</button>
+        <div class="cc-title-wrap">
+          <div class="cc-eyebrow">${esc(eventLabel(ev))} · ${esc(ev.title)}</div>
+          <h2 class="cc-title" id="cc-title">The Paddock</h2>
         </div>
-        <p class="cc-paddock-intro">${esc(cfg.paddockIntro)} <span class="cc-paddock-tier-hint">${esc(tier.hint)}</span></p>
-        <div class="cc-play-list">${cards}</div>
+        <span class="cc-tier-pill is-${tier.tone}">${tier.tone === 'clean' ? '✨ ' : ''}${esc(tier.label)}</span>
+      </div>
+      <p class="cc-paddock-lead">${esc(cfg.paddockIntro)}</p>
+      <div class="cc-play-tabs is-count-${cfg.plays.length}" role="group" aria-label="Available paddock plays">${tabs}</div>
+      <section class="cc-play-stage is-kind-${kindMeta.tone}${isSelectedArmed ? ' is-armed' : ''}">
+        <div class="cc-stage-head">
+          <div class="cc-stage-head-main">
+            <div class="cc-stage-eyebrow">${esc(kindMeta.label)} · ${esc(selected.targetLabel)}</div>
+            <h3 class="cc-stage-title">${selected.icon} ${esc(selected.title)}</h3>
+          </div>
+          <button type="button" class="btn ${isSelectedArmed ? 'btn-secondary' : 'btn-primary'} cc-arm-btn${isSelectedArmed ? ' is-armed' : ''}" data-action="arm-play" data-value="${selected.id}">${isSelectedArmed ? '✓ Armed · Remove' : 'Arm This Play'}</button>
+        </div>
+        <div class="cc-stage-story">
+          ${this.dialogue(selected.setup)}
+          ${approachPicker}
+          ${this.dialogue(approach.lines)}
+        </div>
+        <div class="cc-stage-effect"><strong>On track:</strong> ${esc(approach.effectSummary)}</div>
+      </section>
+      ${summaryStrip}
+      <div class="cc-actions cc-paddock-footer">
+        ${resetBtn}
+        <button type="button" class="btn btn-secondary" data-action="briefing" data-value="${ev.id}">Back to Briefing</button>
+        <button type="button" class="btn btn-primary cc-race-btn" data-action="race-event" data-value="${ev.id}">${esc(raceBtnLabel)}</button>
       </div>`;
   }
 
@@ -629,7 +727,7 @@ export class CampaignUi {
         <div class="cc-block-title">${ev.rivals.length === 1 ? 'Your opponent' : 'On the grid'}</div>
         <div class="cc-rival-grid">${this.rivalCards(ev.rivals, resolved.rivalBadges)}</div>
       </div>
-      ${this.renderPaddockSection(ev, armed)}
+      ${this.renderBriefingPaddockBar(ev, armed)}
       <div class="cc-block">
         <div class="cc-block-title">Your pod</div>
         ${this.podPicker()}
@@ -791,7 +889,7 @@ export class CampaignUi {
 
       const paddockBtn =
         !met && hasPaddock
-          ? `<button type="button" class="btn ${o.firstRacePaddockUnlocked ? 'btn-primary' : 'btn-secondary'}" data-action="briefing-paddock" data-value="${ev.id}">${usedPlays.length > 0 ? 'Adjust Paddock Plays' : 'Visit Paddock →'}</button>`
+          ? `<button type="button" class="btn ${o.firstRacePaddockUnlocked ? 'btn-primary' : 'btn-secondary'}" data-action="open-paddock" data-value="${ev.id}">${usedPlays.length > 0 ? 'Adjust Paddock Plays' : 'Visit Paddock →'}</button>`
           : '';
       const retryClass = !met && o.firstRacePaddockUnlocked ? 'btn-secondary' : 'btn-secondary';
 
@@ -966,21 +1064,33 @@ export class CampaignUi {
         this.openFreeRace();
         return;
       case 'briefing':
-        this.openBriefing(value, false);
+        this.openBriefing(value);
         return;
-      case 'briefing-paddock':
-        this.openBriefing(value, true);
+      case 'open-paddock':
+        this.openPaddock(value);
         return;
-      case 'toggle-play': {
+      case 'select-play': {
+        const ev = this.briefingEvent;
+        if (!ev) return;
+        const cfg = getEventPaddock(ev.id);
+        if (!cfg?.plays.some((p) => p.id === value)) return;
+        this.selectedPlayId = value;
+        this.rerenderBriefingKeepFocus(`[data-action="select-play"][data-value="${value}"]`);
+        return;
+      }
+      case 'arm-play': {
         const ev = this.briefingEvent;
         if (!ev || !this.progress.isPaddockVisible(ev)) return;
         const cfg = getEventPaddock(ev.id);
         const play = cfg?.plays.find((p) => p.id === value);
         if (!play) return;
         const armed = this.getArmedMap(ev.id);
-        if (armed.has(play.id)) armed.delete(play.id);
-        else armed.set(play.id, play.approaches[0].id);
-        this.rerenderBriefingKeepFocus(`[data-action="toggle-play"][data-value="${play.id}"]`);
+        if (armed.has(play.id)) {
+          armed.delete(play.id);
+        } else {
+          armed.set(play.id, this.getPreviewApproachId(ev.id, play));
+        }
+        this.rerenderBriefingKeepFocus(`[data-action="arm-play"][data-value="${play.id}"]`);
         return;
       }
       case 'pick-approach': {
@@ -990,7 +1100,9 @@ export class CampaignUi {
         const cfg = getEventPaddock(ev.id);
         const play = cfg?.plays.find((p) => p.id === playId);
         if (!play || !play.approaches.some((a) => a.id === value)) return;
-        this.getArmedMap(ev.id).set(play.id, value);
+        this.previewApproaches.set(`${ev.id}:${play.id}`, value);
+        const armed = this.getArmedMap(ev.id);
+        if (armed.has(play.id)) armed.set(play.id, value);
         this.rerenderBriefingKeepFocus(`[data-action="pick-approach"][data-play="${play.id}"][data-value="${value}"]`);
         return;
       }
@@ -998,7 +1110,7 @@ export class CampaignUi {
         const ev = this.briefingEvent;
         if (!ev) return;
         this.armedPlays.delete(ev.id);
-        this.rerenderBriefingKeepFocus('.cc-play-toggle, .cc-race-btn');
+        this.rerenderBriefingKeepFocus('.cc-arm-btn, .cc-paddock-open-btn, .cc-race-btn');
         return;
       }
       case 'pod':

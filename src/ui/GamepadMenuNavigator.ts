@@ -338,7 +338,7 @@ export class GamepadMenuNavigator {
         root: campaignOverlay,
         includeCookieBanner: true,
         scrollContainer: campaignOverlay.querySelector<HTMLElement>('.cc-card'),
-        defaultSelector: '.cc-race-btn, .cc-actions .btn-primary, .cc-event:not(:disabled)',
+        defaultSelector: '.cc-play-tab.is-selected, .cc-race-btn, .cc-actions .btn-primary, .cc-event:not(:disabled)',
         hasTabs: false,
       };
     }
