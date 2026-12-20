@@ -10,14 +10,14 @@ MVP in `src/race/` (see [ai-opponents-plan.md](ai-opponents-plan.md)).
 | Source | Finding | What we take |
 | :--- | :--- | :--- |
 | Black Rock Studio on *Pure* ([MCV](https://www.mcvuk.com/development-news/black-rock-studio-blasts-arubber-bandinga/), [Game Developer](https://gamedeveloper.com/design/the-pure-advantage-advanced-racing-game-ai)) | Players hate opponents that break the rules they have to follow; visible rubber-banding feels like cheating. | Rivals use the same physics, the same input range (reverse is capped at -30% like the keyboard), the same heat, hull, nitro and coolant rules. No speed teleporting. |
-| Dave Mark, [Rubber-banding as a design requirement](https://gamedeveloper.com/design/rubber-banding-as-a-design-requirement); Nikhil Birla, [The value of rubber banding](https://gamedeveloper.com/design/the-value-of-rubber-banding-an-engagement-driver-) | A close pack is what makes a race exciting, but the catch-up must be small and invisible, and only where it keeps the race in the "flow channel". | A small pace manager (at most a few percent, scaled by difficulty) that keeps the field near the player, switched off on the final lap ("honest final lap"). |
+| Dave Mark, [Rubber-banding as a design requirement](https://gamedeveloper.com/design/rubber-banding-as-a-design-requirement); Nikhil Birla, [The value of rubber banding](https://gamedeveloper.com/design/the-value-of-rubber-banding-an-engagement-driver-) | A close pack is what makes a race exciting, but the catch-up must be small and invisible, and only where it keeps the race in the "flow channel". | A small pace manager (at most -1.5% / +2%) that keeps the field near the player, switched off on the final lap ("honest final lap"). |
 | [GameAIPro ch. 38, An Architecture Overview for AI in Racing Games](https://www.gameaipro.com/GameAIPro/GameAIPro_Chapter38_An_Architecture_Overview_for_AI_in_Racing_Games.pdf) | Racing AI is layered: a precomputed racing line and speed profile, a driver that follows it, and a tactical layer (overtake, defend, avoid) that offsets the line. | Same three layers: `AiRoute` / `AiCourse` (offline lanes, lines and speed profiles per route), `AiDriver` (control), `AiRaceManager` (tactics, pace, race state). |
 | Sony AI, [GT Sophy](https://www.nature.com/articles/s41586-021-04357-7) ([tech page](https://gran-turismo.com/us/gran-turismo-sophy/technology)) | Good racing AI shows tactics (slipstream passes, defending) *and* etiquette (no rams, leave racing room). | Rivals pick a side to pass, defend only once per straight (no weaving), and avoid ramming pods ahead. Rocket pods get no slipstream: following closely costs heat and power instead (section 6). |
-| Forza Drivatar ([Dexerto](https://www.dexerto.com/racing/forza-developers-reveal-how-they-make-super-realistic-ai-drivers-1419779/)) | Learned drivers feel human because they make honest mistakes, not because they are slow. | Per-rival consistency: occasional late braking, missed landing flares and engines run too hot. Easy difficulty makes more of them. |
+| Forza Drivatar ([Dexerto](https://www.dexerto.com/racing/forza-developers-reveal-how-they-make-super-realistic-ai-drivers-1419779/)) | Learned drivers feel human because they make honest mistakes, not because they are slow. | Per-rival consistency: occasional late braking, missed landing flares and engines run too hot. Rattling rivals via pre-race Paddock Plays increases them naturally. |
 | GRID (2019) personalities and Nemesis ([PCGamesN](https://www.pcgamesn.com/grid/grid-gameplay-codemasters), [PC Gamer](https://www.pcgamer.com/uk/grid-review/)) | Hundreds of AI drivers with strengths, weaknesses and grudges make the field memorable. | Each rival has a profile (pace, aggression, defending, risk, heat discipline, landing skill) and a voice: radio lines when they pass you, wreck, or light their nitro. |
 | GRID Legends story ([The Race](https://www.the-race.com/gaming/our-verdict-on-grid-legends-drive-to-survive-style-story-mode/), [Top Gear](https://www.topgear.com/car-news/gaming/grid-legends-review-racing-game-soap-opera)) vs F1 2021 Braking Point | Story modes fall flat when the story ignores how you raced; they work when each chapter is a short scenario with a clear goal. | Each event has one objective (podium, beat a named rival, win) and a short briefing; the outro text changes with the result (win, pass, fail). |
 | NFS Most Wanted Blacklist ([wiki](https://nfs.fandom.com/wiki/Need_for_Speed:_Most_Wanted_(2005))), Star Wars Episode I Racer tournament, F-Zero GX story ([wiki](https://mutecity.org/wiki/Black_Shadow%27s_Trap)) | Ladders of named rivals, one "boss" per tier, short story chapters with a twist, 3-lap races. | Four acts with a boss rival each (Vex, Ilsa, Nyx, Sable), 2 to 3 laps per race, a reveal at the end of each act. |
-| Mario Kart cups, Trackmania campaign medals ([doc](https://doc.trackmania.com/play/what-is-a-seasonal-campaign/)) | Short sets of races, visible trophies per event, difficulty tiers that the player picks. | Gold/silver/bronze trophy per event for 1st/2nd/3rd, three difficulty tiers (Easy, Medium, Hard). |
+| Mario Kart cups, Trackmania campaign medals ([doc](https://doc.trackmania.com/play/what-is-a-seasonal-campaign/)) | Short sets of races, visible trophies per event, clear progression and replay incentives. | Gold/silver/bronze trophy per event for 1st/2nd/3rd, Hard-only baseline rivals with optional pre-race **Paddock Plays** for diegetic relief, and a **Clean** laurel for beating events with zero plays. |
 
 ## 2. Pillars
 
@@ -158,11 +158,17 @@ AiRaceManager (per race)
   checkpoint respawns, lap tank refills, standings, radio lines
 ```
 
-**Pace manager.** Rival pace = profile pace x difficulty (Easy 0.72, Medium 0.86, Hard 1.0, applied
-to corners and as a straight-line cruise cap, with a throttle cap of 0.88 / 0.96 / 1; gap run-ups
-always get full power) x a catch-up factor of at most -8% / +1.5% (Easy), -4% / +2.5% (Medium) and
--1.5% / +2% (Hard) based on the gap to the player, faded out on the final lap. Hard is the default;
-the player changes it in Options and the choice is kept in the `pm_ai_difficulty` cookie.
+**Pace manager & Paddock Plays.** Hard is the only AI tier (`AI_BASE_TUNING`: full corner pace, 100%
+throttle, 0.5x mistake rate, catch-up at most -1.5% / +2% faded out on the final lap). Instead of an
+Easy/Medium/Hard dropdown, campaign briefings offer stackable pre-race **Paddock Plays**
+(`src/campaign/PaddockPlays.ts`) — short story vignettes with interactive narrative angles that
+apply honest physical hardware tweaks (`PodCondition` in `PodPhysics.ts`: leaky tanks, clogged
+cooling louvers, diluted coolant, ballast) or psychological/tactical shifts (`RivalModifiers`:
+rattled consistency, overheated tempers, hesitant fork choices, Rook stopping his block, grid
+order). Race 1 hides Paddock Plays on Attempt 1 and reveals them on Attempt 2; every other race
+offers them immediately, except the post-game bonus duel `No Excuses` (`cx08`) which stays strictly
+fair-fight only. Sabotaged and rattled rivals fire bespoke mid-race radio barks when they feel the
+effects, and winning with zero plays earns a **Clean** laurel.
 
 **Race types** (`RaceFormat.ts`). `race`: first over the line after all laps. `duel`: the same
 against one rival. `knockout`: once everyone else has finished a lap, the last pod is out, until two
@@ -210,15 +216,16 @@ In a knockout the tower marks the last pod in red, the position pill turns red w
 player, and a warning comes up late in the lap. A player who is knocked out rolls on for a moment
 and then sees the results.
 
-The difficulty is picked in Options on the main menu and shown on the campaign screens. Free Race
-offers every track from the unlocked story races, the four race types, laps and rivals; a duel lets
-the player pick the opponent from the rivals met so far.
+All AI races run at full Hard baseline speed (the Options difficulty selector was removed); in the
+campaign, players who want breathing room arm 1 to 3 Paddock Plays before lights out, and results /
+hub cards distinguish **Clean** laurels from runs completed with plays. Free Race offers every track
+from the unlocked story races, the four race types, laps and rivals; a duel lets the player pick the
+opponent from the rivals met so far.
 
 ## 8. Testing
 
 `window.__aiHarness` (dev only) runs AI-only races headless on any map:
-`await __aiHarness.raw({ mapId, laps, rivals: [{ id, mod }], difficulty, seed, traceEvery, traceRacer })`
-reports finish and lap times, hull, wrecks with causes, route choices and nitro / coolant use per
-rival, plus an optional per-tick trace of one rival. `format` runs the other race types. Every
-campaign event was simulated with its own line-up on Easy, Medium and Hard over several seeds before
-handover.
+`await __aiHarness.raw({ mapId, laps, rivals: [{ id, mod }], seed, traceEvery, traceRacer })` and
+`await __aiHarness.event('cc03', 2)` report finish and lap times, hull, wrecks with causes, route
+choices and nitro / coolant use per rival with 0..3 Paddock Plays armed, plus an optional per-tick
+trace of one rival. `format` runs the other race types.

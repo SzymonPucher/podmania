@@ -1,4 +1,3 @@
-import { isAiDifficulty, type AiDifficulty } from '../race/RivalRoster';
 import type { KeyBindings, MapRecord, PodModificationId } from '../types';
 import {
   ALL_KEY_BINDING_ACTIONS,
@@ -223,18 +222,6 @@ export function loadAudioPrefsFromCookie(): AudioPrefs | null {
     sfxVolume: clampUnit(sfxPct / 100),
     musicVolume: clampUnit(musicPct / 100),
   };
-}
-
-const AI_DIFFICULTY_COOKIE_NAME = 'pm_ai_difficulty';
-
-/** Persists the rival difficulty picked in Options (device-wide). */
-export function saveAiDifficultyToCookie(difficulty: AiDifficulty): void {
-  setCookie(AI_DIFFICULTY_COOKIE_NAME, difficulty, ONE_YEAR_SEC);
-}
-
-export function loadAiDifficultyFromCookie(): AiDifficulty | null {
-  const raw = getAllCookies()[AI_DIFFICULTY_COOKIE_NAME];
-  return isAiDifficulty(raw) ? raw : null;
 }
 
 function getKeyBindingsCookieName(userId: string | null): string {

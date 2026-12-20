@@ -15,18 +15,27 @@ import {
   type StoryLine,
 } from '../campaign/CampaignData';
 import { CampaignProgress, KNOCKOUT_MIN_RIVALS } from '../campaign/CampaignProgress';
+import {
+  PLAY_KIND_META,
+  describePaddockTier,
+  getEventPaddock,
+  getFinaleReputationLines,
+  getPaddockOutroLines,
+  resolveEventPaddock,
+  type ArmedPaddockPlay,
+  type PaddockPlayDef,
+  type PaddockStoryLine,
+} from '../campaign/PaddockPlays';
 import { getCampaignMap } from '../maps/campaign/campaignMaps';
 import { BIOME_TILE_META } from './BiomeTileArt';
 import { POD_MODIFICATIONS, getModificationById } from '../pod/PodConfig';
 import {
-  AI_DIFFICULTIES,
   RIVALS,
   RIVAL_IDS,
   contrastTextForHex,
   hexColor,
   resolveRivalMod,
   rivalUiColor,
-  type AiDifficulty,
   type RivalId,
 } from '../race/RivalRoster';
 import type { AiRaceEntry, AiRaceEvent, AiRaceStanding } from '../race/AiRaceManager';
@@ -38,13 +47,18 @@ export interface AiRaceRequest {
   mapId: string;
   format: RaceFormat;
   laps: number;
-  difficulty: AiDifficulty;
   rivals: AiRaceEntry[];
   featured?: RivalId;
   /** Start order from the front, when the event sets one. */
   grid?: RivalId[];
+  /** Optional 0-based grid slot for the player (0 = pole; set by grid/ally Paddock Plays). */
+  playerGridSlot?: number;
   /** Campaign event id, or null for a Free Race. */
   eventId: string | null;
+  /** Snapshot of armed Paddock Plays for this attempt (campaign events only). */
+  armedPlays?: ArmedPaddockPlay[];
+  /** Whether Paddock Plays were already visible before this attempt began (tracks Race 1 unlock). */
+  hadPaddockBefore?: boolean;
 }
 
 export interface CampaignRaceOutcome {
@@ -58,6 +72,8 @@ interface RecordedOutcome extends CampaignRaceOutcome {
   /** Campaign events only: whether the objective was met, and the events that opened. */
   objectiveMet: boolean;
   opened: CampaignEvent[];
+  /** True right after Race 1's very first failed attempt when Paddock Plays reveal themselves. */
+  firstRacePaddockUnlocked: boolean;
 }
 
 export interface CampaignUiActions {
@@ -68,8 +84,6 @@ export interface CampaignUiActions {
   onLeaveResults?: () => void;
   onSelectModification: (id: PodModificationId) => void;
   getSelectedModification: () => PodModificationId;
-  /** Rival difficulty picked in Options on the main menu. */
-  getDifficulty: () => AiDifficulty;
 }
 
 type Screen = 'hub' | 'briefing' | 'free' | 'results';
@@ -81,7 +95,7 @@ const MOD_LABEL: Record<PodModificationId, string> = {
   flying: 'Flying',
 };
 
-const RADIO_MS = 4200;
+const RADIO_MS = 4600;
 const MAX_RADIO = 3;
 
 const ACT_ROMAN = ['I', 'II', 'III', 'IV'] as const;
@@ -149,6 +163,8 @@ export class CampaignUi {
   private readonly card: HTMLDivElement;
   private readonly tower: HTMLDivElement;
   private readonly radio: HTMLDivElement;
+  /** Armed Paddock Plays per event (`eventId -> playId -> approachId`), kept across retries. */
+  private readonly armedPlays = new Map<string, Map<string, string>>();
   private screen: Screen = 'hub';
   private briefingEvent: CampaignEvent | null = null;
   private lastOutcome: RecordedOutcome | null = null;
@@ -215,7 +231,7 @@ export class CampaignUi {
     if (fromResults) this.actions.onLeaveResults?.();
   }
 
-  public openBriefing(eventId: string): void {
+  public openBriefing(eventId: string, focusPaddock = false): void {
     const ev = getCampaignEvent(eventId);
     if (!ev || !this.progress.isUnlocked(ev)) {
       this.openHub();
@@ -225,7 +241,7 @@ export class CampaignUi {
     this.briefingEvent = ev;
     this.screen = 'briefing';
     this.render();
-    this.show();
+    this.show(focusPaddock);
     if (fromResults) this.actions.onLeaveResults?.();
   }
 
@@ -264,7 +280,7 @@ export class CampaignUi {
     }
   }
 
-  private show(): void {
+  private show(focusPaddock = false): void {
     if (!this.isOpen() && document.activeElement instanceof HTMLElement) {
       this.openerEl = document.activeElement;
     }
@@ -272,6 +288,13 @@ export class CampaignUi {
     this.overlay.classList.remove('hidden');
     // Hides the main menu behind the campaign screens (and keeps gamepad focus off it)
     document.body.classList.add('cc-open');
+    if (focusPaddock) {
+      const paddock = this.card.querySelector<HTMLElement>('.cc-paddock');
+      const firstPlay = paddock?.querySelector<HTMLElement>('.cc-play-toggle');
+      if (paddock) paddock.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      (firstPlay ?? this.card.querySelector<HTMLElement>('.cc-race-btn'))?.focus({ preventScroll: true });
+      return;
+    }
     this.card.scrollTop = 0;
     const focusTarget = this.card.querySelector<HTMLElement>(
       '.cc-race-btn, .cc-actions .btn-primary, .cc-event:not(:disabled), button:not(:disabled)'
@@ -301,14 +324,23 @@ export class CampaignUi {
     const ev = outcome.request.eventId ? getCampaignEvent(outcome.request.eventId) : null;
     let objectiveMet = false;
     let opened: CampaignEvent[] = [];
+    let firstRacePaddockUnlocked = false;
     if (ev) {
       objectiveMet = this.objectiveMet(ev, outcome);
+      const usedPlays = (outcome.request.armedPlays?.length ?? 0) > 0;
       // A no-wreck run that ended in a wreck has no place worth remembering
       const me = outcome.standings.find((s) => s.isPlayer);
       const place = ev.format === 'nowreck' && me?.outLap != null ? null : outcome.playerPlace;
-      opened = this.progress.recordResult(ev, place, objectiveMet);
+      opened = this.progress.recordResult(ev, place, objectiveMet, usedPlays);
+      firstRacePaddockUnlocked =
+        ev.id === 'cc01' &&
+        !objectiveMet &&
+        outcome.request.hadPaddockBefore === false &&
+        this.progress.isPaddockVisible(ev);
+      // Clear armed plays once an event is won cleanly so replaying starts fresh
+      if (objectiveMet && !usedPlays) this.armedPlays.delete(ev.id);
     }
-    this.lastOutcome = { ...outcome, objectiveMet, opened };
+    this.lastOutcome = { ...outcome, objectiveMet, opened, firstRacePaddockUnlocked };
     this.screen = 'results';
     this.render();
     this.show();
@@ -331,13 +363,18 @@ export class CampaignUi {
     }
   }
 
-  /** The level rivals race at, and where to change it. */
-  private difficultyNote(): string {
-    const def = AI_DIFFICULTIES[this.actions.getDifficulty()];
-    return `<div class="cc-diff-note">Rival difficulty: <strong>${esc(def.label)}</strong>. Change it in Options on the main menu.</div>`;
+  private getArmedMap(eventId: string): Map<string, string> {
+    let m = this.armedPlays.get(eventId);
+    if (!m) {
+      m = new Map<string, string>();
+      this.armedPlays.set(eventId, m);
+    }
+    return m;
   }
 
   private renderHub(): string {
+    const completedStory = this.progress.completedStoryRaces();
+    const cleanStory = this.progress.cleanStoryRaces();
     const acts = CAMPAIGN_ACTS.map((act) => {
       const events = CAMPAIGN_EVENTS.filter((e) => e.act === act.number)
         .map((ev) => {
@@ -348,8 +385,13 @@ export class CampaignUi {
           const side = ev.number === null;
           const fmt = RACE_FORMATS[ev.format ?? 'race'];
           const after = ev.after ? getCampaignEvent(ev.after) : null;
+          const styleMark = res.completed
+            ? res.cleanCompleted
+              ? '<span class="cc-clean-badge" title="Completed Clean (no Paddock Plays)">✨ Clean</span>'
+              : '<span class="cc-schemer-badge" title="Completed with Paddock Plays — beat clean for a laurel">🔧 Plays</span>'
+            : '';
           const status = res.completed
-            ? `<span class="cc-status cc-status-done">${trophyFor(res.bestPlace)} ${res.bestPlace ? ordinal(res.bestPlace) : 'Done'}</span>`
+            ? `<span class="cc-status cc-status-done">${trophyFor(res.bestPlace)} ${res.bestPlace ? ordinal(res.bestPlace) : 'Done'} ${styleMark}</span>`
             : unlocked
               ? '<span class="cc-status cc-status-open">Ready</span>'
               : `<span class="cc-status cc-status-locked">🔒 ${after ? `After race ${after.number}` : 'Locked'}</span>`;
@@ -375,17 +417,21 @@ export class CampaignUi {
           <div class="cc-event-list">${events}</div>
         </section>`;
     }).join('');
+    const cleanNote =
+      completedStory > 0
+        ? ` · <strong>✨ ${cleanStory} / ${STORY_RACES.length} clean</strong>`
+        : '';
     return `
       <div class="cc-header">
         <button type="button" class="btn btn-secondary cc-back" data-action="close">← Back</button>
         <div class="cc-title-wrap">
           <h2 class="cc-title" id="cc-title">${esc(CAMPAIGN_TITLE)}</h2>
-          <div class="cc-subtitle">AI race campaign · ${this.progress.completedStoryRaces()} / ${STORY_RACES.length} races · ${this.progress.completedSideEvents()} / ${SIDE_EVENTS.length} side events</div>
+          <div class="cc-subtitle">AI race campaign · ${completedStory} / ${STORY_RACES.length} races · ${this.progress.completedSideEvents()} / ${SIDE_EVENTS.length} side events${cleanNote}</div>
         </div>
         <button type="button" class="btn btn-secondary cc-free-btn" data-action="free">Free Race</button>
       </div>
       <p class="cc-intro">${esc(CAMPAIGN_INTRO)}</p>
-      ${this.difficultyNote()}
+      <div class="cc-paddock-banner">Full-speed rivals on every grid — fly them <strong>Clean</strong> for a ✨ laurel, or tilt the odds with pre-race <strong>Paddock Plays</strong>.</div>
       ${acts}`;
   }
 
@@ -400,7 +446,7 @@ export class CampaignUi {
       <div class="cc-pod-summary">${esc(def.summary)}</div>`;
   }
 
-  private rivalCards(rivals: AiRaceEntry[]): string {
+  private rivalCards(rivals: AiRaceEntry[], badges?: Map<RivalId, string[]>): string {
     return rivals
       .map((r) => {
         const def = RIVALS[r.id];
@@ -408,12 +454,18 @@ export class CampaignUi {
         const primary = rivalUiColor(def);
         const accent = hexColor(def.accent);
         const chipFg = contrastTextForHex(primary);
+        const tags = badges?.get(r.id) ?? [];
+        const tagHtml =
+          tags.length > 0
+            ? `<div class="cc-rival-tags">${tags.map((t) => `<span class="cc-rival-tag">${esc(t)}</span>`).join('')}</div>`
+            : '';
         return `
-          <div class="cc-rival" style="--rival:${primary};--rival2:${accent};--rival-fg:${chipFg}">
+          <div class="cc-rival${tags.length > 0 ? ' is-tampered' : ''}" style="--rival:${primary};--rival2:${accent};--rival-fg:${chipFg}">
             <span class="cc-rival-chip">${esc(def.tag)}</span>
             <span class="cc-rival-main">
               <span class="cc-rival-name">${esc(def.name)}</span>
               <span class="cc-rival-title">${esc(def.title)}</span>
+              ${tagHtml}
             </span>
             <span class="cc-rival-mod cc-mod-${mod}">${MOD_LABEL[mod]}</span>
           </div>`;
@@ -421,33 +473,139 @@ export class CampaignUi {
       .join('');
   }
 
-  private dialogue(lines: StoryLine[]): string {
-    return `<div class="cc-dialogue">${lines
-      .map(
-        (l) => `
+  private dialogue(lines: (StoryLine | PaddockStoryLine)[], compact = false): string {
+    if (lines.length === 0) return '';
+    return `<div class="cc-dialogue${compact ? ' is-compact' : ''}">${lines
+      .map((l) => {
+        if (l.speaker === 'narrator') {
+          return `<div class="cc-line is-narrator"><span class="cc-line-text">${esc(l.text)}</span></div>`;
+        }
+        return `
         <div class="cc-line" style="--speaker:${speakerColor(l.speaker)}">
           <span class="cc-line-who">${esc(speakerName(l.speaker))}</span>
           <span class="cc-line-text">${esc(l.text)}</span>
-        </div>`
-      )
+        </div>`;
+      })
       .join('')}</div>`;
+  }
+
+  private renderPaddockSection(ev: CampaignEvent, armed: ReadonlyMap<string, string>): string {
+    if (!this.progress.isPaddockVisible(ev)) return '';
+    const cfg = getEventPaddock(ev.id);
+    if (!cfg) return '';
+    if (cfg.lockedNote) {
+      return `
+        <div class="cc-block cc-paddock cc-paddock-locked">
+          <div class="cc-paddock-head">
+            <span class="cc-block-title">Before the Grid · Paddock Plays</span>
+            <span class="cc-tier-pill is-clean">✨ Fair Fight Only</span>
+          </div>
+          <p class="cc-paddock-lock-note">${esc(cfg.lockedNote)}</p>
+        </div>`;
+    }
+    if (cfg.plays.length === 0) return '';
+
+    const tier = describePaddockTier(armed.size, cfg.plays.length);
+    const resetBtn =
+      armed.size > 0
+        ? '<button type="button" class="cc-paddock-reset" data-action="clear-plays">Keep it clean</button>'
+        : '';
+
+    const cards = cfg.plays
+      .map((play: PaddockPlayDef) => {
+        const chosenId = armed.get(play.id);
+        const isArmed = chosenId !== undefined;
+        const approach = play.approaches.find((a) => a.id === chosenId) ?? play.approaches[0];
+        const kindMeta = PLAY_KIND_META[play.kind];
+        let bodyHtml = '';
+        if (isArmed && approach) {
+          const approachPicker =
+            play.approaches.length > 1
+              ? `
+                <div class="cc-approach-wrap">
+                  <span class="cc-approach-label">Choose your angle:</span>
+                  <div class="cc-approach-row" role="radiogroup" aria-label="${esc(play.title)} approach">${play.approaches
+                    .map((a) => {
+                      const on = a.id === approach.id;
+                      return `<button type="button" class="cc-approach-btn${on ? ' is-active' : ''}" data-action="pick-approach" data-play="${play.id}" data-value="${a.id}" role="radio" aria-checked="${on}">${esc(a.label)}</button>`;
+                    })
+                    .join('')}</div>
+                </div>`
+              : '';
+          bodyHtml = `
+            <div class="cc-play-body">
+              ${this.dialogue(play.setup, true)}
+              ${approachPicker}
+              ${this.dialogue(approach.lines, true)}
+              <div class="cc-play-effect"><strong>On track:</strong> ${esc(approach.effectSummary)}</div>
+            </div>`;
+        }
+        return `
+          <div class="cc-play-card is-kind-${kindMeta.tone}${isArmed ? ' is-armed' : ''}">
+            <button type="button" class="cc-play-toggle" data-action="toggle-play" data-value="${play.id}" aria-expanded="${isArmed}">
+              <span class="cc-play-icon" aria-hidden="true">${play.icon}</span>
+              <span class="cc-play-head-main">
+                <span class="cc-play-title-row">
+                  <span class="cc-play-title">${esc(play.title)}</span>
+                  <span class="cc-play-kind is-kind-${kindMeta.tone}">${esc(kindMeta.label)}</span>
+                  <span class="cc-play-target">${esc(play.targetLabel)}</span>
+                </span>
+                <span class="cc-play-teaser">${esc(play.teaser)}</span>
+              </span>
+              <span class="cc-play-state">${isArmed ? '✓ Armed' : 'Use play'}</span>
+            </button>
+            ${bodyHtml}
+          </div>`;
+      })
+      .join('');
+
+    return `
+      <div class="cc-block cc-paddock">
+        <div class="cc-paddock-head">
+          <div class="cc-paddock-head-left">
+            <span class="cc-block-title">Before the Grid · Paddock Plays</span>
+            <span class="cc-tier-pill is-${tier.tone}">${tier.tone === 'clean' ? '✨ ' : ''}${esc(tier.label)}</span>
+          </div>
+          ${resetBtn}
+        </div>
+        <p class="cc-paddock-intro">${esc(cfg.paddockIntro)} <span class="cc-paddock-tier-hint">${esc(tier.hint)}</span></p>
+        <div class="cc-play-list">${cards}</div>
+      </div>`;
   }
 
   private renderBriefing(ev: CampaignEvent): string {
     const map = getCampaignMap(ev.mapId);
     const res = this.progress.result(ev);
-    const best = res.bestPlace ? `<span class="cc-best">Best: ${trophyFor(res.bestPlace)} ${ordinal(res.bestPlace)}</span>` : '';
+    const cleanMark = res.cleanCompleted ? ' <span class="cc-clean-badge">✨ Clean</span>' : '';
+    const best = res.bestPlace
+      ? `<span class="cc-best">Best: ${trophyFor(res.bestPlace)} ${ordinal(res.bestPlace)}${cleanMark}</span>`
+      : '';
     const fmt = RACE_FORMATS[ev.format ?? 'race'];
     const side = ev.number === null;
-    const eyebrow = side
-      ? `Side event · ${esc(fmt.label)}`
-      : `Race ${ev.number} of ${STORY_RACES.length}`;
+    const eyebrow = side ? `Side event · ${esc(fmt.label)}` : `Race ${ev.number} of ${STORY_RACES.length}`;
     // Side events are optional: the next story race is one tap away
     const onward = side ? this.nextStoryRace(ev) : null;
     const skip =
       onward && this.progress.isUnlocked(onward) && !this.progress.result(onward).completed
         ? `<button type="button" class="btn btn-secondary" data-action="briefing" data-value="${onward.id}">Skip to race ${onward.number}</button>`
         : '';
+
+    const armed = this.progress.isPaddockVisible(ev) ? this.getArmedMap(ev.id) : new Map<string, string>();
+    const resolved = resolveEventPaddock(ev, armed);
+
+    // Finale (Race 10): Sable reacts to whether you raced Clean or Schemer across Acts I–III
+    const briefingLines: (StoryLine | PaddockStoryLine)[] = [...ev.briefing];
+    if (ev.id === 'cc10') {
+      const rep = this.progress.preFinaleReputation();
+      briefingLines.push(...getFinaleReputationLines(rep.clean, rep.total));
+    }
+
+    const activeCount = resolved.activePlays.length;
+    const gridPosNote =
+      resolved.playerGridSlot !== undefined ? ` · Starting P${resolved.playerGridSlot + 1}` : '';
+    const raceBtnLabel =
+      activeCount > 0 ? `Race · ${activeCount} ${activeCount === 1 ? 'play' : 'plays'}` : 'Race';
+
     return `
       <div class="cc-header">
         <button type="button" class="btn btn-secondary cc-back" data-action="hub">← Campaign</button>
@@ -458,26 +616,27 @@ export class CampaignUi {
         </div>
         <span class="cc-header-spacer"></span>
       </div>
-      ${this.dialogue(ev.briefing)}
+      ${this.dialogue(briefingLines)}
       <div class="cc-objective">
         <span class="cc-objective-label">Objective</span>
         <span class="cc-objective-text">${esc(objectiveText(ev.objective, (id) => RIVALS[id].name))}</span>
-        <span class="cc-objective-meta">${lapsLabel(ev.laps)} · ${esc(AI_DIFFICULTIES[this.actions.getDifficulty()].label)} ${ev.rivals.length === 1 ? 'rival' : 'rivals'} ${best}</span>
+        <span class="cc-objective-meta">${lapsLabel(ev.laps)} · ${ev.rivals.length} ${ev.rivals.length === 1 ? 'rival' : 'rivals'}${gridPosNote} ${best}</span>
         ${side ? `<span class="cc-objective-meta">${fmt.icon} ${esc(fmt.label)}: ${esc(fmt.blurb)}</span>` : ''}
       </div>
       <div class="cc-track-desc">${esc(map?.description ?? '')}</div>
       <div class="cc-tip"><strong>Mags' tip:</strong> ${esc(ev.tip)}</div>
       <div class="cc-block">
         <div class="cc-block-title">${ev.rivals.length === 1 ? 'Your opponent' : 'On the grid'}</div>
-        <div class="cc-rival-grid">${this.rivalCards(ev.rivals)}</div>
+        <div class="cc-rival-grid">${this.rivalCards(ev.rivals, resolved.rivalBadges)}</div>
       </div>
+      ${this.renderPaddockSection(ev, armed)}
       <div class="cc-block">
         <div class="cc-block-title">Your pod</div>
         ${this.podPicker()}
       </div>
       <div class="cc-actions">
         ${skip}
-        <button type="button" class="btn btn-primary cc-race-btn" data-action="race-event" data-value="${ev.id}">Race</button>
+        <button type="button" class="btn btn-primary cc-race-btn" data-action="race-event" data-value="${ev.id}">${esc(raceBtnLabel)}</button>
       </div>`;
   }
 
@@ -564,7 +723,7 @@ export class CampaignUi {
         <button type="button" class="btn btn-secondary cc-back" data-action="hub">← Campaign</button>
         <div class="cc-title-wrap">
           <h2 class="cc-title" id="cc-title">Free Race</h2>
-          <div class="cc-subtitle">Any unlocked campaign track, your rules</div>
+          <div class="cc-subtitle">Any unlocked campaign track, full-speed rivals</div>
         </div>
         <span class="cc-header-spacer"></span>
       </div>
@@ -579,7 +738,6 @@ export class CampaignUi {
         <div class="cc-diff-blurb">${esc(fmt.blurb)}</div>
       </div>
       ${field}
-      ${this.difficultyNote()}
       <div class="cc-block">
         <div class="cc-block-title">Your pod</div>
         ${this.podPicker()}
@@ -591,6 +749,7 @@ export class CampaignUi {
 
   private renderResults(o: RecordedOutcome): string {
     const ev = o.request.eventId ? getCampaignEvent(o.request.eventId) : null;
+    const usedPlays = o.request.armedPlays ?? [];
     let objectiveHtml = '';
     let story = '';
     let actions = '';
@@ -598,19 +757,48 @@ export class CampaignUi {
       const met = o.objectiveMet;
       const opened = o.opened.map((e) => `${eventLabel(e)}, ${e.title}`).join(' · ');
       const champion = met && ev.number === STORY_RACES.length;
+      const paddockCfg = getEventPaddock(ev.id);
+      const hasPaddock = Boolean(paddockCfg && paddockCfg.plays.length > 0 && this.progress.isPaddockVisible(ev));
       // A side event never holds up the story, won or lost
       const next = met || ev.number === null ? this.nextEvent(ev) : null;
+
+      let runStyleHtml = '';
+      if (met && usedPlays.length === 0) {
+        runStyleHtml = '<span class="cc-objective-meta"><span class="cc-clean-badge">✨ Clean Run</span> — Full-speed rivals, zero tricks.</span>';
+      } else if (usedPlays.length > 0) {
+        const names = usedPlays.map((p) => `${p.play.icon} ${p.play.title}`).join(' · ');
+        runStyleHtml = `<span class="cc-objective-meta"><span class="cc-schemer-badge">🔧 Paddock Plays</span> ${esc(names)}</span>`;
+      }
+      const unlockCallout = o.firstRacePaddockUnlocked
+        ? '<span class="cc-objective-meta cc-paddock-unlocked-note">🃏 Paddock Plays unlocked — talk to Mags before your next run!</span>'
+        : '';
+
       objectiveHtml = `
         <div class="cc-objective ${met ? 'is-met' : 'is-failed'}">
           <span class="cc-objective-label">${met ? 'Objective complete' : 'Objective failed'}</span>
           <span class="cc-objective-text">${esc(objectiveText(ev.objective, (id) => RIVALS[id].name))}</span>
           ${champion ? '<span class="cc-objective-meta">You are the Canyon Crown champion!</span>' : ''}
+          ${runStyleHtml}
+          ${unlockCallout}
           ${opened ? `<span class="cc-objective-meta">Unlocked: ${esc(opened)}</span>` : ''}
         </div>`;
-      story = this.dialogue(met ? ev.outroWin : ev.outroLose);
+
+      const outroLines: (StoryLine | PaddockStoryLine)[] = [
+        ...(met ? ev.outroWin : ev.outroLose),
+        ...getPaddockOutroLines(ev, met, usedPlays, o.firstRacePaddockUnlocked),
+      ];
+      story = this.dialogue(outroLines);
+
+      const paddockBtn =
+        !met && hasPaddock
+          ? `<button type="button" class="btn ${o.firstRacePaddockUnlocked ? 'btn-primary' : 'btn-secondary'}" data-action="briefing-paddock" data-value="${ev.id}">${usedPlays.length > 0 ? 'Adjust Paddock Plays' : 'Visit Paddock →'}</button>`
+          : '';
+      const retryClass = !met && o.firstRacePaddockUnlocked ? 'btn-secondary' : 'btn-secondary';
+
       actions = `
         <button type="button" class="btn btn-secondary" data-action="hub">Campaign</button>
-        <button type="button" class="btn btn-secondary" data-action="retry">Retry</button>
+        ${paddockBtn}
+        <button type="button" class="btn ${retryClass}" data-action="retry">Retry</button>
         ${next ? `<button type="button" class="btn btn-primary" data-action="briefing" data-value="${next.id}">${next.number !== null ? 'Next race' : 'Side event'} →</button>` : ''}`;
     } else {
       actions = `
@@ -642,13 +830,19 @@ export class CampaignUi {
     const title = this.resultTitle(o);
     const fmt = RACE_FORMATS[o.request.format];
     const map = getCampaignMap(o.request.mapId);
+    const playSubtitle =
+      usedPlays.length > 0
+        ? ` · ${usedPlays.length} paddock ${usedPlays.length === 1 ? 'play' : 'plays'}`
+        : ev
+          ? ' · Clean'
+          : '';
     return `
       <div class="cc-header cc-header-centered">
         <span class="cc-header-spacer"></span>
         <div class="cc-title-wrap">
           <div class="cc-eyebrow">${ev ? `${eventLabel(ev)} · ${esc(ev.title)}` : 'Free Race'}${o.request.format !== 'race' ? ` · ${esc(fmt.label)}` : ''}</div>
           <h2 class="cc-title" id="cc-title">${esc(title)}</h2>
-          <div class="cc-subtitle">${esc(map?.name ?? '')} · ${lapsLabel(o.request.laps)} · ${esc(AI_DIFFICULTIES[o.request.difficulty].label)} ${o.request.rivals.length === 1 ? 'rival' : 'rivals'}</div>
+          <div class="cc-subtitle">${esc(map?.name ?? '')} · ${lapsLabel(o.request.laps)} · ${o.request.rivals.length} ${o.request.rivals.length === 1 ? 'rival' : 'rivals'}${playSubtitle}</div>
         </div>
         <span class="cc-header-spacer"></span>
       </div>
@@ -743,6 +937,13 @@ export class CampaignUi {
     else if (clicked === inc && inc?.disabled && dec && !dec.disabled) dec.focus();
   }
 
+  private rerenderBriefingKeepFocus(selector: string): void {
+    const top = this.card.scrollTop;
+    this.render();
+    this.card.scrollTop = top;
+    this.card.querySelector<HTMLElement>(selector)?.focus({ preventScroll: true });
+  }
+
   // ------------------------------------------------------------------------------------------
   // Actions
   // ------------------------------------------------------------------------------------------
@@ -765,8 +966,41 @@ export class CampaignUi {
         this.openFreeRace();
         return;
       case 'briefing':
-        this.openBriefing(value);
+        this.openBriefing(value, false);
         return;
+      case 'briefing-paddock':
+        this.openBriefing(value, true);
+        return;
+      case 'toggle-play': {
+        const ev = this.briefingEvent;
+        if (!ev || !this.progress.isPaddockVisible(ev)) return;
+        const cfg = getEventPaddock(ev.id);
+        const play = cfg?.plays.find((p) => p.id === value);
+        if (!play) return;
+        const armed = this.getArmedMap(ev.id);
+        if (armed.has(play.id)) armed.delete(play.id);
+        else armed.set(play.id, play.approaches[0].id);
+        this.rerenderBriefingKeepFocus(`[data-action="toggle-play"][data-value="${play.id}"]`);
+        return;
+      }
+      case 'pick-approach': {
+        const ev = this.briefingEvent;
+        const playId = el.dataset.play ?? '';
+        if (!ev || !playId) return;
+        const cfg = getEventPaddock(ev.id);
+        const play = cfg?.plays.find((p) => p.id === playId);
+        if (!play || !play.approaches.some((a) => a.id === value)) return;
+        this.getArmedMap(ev.id).set(play.id, value);
+        this.rerenderBriefingKeepFocus(`[data-action="pick-approach"][data-play="${play.id}"][data-value="${value}"]`);
+        return;
+      }
+      case 'clear-plays': {
+        const ev = this.briefingEvent;
+        if (!ev) return;
+        this.armedPlays.delete(ev.id);
+        this.rerenderBriefingKeepFocus('.cc-play-toggle, .cc-race-btn');
+        return;
+      }
       case 'pod':
         if (!isModId(value)) return;
         this.actions.onSelectModification(value);
@@ -822,15 +1056,21 @@ export class CampaignUi {
       case 'race-event': {
         const ev = getCampaignEvent(value);
         if (!ev || !this.progress.isUnlocked(ev)) return;
+        const hadPaddockBefore = this.progress.isPaddockVisible(ev);
+        const armed = hadPaddockBefore ? this.getArmedMap(ev.id) : new Map<string, string>();
+        const resolved = resolveEventPaddock(ev, armed);
+        this.progress.recordAttempt(ev);
         this.start({
           mapId: ev.mapId,
           format: ev.format ?? 'race',
           laps: ev.laps,
-          difficulty: this.actions.getDifficulty(),
-          rivals: ev.rivals.map((r) => ({ id: r.id, mod: r.mod })),
+          rivals: resolved.rivals,
           featured: ev.featured,
-          grid: ev.grid,
+          grid: resolved.grid,
+          playerGridSlot: resolved.playerGridSlot,
           eventId: ev.id,
+          armedPlays: resolved.activePlays,
+          hadPaddockBefore,
         });
         return;
       }
@@ -841,10 +1081,18 @@ export class CampaignUi {
         this.start(this.freeRaceRequest(mapId));
         return;
       }
-      case 'retry':
-        // Same grid, laps and difficulty as the race just run
-        if (this.lastOutcome) this.start(this.lastOutcome.request);
+      case 'retry': {
+        if (!this.lastOutcome) return;
+        const prevReq = this.lastOutcome.request;
+        if (prevReq.eventId) {
+          const ev = getCampaignEvent(prevReq.eventId);
+          if (ev) this.progress.recordAttempt(ev);
+          this.start({ ...prevReq, hadPaddockBefore: true });
+        } else {
+          this.start(prevReq);
+        }
         return;
+      }
     }
   }
 
@@ -881,7 +1129,6 @@ export class CampaignUi {
         mapId,
         format: 'duel',
         laps: fr.laps,
-        difficulty: this.actions.getDifficulty(),
         rivals: [foe],
         featured: foe.id,
         eventId: null,
@@ -912,7 +1159,6 @@ export class CampaignUi {
       mapId,
       format: fr.format,
       laps: fr.format === 'knockout' ? knockoutLaps(rivals.length + 1) : fr.laps,
-      difficulty: this.actions.getDifficulty(),
       rivals,
       featured: rivals[0]?.id,
       eventId: null,

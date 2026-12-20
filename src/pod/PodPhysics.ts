@@ -35,6 +35,23 @@ export interface PhysicsStateSnapshot {
   pitch: number;
 }
 
+/**
+ * Optional physical hardware tweaks on a pod (used by campaign Paddock Plays on rival pods).
+ * Every multiplier defaults to 1.0 so untouched pods and player pods behave identically.
+ */
+export interface PodCondition {
+  /** Multiplier on engine heat buildup (> 1 = clogged cooling louvers). */
+  heatRateMult?: number;
+  /** Multiplier on passive engine cooling (< 1 = restricted vents). */
+  coolRateMult?: number;
+  /** Multiplier on active cryo-coolant cooling rate (< 1 = warm/diluted coolant). */
+  coolantEffMult?: number;
+  /** Multiplier on max nitro/coolant tank duration (< 1 = leaky/crimped valve). */
+  tankCapFrac?: number;
+  /** Multiplier on acceleration & top speed (< 1 = hidden ballast / iced fins). */
+  weightScale?: number;
+}
+
 /** Exhaust wash: seconds for a pod to feel a jet it flies into or out of. */
 const WASH_RESPONSE_SEC = 0.12;
 /** Yaw acceleration of full buffeting (rad/s^2): the nose wanders about 1.5 degrees either way. */
@@ -51,6 +68,7 @@ export class PodPhysics {
   private washPhase = 0;
 
   private modification: PodModificationId = 'none';
+  private condition: PodCondition = {};
   private rollVel = 0;
   private pitchVel = 0;
   private cockpitLatVel = 0;
@@ -201,11 +219,24 @@ export class PodPhysics {
   public setModification(mod: PodModificationId): void {
     this.modification = mod;
     const def = getModificationById(mod);
+    const cap = this.condition.tankCapFrac ?? 1;
     this.state.modification = mod;
-    this.state.modTankMaxSec = def.tankSeconds;
-    this.state.modTankSec = def.tankSeconds;
+    this.state.modTankMaxSec = def.tankSeconds * cap;
+    this.state.modTankSec = this.state.modTankMaxSec;
     this.state.nitroActive = false;
     this.state.coolantActive = false;
+  }
+
+  public setCondition(cond?: PodCondition): void {
+    this.condition = cond ? { ...cond } : {};
+    const def = getModificationById(this.modification);
+    const cap = this.condition.tankCapFrac ?? 1;
+    this.state.modTankMaxSec = def.tankSeconds * cap;
+    this.state.modTankSec = Math.min(this.state.modTankSec, this.state.modTankMaxSec);
+  }
+
+  public getCondition(): Readonly<PodCondition> {
+    return this.condition;
   }
 
   public getModification(): PodModificationId {
@@ -220,6 +251,7 @@ export class PodPhysics {
   ): void {
     const s = this.state;
     const modDef = getModificationById(this.modification);
+    const tankMax = modDef.tankSeconds * (this.condition.tankCapFrac ?? 1);
     s.pos.copy(pos);
     s.vel.set(0, 0, 0);
     s.yaw = yaw;
@@ -262,11 +294,11 @@ export class PodPhysics {
     s.lastOverheatDamage = 0;
     s.lastImpactPan = 0;
     s.modification = this.modification;
-    s.modTankMaxSec = modDef.tankSeconds;
+    s.modTankMaxSec = tankMax;
     s.modTankSec =
       tankRemaining !== undefined
-        ? THREE.MathUtils.clamp(tankRemaining, 0, modDef.tankSeconds)
-        : modDef.tankSeconds;
+        ? THREE.MathUtils.clamp(tankRemaining, 0, tankMax)
+        : tankMax;
     s.nitroActive = false;
     s.coolantActive = false;
 
@@ -497,7 +529,8 @@ export class PodPhysics {
         : isFlyingMod
           ? POD_CONFIG.flyingSpeedScale
           : 1.0;
-    const perfMult = modSpeedScale * hullPerfScale;
+    const weightScale = this.condition.weightScale ?? 1.0;
+    const perfMult = modSpeedScale * hullPerfScale * weightScale;
     const minAirTime = isFlyingMod
       ? POD_CONFIG.flyingMinAirTimeForLandingCheck
       : POD_CONFIG.minAirTimeForLandingCheck;
@@ -545,16 +578,18 @@ export class PodPhysics {
       ? POD_CONFIG.nitroOverheatRate * nitroFrac
       : null;
     const extraCoolRate = s.coolantActive
-      ? POD_CONFIG.coolantCoolRate * coolantFrac
+      ? POD_CONFIG.coolantCoolRate * (this.condition.coolantEffMult ?? 1.0) * coolantFrac
       : 0;
 
     const isColdBiome = track.biome === 'glacier';
     const heatRateMult =
       (isColdBiome ? POD_CONFIG.glacierHeatRateMult : 1.0) *
-      (isCooledMod ? POD_CONFIG.cooledPassiveHeatRateMult : 1.0);
+      (isCooledMod ? POD_CONFIG.cooledPassiveHeatRateMult : 1.0) *
+      (this.condition.heatRateMult ?? 1.0);
     const coolRateMult =
       (isColdBiome ? POD_CONFIG.glacierCoolRateMult : 1.0) *
-      (isCooledMod ? POD_CONFIG.cooledPassiveCoolRateMult : 1.0);
+      (isCooledMod ? POD_CONFIG.cooledPassiveCoolRateMult : 1.0) *
+      (this.condition.coolRateMult ?? 1.0);
 
     // 1. Per-Engine Overheat & Spooling (overheated engine forced idle until cooled to 70%)
     const leftHeatState = this.updateEngineHeat(

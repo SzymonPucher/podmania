@@ -1,19 +1,20 @@
 import * as THREE from 'three';
+import { getCampaignEvent } from '../campaign/CampaignData';
+import { getEventPaddock, resolveEventPaddock } from '../campaign/PaddockPlays';
 import { FIXED_DT } from '../pod/PodConfig';
-import type { MapDefinition, PodModificationId } from '../types';
+import type { MapDefinition } from '../types';
 import { TrackBuilder } from '../world/TrackBuilder';
 import { AiCourse } from './AiCourse';
-import { AiRaceManager, type AiRacerReport, type AiRaceSetup } from './AiRaceManager';
+import { AiRaceManager, type AiRaceEntry, type AiRacerReport, type AiRaceSetup } from './AiRaceManager';
 import { ROUTE_FLAG_GAP, ROUTE_FLAG_NARROW } from './AiRoute';
 import type { RaceFormat } from './RaceFormat';
-import { DEFAULT_AI_DIFFICULTY, RIVAL_IDS, type AiDifficulty, type RivalId } from './RivalRoster';
+import { RIVAL_IDS, type RivalId } from './RivalRoster';
 
 export interface AiHarnessOptions {
   mapId: string;
-  rivals?: (RivalId | { id: RivalId; mod?: PodModificationId })[];
+  rivals?: (RivalId | AiRaceEntry)[];
   laps?: number;
   format?: RaceFormat;
-  difficulty?: AiDifficulty;
   seed?: number;
   /** Stop after this much race time (s). */
   maxSeconds?: number;
@@ -22,6 +23,8 @@ export interface AiHarnessOptions {
   traceRacer?: number;
   /** Start order from the front (see AiRaceSetup.grid). */
   grid?: RivalId[];
+  /** Optional 0-based player grid slot. */
+  playerGridSlot?: number;
 }
 
 export interface AiHarnessResult {
@@ -57,8 +60,8 @@ export async function runAiHarness(
     rivals: entries,
     laps: opts.laps ?? map.laps ?? 1,
     format: opts.format,
-    difficulty: opts.difficulty ?? DEFAULT_AI_DIFFICULTY,
     grid: opts.grid,
+    playerGridSlot: opts.playerGridSlot,
     seed: opts.seed ?? 7,
     diagnostics: true,
   };
@@ -136,6 +139,45 @@ export function buildAiCourse(mapId: string, resolveMap: (id: string) => MapDefi
     // Free GPU meshes/materials immediately while keeping slice/collision data intact for inspection.
     track.dispose();
   }
+}
+
+/** Runs a campaign event headless with 0..N Paddock Plays armed (dev only). */
+export async function runCampaignEventHarness(
+  eventId: string,
+  resolveMap: (id: string) => MapDefinition | null,
+  playCountOrIds: number | string[] = 0,
+  seed = 7
+): Promise<AiHarnessResult> {
+  const ev = getCampaignEvent(eventId);
+  if (!ev) throw new Error(`Unknown campaign event ${eventId}`);
+  const cfg = getEventPaddock(ev.id);
+  const armed = new Map<string, string>();
+  if (cfg) {
+    if (typeof playCountOrIds === 'number') {
+      for (const p of cfg.plays.slice(0, Math.max(0, playCountOrIds))) {
+        if (p.approaches[0]) armed.set(p.id, p.approaches[0].id);
+      }
+    } else {
+      for (const spec of playCountOrIds) {
+        const [playId, appId] = spec.split(':');
+        const p = cfg.plays.find((x) => x.id === playId);
+        if (p) armed.set(p.id, appId || p.approaches[0].id);
+      }
+    }
+  }
+  const resolved = resolveEventPaddock(ev, armed);
+  return runAiHarness(
+    {
+      mapId: ev.mapId,
+      rivals: resolved.rivals,
+      laps: ev.laps,
+      format: ev.format,
+      grid: resolved.grid,
+      playerGridSlot: resolved.playerGridSlot,
+      seed,
+    },
+    resolveMap
+  );
 }
 
 /** Compact one-line-per-rival summary of a harness result. */

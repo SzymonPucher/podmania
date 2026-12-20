@@ -7,6 +7,12 @@ export interface CampaignEventResult {
   completed: boolean;
   /** Best finishing position (1 = win). */
   bestPlace: number | null;
+  /** Completed at least once with zero Paddock Plays armed. */
+  cleanCompleted: boolean;
+  /** Best finishing position achieved in a Clean run (zero plays). */
+  cleanBestPlace: number | null;
+  /** How many times the player has started this event (reveals Paddock Plays on Race 1's 2nd attempt). */
+  attempts: number;
 }
 
 export interface FreeRaceSettings {
@@ -41,6 +47,16 @@ function defaultSave(): CampaignSave {
   };
 }
 
+function emptyResult(): CampaignEventResult {
+  return {
+    completed: false,
+    bestPlace: null,
+    cleanCompleted: false,
+    cleanBestPlace: null,
+    attempts: 0,
+  };
+}
+
 /** Campaign progress in localStorage. `?campaign=unlockall` opens every event (testing). */
 export class CampaignProgress {
   private save: CampaignSave;
@@ -67,12 +83,32 @@ export class CampaignProgress {
           const r = (data.results as Record<string, unknown>)[ev.id];
           if (!r || typeof r !== 'object') continue;
           const rec = r as Partial<CampaignEventResult>;
+          const completed = rec.completed === true;
+          const bestPlace =
+            typeof rec.bestPlace === 'number' && Number.isFinite(rec.bestPlace) && rec.bestPlace >= 1
+              ? Math.floor(rec.bestPlace)
+              : null;
+          // Legacy saves created before Paddock Plays count as clean wins.
+          const cleanCompleted =
+            typeof rec.cleanCompleted === 'boolean' ? rec.cleanCompleted : completed;
+          const cleanBestPlace =
+            typeof rec.cleanBestPlace === 'number' && Number.isFinite(rec.cleanBestPlace) && rec.cleanBestPlace >= 1
+              ? Math.floor(rec.cleanBestPlace)
+              : cleanCompleted
+                ? bestPlace
+                : null;
+          const attempts =
+            typeof rec.attempts === 'number' && Number.isFinite(rec.attempts) && rec.attempts >= 0
+              ? Math.floor(rec.attempts)
+              : completed || bestPlace !== null
+                ? 1
+                : 0;
           base.results[ev.id] = {
-            completed: rec.completed === true,
-            bestPlace:
-              typeof rec.bestPlace === 'number' && Number.isFinite(rec.bestPlace) && rec.bestPlace >= 1
-                ? Math.floor(rec.bestPlace)
-                : null,
+            completed,
+            bestPlace,
+            cleanCompleted,
+            cleanBestPlace,
+            attempts,
           };
         }
       }
@@ -110,23 +146,63 @@ export class CampaignProgress {
     return race !== null && this.result(race).completed;
   }
 
+  /**
+   * Race 1 starts pure Hard on Attempt 1 so the player feels the true grid first; Paddock Plays
+   * unlock on Attempt 2+. All subsequent races show Paddock Plays from the very first briefing.
+   */
+  public isPaddockVisible(ev: CampaignEvent): boolean {
+    if (ev.id === 'cc01') return this.result(ev).attempts >= 1;
+    return true;
+  }
+
   public result(ev: CampaignEvent): CampaignEventResult {
-    return this.save.results[ev.id] ?? { completed: false, bestPlace: null };
+    return this.save.results[ev.id] ?? emptyResult();
   }
 
   public completedStoryRaces(): number {
     return STORY_RACES.filter((ev) => this.result(ev).completed).length;
   }
 
+  public cleanStoryRaces(): number {
+    return STORY_RACES.filter((ev) => this.result(ev).cleanCompleted).length;
+  }
+
   public completedSideEvents(): number {
     return SIDE_EVENTS.filter((ev) => this.result(ev).completed).length;
+  }
+
+  /** Story race Clean vs. Total wins before the Finale (Race 10), for reactive dialogue. */
+  public preFinaleReputation(): { clean: number; total: number } {
+    let clean = 0;
+    let total = 0;
+    for (const ev of STORY_RACES) {
+      if (ev.number === null || ev.number >= STORY_RACES.length) continue;
+      const r = this.result(ev);
+      if (r.completed) {
+        total++;
+        if (r.cleanCompleted) clean++;
+      }
+    }
+    return { clean, total };
+  }
+
+  /** Marks an event start so Race 1 reveals Paddock Plays on Attempt 2 (even after quitting early). */
+  public recordAttempt(ev: CampaignEvent): void {
+    const prev = this.result(ev);
+    this.save.results[ev.id] = { ...prev, attempts: prev.attempts + 1 };
+    if (!this.unlockAll) this.persist();
   }
 
   /**
    * Records a finished race (`place` null = no place worth keeping). Returns the events this
    * result opened.
    */
-  public recordResult(ev: CampaignEvent, place: number | null, objectiveMet: boolean): CampaignEvent[] {
+  public recordResult(
+    ev: CampaignEvent,
+    place: number | null,
+    objectiveMet: boolean,
+    usedPlays = false
+  ): CampaignEvent[] {
     const locked = CAMPAIGN_EVENTS.filter((e) => !this.isUnlocked(e));
     const prev = this.result(ev);
     const validPlace = place !== null && Number.isFinite(place) && place >= 1 ? Math.floor(place) : null;
@@ -136,7 +212,20 @@ export class CampaignProgress {
         : prev.bestPlace === null
           ? validPlace
           : Math.min(prev.bestPlace, validPlace);
-    this.save.results[ev.id] = { completed: prev.completed || objectiveMet, bestPlace };
+    const cleanCompleted = prev.cleanCompleted || (objectiveMet && !usedPlays);
+    const cleanBestPlace =
+      usedPlays || validPlace === null
+        ? prev.cleanBestPlace
+        : prev.cleanBestPlace === null
+          ? validPlace
+          : Math.min(prev.cleanBestPlace, validPlace);
+    this.save.results[ev.id] = {
+      completed: prev.completed || objectiveMet,
+      bestPlace,
+      cleanCompleted,
+      cleanBestPlace,
+      attempts: Math.max(prev.attempts, 1),
+    };
     // Never let `?campaign=unlockall` permanently write higher unlock progression to storage.
     if (!this.unlockAll && objectiveMet && ev.number !== null) {
       this.save.unlocked = Math.max(this.save.unlocked, Math.min(STORY_RACES.length, ev.number + 1));

@@ -53,7 +53,13 @@ import { TrackBuilder } from './world/TrackBuilder';
 import { AiRaceManager, type AiRaceSetup } from './race/AiRaceManager';
 import type { AiCourse } from './race/AiCourse';
 import { CampaignUi, type AiRaceRequest } from './ui/CampaignUi';
-import { buildAiCourse, formatHarnessResult, runAiHarness, type AiHarnessOptions } from './race/AiHarness';
+import {
+  buildAiCourse,
+  formatHarnessResult,
+  runAiHarness,
+  runCampaignEventHarness,
+  type AiHarnessOptions,
+} from './race/AiHarness';
 import { findMapById } from './maps/mapLookup';
 
 /** Engine lock after a jump start in an AI race (rivals share the race clock, so no time penalty). */
@@ -298,7 +304,6 @@ class PodManiaApp {
         this.audio.setMusicVolume(volume);
         this.storage.setMusicVolume(volume);
       },
-      onAiDifficultyChange: (difficulty) => this.storage.setAiDifficulty(difficulty),
       onKeyBindingChange: (action, code) => this.handleKeyBindingChange(action, code),
       onKeyBindingsReset: () => this.handleKeyBindingsReset(),
       onKeyBindCaptureChange: (capturing) => this.input.setKeyboardSuppressed(capturing),
@@ -322,14 +327,12 @@ class PodManiaApp {
       },
       onSelectModification: (modId) => this.selectModification(modId),
       getSelectedModification: () => this.selectedMod,
-      getDifficulty: () => this.storage.getAiDifficulty(),
     });
     const savedSfxVolume = this.storage.getSfxVolume();
     const savedMusicVolume = this.storage.getMusicVolume();
     this.audio.setSfxVolume(savedSfxVolume);
     this.audio.setMusicVolume(savedMusicVolume);
     this.hud.setAudioVolumes(savedSfxVolume, savedMusicVolume);
-    this.hud.setAiDifficulty(this.storage.getAiDifficulty());
     this.hud.setKeyBindings(this.keyBindings);
     this.hud.setFullscreenState(
       this.fullscreen.isFullscreen(),
@@ -401,6 +404,10 @@ class PodManiaApp {
       (window as unknown as Record<string, unknown>).__aiHarness = {
         run: async (opts: AiHarnessOptions) => formatHarnessResult(await runAiHarness(opts, findMapById)),
         raw: (opts: AiHarnessOptions) => runAiHarness(opts, findMapById),
+        event: async (eventId: string, plays: number | string[] = 0, seed = 7) =>
+          formatHarnessResult(await runCampaignEventHarness(eventId, findMapById, plays, seed)),
+        eventRaw: (eventId: string, plays: number | string[] = 0, seed = 7) =>
+          runCampaignEventHarness(eventId, findMapById, plays, seed),
         course: (mapId: string) => buildAiCourse(mapId, findMapById),
       };
     }
@@ -665,9 +672,9 @@ class PodManiaApp {
       rivals: req.rivals.map((r) => ({ ...r })),
       laps: req.laps,
       format: req.format,
-      difficulty: req.difficulty,
       featured: req.featured,
       grid: req.grid,
+      playerGridSlot: req.playerGridSlot,
       seed: Math.floor(Math.random() * 1e9),
     };
     this.aiRaceMapId = req.mapId;

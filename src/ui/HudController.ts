@@ -20,7 +20,6 @@ import {
 } from '../maps/mapRegistry';
 import { DEV_MAP_CARDS } from '../maps/dev/devTestMaps';
 import type { AiRaceStanding } from '../race/AiRaceManager';
-import { AI_DIFFICULTIES, AI_DIFFICULTY_ORDER, type AiDifficulty } from '../race/RivalRoster';
 import { BIOME_TILE_META, getMapBannerUrl } from './BiomeTileArt';
 import {
   getHullPerformanceScale,
@@ -97,8 +96,6 @@ export interface HudActions {
   onDismissNewPilotTip: () => void;
   onSfxVolumeChange: (volume: number) => void;
   onMusicVolumeChange: (volume: number) => void;
-  /** Rival difficulty for AI races, picked in Options. */
-  onAiDifficultyChange: (difficulty: AiDifficulty) => void;
   onKeyBindingChange: (action: KeyBindingAction, code: string) => void;
   onKeyBindingsReset: () => void;
   onKeyBindCaptureChange: (capturing: boolean) => void;
@@ -128,8 +125,6 @@ export class HudController {
   private readonly menuScreenLeaderboardEl = document.getElementById('menu-screen-leaderboard')!;
   private readonly menuScreenUpdatesEl = document.getElementById('menu-screen-updates')!;
   private readonly updatesListEl = document.getElementById('updates-list')!;
-  private readonly aiDifficultyTabsEl = document.getElementById('options-difficulty-tabs')!;
-  private readonly aiDifficultyBlurbEl = document.getElementById('options-difficulty-blurb')!;
   private readonly lbTabsEl = document.getElementById('lb-tabs')!;
   private readonly lbTabTrackBtn = document.getElementById('btn-lb-tab-track')!;
   private readonly lbTabGlobalBtn = document.getElementById('btn-lb-tab-global')!;
@@ -399,7 +394,6 @@ export class HudController {
 
     this.bindVolumeSliders('sfx', (vol) => this.actions.onSfxVolumeChange(vol));
     this.bindVolumeSliders('music', (vol) => this.actions.onMusicVolumeChange(vol));
-    this.initAiDifficultyTabs();
     this.initKeyBindingsUi();
     this.renderRecentUpdatesUi();
     this.applyMinimalHud();
@@ -678,48 +672,6 @@ export class HudController {
       if (slider) slider.value = String(pct);
       if (valEl) valEl.textContent = `${pct}%`;
     }
-  }
-
-  /** Options: one button per rival difficulty; arrow keys move the choice, as in any radio group. */
-  private initAiDifficultyTabs(): void {
-    for (const id of AI_DIFFICULTY_ORDER) {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'cc-diff-tab';
-      btn.dataset.difficulty = id;
-      btn.setAttribute('role', 'radio');
-      btn.textContent = AI_DIFFICULTIES[id].label;
-      btn.addEventListener('click', () => this.pickAiDifficulty(id));
-      this.aiDifficultyTabsEl.appendChild(btn);
-    }
-    this.aiDifficultyTabsEl.addEventListener('keydown', (e) => {
-      const step =
-        e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
-      const from = AI_DIFFICULTY_ORDER.findIndex(
-        (id) => e.target instanceof HTMLElement && e.target.dataset.difficulty === id
-      );
-      if (step === 0 || from < 0) return;
-      e.preventDefault();
-      const next = AI_DIFFICULTY_ORDER[(from + step + AI_DIFFICULTY_ORDER.length) % AI_DIFFICULTY_ORDER.length];
-      this.pickAiDifficulty(next);
-      this.aiDifficultyTabsEl.querySelector<HTMLElement>(`[data-difficulty="${next}"]`)?.focus();
-    });
-  }
-
-  private pickAiDifficulty(difficulty: AiDifficulty): void {
-    this.setAiDifficulty(difficulty);
-    this.actions.onAiDifficultyChange(difficulty);
-  }
-
-  /** Shows the active rival difficulty on the Options screen. */
-  public setAiDifficulty(difficulty: AiDifficulty): void {
-    for (const btn of this.aiDifficultyTabsEl.querySelectorAll<HTMLElement>('.cc-diff-tab')) {
-      const active = btn.dataset.difficulty === difficulty;
-      btn.classList.toggle('is-active', active);
-      btn.setAttribute('aria-checked', String(active));
-      btn.tabIndex = active ? 0 : -1;
-    }
-    this.aiDifficultyBlurbEl.textContent = AI_DIFFICULTIES[difficulty].blurb;
   }
 
   public setCookieBannerVisible(visible: boolean): void {

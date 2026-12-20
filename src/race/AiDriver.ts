@@ -11,7 +11,8 @@ import {
   runwayLength,
   type AiLineProfile,
 } from './AiRoute';
-import type { AiDifficultyDef, RivalTraits } from './RivalRoster';
+import { applyTraitDeltas, type RivalModifiers } from './RivalModifiers';
+import { AI_BASE_TUNING, type RivalTraits } from './RivalRoster';
 
 /** Players can only reverse an engine to -30%; AI drivers get the same range. */
 const REVERSE_MIN = -0.3;
@@ -142,6 +143,8 @@ export const DRIVER_EVENT_NONE = 0;
 export const DRIVER_EVENT_NITRO = 1;
 export const DRIVER_EVENT_COOLANT = 2;
 export const DRIVER_EVENT_SIGNATURE_PLAY = 3;
+export const DRIVER_EVENT_OVERHEAT = 4;
+export const DRIVER_EVENT_TANK_LOW = 5;
 
 /**
  * Turns the course's racing lines into engine inputs for one rival pod, with the same input
@@ -183,8 +186,16 @@ export class AiDriver {
   public speedLimit = Infinity;
   /** Heat soaking in from the exhaust of a pod just ahead (%/s). */
   public washHeat = 0;
-  /** Straight-line speed this difficulty cruises at (m/s); Infinity on Hard. */
+  /** Straight-line speed this rival cruises at (m/s); Infinity at full Hard pace. */
   private readonly cruiseSpeed: number;
+  public readonly traits: RivalTraits;
+  public readonly paceMul: number;
+  public readonly throttleCap: number;
+  public readonly mistakeMul: number;
+  private readonly crosswindKeep: number;
+  private readonly coolantEffMul: number;
+  private readonly allowOverheatPush: boolean;
+  private tankLowNotified = false;
   /**
    * Next void gap on the planned route: its take-off speed (0 = none in planning range) and
    * the distance to its approach. -1 for gapOverride means "use the line's own gap data";
@@ -238,21 +249,35 @@ export class AiDriver {
   private longFlight = false;
 
   constructor(
-    public readonly traits: RivalTraits,
+    baseTraits: RivalTraits,
     public readonly mod: PodModificationId,
-    public readonly difficulty: AiDifficultyDef,
     biome: MapBiome,
-    private readonly rng: Rng
+    private readonly rng: Rng,
+    modifiers?: RivalModifiers
   ) {
+    this.traits = applyTraitDeltas(baseTraits, modifiers?.traitDeltas);
+    this.paceMul = AI_BASE_TUNING.paceMul * (modifiers?.paceMul ?? 1);
+    this.throttleCap = Math.min(AI_BASE_TUNING.throttleCap, modifiers?.throttleCap ?? 1);
+    this.mistakeMul = AI_BASE_TUNING.mistakeMul * (modifiers?.mistakeMul ?? 1);
+    this.crosswindKeep = 1 - clamp(modifiers?.crosswindImpairment ?? 0, 0, 0.95);
+    this.coolantEffMul = modifiers?.condition?.coolantEffMult ?? 1;
+    this.allowOverheatPush = Boolean(
+      modifiers?.traitDeltas?.heatCeiling && modifiers.traitDeltas.heatCeiling > 0
+    );
+    const weightScale = modifiers?.condition?.weightScale ?? 1;
     this.profile = mod === 'cooled' ? LINE_HEATPROOF : LINE_STANDARD;
-    this.modScale = podSpeedScale(mod);
-    // Below Hard the whole lap is slower, straights included (corners alone barely matter)
-    this.cruiseSpeed = difficulty.paceMul < 0.999 ? podTopSpeed(mod) * difficulty.paceMul : Infinity;
+    this.modScale = podSpeedScale(mod) * weightScale;
+    // Below full Hard pace the whole lap slows, straights included (corners alone barely matter)
+    this.cruiseSpeed = this.paceMul < 0.999 ? podTopSpeed(mod) * weightScale * this.paceMul : Infinity;
     const glacier = biome === 'glacier';
     this.heatMul =
-      (glacier ? POD_CONFIG.glacierHeatRateMult : 1) * (mod === 'cooled' ? POD_CONFIG.cooledPassiveHeatRateMult : 1);
+      (glacier ? POD_CONFIG.glacierHeatRateMult : 1) *
+      (mod === 'cooled' ? POD_CONFIG.cooledPassiveHeatRateMult : 1) *
+      (modifiers?.condition?.heatRateMult ?? 1);
     this.coolMul =
-      (glacier ? POD_CONFIG.glacierCoolRateMult : 1) * (mod === 'cooled' ? POD_CONFIG.cooledPassiveCoolRateMult : 1);
+      (glacier ? POD_CONFIG.glacierCoolRateMult : 1) *
+      (mod === 'cooled' ? POD_CONFIG.cooledPassiveCoolRateMult : 1) *
+      (modifiers?.condition?.coolRateMult ?? 1);
   }
 
   public reset(): void {
@@ -281,6 +306,7 @@ export class AiDriver {
     this.airPlanMiss = false;
     this.wasGrounded = true;
     this.wasOverheated = false;
+    this.tankLowNotified = false;
     this.event = DRIVER_EVENT_NONE;
     this.landT = 1;
     this.landCalcTimer = 0;
@@ -319,7 +345,10 @@ export class AiDriver {
     const v = Math.hypot(vx, vz);
     const heat = Math.max(st.heatLeft, st.heatRight);
     const overheated = st.overheatedLeft || st.overheatedRight;
-    if (overheated && !this.wasOverheated) this.stats.overheats++;
+    if (overheated && !this.wasOverheated) {
+      this.stats.overheats++;
+      this.event = DRIVER_EVENT_OVERHEAT;
+    }
     this.wasOverheated = overheated;
 
     // ---------------- Landing bookkeeping ----------------
@@ -334,7 +363,7 @@ export class AiDriver {
     }
     if (!st.isGrounded && this.wasGrounded) {
       // Took off: decide now whether this landing will be flared cleanly.
-      const miss = (1 - this.traits.landingSkill) * this.difficulty.mistakeMul * 0.6;
+      const miss = (1 - this.traits.landingSkill) * this.mistakeMul * 0.6;
       this.airPlanMiss = this.rng.next() < miss;
       if (this.airPlanMiss) this.stats.mistakes++;
     }
@@ -346,7 +375,7 @@ export class AiDriver {
     if (this.wobbleTimer > 0) this.wobbleTimer -= dt;
     if (this.mistakeCooldown <= 0 && st.isGrounded && v > 40) {
       this.mistakeCooldown = 2.5;
-      const p = (1 - this.traits.consistency) * this.difficulty.mistakeMul * 0.22;
+      const p = (1 - this.traits.consistency) * this.mistakeMul * 0.22;
       const roll = this.rng.next();
       if (roll < p * 0.5) {
         this.lateBrakeTimer = 2.2;
@@ -411,9 +440,12 @@ export class AiDriver {
       if (gust !== 0) {
         const push = gust * (0.35 + 0.65 * clamp(v / 28, 0, 1));
         const grip = POD_CONFIG.dirtLateralGrip * CROSSWIND_GRIP;
-        const crab = clamp(push / (POD_CONFIG.maxForwardAccel * 0.8 + grip * v), -0.45, 0.45);
+        const crab = clamp(push / (POD_CONFIG.maxForwardAccel * 0.8 + grip * v), -0.45, 0.45) * this.crosswindKeep;
         const slip = wrapAngle(st.yaw - heading);
-        omegaDes += (crab - slip) * CRAB_GAIN;
+        omegaDes += (crab - slip) * CRAB_GAIN * this.crosswindKeep;
+        if (this.crosswindKeep < 0.99) {
+          omegaDes += Math.sin(this.wobblePhase + st.pos.x * 0.04 + st.pos.z * 0.04) * (1 - this.crosswindKeep) * 0.28;
+        }
       }
     }
     omegaDes = clamp(omegaDes, -2.4, 2.4);
@@ -423,11 +455,11 @@ export class AiDriver {
     const damp = st.isGrounded ? POD_CONFIG.yawDampingGrounded : POD_CONFIG.yawDampingAirborne;
     const k = POD_CONFIG.baseTurnAccel * sf * auth;
     let diff = (omegaDes * damp) / k + (omegaDes - st.omegaYaw) * YAW_RATE_GAIN;
-    // Crosswind turns the pod (weathervane): cancel it.
+    // Crosswind turns the pod (weathervane): cancel it (impaired when trim vanes are sabotaged).
     const wind = route.windAccel[idx];
     if (wind !== 0) {
       const ramp = 0.35 + 0.65 * clamp(v / 28, 0, 1);
-      diff += ((wind / 72) * 1.25 * ramp) / k;
+      diff += (((wind / 72) * 1.25 * ramp) / k) * this.crosswindKeep;
     }
     diff = clamp(diff, -MAX_DIFF, MAX_DIFF);
 
@@ -438,7 +470,7 @@ export class AiDriver {
     if (this.turnInSpeed < Infinity) {
       lineSpeed = Math.min(lineSpeed, brakingSpeed(this.turnInSpeed, Math.max(0, this.turnInDist - speedLook)));
     }
-    let vt = lineSpeed * this.traits.pace * this.difficulty.paceMul * this.paceScale;
+    let vt = lineSpeed * this.traits.pace * this.paceMul * this.paceScale;
     if (this.lateBrakeTimer > 0) vt *= 1.07;
     const cruise = this.cruiseSpeed * this.paceScale;
     const cruising = vt > cruise;
@@ -489,8 +521,8 @@ export class AiDriver {
     if (cruising && err < 0 && vt >= cruise - 0.01) base = Math.max(base, 0);
     if (Math.abs(alpha) > 1.2) base = Math.min(base, Math.abs(alpha) > 1.6 && v > 12 ? REVERSE_MIN : 0);
     else if (Math.abs(alpha) > 0.6 && v > 30) base = Math.min(base, 0.25);
-    // A committed gap jump gets full power on every difficulty
-    base = clamp(base, REVERSE_MIN, gapNeed > 0 ? 1 : this.difficulty.throttleCap);
+    // A committed gap jump gets full power even when throttle-limited
+    base = clamp(base, REVERSE_MIN, gapNeed > 0 ? 1 : this.throttleCap);
 
     // ---------------- Pod mod tactics ----------------
     let space = false;
@@ -522,10 +554,19 @@ export class AiDriver {
         (hot || veryHot || prepping || (this.coolantOn && heat > 55));
       if (this.coolantOn) {
         space = true;
-        coolant = POD_CONFIG.coolantCoolRate;
+        coolant = POD_CONFIG.coolantCoolRate * this.coolantEffMul;
         this.stats.coolantSec += dt;
-        if (!wasCoolant) this.event = DRIVER_EVENT_COOLANT;
+        if (!wasCoolant && this.event === DRIVER_EVENT_NONE) this.event = DRIVER_EVENT_COOLANT;
       }
+    }
+    if (
+      !this.tankLowNotified &&
+      st.modTankMaxSec > 0 &&
+      st.modTankSec < st.modTankMaxSec - 0.1 &&
+      st.modTankSec <= Math.max(1.2, st.modTankMaxSec * 0.35)
+    ) {
+      this.tankLowNotified = true;
+      if (this.event === DRIVER_EVENT_NONE) this.event = DRIVER_EVENT_TANK_LOW;
     }
 
     // ---------------- Heat governor ----------------
@@ -694,7 +735,7 @@ export class AiDriver {
 
   /** Highest throttle that keeps engine heat under the driver's ceiling. */
   private heatCap(heat: number, surfHeat: number, coolant: number, prepRate: number): number {
-    const ceiling = Math.min(96, this.traits.heatCeiling);
+    const ceiling = Math.min(this.allowOverheatPush ? 100 : 96, this.traits.heatCeiling);
     // Desired heat change: approach the ceiling, never above +10%/s
     let desired = heat < ceiling - 14 && surfHeat <= 0 ? Infinity : clamp((ceiling - heat) * 1.3, -25, 10);
     if (prepRate < desired) desired = prepRate;
@@ -722,7 +763,7 @@ export class AiDriver {
     const eager = this.traits.nitroEagerness;
     // Hull budget: keep enough hull for the laps still to come.
     const hullFloor = this.lastLap ? 28 : 40 + 12 * this.lapsAfterThis;
-    const heatStop = Math.min(94, this.traits.heatCeiling - 3);
+    const heatStop = Math.min(this.allowOverheatPush ? 99 : 94, this.traits.heatCeiling - (this.allowOverheatPush ? 1 : 3));
     // A void gap ahead that needs more speed than we carry: boost for it whatever the budget,
     // unless the hull is too far gone to survive the burn (nitro wears the hull).
     const gapBoost = gapNeed > 0 && v < gapNeed + 4 && heat < heatStop + 4 && hull > NITRO_HULL_MIN;

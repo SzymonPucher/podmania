@@ -9,7 +9,9 @@ import {
   AiDriver,
   DRIVER_EVENT_COOLANT,
   DRIVER_EVENT_NITRO,
+  DRIVER_EVENT_OVERHEAT,
   DRIVER_EVENT_SIGNATURE_PLAY,
+  DRIVER_EVENT_TANK_LOW,
   NITRO_HULL_MIN,
   podSpeedScale,
   Rng,
@@ -17,16 +19,15 @@ import {
 import { GAP_PREP_RANGE_M, LINE_STANDARD, ROUTE_FLAG_GAP, type AiLine, type AiRoute } from './AiRoute';
 import { addWash, clearWash, WASH_INNER_M } from './ExhaustWash';
 import type { RaceFormat } from './RaceFormat';
+import type { RivalModifiers, SabotageBarkTrigger } from './RivalModifiers';
 import {
-  AI_DIFFICULTIES,
-  DEFAULT_AI_DIFFICULTY,
+  AI_BASE_TUNING,
   getRival,
   resolveRivalMod,
   rivalUiColor,
-  type AiDifficulty,
-  type AiDifficultyDef,
   type RivalDef,
   type RivalId,
+  type RivalLines,
 } from './RivalRoster';
 import { RivalPodModel } from './RivalPodModel';
 
@@ -34,24 +35,27 @@ export interface AiRaceEntry {
   id: RivalId;
   /** Pod mod for this race (required for 'adaptive' rivals, optional override otherwise). */
   mod?: PodModificationId;
+  /** Optional pre-race Paddock Play sabotage / morale modifiers. */
+  modifiers?: RivalModifiers;
 }
 
 export interface AiRaceSetup {
   rivals: AiRaceEntry[];
   laps: number;
-  difficulty: AiDifficulty;
   /** How the race is decided (a plain race when not given). */
   format?: RaceFormat;
   /** Rival whose start line opens the race radio. */
   featured?: RivalId;
   /** Start order from the front of the grid; rivals not listed line up behind by pace. */
   grid?: RivalId[];
+  /** Optional 0-based grid slot for the player (0 = pole; omit for default last / mid-knockout). */
+  playerGridSlot?: number;
   seed?: number;
   /** Record per-cause damage spots and fork logs (enabled by the dev harness). */
   diagnostics?: boolean;
 }
 
-export type AiRaceEventKind = 'start' | 'pass' | 'passed' | 'wreck' | 'signature' | 'win' | 'out';
+export type AiRaceEventKind = 'start' | 'pass' | 'passed' | 'wreck' | 'signature' | 'win' | 'out' | 'sabotage';
 
 export interface AiRaceEvent {
   kind: AiRaceEventKind;
@@ -114,12 +118,15 @@ const PLAYER_COLOR = '#38bdf8';
 interface AiRacer {
   def: RivalDef;
   mod: PodModificationId;
+  modifiers?: RivalModifiers;
   physics: PodPhysics;
   model: RivalPodModel | null;
   tag: THREE.Sprite | null;
   driver: AiDriver;
   nav: CourseNav;
   rng: Rng;
+  firedBarks: Set<SabotageBarkTrigger>;
+  pendingStartBarkSec: number;
   lapsDone: number;
   lapStartMs: number;
   bestLapMs: number | null;
@@ -202,7 +209,6 @@ export class AiRaceManager {
   public readonly course: AiCourse;
   public readonly laps: number;
   public readonly format: RaceFormat;
-  public readonly difficulty: AiDifficultyDef;
   private readonly racers: AiRacer[] = [];
   private readonly finishDistance: number;
   private readonly checkpointDists: number[];
@@ -228,6 +234,7 @@ export class AiRaceManager {
   private raceClockMs = 0;
   private started = false;
   private lastBarkMs = -10000;
+  private readonly firedBarkTexts = new Set<string>();
   private tick = 0;
 
   private readonly tmpPos = new THREE.Vector3();
@@ -246,7 +253,6 @@ export class AiRaceManager {
     this.collectDiagnostics = Boolean(setup.diagnostics);
     this.laps = Math.max(1, setup.laps);
     this.format = setup.format ?? 'race';
-    this.difficulty = AI_DIFFICULTIES[setup.difficulty] ?? AI_DIFFICULTIES[DEFAULT_AI_DIFFICULTY];
     this.course = course ?? new AiCourse(track);
     this.finishDistance = this.laps * this.course.lapLength;
     this.playerNav = createNav(this.course.forks.length);
@@ -259,9 +265,11 @@ export class AiRaceManager {
     const seed = setup.seed ?? 1337;
     setup.rivals.forEach((entry, i) => {
       const def = getRival(entry.id);
-      const mod = resolveRivalMod(def, entry.mod);
+      const modifiers = entry.modifiers;
+      const mod = modifiers?.forceMod ?? resolveRivalMod(def, entry.mod);
       const rng = new Rng(seed * 7919 + i * 104729 + 17);
       const physics = new PodPhysics();
+      physics.setCondition(modifiers?.condition);
       physics.setModification(mod);
       let model: RivalPodModel | null = null;
       let tag: THREE.Sprite | null = null;
@@ -274,12 +282,15 @@ export class AiRaceManager {
       this.racers.push({
         def,
         mod,
+        modifiers,
         physics,
         model,
         tag,
-        driver: new AiDriver(def.traits, mod, this.difficulty, track.biome, rng),
+        driver: new AiDriver(def.traits, mod, track.biome, rng, modifiers),
         nav: createNav(this.course.forks.length),
         rng,
+        firedBarks: new Set<SabotageBarkTrigger>(),
+        pendingStartBarkSec: -1,
         lapsDone: 0,
         lapStartMs: 0,
         bestLapMs: null,
@@ -356,6 +367,7 @@ export class AiRaceManager {
     this.raceClockMs = 0;
     this.started = false;
     this.lastBarkMs = -10000;
+    this.firedBarkTexts.clear();
     this.tick = 0;
     this.events.length = 0;
 
@@ -373,11 +385,26 @@ export class AiRaceManager {
     const knockout = this.format === 'knockout';
     if (knockout && listed.length === 0) order.reverse();
     const rowsAhead = knockout ? Math.floor(rows / 2) : rows;
+    const customSlotsAhead =
+      this.setup.playerGridSlot !== undefined
+        ? Math.max(0, Math.min(order.length, Math.floor(this.setup.playerGridSlot)))
+        : null;
     order.forEach((r, k) => {
-      const row = Math.floor(k / 2);
-      const ahead =
-        (row < rowsAhead ? 16 + (rowsAhead - 1 - row) * 14 : -12 - (row - rowsAhead) * 14) +
-        (k % 2 === 1 ? -6 : 0);
+      let ahead: number;
+      if (customSlotsAhead !== null) {
+        if (k < customSlotsAhead) {
+          const rev = customSlotsAhead - 1 - k;
+          ahead = 14 + Math.floor(rev / 2) * 14 + (rev % 2 === 1 ? 6 : 0);
+        } else {
+          const beh = k - customSlotsAhead;
+          ahead = -12 - Math.floor(beh / 2) * 14 - (beh % 2 === 1 ? 6 : 0);
+        }
+      } else {
+        const row = Math.floor(k / 2);
+        ahead =
+          (row < rowsAhead ? 16 + (rowsAhead - 1 - row) * 14 : -12 - (row - rowsAhead) * 14) +
+          (k % 2 === 1 ? -6 : 0);
+      }
       const lateral = k % 2 === 0 ? -4.6 : 4.6;
       const idx = main.indexAtDistance(main.dist[startIdx] + ahead);
       this.placeAt(r, idx, lateral, this.unwrapStartDistance(idx));
@@ -406,7 +433,20 @@ export class AiRaceManager {
       r.damageSpots = [];
       r.washSec = 0;
       r.washHotSec = 0;
+      r.firedBarks.clear();
+      r.pendingStartBarkSec = -1;
+      r.physics.setCondition(r.modifiers?.condition);
       r.physics.setModification(r.mod);
+      if (r.modifiers?.startHull !== undefined) {
+        r.physics.state.hullIntegrity = r.modifiers.startHull;
+      }
+      if (r.modifiers?.startHeat !== undefined) {
+        r.physics.state.heatLeft = r.modifiers.startHeat;
+        r.physics.state.heatRight = r.modifiers.startHeat;
+      }
+      if (r.modifiers?.startTankFrac !== undefined && r.physics.state.modTankMaxSec > 0) {
+        r.physics.state.modTankSec = r.physics.state.modTankMaxSec * r.modifiers.startTankFrac;
+      }
       r.driver.reset();
       r.driver.resetStats();
       r.driver.lapsAfterThis = this.laps - 1;
@@ -442,12 +482,28 @@ export class AiRaceManager {
     if (this.playerGhostSec > 0) this.playerGhostSec = Math.max(0, this.playerGhostSec - dt);
     if (phase === 'RACING' && !this.started) {
       this.started = true;
+      let startBarkSlot = 0;
+      const scheduledStartTexts = new Set<string>();
       for (const r of this.racers) {
-        const t = r.def.traits;
-        r.driver.startDelay = 0.1 + (1 - t.consistency) * 0.35 * this.difficulty.mistakeMul + r.rng.next() * 0.12;
+        const t = r.driver.traits;
+        r.driver.startDelay =
+          0.1 +
+          (1 - t.consistency) * 0.35 * r.driver.mistakeMul +
+          r.rng.next() * 0.12 +
+          (r.modifiers?.startDelaySec ?? 0);
+        const startText = r.modifiers?.barks?.start;
+        if (startText && !scheduledStartTexts.has(startText)) {
+          scheduledStartTexts.add(startText);
+          r.pendingStartBarkSec = 0.5 + startBarkSlot * 4.6;
+          startBarkSlot++;
+        }
       }
-      const featured = this.setup.featured ? this.racers.find((r) => r.def.id === this.setup.featured) : this.racers[this.racers.length - 1];
-      if (featured) this.bark(featured, 'start', true);
+      const featured = this.setup.featured
+        ? this.racers.find((r) => r.def.id === this.setup.featured)
+        : this.racers[this.racers.length - 1];
+      if (featured && !featured.modifiers?.barks?.start && startBarkSlot === 0) {
+        this.bark(featured, 'start', true);
+      }
     }
     this.raceClockMs = raceTimeMs;
     const L = this.course.lapLength;
@@ -478,6 +534,13 @@ export class AiRaceManager {
       }
 
       if (phase === 'RACING') {
+        if (r.pendingStartBarkSec >= 0) {
+          r.pendingStartBarkSec -= dt;
+          if (r.pendingStartBarkSec <= 0) {
+            r.pendingStartBarkSec = -1;
+            this.customBark(r, 'start', true);
+          }
+        }
         this.decideForks(r);
         r.driver.lastLap = r.lapsDone >= this.laps - 1;
         r.driver.lapsAfterThis = Math.max(0, this.laps - 1 - r.lapsDone);
@@ -492,7 +555,11 @@ export class AiRaceManager {
         if (wash.buffet > 0.1) r.washSec += dt;
         if (wash.heatPerSec > 1) r.washHotSec += dt;
         r.driver.update(st, this.course, r.nav, dt);
-        if (
+        if (r.driver.event === DRIVER_EVENT_OVERHEAT) {
+          this.customBark(r, 'overheat', this.isNearPlayer(r, 340) || r.def.id === this.setup.featured);
+        } else if (r.driver.event === DRIVER_EVENT_TANK_LOW) {
+          this.customBark(r, 'tank_low', this.isNearPlayer(r, 340) || r.def.id === this.setup.featured);
+        } else if (
           r.driver.event === DRIVER_EVENT_NITRO ||
           r.driver.event === DRIVER_EVENT_COOLANT ||
           r.driver.event === DRIVER_EVENT_SIGNATURE_PLAY
@@ -1060,7 +1127,9 @@ export class AiRaceManager {
       this.putOut(r, r.lapsDone + 1);
       return;
     }
-    if (this.isNearPlayer(r, 400) || r.def.id === this.setup.featured) this.bark(r, 'wreck');
+    if (this.isNearPlayer(r, 400) || r.def.id === this.setup.featured) {
+      if (!this.customBark(r, 'wreck', true)) this.bark(r, 'wreck');
+    }
   }
 
   /**
@@ -1140,12 +1209,12 @@ export class AiRaceManager {
     const finalLap = r.lapsDone >= this.laps - 1 || this.playerNav.progress >= this.finishDistance - this.course.lapLength;
     const gap = r.nav.progress - this.playerNav.progress;
     if (finalLap) {
-      // Bosses dig deep on the last lap; nobody eases off.
-      return r.def.traits.pace >= 0.985 && gap < 0 ? 1.01 : 1;
+      // Bosses dig deep on the last lap (unless sabotaged); nobody eases off.
+      return r.def.traits.pace >= 0.985 && r.driver.paceMul >= 0.99 && gap < 0 ? 1.01 : 1;
     }
-    const d = this.difficulty;
-    if (gap > 60) return 1 - d.maxEase * Math.min(1, (gap - 60) / 600);
-    if (gap < -80) return 1 + d.maxPush * Math.min(1, (-gap - 80) / 600);
+    const maxPush = r.modifiers?.yieldToPlayer ? 0 : AI_BASE_TUNING.maxPush;
+    if (gap > 60) return 1 - AI_BASE_TUNING.maxEase * Math.min(1, (gap - 60) / 600);
+    if (gap < -80) return 1 + maxPush * Math.min(1, (-gap - 80) / 600);
     return 1;
   }
 
@@ -1173,14 +1242,14 @@ export class AiRaceManager {
       if (!r.planNeedsNitro || !noNitro || out[0] < FORK_LINEUP_M + 40) return;
     }
     const f = this.course.forks[fi];
-    const t = r.def.traits;
+    const t = r.driver.traits;
     const score = (favor: ForkRouteHint, len: number, otherLen: number): number => {
       // A shorter route is worth a little on its own.
       const lengthBonus = (otherLen - len) / 500;
       if (favor === r.mod) return 1.1 + lengthBonus;
       switch (favor) {
         case 'risky':
-          return t.risk * 1.2 - 0.3 - (hull < 55 ? 0.9 : 0) - (1 - this.difficulty.paceMul) * 2 + lengthBonus;
+          return t.risk * 1.2 - 0.3 - (hull < 55 ? 0.9 : 0) - (1 - r.driver.paceMul) * 2 + lengthBonus;
         case 'safe':
           return (1 - t.risk) * 0.85 + lengthBonus;
         case 'none':
@@ -1370,7 +1439,8 @@ export class AiRaceManager {
       const line = route.lines[drv.profile];
       const idx = r.nav.idx;
       const myLat = route.lateralOf(idx, st.pos.x, st.pos.z);
-      const t = r.def.traits;
+      const t = r.driver.traits;
+      const yields = Boolean(r.modifiers?.yieldToPlayer);
       let ahead: TacticBody | null = null;
       let behind: TacticBody | null = null;
       let gapAhead = Infinity;
@@ -1432,7 +1502,15 @@ export class AiRaceManager {
         }
         if (gapAhead < 8 && closing > 5 && inTheWay) drv.speedLimit = Math.min(drv.speedLimit, ahead.speed);
       }
-      if (!ahead && behind && t.defending > 0.45 && r.defendHold <= 0) {
+      if (!ahead && behind && yields && behind.racer === null && gapBehind < 28) {
+        // Friendly / flipped rival politely opens a clean passing lane for the player.
+        const awaySide = behind.lat <= myLat ? 1 : -1;
+        const targetLat = myLat + awaySide * 4.5;
+        if (route.isLaneFree(idx, targetLat)) {
+          shift = targetLat - line.offset[idx];
+        }
+        this.customBark(r, 'yield', true);
+      } else if (!ahead && behind && !(yields && behind.racer === null) && t.defending > 0.45 && r.defendHold <= 0) {
         const closing = behind.speed - st.speedMs;
         if (closing > 1.5 && gapBehind < 24 && line.straightAhead[idx] > 120 && r.rng.next() < t.defending * 0.5) {
           // One defensive move toward the attacker's line (expressed relative to line.offset), then hold it.
@@ -1506,13 +1584,30 @@ export class AiRaceManager {
       if (r.wreckTimer > 0 || r.finishedMs !== null || r.outOrder !== null) continue;
       const ahead = r.nav.progress > pp;
       if (ahead !== r.aheadOfPlayer && Math.abs(r.nav.progress - pp) < 40) {
-        this.bark(r, ahead ? 'pass' : 'passed');
+        if (ahead) {
+          this.bark(r, 'pass');
+        } else if (!this.customBark(r, 'passed', true)) {
+          this.bark(r, 'passed');
+        }
       }
       r.aheadOfPlayer = ahead;
     }
   }
 
-  private bark(r: AiRacer, kind: AiRaceEventKind, force = false): void {
+  /** Fires a bespoke Paddock Play radio line once per race (deduplicating shared field lines). */
+  private customBark(r: AiRacer, trigger: SabotageBarkTrigger, allow: boolean): boolean {
+    if (!allow || r.firedBarks.has(trigger)) return false;
+    const text = r.modifiers?.barks?.[trigger];
+    if (!text || this.firedBarkTexts.has(text)) return false;
+    r.firedBarks.add(trigger);
+    this.firedBarkTexts.add(text);
+    this.lastBarkMs = this.raceClockMs;
+    r.lastBarkAt = this.raceClockMs;
+    this.events.push({ kind: 'sabotage', rival: r.def, text });
+    return true;
+  }
+
+  private bark(r: AiRacer, kind: keyof RivalLines, force = false): void {
     const now = this.raceClockMs;
     if (!force && (now - this.lastBarkMs < 4500 || now - r.lastBarkAt < 14000)) return;
     // Out of a no-wreck run means wrecked: that is what they talk about

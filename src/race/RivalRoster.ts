@@ -474,24 +474,9 @@ export function getRival(id: RivalId): RivalDef {
   return RIVALS[id];
 }
 
-/** Difficulty tiers for AI races, picked in Options on the main menu. */
-export type AiDifficulty = 'easy' | 'medium' | 'hard';
-
-/** Tiers in the order the Options screen lists them. */
-export const AI_DIFFICULTY_ORDER: readonly AiDifficulty[] = ['easy', 'medium', 'hard'];
-
-/** Used until the player picks another tier in Options. */
-export const DEFAULT_AI_DIFFICULTY: AiDifficulty = 'hard';
-
-export function isAiDifficulty(v: unknown): v is AiDifficulty {
-  return v === 'easy' || v === 'medium' || v === 'hard';
-}
-
-export interface AiDifficultyDef {
-  id: AiDifficulty;
-  label: string;
-  blurb: string;
-  /** Multiplier on every rival's pace: corner speeds and, below Hard, straight-line cruise speed. */
+/** Baseline AI tuning (Hard is the only tier; pre-race Paddock Plays modify rivals per event). */
+export interface AiBaseTuning {
+  /** Multiplier on corner speeds and, below 1, straight-line cruise speed. */
   paceMul: number;
   /** Highest forward throttle rivals use (0..1). */
   throttleCap: number;
@@ -503,37 +488,12 @@ export interface AiDifficultyDef {
   maxPush: number;
 }
 
-export const AI_DIFFICULTIES: Record<AiDifficulty, AiDifficultyDef> = {
-  easy: {
-    id: 'easy',
-    label: 'Easy',
-    blurb: 'Forgiving rivals that make mistakes and wait for you.',
-    paceMul: 0.72,
-    throttleCap: 0.88,
-    mistakeMul: 1.7,
-    maxEase: 0.08,
-    maxPush: 0.015,
-  },
-  medium: {
-    id: 'medium',
-    label: 'Medium',
-    blurb: 'A real race. Rivals use their mods well and rarely give gifts.',
-    paceMul: 0.86,
-    throttleCap: 0.96,
-    mistakeMul: 1,
-    maxEase: 0.04,
-    maxPush: 0.025,
-  },
-  hard: {
-    id: 'hard',
-    label: 'Hard',
-    blurb: 'Flat-out rivals: every flare, every boost, and almost no catch-up.',
-    paceMul: 1,
-    throttleCap: 1,
-    mistakeMul: 0.5,
-    maxEase: 0.015,
-    maxPush: 0.02,
-  },
+export const AI_BASE_TUNING: AiBaseTuning = {
+  paceMul: 1,
+  throttleCap: 1,
+  mistakeMul: 0.5,
+  maxEase: 0.015,
+  maxPush: 0.02,
 };
 
 function colorLuminance(rgb: number): number {
