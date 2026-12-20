@@ -285,6 +285,7 @@ body.cc-open #finish-overlay {
 .cc-event:focus-visible,
 .cc-diff-tab:focus-visible,
 .cc-pod:focus-visible,
+.cc-card .mod-card:focus-visible,
 .cc-track:focus-visible,
 .cc-step:focus-visible,
 .cc-play-tab:focus-visible,

@@ -456,15 +456,33 @@ export class CampaignUi {
       ${acts}`;
   }
 
+  private podSpecSheetInner(mod: ReturnType<typeof getModificationById>): string {
+    const bonusesHtml = mod.bonuses
+      .map((b) => `<div class="mod-effect-pro"><span class="spec-glyph">+</span><span>${esc(b)}</span></div>`)
+      .join('');
+    const drawbacksHtml = mod.drawbacks
+      .map((d) => `<div class="mod-effect-con"><span class="spec-glyph">&minus;</span><span>${esc(d)}</span></div>`)
+      .join('');
+    return `
+      <div class="pod-spec-col pod-spec-pros">${bonusesHtml}</div>
+      <div class="pod-spec-col pod-spec-cons">${drawbacksHtml}</div>`;
+  }
+
   private podPicker(): string {
     const sel = this.actions.getSelectedModification();
     const def = getModificationById(sel);
     return `
-      <div class="cc-pod-grid" role="radiogroup" aria-label="Your pod">${POD_MODIFICATIONS.map(
-        (m) =>
-          `<button type="button" class="cc-pod${m.id === sel ? ' is-active' : ''}" data-action="pod" data-value="${m.id}" style="--pod:${esc(m.accentColor)}" role="radio" aria-checked="${m.id === sel}">${esc(m.shortName)}</button>`
-      ).join('')}</div>
-      <div class="cc-pod-summary">${esc(def.summary)}</div>`;
+      <div class="mod-grid" role="tablist" aria-label="Pod loadout">${POD_MODIFICATIONS.map((m) => {
+        const isSelected = m.id === sel;
+        return `<button type="button" class="mod-card mod-type-${m.id}${isSelected ? ' selected' : ''}" data-action="pod" data-value="${m.id}" style="--mod-accent:${esc(m.accentColor)}" role="tab" aria-selected="${isSelected}">
+          <div class="mod-card-top">
+            <span class="mod-card-dot" aria-hidden="true"></span>
+            <span class="mod-card-tag">${esc(m.tag)}</span>
+          </div>
+          <h3>${esc(m.name)}</h3>
+        </button>`;
+      }).join('')}</div>
+      <div class="pod-spec-sheet" style="--mod-accent:${esc(def.accentColor)}">${this.podSpecSheetInner(def)}</div>`;
   }
 
   private rivalCards(rivals: AiRaceEntry[], badges?: Map<RivalId, string[]>): string {
@@ -992,13 +1010,17 @@ export class CampaignUi {
   // ------------------------------------------------------------------------------------------
 
   private syncPodPickerInPlace(selected: PodModificationId): void {
+    const def = getModificationById(selected);
     this.card.querySelectorAll<HTMLElement>('[data-action="pod"]').forEach((btn) => {
       const isAct = btn.dataset.value === selected;
-      btn.classList.toggle('is-active', isAct);
-      btn.setAttribute('aria-checked', String(isAct));
+      btn.classList.toggle('selected', isAct);
+      btn.setAttribute('aria-selected', String(isAct));
     });
-    const summary = this.card.querySelector<HTMLElement>('.cc-pod-summary');
-    if (summary) summary.textContent = getModificationById(selected).summary;
+    const sheet = this.card.querySelector<HTMLElement>('.pod-spec-sheet');
+    if (sheet) {
+      sheet.innerHTML = this.podSpecSheetInner(def);
+      sheet.style.setProperty('--mod-accent', def.accentColor);
+    }
   }
 
   private syncFreeMapInPlace(mapId: string): void {
