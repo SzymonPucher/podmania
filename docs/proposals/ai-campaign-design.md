@@ -1,9 +1,9 @@
 # The Canyon Crown: AI race campaign design
 
-Design for the AI opponent race mode: a 10-race story campaign on 10 dedicated long loops,
-rivals that run their own pod mods and use them on purpose, new opponent pod models, and a
-Free Race mode with a lap picker. It builds on the MVP in `src/race/` (see
-[ai-opponents-plan.md](ai-opponents-plan.md)).
+Design for the AI opponent race mode: a 10-race story campaign on 10 dedicated long loops with
+eight optional side events, rivals that run their own pod mods and use them on purpose, new
+opponent pod models, and a Free Race mode with a choice of race type and laps. It builds on the
+MVP in `src/race/` (see [ai-opponents-plan.md](ai-opponents-plan.md)).
 
 ## 1. What the research says
 
@@ -12,12 +12,12 @@ Free Race mode with a lap picker. It builds on the MVP in `src/race/` (see
 | Black Rock Studio on *Pure* ([MCV](https://www.mcvuk.com/development-news/black-rock-studio-blasts-arubber-bandinga/), [Game Developer](https://gamedeveloper.com/design/the-pure-advantage-advanced-racing-game-ai)) | Players hate opponents that break the rules they have to follow; visible rubber-banding feels like cheating. | Rivals use the same physics, the same input range (reverse is capped at -30% like the keyboard), the same heat, hull, nitro and coolant rules. No speed teleporting. |
 | Dave Mark, [Rubber-banding as a design requirement](https://gamedeveloper.com/design/rubber-banding-as-a-design-requirement); Nikhil Birla, [The value of rubber banding](https://gamedeveloper.com/design/the-value-of-rubber-banding-an-engagement-driver-) | A close pack is what makes a race exciting, but the catch-up must be small and invisible, and only where it keeps the race in the "flow channel". | A small pace manager (at most a few percent, scaled by difficulty) that keeps the field near the player, switched off on the final lap ("honest final lap"). |
 | [GameAIPro ch. 38, An Architecture Overview for AI in Racing Games](https://www.gameaipro.com/GameAIPro/GameAIPro_Chapter38_An_Architecture_Overview_for_AI_in_Racing_Games.pdf) | Racing AI is layered: a precomputed racing line and speed profile, a driver that follows it, and a tactical layer (overtake, defend, avoid) that offsets the line. | Same three layers: `AiRoute` / `AiCourse` (offline lanes, lines and speed profiles per route), `AiDriver` (control), `AiRaceManager` (tactics, pace, race state). |
-| Sony AI, [GT Sophy](https://www.nature.com/articles/s41586-021-04357-7) ([tech page](https://gran-turismo.com/us/gran-turismo-sophy/technology)) | Good racing AI shows tactics (slipstream passes, defending) *and* etiquette (no rams, leave racing room). | Rivals pick a side to pass, defend only once per straight (no weaving), and avoid ramming pods ahead. |
-| Forza Drivatar ([Dexerto](https://www.dexerto.com/racing/forza-developers-reveal-how-they-make-super-realistic-ai-drivers-1419779/)) | Learned drivers feel human because they make honest mistakes, not because they are slow. | Per-rival consistency: occasional late braking, missed landing flares and engines run too hot. Rookie difficulty makes more of them. |
+| Sony AI, [GT Sophy](https://www.nature.com/articles/s41586-021-04357-7) ([tech page](https://gran-turismo.com/us/gran-turismo-sophy/technology)) | Good racing AI shows tactics (slipstream passes, defending) *and* etiquette (no rams, leave racing room). | Rivals pick a side to pass, defend only once per straight (no weaving), and avoid ramming pods ahead. Rocket pods get no slipstream: following closely costs heat and power instead (section 6). |
+| Forza Drivatar ([Dexerto](https://www.dexerto.com/racing/forza-developers-reveal-how-they-make-super-realistic-ai-drivers-1419779/)) | Learned drivers feel human because they make honest mistakes, not because they are slow. | Per-rival consistency: occasional late braking, missed landing flares and engines run too hot. Easy difficulty makes more of them. |
 | GRID (2019) personalities and Nemesis ([PCGamesN](https://www.pcgamesn.com/grid/grid-gameplay-codemasters), [PC Gamer](https://www.pcgamer.com/uk/grid-review/)) | Hundreds of AI drivers with strengths, weaknesses and grudges make the field memorable. | Each rival has a profile (pace, aggression, defending, risk, heat discipline, landing skill) and a voice: radio lines when they pass you, wreck, or light their nitro. |
 | GRID Legends story ([The Race](https://www.the-race.com/gaming/our-verdict-on-grid-legends-drive-to-survive-style-story-mode/), [Top Gear](https://www.topgear.com/car-news/gaming/grid-legends-review-racing-game-soap-opera)) vs F1 2021 Braking Point | Story modes fall flat when the story ignores how you raced; they work when each chapter is a short scenario with a clear goal. | Each event has one objective (podium, beat a named rival, win) and a short briefing; the outro text changes with the result (win, pass, fail). |
 | NFS Most Wanted Blacklist ([wiki](https://nfs.fandom.com/wiki/Need_for_Speed:_Most_Wanted_(2005))), Star Wars Episode I Racer tournament, F-Zero GX story ([wiki](https://mutecity.org/wiki/Black_Shadow%27s_Trap)) | Ladders of named rivals, one "boss" per tier, short story chapters with a twist, 3-lap races. | Four acts with a boss rival each (Vex, Ilsa, Nyx, Sable), 2 to 3 laps per race, a reveal at the end of each act. |
-| Mario Kart cups, Trackmania campaign medals ([doc](https://doc.trackmania.com/play/what-is-a-seasonal-campaign/)) | Short sets of races, visible trophies per event, difficulty tiers that the player picks. | Gold/silver/bronze trophy per event for 1st/2nd/3rd, three difficulty tiers (Rookie, Pro, Legend). |
+| Mario Kart cups, Trackmania campaign medals ([doc](https://doc.trackmania.com/play/what-is-a-seasonal-campaign/)) | Short sets of races, visible trophies per event, difficulty tiers that the player picks. | Gold/silver/bronze trophy per event for 1st/2nd/3rd, three difficulty tiers (Easy, Medium, Hard). |
 
 ## 2. Pillars
 
@@ -28,8 +28,8 @@ Free Race mode with a lap picker. It builds on the MVP in `src/race/` (see
    and steer in the air; stock rivals coast and flare every jump for full vector boosts. On forks
    each rival takes the route its mod is built for.
 3. **Long loops, raced in laps.** Every campaign track is a loop of 6.3 to 6.7 km (the fastest
-   rival laps in 63 to 84 s on Legend). Each event sets its lap count; Free Race lets the player
-   choose 1 to 5 laps, 1 to 7 rivals and the difficulty.
+   rival laps in 62 to 76 s on Hard). Each event sets its lap count; Free Race lets the player
+   choose the race type, 1 to 5 laps and 1 to 7 rivals.
 4. **A story that reacts.** Short briefings, one objective per race, outros that follow the result.
 
 ## 3. Campaign structure
@@ -54,7 +54,26 @@ one team at a time. Mags rebuilds an old stock pod and signs a rookie from Dustv
 N = nitro, C = cooled, F = flying, S = stock. Completing an event unlocks the next one and adds
 its track to Free Race. Trophies: gold for 1st, silver for 2nd, bronze for 3rd. Rivals line up
 slowest first, so the quick ones race through the field; the player starts behind them. An
-event can set its own grid (the final puts Sable on pole and Rook last).
+event can set its own grid (the final puts Sable on pole and Rook last). In a knockout the first
+lap already counts, so there the player starts mid-grid, with the quick rivals ahead and the slow
+ones behind.
+
+**Side events.** Eight optional events with other race types (section 6) sit between the story
+races. Each opens when its story race is completed and never holds up the story: the next race
+stays one tap away, won or lost. They have no rewards beyond the trophy.
+
+| Event | Opens after | Type | Track | Laps | Objective | Rivals (mod) |
+| :- | :- | :- | :- | :- | :- | :- |
+| Home in One Piece | Race 2 | No wrecks | Saltglass Flats Circuit | 2 | Top 3 without a wreck | Brakka (S), Ossa (S), Juno (N), Tamsin (C) |
+| Unfinished Business | Race 3 | Duel | Hoodoo Wash Circuit | 2 | Beat Vex | Vex (N) |
+| Last Pod Standing | Race 4 | Knockout | Prism Bowl Speedway | 4 | Reach the final lap | Vex (N), Kade (N), Brakka (S), Ossa (S) |
+| Controlled Experiment | Race 6 | Duel | Ashfall Foundry Loop | 2 | Beat Ilsa | Ilsa (C) |
+| Thin Ice | Race 8 | Knockout | Whiteout Ridge Loop | 4 | Win | Dusk (F), Ilsa (C), Juno (N), Brakka (S) |
+| Wings On | Race 9 | Duel | Stormcrest Sky Loop | 2 | Beat Nyx | Nyx (F) |
+| The Stewards' Run | Race 9 | No wrecks | Deadwind Mesa Loop | 2 | Top 3 without a wreck | Rook (S), Oro (C), Brakka (S), Ilsa (C) |
+| No Excuses | Race 10 | Duel | Crownfall Meridian | 3 | Beat Sable | Sable (C) |
+
+Left out by choice: boss rewards, Grand Prix cups and grudges between rivals.
 
 **Story beats.** Act I: Juno befriends the rookie, Brakka teaches vector landings, Vex mocks
 "the Dustveil stray"; after the Prism Bowl, Vantorre Works buys Vex's team. Act II: Ilsa Marrow
@@ -75,7 +94,7 @@ name. Act IV: everyone you beat lines up against Sable Vantorre and her wingman 
 | Rook Halden | Warden | Stock | Vantorre wingman | Blocks hard when you are behind him, safe routes |
 | Dusk Teral | Manta | Flying | Showboat | Flat out over every jump, sloppy in tight sections |
 | Nyx | Spectre | Flying | Masked ex-Vantorre test pilot, Act III boss | Risky routes, excellent in the air |
-| Sable Vantorre | Crownline | Set per event (stock in the final) | Three-time champion, final boss | Fastest, perfect lines; the final is won on driving, not a mod |
+| Sable Vantorre | Crownline | Set per event (stock in the final, cooled in her duel) | Three-time champion, final boss | Fastest, perfect lines; the final is won on driving, not a mod |
 | Tamsin Vey | Coldframe (sky livery) | Cooled | Journeyman | Steady, slow |
 | Kade Rourke | Lancer (lime livery) | Nitro | Journeyman | Reckless, wrecks more |
 | Ossa Fenn | Hauler (sand livery) | Stock | Journeyman | Steady, slow |
@@ -139,30 +158,67 @@ AiRaceManager (per race)
   checkpoint respawns, lap tank refills, standings, radio lines
 ```
 
-**Pace manager.** Rival pace = profile pace x difficulty (Rookie 0.72, Pro 0.86, Legend 1.0, applied
+**Pace manager.** Rival pace = profile pace x difficulty (Easy 0.72, Medium 0.86, Hard 1.0, applied
 to corners and as a straight-line cruise cap, with a throttle cap of 0.88 / 0.96 / 1; gap run-ups
-always get full power) x a catch-up factor of at most -8% / +1.5% (Rookie), -4% / +2.5% (Pro) and
--1.5% / +2% (Legend) based on the gap to the player, faded out on the final lap. Rookie is the
-default difficulty.
+always get full power) x a catch-up factor of at most -8% / +1.5% (Easy), -4% / +2.5% (Medium) and
+-1.5% / +2% (Hard) based on the gap to the player, faded out on the final lap. Hard is the default;
+the player changes it in Options and the choice is kept in the `pm_ai_difficulty` cookie.
+
+**Race types** (`RaceFormat.ts`). `race`: first over the line after all laps. `duel`: the same
+against one rival. `knockout`: once everyone else has finished a lap, the last pod is out, until two
+race the final lap, so a knockout always has one lap less than it has pods. `nowreck`: a wreck puts
+a pod out for good, rivals included; checkpoint resets are off for the player. Pods that are out
+rank behind everyone still racing, the latest to go out first.
+
+**Exhaust wash** (`ExhaustWash.ts`). Rocket pods leave no slipstream, so tucking in behind one is a
+bad place to be. The jet behind every pod has two zones, the same for the player and for rivals,
+whoever is in front:
+
+| Zone | Effect |
+| :- | :- |
+| 35 m to 15 m behind | Buffeting: the nose wanders and the camera shakes. This is the warning. |
+| Inside 15 m | The buffeting goes on, both engines heat up by 8 to 15% per second and lose 6 to 10% of their thrust. |
+
+Both grow with the leading pod's engine power and double behind a nitro burn. The jet is narrow (2.6
+m to either side at the nozzles, 6.5 m at 35 m), so pulling out to pass ends it, and it has no effect
+in the first seconds after GO. Rivals feel the heat too and pull out or ease off. The player sees
+glowing jets, a warning badge and the heat bars of the engine widgets light up. Time trials have no
+wash.
+
+**Rival engine sound** (`RivalEngineAudio.ts`). The four nearest rivals within 190 m are heard
+through the player's own engine loops: placed left or right of the camera, duller and quieter with
+distance, with the pitch following their throttle and bending as they go by. Each pilot and mod has
+its own tone, and the whole pack stays quieter than the player's engines.
 
 **Fairness in races.** The race clock keeps running while the player is wrecked; both the player
-and rivals respawn at their last checkpoint after the wreck. AI races never save records.
+and rivals respawn at their last checkpoint after the wreck, except in no-wreck runs. AI races never
+save records.
 
 ## 7. UI flow
 
 Home → **Canyon Crown Campaign** → hub (acts, event cards with laps, objective, trophy and lock
-state, difficulty picker, Free Race) → briefing (story lines, objective, tip, rival line-up with
-mods, pod choice) → race (position tower, lap counter, rival radio lines, engines locked until GO
-with a 1.5 s lock for a false start, the race clock and rivals keep going while the player is
-wrecked, then an automatic respawn) → results (standings with finish or projected times, best
-laps, objective, story outro) → Next race / Retry / Campaign. Pause → Main Menu returns to the
+state, side events marked with their race type, Free Race) → briefing (story lines, objective, tip,
+rival line-up with mods, pod choice, and for side events the rule of the race and a button to skip
+ahead) → race (position tower, lap counter, rival radio lines, engines locked until GO with a 1.5 s
+lock for a false start, the race clock and rivals keep going while the player is wrecked, then an
+automatic respawn) → results (standings with finish or projected times, best laps, objective, newly
+opened events, story outro) → Next race / Retry / Campaign. Pause → Main Menu returns to the
 briefing. Progress is saved in localStorage (`podmania_campaign_v1`); `?campaign=unlockall` in
 the URL unlocks every event for testing.
+
+In a knockout the tower marks the last pod in red, the position pill turns red when that is the
+player, and a warning comes up late in the lap. A player who is knocked out rolls on for a moment
+and then sees the results.
+
+The difficulty is picked in Options on the main menu and shown on the campaign screens. Free Race
+offers every track from the unlocked story races, the four race types, laps and rivals; a duel lets
+the player pick the opponent from the rivals met so far.
 
 ## 8. Testing
 
 `window.__aiHarness` (dev only) runs AI-only races headless on any map:
 `await __aiHarness.raw({ mapId, laps, rivals: [{ id, mod }], difficulty, seed, traceEvery, traceRacer })`
 reports finish and lap times, hull, wrecks with causes, route choices and nitro / coolant use per
-rival, plus an optional per-tick trace of one rival. Every campaign event was simulated with its
-own line-up on Rookie, Pro and Legend over several seeds before handover.
+rival, plus an optional per-tick trace of one rival. `format` runs the other race types. Every
+campaign event was simulated with its own line-up on Easy, Medium and Hard over several seeds before
+handover.
