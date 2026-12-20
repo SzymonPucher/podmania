@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { PodModificationId, PodTelemetry } from '../types';
+import { jetStrength, WASH_INNER_M, washHalfWidth } from './ExhaustWash';
 import type { RivalModelId } from './RivalRoster';
 
 /**
@@ -244,6 +245,53 @@ function addModHardware(p: PartSet, mod: PodModificationId): void {
   }
 }
 
+/** Streaks of hot gas running along the jet (shared by every rival, tiles along V). */
+function makeJetTexture(): THREE.DataTexture {
+  const w = 32;
+  const h = 64;
+  const data = new Uint8Array(w * h * 4);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const u = (x / w) * Math.PI * 2;
+      const v = (y / h) * Math.PI * 2;
+      const n =
+        0.5 +
+        0.22 * Math.sin(u * 5 + Math.sin(v) * 1.4) +
+        0.18 * Math.sin(u * 9 - Math.sin(v * 2 + 1.3) * 1.1) +
+        0.2 * Math.sin(v * 3 + Math.sin(u * 2) * 2.2);
+      const c = Math.round(255 * Math.max(0, Math.min(1, n * n * 1.5)));
+      const i = (y * w + x) * 4;
+      data[i] = data[i + 1] = data[i + 2] = c;
+      data[i + 3] = 255;
+    }
+  }
+  const tex = new THREE.DataTexture(data, w, h);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.magFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearFilter;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/** The hot zone behind a pod: as long and about as wide as its exhaust wash, fading out at both ends. */
+function makeJetGeometry(): Geo {
+  const from = 1.2;
+  const len = WASH_INNER_M - from;
+  const g = new THREE.CylinderGeometry(washHalfWidth(WASH_INNER_M) * 0.82, washHalfWidth(0) * 0.5, len, 18, 8, true);
+  g.rotateX(Math.PI / 2);
+  g.translate(0, 0, from + len / 2);
+  const pos = g.getAttribute('position');
+  const fade = new Float32Array(pos.count * 3);
+  for (let i = 0; i < pos.count; i++) {
+    const z = pos.getZ(i);
+    const f = THREE.MathUtils.smoothstep(z, from, 5) * (1 - THREE.MathUtils.smoothstep(z, 8, WASH_INNER_M));
+    fade[i * 3] = fade[i * 3 + 1] = fade[i * 3 + 2] = f;
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(fade, 3));
+  return g;
+}
+
 function merge(geos: Geo[]): Geo | null {
   if (geos.length === 0) return null;
   // Lathe/box/cylinder mixes: make every geometry non-indexed with the same attributes.
@@ -270,6 +318,9 @@ export class RivalPodModel {
   private readonly cockpit = new THREE.Group();
   private readonly plumeL: THREE.Mesh;
   private readonly plumeR: THREE.Mesh;
+  private readonly jet: THREE.Mesh;
+  private readonly jetMat: THREE.MeshBasicMaterial;
+  private readonly jetTex: THREE.DataTexture;
   private readonly binder: THREE.Mesh;
   private readonly cableL: THREE.Mesh;
   private readonly cableR: THREE.Mesh;
@@ -285,6 +336,7 @@ export class RivalPodModel {
   private readonly nozzleZ: number;
   private readonly glowColor: THREE.Color;
   private readonly nitroColor = new THREE.Color(0xff4d6d);
+  private readonly jetColor = new THREE.Color(0xff9d5c);
   private readonly boostColor = new THREE.Color(0x7dd3fc);
   private readonly frostColor = new THREE.Color(0xbae6fd);
   private readonly tmpA = new THREE.Vector3();
@@ -395,7 +447,25 @@ export class RivalPodModel {
     this.cableL = new THREE.Mesh(cableGeo, metalMat);
     this.cableR = new THREE.Mesh(cableGeo, metalMat);
 
-    this.root.add(this.leftEngine, this.rightEngine, this.cockpit, this.binder, this.cableL, this.cableR);
+    // Hot exhaust behind the pod: shows where following it costs heat and thrust
+    const jetGeo = makeJetGeometry();
+    this.geometries.push(jetGeo);
+    this.jetTex = makeJetTexture();
+    this.jetMat = this.mat(
+      new THREE.MeshBasicMaterial({
+        map: this.jetTex,
+        vertexColors: true,
+        transparent: true,
+        opacity: 0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      })
+    );
+    this.jet = new THREE.Mesh(jetGeo, this.jetMat);
+    this.jet.visible = false;
+
+    this.root.add(this.leftEngine, this.rightEngine, this.cockpit, this.binder, this.cableL, this.cableR, this.jet);
   }
 
   private mat<T extends THREE.Material>(m: T): T {
@@ -417,8 +487,8 @@ export class RivalPodModel {
     for (const m of this.shadowMeshes) m.castShadow = enabled;
   }
 
-  /** Poses the pod from (interpolated) physics telemetry. */
-  public update(t: PodTelemetry, elapsed: number): void {
+  /** Poses the pod from (interpolated) physics telemetry. `hotJet`: its exhaust can reach other pods. */
+  public update(t: PodTelemetry, elapsed: number, hotJet = false): void {
     this.root.position.copy(t.pos);
     this.root.rotation.set(t.pitch, t.yaw, t.roll, 'YXZ');
 
@@ -448,6 +518,14 @@ export class RivalPodModel {
     // Exhaust plumes follow engine power; nitro burns pink-hot, a vector boost flashes blue.
     this.updatePlume(this.plumeL, this.plumeMatL, t.pLeft, t.nitroActive, t.landingBoost);
     this.updatePlume(this.plumeR, this.plumeMatR, t.pRight, t.nitroActive, t.landingBoost);
+
+    const strength = hotJet ? jetStrength(t) : 0;
+    this.jet.visible = strength > 0.05;
+    if (this.jet.visible) {
+      this.jetMat.color.copy(t.nitroActive ? this.nitroColor : this.jetColor);
+      this.jetMat.opacity = 0.2 * strength * (0.85 + 0.15 * Math.sin(elapsed * 37 + t.pos.x));
+      this.jetTex.offset.y = -(elapsed * 2.6) % 1;
+    }
 
     const heat = Math.max(t.heatLeft, t.heatRight) / 100;
     this.engineBodyMat.emissive.setRGB(heat * heat * 0.45, heat * heat * 0.06, 0);
@@ -496,6 +574,7 @@ export class RivalPodModel {
     this.root.removeFromParent();
     for (const g of this.geometries) g.dispose();
     for (const m of this.materials) m.dispose();
+    this.jetTex.dispose();
     this.geometries.length = 0;
     this.materials.length = 0;
   }

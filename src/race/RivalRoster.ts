@@ -59,6 +59,8 @@ export interface RivalLines {
   signature: string[];
   /** Said when the rival wins the race. */
   win: string[];
+  /** Said when the rival is knocked out of a knockout race. */
+  out: string[];
 }
 
 export interface RivalDef {
@@ -109,6 +111,7 @@ export const RIVALS: Record<RivalId, RivalDef> = {
       wreck: ['Ow. Totally meant to do that.', 'Note to self: brake sometimes.'],
       signature: ['Hit it!', 'Bottles open!'],
       win: ['Told you I was fast!'],
+      out: ['Knocked out? Already?', 'Aw, I was just getting started!'],
     },
   },
   brakka: {
@@ -140,6 +143,7 @@ export const RIVALS: Record<RivalId, RivalDef> = {
       wreck: ['Forty years and the canyon still bites.'],
       signature: ['Engines off... and down.', 'That is how you land.'],
       win: ['Old iron still rolls.'],
+      out: ['Out, is it? Good. My back hurts.', 'Somebody put the kettle on.'],
     },
   },
   vex: {
@@ -171,6 +175,7 @@ export const RIVALS: Record<RivalId, RivalDef> = {
       wreck: ['This pod is junk!', '...Not a word.'],
       signature: ['Burn!', 'Full nitro!'],
       win: ['Never doubt the Corran.'],
+      out: ['The timing is wrong. Check it again!', 'Who made these rules?'],
     },
   },
   ilsa: {
@@ -202,6 +207,7 @@ export const RIVALS: Record<RivalId, RivalDef> = {
       wreck: ['Miscalculated.'],
       signature: ['Coolant on.', 'Running cold.'],
       win: ['Exactly as planned.'],
+      out: ['Eliminated. I will check the data.', 'A costly lap.'],
     },
   },
   oro: {
@@ -233,6 +239,7 @@ export const RIVALS: Record<RivalId, RivalDef> = {
       wreck: ['The canyon remembers everyone.'],
       signature: ['Easy does it.'],
       win: ['One more for the old man.'],
+      out: ['That is me done. Well raced, all.', 'Time for an old man to sit down.'],
     },
   },
   rook: {
@@ -264,6 +271,7 @@ export const RIVALS: Record<RivalId, RivalDef> = {
       wreck: ["Pod's down. Sable, you're on your own."],
       signature: ['Door shut.'],
       win: ['For Vantorre.'],
+      out: ['Out. Somebody else hold the wall.', 'Orders did not cover this.'],
     },
   },
   dusk: {
@@ -295,6 +303,7 @@ export const RIVALS: Record<RivalId, RivalDef> = {
       wreck: ['That landing was art.', 'Worth it.'],
       signature: ['Look at me fly!', 'Wings out!'],
       win: ['And the crowd goes wild!'],
+      out: ['Cut the cameras!', 'They will edit that out, right?'],
     },
   },
   nyx: {
@@ -326,6 +335,7 @@ export const RIVALS: Record<RivalId, RivalDef> = {
       wreck: ['Again.'],
       signature: ['...'],
       win: ['Not you. Not yet.'],
+      out: ['...', 'Show me how it ends.'],
     },
   },
   sable: {
@@ -357,6 +367,7 @@ export const RIVALS: Record<RivalId, RivalDef> = {
       wreck: ['...Impossible.'],
       signature: ['Crownline, full power.'],
       win: ['The Crown stays home.'],
+      out: ['Run that lap again.', '...This changes nothing.'],
     },
   },
   tamsin: {
@@ -388,6 +399,7 @@ export const RIVALS: Record<RivalId, RivalDef> = {
       wreck: ['Oops.'],
       signature: ['Cooling down.'],
       win: ['Wait, I won?'],
+      out: ['Well, that was fun!', 'Out again. I will get the snacks.'],
     },
   },
   kade: {
@@ -419,6 +431,7 @@ export const RIVALS: Record<RivalId, RivalDef> = {
       wreck: ['Worth it!'],
       signature: ['Boost!'],
       win: ['Full send pays!'],
+      out: ['Nooo, one more lap!', 'I had them! I totally had them!'],
     },
   },
   ossa: {
@@ -450,6 +463,7 @@ export const RIVALS: Record<RivalId, RivalDef> = {
       wreck: ['Sand in the intakes.'],
       signature: ['Smooth landing.'],
       win: ['Steady does it.'],
+      out: ['Too slow today.', 'I will watch from the shade.'],
     },
   },
 };
@@ -460,14 +474,24 @@ export function getRival(id: RivalId): RivalDef {
   return RIVALS[id];
 }
 
-/** Difficulty tiers for AI races. */
-export type AiDifficulty = 'rookie' | 'pro' | 'legend';
+/** Difficulty tiers for AI races, picked in Options on the main menu. */
+export type AiDifficulty = 'easy' | 'medium' | 'hard';
+
+/** Tiers in the order the Options screen lists them. */
+export const AI_DIFFICULTY_ORDER: readonly AiDifficulty[] = ['easy', 'medium', 'hard'];
+
+/** Used until the player picks another tier in Options. */
+export const DEFAULT_AI_DIFFICULTY: AiDifficulty = 'hard';
+
+export function isAiDifficulty(v: unknown): v is AiDifficulty {
+  return v === 'easy' || v === 'medium' || v === 'hard';
+}
 
 export interface AiDifficultyDef {
   id: AiDifficulty;
   label: string;
   blurb: string;
-  /** Multiplier on every rival's pace: corner speeds and, below Legend, straight-line cruise speed. */
+  /** Multiplier on every rival's pace: corner speeds and, below Hard, straight-line cruise speed. */
   paceMul: number;
   /** Highest forward throttle rivals use (0..1). */
   throttleCap: number;
@@ -480,9 +504,9 @@ export interface AiDifficultyDef {
 }
 
 export const AI_DIFFICULTIES: Record<AiDifficulty, AiDifficultyDef> = {
-  rookie: {
-    id: 'rookie',
-    label: 'Rookie',
+  easy: {
+    id: 'easy',
+    label: 'Easy',
     blurb: 'Forgiving rivals that make mistakes and wait for you.',
     paceMul: 0.72,
     throttleCap: 0.88,
@@ -490,9 +514,9 @@ export const AI_DIFFICULTIES: Record<AiDifficulty, AiDifficultyDef> = {
     maxEase: 0.08,
     maxPush: 0.015,
   },
-  pro: {
-    id: 'pro',
-    label: 'Pro',
+  medium: {
+    id: 'medium',
+    label: 'Medium',
     blurb: 'A real race. Rivals use their mods well and rarely give gifts.',
     paceMul: 0.86,
     throttleCap: 0.96,
@@ -500,9 +524,9 @@ export const AI_DIFFICULTIES: Record<AiDifficulty, AiDifficultyDef> = {
     maxEase: 0.04,
     maxPush: 0.025,
   },
-  legend: {
-    id: 'legend',
-    label: 'Legend',
+  hard: {
+    id: 'hard',
+    label: 'Hard',
     blurb: 'Flat-out rivals: every flare, every boost, and almost no catch-up.',
     paceMul: 1,
     throttleCap: 1,

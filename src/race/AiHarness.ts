@@ -5,12 +5,14 @@ import { TrackBuilder } from '../world/TrackBuilder';
 import { AiCourse } from './AiCourse';
 import { AiRaceManager, type AiRacerReport, type AiRaceSetup } from './AiRaceManager';
 import { ROUTE_FLAG_GAP, ROUTE_FLAG_NARROW } from './AiRoute';
-import { RIVAL_IDS, type AiDifficulty, type RivalId } from './RivalRoster';
+import type { RaceFormat } from './RaceFormat';
+import { DEFAULT_AI_DIFFICULTY, RIVAL_IDS, type AiDifficulty, type RivalId } from './RivalRoster';
 
 export interface AiHarnessOptions {
   mapId: string;
   rivals?: (RivalId | { id: RivalId; mod?: PodModificationId })[];
   laps?: number;
+  format?: RaceFormat;
   difficulty?: AiDifficulty;
   seed?: number;
   /** Stop after this much race time (s). */
@@ -31,6 +33,8 @@ export interface AiHarnessResult {
   raceSeconds: number;
   wallMs: number;
   racers: AiRacerReport[];
+  /** Places swapped between rivals over the race (sampled twice a second): how much racing there was. */
+  placeSwaps: number;
   trace?: Record<string, number | string | boolean>[];
 }
 
@@ -52,7 +56,8 @@ export async function runAiHarness(
   const setup: AiRaceSetup = {
     rivals: entries,
     laps: opts.laps ?? map.laps ?? 1,
-    difficulty: opts.difficulty ?? 'legend',
+    format: opts.format,
+    difficulty: opts.difficulty ?? DEFAULT_AI_DIFFICULTY,
     grid: opts.grid,
     seed: opts.seed ?? 7,
     diagnostics: true,
@@ -69,6 +74,8 @@ export async function runAiHarness(
     const maxMs = (opts.maxSeconds ?? 60 * 12) * 1000;
     let steps = 0;
     const trace: Record<string, number | string | boolean>[] = [];
+    let order: (RivalId | null)[] = [];
+    let placeSwaps = 0;
     while (ms < maxMs && !race.allRivalsFinished) {
       ms += FIXED_DT * 1000;
       race.step(FIXED_DT, 'RACING', ms, false);
@@ -77,6 +84,15 @@ export async function runAiHarness(
       if (opts.traceEvery && steps % opts.traceEvery === 0) {
         const smp = race.debugSample(opts.traceRacer ?? 0);
         if (smp) trace.push(smp);
+      }
+      if (steps % 60 === 0) {
+        const now = race.getStandings().map((s) => s.rivalId);
+        for (let i = 0; i < now.length; i++) {
+          for (let j = i + 1; j < now.length; j++) {
+            if (order.indexOf(now[i]) > order.indexOf(now[j])) placeSwaps++;
+          }
+        }
+        order = now;
       }
       if (steps % 2400 === 0) await new Promise((r) => setTimeout(r, 0));
     }
@@ -100,6 +116,7 @@ export async function runAiHarness(
       raceSeconds: Math.round(ms) / 1000,
       wallMs: Math.round(performance.now() - t0),
       racers: race.getReports(),
+      placeSwaps,
       trace: opts.traceEvery ? trace : undefined,
     };
   } finally {
@@ -129,7 +146,7 @@ export function formatHarnessResult(r: AiHarnessResult): string {
   for (const x of r.racers) {
     const laps = x.lapTimes.map((t) => (t / 1000).toFixed(1)).join('/');
     lines.push(
-      `${x.name.padEnd(15)} ${x.mod.padEnd(6)} fin ${x.finishedMs !== null ? (x.finishedMs / 1000).toFixed(1) : 'DNF'} laps ${laps} wrecks ${x.wrecks} ${x.wreckCauses.join(',')} hull ${x.hull} prog ${x.progress} nitro ${x.stats.nitroSec.toFixed(1)} cool ${x.stats.coolantSec.toFixed(1)} vb ${x.stats.vectorBoosts} hard ${x.stats.hardLandings} oh ${x.stats.overheats} mis ${x.stats.mistakes} forks ${x.forks.join(',')} dmg ${JSON.stringify(x.damage)} spots ${x.damageSpots.join(' ')}`
+      `${x.name.padEnd(15)} ${x.mod.padEnd(6)} fin ${x.finishedMs !== null ? (x.finishedMs / 1000).toFixed(1) : x.outLap !== null ? `out lap ${x.outLap}` : 'DNF'} laps ${laps} wrecks ${x.wrecks} ${x.wreckCauses.join(',')} hull ${x.hull} prog ${x.progress} nitro ${x.stats.nitroSec.toFixed(1)} cool ${x.stats.coolantSec.toFixed(1)} vb ${x.stats.vectorBoosts} hard ${x.stats.hardLandings} oh ${x.stats.overheats} mis ${x.stats.mistakes} forks ${x.forks.join(',')} dmg ${JSON.stringify(x.damage)} spots ${x.damageSpots.join(' ')}`
     );
   }
   return lines.join('\n');

@@ -1,7 +1,10 @@
+import { DEFAULT_AI_DIFFICULTY, isAiDifficulty, type AiDifficulty } from '../race/RivalRoster';
 import {
   getCookieConsent,
+  loadAiDifficultyFromCookie,
   loadAllMapRecordsFromCookies,
   loadAudioPrefsFromCookie,
+  saveAiDifficultyToCookie,
   saveAudioPrefsToCookie,
   saveMapRecordToCookie,
   setCookieConsentAccepted,
@@ -25,6 +28,7 @@ const VALID_MODS = new Set<PodModificationId>(['none', 'nitro', 'cooled', 'flyin
 
 const STORAGE_KEY = 'podmania_save_v2';
 const AUDIO_PREFS_KEY = 'podmania_audio_v1';
+const AI_DIFFICULTY_KEY = 'podmania_ai_difficulty_v1';
 const DEFAULT_SFX_VOLUME = 0.8;
 const DEFAULT_MUSIC_VOLUME = 0.5;
 
@@ -45,12 +49,15 @@ export class StorageManager {
   private data: SaveData;
   /** Null until the player customizes volumes (defaults apply). */
   private audioPrefs: AudioPrefs | null;
+  /** Null until the player picks a rival difficulty in Options (the default applies). */
+  private aiDifficulty: AiDifficulty | null;
 
   constructor(userId: string | null = null) {
     this.activeUserId = userId;
     this.data = this.load(getStorageKey(userId));
     this.mergeCookiesIfAccepted();
     this.audioPrefs = this.loadAudioPrefs();
+    this.aiDifficulty = this.loadAiDifficulty();
   }
 
   public getActiveUserId(): string | null {
@@ -67,6 +74,9 @@ export class StorageManager {
     this.saveAllMapsToCookies();
     if (this.audioPrefs) {
       saveAudioPrefsToCookie(this.audioPrefs);
+    }
+    if (this.aiDifficulty) {
+      saveAiDifficultyToCookie(this.aiDifficulty);
     }
   }
 
@@ -352,6 +362,35 @@ export class StorageManager {
     }
     if (getCookieConsent() === 'accepted') {
       saveAudioPrefsToCookie(prefs);
+    }
+  }
+
+  /** Rival difficulty for AI races (device-wide, set in Options). */
+  public getAiDifficulty(): AiDifficulty {
+    return this.aiDifficulty ?? DEFAULT_AI_DIFFICULTY;
+  }
+
+  public setAiDifficulty(difficulty: AiDifficulty): void {
+    this.aiDifficulty = difficulty;
+    try {
+      window.localStorage.setItem(AI_DIFFICULTY_KEY, difficulty);
+    } catch {
+      // Ignore storage quota or private browsing errors
+    }
+    if (getCookieConsent() === 'accepted') {
+      saveAiDifficultyToCookie(difficulty);
+    }
+  }
+
+  /** Priority: cookie, then device localStorage (players who have not accepted cookies). */
+  private loadAiDifficulty(): AiDifficulty | null {
+    const fromCookie = loadAiDifficultyFromCookie();
+    if (fromCookie) return fromCookie;
+    try {
+      const raw = window.localStorage.getItem(AI_DIFFICULTY_KEY);
+      return isAiDifficulty(raw) ? raw : null;
+    } catch {
+      return null;
     }
   }
 

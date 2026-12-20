@@ -74,12 +74,19 @@ const SINGLE_FILE_WIDTH = 9.5;
 const NARROW_AHEAD_CAP = 500;
 /** Metres before a void gap's lip where drivers commit to its take-off speed. */
 const GAP_APPROACH_M = 450;
+/** A stretch counts as a straight (nitro windows) while the line allows at least this speed (m/s). */
+export const FAST_SPEED = 96;
+/** Take-off runs aim this much (m/s) above the gap's need and start this much (m) early. */
+export const GAP_SPEED_MARGIN = 2;
+export const GAP_RUNWAY_MARGIN_M = 55;
 /** How far ahead drivers plan their engine heat for a void gap's take-off run (m). */
 export const GAP_PREP_RANGE_M = 1300;
 /** Line corridor half-width (m) kept around the middle of the track on a gap jump's run-up and landing. */
 const GAP_CENTER_HALF = 2.5;
-const GAP_CENTER_BEFORE_M = 130;
-const GAP_CENTER_AFTER_M = 70;
+/** The centred window holds this far before the lip / after the far edge, then opens up (per m). */
+const GAP_CENTER_BEFORE_M = 45;
+const GAP_CENTER_AFTER_M = 45;
+const GAP_CENTER_OPENING = 0.075;
 /** Free width (m) under which a squeeze gets a straight run-up, and that run-up's length. */
 const SLIT_WIDTH_M = 7;
 const SLIT_RUNUP_M = 70;
@@ -262,6 +269,45 @@ function surfaceCost(m: SurfaceSample, heatWeight: number): number {
   );
 }
 
+/** Fastest speed (m/s) through a curve of curvature `kap` (1/m) on a surface with this grip. */
+export function cornerSpeed(kap: number, grip: number): number {
+  // Yaw-rate limit: v * (1 + v / sfK) * kappa <= omega0
+  const omega0 = (TURN_DIFF * POD_CONFIG.baseTurnAccel) / POD_CONFIG.yawDampingGrounded;
+  const sfK = 80 / (1 - POD_CONFIG.highSpeedTurnScale);
+  const vYaw = ((-1 + Math.sqrt(1 + (4 * omega0) / kap / sfK)) * sfK) / 2;
+  const gripF = Math.pow(Math.min(1.7, Math.max(0.15, grip)), 0.75);
+  return Math.min(vYaw, Math.sqrt((GRIP_LAT_ACCEL * gripF) / kap));
+}
+
+/** Highest speed (m/s) `ds` metres before a point that must be passed at `v`. */
+export function brakingSpeed(v: number, ds: number): number {
+  const brake =
+    BRAKE_EFF * (POD_CONFIG.linearDrag * v + POD_CONFIG.quadDrag * v * v + 0.3 * POD_CONFIG.maxForwardAccel);
+  return Math.sqrt(v * v + 2 * brake * ds);
+}
+
+/** Net forward acceleration (m/s^2) flat out at speed `v`; `perf` = speed scale, `power` = 2 on nitro. */
+function forwardAccel(v: number, perf: number, power: number): number {
+  return (
+    POD_CONFIG.maxForwardAccel * perf * power - POD_CONFIG.linearDrag * v - (POD_CONFIG.quadDrag / perf) * v * v
+  );
+}
+
+/** Distance (m) a pod needs to wind up from `v0` to `v1` flat out (Infinity when it never gets there). */
+export function runwayLength(v0: number, v1: number, perf: number, power: number): number {
+  if (v0 >= v1) return 0;
+  const steps = 6;
+  const dv = (v1 - v0) / steps;
+  let d = 0;
+  for (let k = 0; k < steps; k++) {
+    const v = v0 + (k + 0.5) * dv;
+    const a = forwardAccel(v, perf, power);
+    if (a < 1) return Infinity;
+    d += (v * dv) / a;
+  }
+  return d;
+}
+
 function wrapAngle(a: number): number {
   if (!Number.isFinite(a)) return 0;
   return a - Math.round(a / (Math.PI * 2)) * (Math.PI * 2);
@@ -376,7 +422,7 @@ export class AiRoute {
   public readonly lines: [AiLine, AiLine];
   private readonly root: TrackBuilder;
 
-  constructor(track: TrackBuilder, root: TrackBuilder, pins?: AiRoutePins | [AiRoutePins, AiRoutePins]) {
+  constructor(track: TrackBuilder, root: TrackBuilder, pins?: AiRoutePins) {
     this.track = track;
     this.root = root;
     const slices = track.slices;
@@ -426,9 +472,7 @@ export class AiRoute {
     const laneCool = this.analyseLanes(slices, root);
     this.markObstacles();
     this.computeCoolLanes(laneCool);
-    const stdPins = Array.isArray(pins) ? pins[0] : pins;
-    const hpPins = Array.isArray(pins) ? pins[1] : pins;
-    this.lines = [this.fitLine(LINE_STANDARD, stdPins), this.fitLine(LINE_HEATPROOF, hpPins)];
+    this.lines = [this.fitLine(LINE_STANDARD, pins), this.fitLine(LINE_HEATPROOF, pins)];
   }
 
   public wrap(i: number): number {
@@ -865,11 +909,13 @@ export class AiRoute {
   /**
    * Gap jumps: on the last run-up to the lip, across the void and onto the landing, keep the
    * line near the middle of the corridor so a small heading error at take-off still lands on
-   * the deck (racing lines like to hug one side before the next turn).
+   * the deck (racing lines like to hug one side before the next turn). The window opens slowly
+   * with distance, so the line drifts to the middle in a straight run instead of a late swerve
+   * that would cost take-off speed.
    */
   private centerGapCorridors(line: AiLine): void {
     const n = this.count;
-    const mark = new Uint8Array(n);
+    const half = new Float32Array(n).fill(Infinity);
     const step = (i: number, dir: number): number => {
       const q = i + dir;
       if (this.isLoop) return this.wrap(q);
@@ -877,27 +923,29 @@ export class AiRoute {
     };
     for (let i = 0; i < n; i++) {
       if (!(this.flags[i] & ROUTE_FLAG_GAP)) continue;
-      mark[i] = 1;
-      for (const [dir, reach] of [
+      half[i] = GAP_CENTER_HALF;
+      for (const [dir, hold] of [
         [-1, GAP_CENTER_BEFORE_M],
         [1, GAP_CENTER_AFTER_M],
       ] as const) {
         let d = 0;
         let a = i;
-        for (let c = 0; c < n && d < reach; c++) {
+        for (let c = 0; c < n; c++) {
           const b = step(a, dir);
           if (b < 0) break;
           d += Math.max(0.5, Math.abs(this.deltaDistance(a, b)));
-          mark[b] = 1;
+          const h = GAP_CENTER_HALF + Math.max(0, d - hold) * GAP_CENTER_OPENING;
+          if (h >= this.halfWidth[b]) break;
+          half[b] = Math.min(half[b], h);
           a = b;
         }
       }
     }
     for (let i = 0; i < n; i++) {
-      if (!mark[i]) continue;
+      if (half[i] === Infinity) continue;
       const mid = (line.lo[i] + line.hi[i]) * 0.5;
-      line.lo[i] = Math.max(line.lo[i], mid - GAP_CENTER_HALF);
-      line.hi[i] = Math.min(line.hi[i], mid + GAP_CENTER_HALF);
+      line.lo[i] = Math.max(line.lo[i], mid - half[i]);
+      line.hi[i] = Math.min(line.hi[i], mid + half[i]);
     }
   }
 
@@ -1028,6 +1076,34 @@ export class AiRoute {
       }
       this.gapNeedMax = Math.max(this.gapNeedMax, need);
     }
+  }
+
+  /**
+   * Speed (m/s) a pod can carry to the lip at slice `lip`: out of the approach's corners at the
+   * line's speed, then flat out. `perf` is its speed scale (mod and hull), `power` the engine
+   * multiplier on the final run (2 on nitro).
+   */
+  public lipSpeed(line: AiLine, lip: number, perf: number, power: number): number {
+    let start = lip;
+    let left = 0;
+    for (let c = 0; c < this.count && left < GAP_APPROACH_M; c++) {
+      const b = this.isLoop ? this.wrap(start - 1) : start - 1;
+      if (b < 0 || b === lip) break;
+      left += Math.max(0.5, Math.abs(this.deltaDistance(b, start)));
+      start = b;
+    }
+    const target = line.gapNeed[lip] + GAP_SPEED_MARGIN;
+    let v = Math.min(line.targetSpeed[start], 100);
+    for (let i = start; i !== lip; ) {
+      const q = this.isLoop ? this.wrap(i + 1) : i + 1;
+      const ds = Math.max(0.5, Math.abs(this.deltaDistance(i, q)));
+      const boosted = power > 1 && left <= runwayLength(v, target, perf, power) + GAP_RUNWAY_MARGIN_M;
+      v = Math.sqrt(Math.max(100, v * v + 2 * forwardAccel(v, perf, boosted ? power : 1) * ds));
+      v = Math.min(v, line.targetSpeed[q]);
+      left -= ds;
+      i = q;
+    }
+    return v;
   }
 
   /** Viterbi search for the cheapest smooth lane sequence through the cost field. */
@@ -1240,12 +1316,43 @@ export class AiRoute {
     }
   }
 
+  /**
+   * Caps a fitted line's speed between slices `from` and `to` of an open route (a fork branch) and
+   * brakes for it on the way there: the junction turns where a branch leaves and rejoins the main
+   * loop are part of neither route's own line.
+   */
+  public capSpeed(profile: AiLineProfile, from: number, to: number, speed: number): void {
+    const line = this.lines[profile];
+    const v = line.targetSpeed;
+    for (let i = from; i <= to; i++) v[i] = Math.min(v[i], speed);
+    for (let i = from - 1; i >= 0; i--) {
+      const reach = brakingSpeed(v[i + 1], Math.max(0.5, Math.abs(this.deltaDistance(i, i + 1))));
+      if (reach >= v[i]) break;
+      v[i] = reach;
+    }
+    this.measureStraights(line);
+  }
+
+  /** Straight length ahead (nitro windows): distance until the profile asks for < 92% of top pace. */
+  private measureStraights(line: AiLine): void {
+    const n = this.count;
+    const v = line.targetSpeed;
+    const sa = line.straightAhead;
+    let run = 0;
+    for (let p = 0; p < (this.isLoop ? 2 : 1); p++) {
+      for (let t = n - 1; t >= 0; t--) {
+        const nx = this.wrap(t + 1);
+        const ds = nx === t ? 0 : Math.max(0.5, Math.abs(this.deltaDistance(t, nx)));
+        if (v[t] < FAST_SPEED || (this.flags[t] & ROUTE_FLAG_GAP) || line.hi[t] - line.lo[t] < 7.5) run = 0;
+        else run = Math.min(1500, run + ds);
+        sa[t] = run;
+      }
+    }
+  }
+
   private buildSpeedProfile(line: AiLine): void {
     const n = this.count;
     const v = line.targetSpeed;
-    const omega0 = (TURN_DIFF * POD_CONFIG.baseTurnAccel) / POD_CONFIG.yawDampingGrounded;
-    const gripLat = GRIP_LAT_ACCEL;
-    const sfK = 80 / (1 - POD_CONFIG.highSpeedTurnScale);
     for (let i = 0; i < n; i++) {
       const j = this.laneStart[i] + Math.max(0, this.laneIndex(i, line.offset[i]));
       const grip = this.laneGrip[j];
@@ -1258,14 +1365,7 @@ export class AiRoute {
         kap = Math.max(kap, Math.abs(line.curvature[q]));
       }
       let vMax = V_MAX;
-      if (kap > 1e-5) {
-        // Yaw-rate limit: v * (1 + v / sfK) * kappa <= omega0
-        const c = omega0 / kap;
-        const vYaw = ((-1 + Math.sqrt(1 + (4 * c) / sfK)) * sfK) / 2;
-        const gripF = Math.pow(Math.min(1.7, Math.max(0.15, grip)), 0.75);
-        const vGrip = Math.sqrt((gripLat * gripF) / kap);
-        vMax = Math.min(vMax, vYaw, vGrip);
-      }
+      if (kap > 1e-5) vMax = Math.min(vMax, cornerSpeed(kap, grip));
       // Wind and banking push the pod off line: carry less speed into them.
       if (this.flags[i] & ROUTE_FLAG_WIND) vMax = Math.min(vMax, 100);
       // Low cave roof: a crest at speed (or a vector boost) would throw the pod into it.
@@ -1282,11 +1382,7 @@ export class AiRoute {
         const i = this.wrap(t);
         const nx = this.wrap(t + 1);
         const ds = Math.max(0.5, Math.abs(this.deltaDistance(i, nx)));
-        const vn = v[nx];
-        const brake =
-          BRAKE_EFF *
-          (POD_CONFIG.linearDrag * vn + POD_CONFIG.quadDrag * vn * vn + 0.3 * POD_CONFIG.maxForwardAccel);
-        const reach = Math.sqrt(vn * vn + 2 * brake * ds);
+        const reach = brakingSpeed(v[nx], ds);
         if (reach < v[i]) v[i] = reach;
       }
     }
@@ -1299,21 +1395,7 @@ export class AiRoute {
         v[q] = Math.max(v[q], GAP_MIN_SPEED);
       }
     }
-    // Straight length ahead (nitro windows): distance until the profile asks for < 92% of top pace.
-    const sa = line.straightAhead;
-    const fastLimit = 96;
-    let run = 0;
-    for (let p = 0; p < passes; p++) {
-      for (let t = n - 1; t >= 0; t--) {
-        const i = t;
-        const nx = this.wrap(t + 1);
-        const ds = nx === i ? 0 : Math.max(0.5, Math.abs(this.deltaDistance(i, nx)));
-        if (v[i] < fastLimit || (this.flags[i] & ROUTE_FLAG_GAP) || line.hi[i] - line.lo[i] < 7.5) run = 0;
-        else run = Math.min(1500, run + ds);
-        sa[i] = run;
-      }
-      if (!this.isLoop) break;
-    }
+    this.measureStraights(line);
     // Distance to the next single-file gate (hurdle slits, narrow bridges, squeezes)
     const na = line.narrowAhead;
     let toGate = NARROW_AHEAD_CAP;

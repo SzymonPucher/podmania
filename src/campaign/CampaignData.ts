@@ -1,8 +1,10 @@
 import type { PodModificationId } from '../types';
+import type { RaceFormat } from '../race/RaceFormat';
 import type { RivalId } from '../race/RivalRoster';
 
 /**
- * The Canyon Crown: a ten-race story campaign against AI rivals on campaign-only tracks.
+ * The Canyon Crown: a ten-race story campaign against AI rivals on campaign-only tracks, with
+ * optional side events (duels, knockouts, no-wreck runs) along the way.
  * See docs/proposals/ai-campaign-design.md for the design notes behind it.
  */
 
@@ -16,7 +18,11 @@ export interface StoryLine {
 export type CampaignObjective =
   | { kind: 'podium' }
   | { kind: 'win' }
-  | { kind: 'beat'; rival: RivalId };
+  | { kind: 'beat'; rival: RivalId }
+  /** Knockout: still racing on the final lap. */
+  | { kind: 'survive' }
+  /** No-wreck run: on the podium without a wreck. */
+  | { kind: 'clean' };
 
 export interface CampaignRivalEntry {
   id: RivalId;
@@ -25,11 +31,15 @@ export interface CampaignRivalEntry {
 
 export interface CampaignEvent {
   id: string;
-  /** 1-based order in the campaign. */
-  number: number;
+  /** 1-based order of the story races; null for optional side events. */
+  number: number | null;
+  /** Side events open once this story race is completed, and never hold up the next one. */
+  after?: string;
   act: number;
   mapId: string;
   title: string;
+  /** How the race is decided (a plain race when not given). */
+  format?: RaceFormat;
   laps: number;
   objective: CampaignObjective;
   /** The rival the event is about (boss of the act, or the one the story follows). */
@@ -88,6 +98,7 @@ export const CAMPAIGN_ACTS: CampaignAct[] = [
   },
 ];
 
+/** Story races and side events, in story order. */
 export const CAMPAIGN_EVENTS: CampaignEvent[] = [
   {
     id: 'cc01',
@@ -154,6 +165,38 @@ export const CAMPAIGN_EVENTS: CampaignEvent[] = [
     ],
   },
   {
+    id: 'cx01',
+    number: null,
+    after: 'cc02',
+    act: 1,
+    mapId: 'campaign_01_saltglass_flats',
+    title: 'Home in One Piece',
+    format: 'nowreck',
+    laps: 2,
+    objective: { kind: 'clean' },
+    featured: 'brakka',
+    rivals: [
+      { id: 'brakka', mod: 'none' },
+      { id: 'ossa', mod: 'none' },
+      { id: 'juno', mod: 'nitro' },
+      { id: 'tamsin', mod: 'cooled' },
+    ],
+    tip: 'Cut both engines in the air and fire them just before you touch down. And stay out of other exhausts: closer than 15 m they heat your engines and rob your power, nitro twice as much.',
+    briefing: [
+      { speaker: 'brakka', text: 'Rookie. You are quick, but you land like a dropped toolbox. Come out to Saltglass with me.' },
+      { speaker: 'brakka', text: 'Two laps. Wreck once and you walk home. That goes for all of us, me included.' },
+      { speaker: 'juno', text: 'Ooh, can I come? I never wreck! Almost never. Okay, sometimes.' },
+      { speaker: 'mags', text: 'Top three, with the pod still in one piece. Nobody ever taught me that. I had to pay for it.' },
+    ],
+    outroWin: [
+      { speaker: 'brakka', text: 'Not a scratch that matters. Now you fly like somebody who wants to grow old.' },
+      { speaker: 'juno', text: 'Brakka smiled! I saw it! I am telling everyone!' },
+    ],
+    outroLose: [
+      { speaker: 'brakka', text: 'Fast is easy. Fast and home for supper, that is the job. Again, when you are ready.' },
+    ],
+  },
+  {
     id: 'cc03',
     number: 3,
     act: 1,
@@ -187,6 +230,35 @@ export const CAMPAIGN_EVENTS: CampaignEvent[] = [
     ],
   },
   {
+    id: 'cx02',
+    number: null,
+    after: 'cc03',
+    act: 1,
+    mapId: 'campaign_02_hoodoo_wash',
+    title: 'Unfinished Business',
+    format: 'duel',
+    laps: 2,
+    objective: { kind: 'beat', rival: 'vex' },
+    featured: 'vex',
+    rivals: [
+      { id: 'vex', mod: 'nitro' },
+    ],
+    tip: 'Vex burns nitro on every straight, and it wears his hull. Keep out of his exhaust, let him cook, and pass when he has to lift.',
+    briefing: [
+      { speaker: 'vex', text: 'My team has new owners. They told me not to talk to you. So let us not talk.' },
+      { speaker: 'vex', text: 'Hoodoo Wash. You and me, two laps, nobody else on the track.' },
+      { speaker: 'mags', text: 'He wants to win one before the new bosses arrive. Feel sorry for him after the line, not before.' },
+    ],
+    outroWin: [
+      { speaker: 'vex', text: 'All right. You are the real thing, Dustveil. Tell anyone I said so and I will deny it.' },
+      { speaker: 'mags', text: 'That is the nicest thing Vex Corran ever said to anybody.' },
+    ],
+    outroLose: [
+      { speaker: 'vex', text: 'There. That is how I wanted to leave the desert.' },
+      { speaker: 'mags', text: 'One on one there is nobody to hide behind. Watch where he lifts, and try him again.' },
+    ],
+  },
+  {
     id: 'cc04',
     number: 4,
     act: 2,
@@ -215,6 +287,39 @@ export const CAMPAIGN_EVENTS: CampaignEvent[] = [
     ],
     outroLose: [
       { speaker: 'ilsa', text: 'You spent your heat too early. Watch the gauge, not the pod in front.' },
+    ],
+  },
+  {
+    id: 'cx03',
+    number: null,
+    after: 'cc04',
+    act: 2,
+    mapId: 'campaign_03_prism_bowl',
+    title: 'Last Pod Standing',
+    format: 'knockout',
+    laps: 4,
+    objective: { kind: 'survive' },
+    featured: 'vex',
+    rivals: [
+      { id: 'vex', mod: 'nitro' },
+      { id: 'juno', mod: 'nitro' },
+      { id: 'kade', mod: 'nitro' },
+      { id: 'tamsin', mod: 'cooled' },
+    ],
+    tip: 'Only your place at the line counts. Nitro and coolant tanks are refilled there, so spend what you have left on the last stretch of every lap.',
+    briefing: [
+      { speaker: 'announcer', text: 'Tonight only, presented by Vantorre Works: the Prism Bowl Knockout! Last over the line each lap goes home!' },
+      { speaker: 'vex', text: 'New colours, new rules. My bosses love this one. Somebody gets thrown out every lap.' },
+      { speaker: 'kade', text: 'So do not be last. Easy! I am never last. Much.' },
+      { speaker: 'mags', text: 'It is a circus. But you never need to lead it, kid. You only need one pod behind you at the line.' },
+    ],
+    outroWin: [
+      { speaker: 'announcer', text: 'The independent is still standing! It has gone very quiet in the sponsor box.' },
+      { speaker: 'mags', text: 'They built a show to embarrass us, and we were the best thing in it.' },
+    ],
+    outroLose: [
+      { speaker: 'kade', text: 'It is not so bad out here! Good seats, too.' },
+      { speaker: 'mags', text: 'One slow lap and you are out, that is the whole game. Get off the back row early next time.' },
     ],
   },
   {
@@ -282,6 +387,34 @@ export const CAMPAIGN_EVENTS: CampaignEvent[] = [
     ],
   },
   {
+    id: 'cx04',
+    number: null,
+    after: 'cc06',
+    act: 2,
+    mapId: 'campaign_04_ashfall_foundry',
+    title: 'Controlled Experiment',
+    format: 'duel',
+    laps: 2,
+    objective: { kind: 'beat', rival: 'ilsa' },
+    featured: 'ilsa',
+    rivals: [
+      { id: 'ilsa', mod: 'cooled' },
+    ],
+    tip: 'Ilsa stays flat out on the vent floors. Without coolant of your own, arrive there with cold engines and win the race everywhere else.',
+    briefing: [
+      { speaker: 'ilsa', text: 'I have a new coolant loop and nobody quick enough to test it against. You will do.' },
+      { speaker: 'ilsa', text: 'Ashfall Foundry, two laps, empty track. I want clean data.' },
+      { speaker: 'mags', text: 'That is how Ilsa says thank you. Enjoy it, and try not to melt anything.' },
+    ],
+    outroWin: [
+      { speaker: 'ilsa', text: 'Fascinating. The data says the difference was the pilot. I have no drawing for that.' },
+      { speaker: 'mags', text: 'Frame that one, kid.' },
+    ],
+    outroLose: [
+      { speaker: 'ilsa', text: 'A useful result. For me. Shall we repeat the experiment?' },
+    ],
+  },
+  {
     id: 'cc07',
     number: 7,
     act: 3,
@@ -345,6 +478,38 @@ export const CAMPAIGN_EVENTS: CampaignEvent[] = [
     ],
   },
   {
+    id: 'cx05',
+    number: null,
+    after: 'cc08',
+    act: 3,
+    mapId: 'campaign_07_whiteout_ridge',
+    title: 'Thin Ice',
+    format: 'knockout',
+    laps: 4,
+    objective: { kind: 'win' },
+    featured: 'dusk',
+    rivals: [
+      { id: 'dusk', mod: 'flying' },
+      { id: 'ilsa', mod: 'cooled' },
+      { id: 'juno', mod: 'nitro' },
+      { id: 'brakka', mod: 'none' },
+    ],
+    tip: 'Fins gain on the jumps and everybody loses on the black ice. Take the grippy side of the split corner, and save some hull for the final lap.',
+    briefing: [
+      { speaker: 'dusk', text: 'My show, my rules! Whiteout Ridge, live on the holo-feed. Last one over the line each lap gets a snowball and the exit.' },
+      { speaker: 'juno', text: 'There are snowballs? Nobody told me there were snowballs!' },
+      { speaker: 'brakka', text: 'I came for the soup.' },
+      { speaker: 'mags', text: 'Dusk flies for the cameras and forgets the corners. This time I want you to be the last one out there.' },
+    ],
+    outroWin: [
+      { speaker: 'dusk', text: 'Beaten on my own show! The ratings are enormous. You will come back, yes?' },
+      { speaker: 'juno', text: 'I still have a snowball. I am just saying.' },
+    ],
+    outroLose: [
+      { speaker: 'dusk', text: 'And that is show business! Same time tomorrow?' },
+    ],
+  },
+  {
     id: 'cc09',
     number: 9,
     act: 3,
@@ -375,6 +540,68 @@ export const CAMPAIGN_EVENTS: CampaignEvent[] = [
     ],
     outroLose: [
       { speaker: 'nyx', text: 'Not yet.' },
+    ],
+  },
+  {
+    id: 'cx06',
+    number: null,
+    after: 'cc09',
+    act: 3,
+    mapId: 'campaign_08_stormcrest_sky',
+    title: 'Wings On',
+    format: 'duel',
+    laps: 2,
+    objective: { kind: 'beat', rival: 'nyx' },
+    featured: 'nyx',
+    rivals: [
+      { id: 'nyx', mod: 'flying' },
+    ],
+    tip: 'Nyx glides over the terrace and the void gap without lifting, but her fins cost her top speed. Stay close through the jumps and pass her on the open decks.',
+    briefing: [
+      { speaker: 'nyx', text: 'You beat me with my wings off. Now see them on.' },
+      { speaker: 'nyx', text: 'Stormcrest. I drew the first Crownline after a week on these bridges.' },
+      { speaker: 'mags', text: 'She is not angry, kid. She is teaching. Whatever she shows you up there, keep it for Sable.' },
+    ],
+    outroWin: [
+      { speaker: 'nyx', text: 'That is the line. Fly it at Crownfall.' },
+      { speaker: 'mags', text: 'She sounded almost happy. Almost.' },
+    ],
+    outroLose: [
+      { speaker: 'nyx', text: 'Again. You are close.' },
+    ],
+  },
+  {
+    id: 'cx07',
+    number: null,
+    after: 'cc09',
+    act: 4,
+    mapId: 'campaign_05_deadwind_mesa',
+    title: "The Stewards' Run",
+    format: 'nowreck',
+    laps: 2,
+    objective: { kind: 'clean' },
+    featured: 'rook',
+    rivals: [
+      { id: 'rook', mod: 'none' },
+      { id: 'oro', mod: 'cooled' },
+      { id: 'brakka', mod: 'none' },
+      { id: 'ilsa', mod: 'cooled' },
+    ],
+    tip: 'The gusts on the ridge decide this one. Point the nose into the wind, stay off the edge, and give everybody else room to make the mistakes.',
+    briefing: [
+      { speaker: 'announcer', text: 'Before the final, the race stewards invite the independent teams to a voluntary safety run.' },
+      { speaker: 'mags', text: 'Voluntary, they say. With a Vantorre badge on every jacket. They want us to break something on the live feed.' },
+      { speaker: 'rook', text: 'My orders are to fly next to you and be careful. I am always careful.' },
+      { speaker: 'oro', text: 'I will come along too. Somebody honest should be watching.' },
+      { speaker: 'mags', text: 'Two windy laps, top three, no wreck. Give them nothing to write down.' },
+    ],
+    outroWin: [
+      { speaker: 'announcer', text: 'The stewards have no findings to report. They seem disappointed.' },
+      { speaker: 'oro', text: 'As clean as any run I ever flew. Do not let it go to your head.' },
+      { speaker: 'rook', text: 'I put it in my report. Nobody will read it.' },
+    ],
+    outroLose: [
+      { speaker: 'mags', text: 'So they have their headline. Go again and ruin it for them, or write a better one at Crownfall.' },
     ],
   },
   {
@@ -416,7 +643,43 @@ export const CAMPAIGN_EVENTS: CampaignEvent[] = [
       { speaker: 'mags', text: 'We are not done. Fuel her up and line up again.' },
     ],
   },
+  {
+    id: 'cx08',
+    number: null,
+    after: 'cc10',
+    act: 4,
+    mapId: 'campaign_10_crownfall_meridian',
+    title: 'No Excuses',
+    format: 'duel',
+    laps: 3,
+    objective: { kind: 'beat', rival: 'sable' },
+    featured: 'sable',
+    rivals: [
+      { id: 'sable', mod: 'cooled' },
+    ],
+    tip: 'On her own, Sable runs coolant in the Crownline, so heat never makes her lift. Keep your own engines cool, stay clear of her exhaust and press her all the way to the last lap.',
+    briefing: [
+      { speaker: 'sable', text: 'The Crown left my house in a crate this morning. I would like a word about that.' },
+      { speaker: 'sable', text: 'No wingman. No bought teams. My Crownline, your pod, three laps.' },
+      { speaker: 'nyx', text: 'She has coolant this time. She will not lift. Neither should you.' },
+      { speaker: 'mags', text: 'She never asked anybody for a fair race before. I think you broke something in her. Or fixed it.' },
+    ],
+    outroWin: [
+      { speaker: 'sable', text: 'Twice. Then it was not luck.' },
+      { speaker: 'sable', text: 'Keep the Crown polished. I intend to win it back honestly, and it will be very annoying for you.' },
+      { speaker: 'mags', text: 'Come on, champion. Dinner is on me.' },
+    ],
+    outroLose: [
+      { speaker: 'sable', text: 'Better. I had forgotten how this feels when nobody is paid to let you through.' },
+    ],
+  },
 ];
+
+/** The ten races that make up the campaign. */
+export const STORY_RACES: CampaignEvent[] = CAMPAIGN_EVENTS.filter((e) => e.number !== null);
+
+/** Optional events between them. */
+export const SIDE_EVENTS: CampaignEvent[] = CAMPAIGN_EVENTS.filter((e) => e.number === null);
 
 export function getCampaignEvent(id: string): CampaignEvent | null {
   return CAMPAIGN_EVENTS.find((e) => e.id === id) ?? null;
@@ -430,5 +693,9 @@ export function objectiveText(o: CampaignObjective, rivalName: (id: RivalId) => 
       return 'Win the race';
     case 'beat':
       return `Finish ahead of ${rivalName(o.rival)}`;
+    case 'survive':
+      return 'Make it to the final lap';
+    case 'clean':
+      return 'Finish in the top 3 without a single wreck';
   }
 }

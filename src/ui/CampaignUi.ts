@@ -4,15 +4,17 @@ import {
   CAMPAIGN_EVENTS,
   CAMPAIGN_INTRO,
   CAMPAIGN_TITLE,
+  SIDE_EVENTS,
   SPEAKER_COLORS,
   SPEAKER_NAMES,
+  STORY_RACES,
   getCampaignEvent,
   objectiveText,
   type CampaignEvent,
   type CampaignSpeaker,
   type StoryLine,
 } from '../campaign/CampaignData';
-import { CampaignProgress, isAiDifficulty } from '../campaign/CampaignProgress';
+import { CampaignProgress, KNOCKOUT_MIN_RIVALS } from '../campaign/CampaignProgress';
 import { getCampaignMap } from '../maps/campaign/campaignMaps';
 import { BIOME_TILE_META } from './BiomeTileArt';
 import { POD_MODIFICATIONS, getModificationById } from '../pod/PodConfig';
@@ -28,11 +30,13 @@ import {
   type RivalId,
 } from '../race/RivalRoster';
 import type { AiRaceEntry, AiRaceEvent, AiRaceStanding } from '../race/AiRaceManager';
+import { RACE_FORMATS, RACE_FORMAT_ORDER, isRaceFormat, knockoutLaps, type RaceFormat } from '../race/RaceFormat';
 import type { PodModificationId } from '../types';
 
 /** Everything main.ts needs to start an AI race. */
 export interface AiRaceRequest {
   mapId: string;
+  format: RaceFormat;
   laps: number;
   difficulty: AiDifficulty;
   rivals: AiRaceEntry[];
@@ -51,9 +55,9 @@ export interface CampaignRaceOutcome {
 }
 
 interface RecordedOutcome extends CampaignRaceOutcome {
-  /** Campaign events only: whether the objective was met and the next race unlocked. */
+  /** Campaign events only: whether the objective was met, and the events that opened. */
   objectiveMet: boolean;
-  unlockedNext: boolean;
+  opened: CampaignEvent[];
 }
 
 export interface CampaignUiActions {
@@ -64,6 +68,8 @@ export interface CampaignUiActions {
   onLeaveResults?: () => void;
   onSelectModification: (id: PodModificationId) => void;
   getSelectedModification: () => PodModificationId;
+  /** Rival difficulty picked in Options on the main menu. */
+  getDifficulty: () => AiDifficulty;
 }
 
 type Screen = 'hub' | 'briefing' | 'free' | 'results';
@@ -75,7 +81,6 @@ const MOD_LABEL: Record<PodModificationId, string> = {
   flying: 'Flying',
 };
 
-const DIFFICULTY_ORDER: AiDifficulty[] = ['rookie', 'pro', 'legend'];
 const RADIO_MS = 4200;
 const MAX_RADIO = 3;
 
@@ -91,6 +96,11 @@ function actRoman(act: number): string {
 
 function lapsLabel(laps: number): string {
   return `${laps} ${laps === 1 ? 'lap' : 'laps'}`;
+}
+
+/** "Race 3" for story races, "side event" for the optional ones. */
+function eventLabel(ev: CampaignEvent): string {
+  return ev.number !== null ? `Race ${ev.number}` : 'Side event';
 }
 
 function formatTime(ms: number): string {
@@ -290,12 +300,15 @@ export class CampaignUi {
   public showResults(outcome: CampaignRaceOutcome): void {
     const ev = outcome.request.eventId ? getCampaignEvent(outcome.request.eventId) : null;
     let objectiveMet = false;
-    let unlockedNext = false;
+    let opened: CampaignEvent[] = [];
     if (ev) {
       objectiveMet = this.objectiveMet(ev, outcome);
-      unlockedNext = this.progress.recordResult(ev, outcome.playerPlace, objectiveMet);
+      // A no-wreck run that ended in a wreck has no place worth remembering
+      const me = outcome.standings.find((s) => s.isPlayer);
+      const place = ev.format === 'nowreck' && me?.outLap != null ? null : outcome.playerPlace;
+      opened = this.progress.recordResult(ev, place, objectiveMet);
     }
-    this.lastOutcome = { ...outcome, objectiveMet, unlockedNext };
+    this.lastOutcome = { ...outcome, objectiveMet, opened };
     this.screen = 'results';
     this.render();
     this.show();
@@ -318,15 +331,13 @@ export class CampaignUi {
     }
   }
 
-  private difficultyTabs(active: AiDifficulty, action: string): string {
-    return `<div class="cc-diff-tabs" role="radiogroup" aria-label="Rival difficulty">${DIFFICULTY_ORDER.map((d) => {
-      const def = AI_DIFFICULTIES[d];
-      return `<button type="button" class="cc-diff-tab${d === active ? ' is-active' : ''}" data-action="${action}" data-value="${d}" role="radio" aria-checked="${d === active}" title="${esc(def.blurb)}">${esc(def.label)}</button>`;
-    }).join('')}</div><div class="cc-diff-blurb">${esc(AI_DIFFICULTIES[active].blurb)}</div>`;
+  /** The level rivals race at, and where to change it. */
+  private difficultyNote(): string {
+    const def = AI_DIFFICULTIES[this.actions.getDifficulty()];
+    return `<div class="cc-diff-note">Rival difficulty: <strong>${esc(def.label)}</strong>. Change it in Options on the main menu.</div>`;
   }
 
   private renderHub(): string {
-    const done = this.progress.completedCount();
     const acts = CAMPAIGN_ACTS.map((act) => {
       const events = CAMPAIGN_EVENTS.filter((e) => e.act === act.number)
         .map((ev) => {
@@ -334,16 +345,19 @@ export class CampaignUi {
           const unlocked = this.progress.isUnlocked(ev);
           const res = this.progress.result(ev);
           const featured = RIVALS[ev.featured];
+          const side = ev.number === null;
+          const fmt = RACE_FORMATS[ev.format ?? 'race'];
+          const after = ev.after ? getCampaignEvent(ev.after) : null;
           const status = res.completed
             ? `<span class="cc-status cc-status-done">${trophyFor(res.bestPlace)} ${res.bestPlace ? ordinal(res.bestPlace) : 'Done'}</span>`
             : unlocked
               ? '<span class="cc-status cc-status-open">Ready</span>'
-              : '<span class="cc-status cc-status-locked">🔒 Locked</span>';
+              : `<span class="cc-status cc-status-locked">🔒 ${after ? `After race ${after.number}` : 'Locked'}</span>`;
           return `
-            <button type="button" class="cc-event${unlocked ? '' : ' is-locked'}${res.completed ? ' is-done' : ''}" data-action="briefing" data-value="${ev.id}" ${unlocked ? '' : 'disabled'}>
-              <span class="cc-event-num">${ev.number}</span>
+            <button type="button" class="cc-event${side ? ' is-side' : ''}${unlocked ? '' : ' is-locked'}${res.completed ? ' is-done' : ''}" data-action="briefing" data-value="${ev.id}" ${unlocked ? '' : 'disabled'}>
+              <span class="cc-event-num" aria-hidden="${side}">${side ? fmt.icon : ev.number}</span>
               <span class="cc-event-main">
-                <span class="cc-event-title">${esc(ev.title)}</span>
+                <span class="cc-event-title">${esc(ev.title)}${side ? ` <span class="cc-type">Side event: ${esc(fmt.label)}</span>` : ''}</span>
                 <span class="cc-event-track">${esc(map?.name ?? ev.mapId)} · ${lapsLabel(ev.laps)} · ${esc(BIOME_TILE_META[map?.biome ?? 'desert'].label)}</span>
                 <span class="cc-event-obj">${esc(objectiveText(ev.objective, (id) => RIVALS[id].name))}</span>
               </span>
@@ -366,15 +380,12 @@ export class CampaignUi {
         <button type="button" class="btn btn-secondary cc-back" data-action="close">← Back</button>
         <div class="cc-title-wrap">
           <h2 class="cc-title" id="cc-title">${esc(CAMPAIGN_TITLE)}</h2>
-          <div class="cc-subtitle">AI race campaign · ${done} / ${CAMPAIGN_EVENTS.length} events completed</div>
+          <div class="cc-subtitle">AI race campaign · ${this.progress.completedStoryRaces()} / ${STORY_RACES.length} races · ${this.progress.completedSideEvents()} / ${SIDE_EVENTS.length} side events</div>
         </div>
         <button type="button" class="btn btn-secondary cc-free-btn" data-action="free">Free Race</button>
       </div>
       <p class="cc-intro">${esc(CAMPAIGN_INTRO)}</p>
-      <div class="cc-block">
-        <div class="cc-block-title">Rival difficulty</div>
-        ${this.difficultyTabs(this.progress.difficulty, 'difficulty')}
-      </div>
+      ${this.difficultyNote()}
       ${acts}`;
   }
 
@@ -426,11 +437,22 @@ export class CampaignUi {
     const map = getCampaignMap(ev.mapId);
     const res = this.progress.result(ev);
     const best = res.bestPlace ? `<span class="cc-best">Best: ${trophyFor(res.bestPlace)} ${ordinal(res.bestPlace)}</span>` : '';
+    const fmt = RACE_FORMATS[ev.format ?? 'race'];
+    const side = ev.number === null;
+    const eyebrow = side
+      ? `Side event · ${esc(fmt.label)}`
+      : `Race ${ev.number} of ${STORY_RACES.length}`;
+    // Side events are optional: the next story race is one tap away
+    const onward = side ? this.nextStoryRace(ev) : null;
+    const skip =
+      onward && this.progress.isUnlocked(onward) && !this.progress.result(onward).completed
+        ? `<button type="button" class="btn btn-secondary" data-action="briefing" data-value="${onward.id}">Skip to race ${onward.number}</button>`
+        : '';
     return `
       <div class="cc-header">
         <button type="button" class="btn btn-secondary cc-back" data-action="hub">← Campaign</button>
         <div class="cc-title-wrap">
-          <div class="cc-eyebrow">Act ${actRoman(ev.act)} · Race ${ev.number} of ${CAMPAIGN_EVENTS.length}</div>
+          <div class="cc-eyebrow">Act ${actRoman(ev.act)} · ${eyebrow}</div>
           <h2 class="cc-title" id="cc-title">${esc(ev.title)}</h2>
           <div class="cc-subtitle">${esc(map?.name ?? ev.mapId)} · ${esc(map?.subtitle ?? '')}</div>
         </div>
@@ -440,12 +462,13 @@ export class CampaignUi {
       <div class="cc-objective">
         <span class="cc-objective-label">Objective</span>
         <span class="cc-objective-text">${esc(objectiveText(ev.objective, (id) => RIVALS[id].name))}</span>
-        <span class="cc-objective-meta">${lapsLabel(ev.laps)} · ${esc(AI_DIFFICULTIES[this.progress.difficulty].label)} rivals ${best}</span>
+        <span class="cc-objective-meta">${lapsLabel(ev.laps)} · ${esc(AI_DIFFICULTIES[this.actions.getDifficulty()].label)} ${ev.rivals.length === 1 ? 'rival' : 'rivals'} ${best}</span>
+        ${side ? `<span class="cc-objective-meta">${fmt.icon} ${esc(fmt.label)}: ${esc(fmt.blurb)}</span>` : ''}
       </div>
       <div class="cc-track-desc">${esc(map?.description ?? '')}</div>
       <div class="cc-tip"><strong>Mags' tip:</strong> ${esc(ev.tip)}</div>
       <div class="cc-block">
-        <div class="cc-block-title">On the grid</div>
+        <div class="cc-block-title">${ev.rivals.length === 1 ? 'Your opponent' : 'On the grid'}</div>
         <div class="cc-rival-grid">${this.rivalCards(ev.rivals)}</div>
       </div>
       <div class="cc-block">
@@ -453,8 +476,24 @@ export class CampaignUi {
         ${this.podPicker()}
       </div>
       <div class="cc-actions">
+        ${skip}
         <button type="button" class="btn btn-primary cc-race-btn" data-action="race-event" data-value="${ev.id}">Race</button>
       </div>`;
+  }
+
+  /** The story race that follows an event. */
+  private nextStoryRace(ev: CampaignEvent): CampaignEvent | null {
+    return CAMPAIGN_EVENTS.slice(CAMPAIGN_EVENTS.indexOf(ev) + 1).find((e) => e.number !== null) ?? null;
+  }
+
+  /** The next thing to do in story order: an open side event still to complete, or the next race. */
+  private nextEvent(ev: CampaignEvent): CampaignEvent | null {
+    for (const e of CAMPAIGN_EVENTS.slice(CAMPAIGN_EVENTS.indexOf(ev) + 1)) {
+      const open = this.progress.isUnlocked(e);
+      if (e.number !== null) return open ? e : null;
+      if (open && !this.progress.result(e).completed) return e;
+    }
+    return null;
   }
 
   private renderFreeRace(): string {
@@ -481,7 +520,45 @@ export class CampaignUi {
         <button type="button" class="cc-step" data-action="${action}" data-value="1" ${value >= max ? 'disabled' : ''} aria-label="More ${noun}">+</button>
       </div>`;
     };
-    const locked = CAMPAIGN_EVENTS.length - ids.length;
+    const locked = STORY_RACES.length - ids.length;
+    const fmt = RACE_FORMATS[fr.format];
+    const types = RACE_FORMAT_ORDER.map((id) => {
+      const f = RACE_FORMATS[id];
+      const on = id === fr.format;
+      return `<button type="button" class="cc-diff-tab${on ? ' is-active' : ''}" data-action="free-format" data-value="${id}" role="radio" aria-checked="${on}">${f.icon} ${esc(f.label)}</button>`;
+    }).join('');
+    const rivalsStepper = (min: number): string =>
+      stepper('Rivals', 'free-opponents', Math.max(min, fr.opponents), min, 7);
+    const lapsStepper = stepper('Laps', 'free-laps', fr.laps, 1, 5);
+    let field: string;
+    if (fr.format === 'duel') {
+      const foes = this.metRivals();
+      const picked = this.duelRival(foes).id;
+      field = `
+      <div class="cc-block">
+        <div class="cc-block-title">Opponent</div>
+        <div class="cc-pod-grid" role="radiogroup" aria-label="Opponent">${foes
+          .map((r) => {
+            const def = RIVALS[r.id];
+            const on = r.id === picked;
+            return `<button type="button" class="cc-pod${on ? ' is-active' : ''}" data-action="free-rival" data-value="${r.id}" style="--pod:${rivalUiColor(def)}" role="radio" aria-checked="${on}">${esc(def.name)}</button>`;
+          })
+          .join('')}</div>
+      </div>
+      <div class="cc-block cc-steppers">${lapsStepper}</div>`;
+    } else if (fr.format === 'knockout') {
+      field = `
+      <div class="cc-block cc-steppers">
+        ${rivalsStepper(KNOCKOUT_MIN_RIVALS)}
+        <span class="cc-hint cc-ko-laps">${this.knockoutLapsText(Math.max(KNOCKOUT_MIN_RIVALS, fr.opponents))}</span>
+      </div>`;
+    } else {
+      field = `
+      <div class="cc-block cc-steppers">
+        ${lapsStepper}
+        ${rivalsStepper(1)}
+      </div>`;
+    }
     return `
       <div class="cc-header">
         <button type="button" class="btn btn-secondary cc-back" data-action="hub">← Campaign</button>
@@ -496,14 +573,13 @@ export class CampaignUi {
         <div class="cc-track-grid">${tracks}</div>
         ${locked > 0 ? `<div class="cc-hint">${locked} more track${locked === 1 ? '' : 's'} unlock as you progress through the campaign.</div>` : ''}
       </div>
-      <div class="cc-block cc-steppers">
-        ${stepper('Laps', 'free-laps', fr.laps, 1, 5)}
-        ${stepper('Rivals', 'free-opponents', fr.opponents, 1, 7)}
-      </div>
       <div class="cc-block">
-        <div class="cc-block-title">Rival difficulty</div>
-        ${this.difficultyTabs(fr.difficulty, 'free-difficulty')}
+        <div class="cc-block-title">Race type</div>
+        <div class="cc-diff-tabs cc-type-tabs" role="radiogroup" aria-label="Race type">${types}</div>
+        <div class="cc-diff-blurb">${esc(fmt.blurb)}</div>
       </div>
+      ${field}
+      ${this.difficultyNote()}
       <div class="cc-block">
         <div class="cc-block-title">Your pod</div>
         ${this.podPicker()}
@@ -520,20 +596,22 @@ export class CampaignUi {
     let actions = '';
     if (ev) {
       const met = o.objectiveMet;
-      const unlockedNext = o.unlockedNext;
-      const next = CAMPAIGN_EVENTS.find((e) => e.number === ev.number + 1) ?? null;
+      const opened = o.opened.map((e) => `${eventLabel(e)}, ${e.title}`).join(' · ');
+      const champion = met && ev.number === STORY_RACES.length;
+      // A side event never holds up the story, won or lost
+      const next = met || ev.number === null ? this.nextEvent(ev) : null;
       objectiveHtml = `
         <div class="cc-objective ${met ? 'is-met' : 'is-failed'}">
           <span class="cc-objective-label">${met ? 'Objective complete' : 'Objective failed'}</span>
           <span class="cc-objective-text">${esc(objectiveText(ev.objective, (id) => RIVALS[id].name))}</span>
-          ${unlockedNext && next ? `<span class="cc-objective-meta">Unlocked: Race ${next.number}, ${esc(next.title)}</span>` : ''}
-          ${met && !next ? '<span class="cc-objective-meta">You are the Canyon Crown champion!</span>' : ''}
+          ${champion ? '<span class="cc-objective-meta">You are the Canyon Crown champion!</span>' : ''}
+          ${opened ? `<span class="cc-objective-meta">Unlocked: ${esc(opened)}</span>` : ''}
         </div>`;
       story = this.dialogue(met ? ev.outroWin : ev.outroLose);
       actions = `
         <button type="button" class="btn btn-secondary" data-action="hub">Campaign</button>
         <button type="button" class="btn btn-secondary" data-action="retry">Retry</button>
-        ${met && next && this.progress.isUnlocked(next) ? `<button type="button" class="btn btn-primary" data-action="briefing" data-value="${next.id}">Next race →</button>` : ''}`;
+        ${next ? `<button type="button" class="btn btn-primary" data-action="briefing" data-value="${next.id}">${next.number !== null ? 'Next race' : 'Side event'} →</button>` : ''}`;
     } else {
       actions = `
         <button type="button" class="btn btn-secondary" data-action="free">Free Race</button>
@@ -545,12 +623,14 @@ export class CampaignUi {
         const time =
           s.finishedMs !== null
             ? formatTime(s.finishedMs)
-            : s.estimatedMs !== null
-              ? `~${formatTime(s.estimatedMs)}`
-              : 'DNF';
+            : s.outLap !== null
+              ? `Out, lap ${s.outLap}`
+              : s.estimatedMs !== null
+                ? `~${formatTime(s.estimatedMs)}`
+                : 'DNF';
         const best = s.bestLapMs !== null ? formatTime(s.bestLapMs) : '—';
         const mod = MOD_LABEL[s.mod];
-        return `<tr class="${s.isPlayer ? 'is-player' : ''}">
+        return `<tr class="${s.isPlayer ? 'is-player' : ''}${s.outLap !== null ? ' is-out' : ''}">
             <td class="cc-res-pos">${place <= 3 ? trophyFor(place) : place}</td>
             <td><span class="cc-dot" style="background:${esc(s.color)}"></span>${esc(s.name)}</td>
             <td class="cc-res-mod cc-mod-${s.mod}">${mod}</td>
@@ -559,16 +639,16 @@ export class CampaignUi {
           </tr>`;
       })
       .join('');
-    const title =
-      o.playerPlace === 1 ? 'Victory!' : `${ordinal(o.playerPlace)} of ${o.totalRacers}`;
+    const title = this.resultTitle(o);
+    const fmt = RACE_FORMATS[o.request.format];
     const map = getCampaignMap(o.request.mapId);
     return `
       <div class="cc-header cc-header-centered">
         <span class="cc-header-spacer"></span>
         <div class="cc-title-wrap">
-          <div class="cc-eyebrow">${ev ? `Race ${ev.number} · ${esc(ev.title)}` : 'Free Race'}</div>
-          <h2 class="cc-title" id="cc-title">${title}</h2>
-          <div class="cc-subtitle">${esc(map?.name ?? '')} · ${lapsLabel(o.request.laps)} · ${esc(AI_DIFFICULTIES[o.request.difficulty].label)} rivals</div>
+          <div class="cc-eyebrow">${ev ? `${eventLabel(ev)} · ${esc(ev.title)}` : 'Free Race'}${o.request.format !== 'race' ? ` · ${esc(fmt.label)}` : ''}</div>
+          <h2 class="cc-title" id="cc-title">${esc(title)}</h2>
+          <div class="cc-subtitle">${esc(map?.name ?? '')} · ${lapsLabel(o.request.laps)} · ${esc(AI_DIFFICULTIES[o.request.difficulty].label)} ${o.request.rivals.length === 1 ? 'rival' : 'rivals'}</div>
         </div>
         <span class="cc-header-spacer"></span>
       </div>
@@ -584,10 +664,26 @@ export class CampaignUi {
       <div class="cc-actions">${actions}</div>`;
   }
 
+  private resultTitle(o: CampaignRaceOutcome): string {
+    const me = o.standings.find((s) => s.isPlayer);
+    const place = `${ordinal(o.playerPlace)} of ${o.totalRacers}`;
+    if (me && me.outLap !== null) return o.request.format === 'nowreck' ? 'Wrecked out' : `Knocked out, ${place}`;
+    if (o.playerPlace === 1) return o.request.format === 'knockout' ? 'Last pod standing!' : 'Victory!';
+    if (o.request.format === 'duel') return `${o.standings[0]?.name ?? 'Your rival'} wins`;
+    return place;
+  }
+
   private objectiveMet(ev: CampaignEvent, o: CampaignRaceOutcome): boolean {
+    const me = o.standings.find((s) => s.isPlayer);
+    // Knocked out, or wrecked in a no-wreck run
+    if (!me || me.outLap !== null) return false;
     switch (ev.objective.kind) {
       case 'podium':
         return o.playerPlace >= 1 && o.playerPlace <= 3;
+      case 'survive':
+        return true;
+      case 'clean':
+        return me.wrecks === 0 && o.playerPlace >= 1 && o.playerPlace <= 3;
       case 'win':
         return o.playerPlace === 1;
       case 'beat': {
@@ -602,16 +698,6 @@ export class CampaignUi {
   // ------------------------------------------------------------------------------------------
   // In-place control updates (keeps keyboard & gamepad focus intact without wiping innerHTML)
   // ------------------------------------------------------------------------------------------
-
-  private syncDifficultyTabsInPlace(action: string, active: AiDifficulty): void {
-    this.card.querySelectorAll<HTMLElement>(`[data-action="${action}"]`).forEach((btn) => {
-      const isAct = btn.dataset.value === active;
-      btn.classList.toggle('is-active', isAct);
-      btn.setAttribute('aria-checked', String(isAct));
-    });
-    const blurb = this.card.querySelector<HTMLElement>('.cc-diff-blurb');
-    if (blurb) blurb.textContent = AI_DIFFICULTIES[active].blurb;
-  }
 
   private syncPodPickerInPlace(selected: PodModificationId): void {
     this.card.querySelectorAll<HTMLElement>('[data-action="pod"]').forEach((btn) => {
@@ -631,6 +717,14 @@ export class CampaignUi {
     if (raceBtn) raceBtn.dataset.value = mapId;
   }
 
+  private syncDuelRivalInPlace(id: RivalId): void {
+    this.card.querySelectorAll<HTMLElement>('[data-action="free-rival"]').forEach((btn) => {
+      const on = btn.dataset.value === id;
+      btn.classList.toggle('is-active', on);
+      btn.setAttribute('aria-checked', String(on));
+    });
+  }
+
   private syncStepperInPlace(action: string, value: number, clicked: HTMLElement): void {
     const wrap = this.card.querySelector<HTMLElement>(`[data-stepper="${action}"]`);
     if (!wrap) return;
@@ -642,6 +736,8 @@ export class CampaignUi {
     const inc = wrap.querySelector<HTMLButtonElement>('[data-value="1"]');
     if (dec) dec.disabled = value <= min;
     if (inc) inc.disabled = value >= max;
+    const koLaps = this.card.querySelector<HTMLElement>('.cc-ko-laps');
+    if (koLaps && action === 'free-opponents') koLaps.textContent = this.knockoutLapsText(value);
     // If the button just clicked reached its limit and became disabled, move focus to its sibling.
     if (clicked === dec && dec?.disabled && inc && !inc.disabled) inc.focus();
     else if (clicked === inc && inc?.disabled && dec && !dec.disabled) dec.focus();
@@ -671,21 +767,36 @@ export class CampaignUi {
       case 'briefing':
         this.openBriefing(value);
         return;
-      case 'difficulty':
-        if (!isAiDifficulty(value)) return;
-        this.progress.setDifficulty(value);
-        this.syncDifficultyTabsInPlace('difficulty', value);
-        return;
       case 'pod':
         if (!isModId(value)) return;
         this.actions.onSelectModification(value);
         this.syncPodPickerInPlace(value);
         return;
       case 'free-map':
+      case 'free-format':
+      case 'free-rival':
       case 'free-laps':
-      case 'free-opponents':
-      case 'free-difficulty': {
+      case 'free-opponents': {
         const fr = this.progress.freeRace;
+        if (action === 'free-format') {
+          if (!isRaceFormat(value) || value === fr.format) return;
+          fr.format = value;
+          this.progress.setFreeRace(fr);
+          // Other types have other settings: draw the screen again, keeping place and focus
+          const top = this.card.scrollTop;
+          this.render();
+          this.card.scrollTop = top;
+          this.card.querySelector<HTMLElement>(`[data-action="free-format"][data-value="${value}"]`)?.focus({ preventScroll: true });
+          return;
+        }
+        if (action === 'free-rival') {
+          const foe = this.metRivals().find((r) => r.id === value);
+          if (!foe) return;
+          fr.duelRival = foe.id;
+          this.progress.setFreeRace(fr);
+          this.syncDuelRivalInPlace(foe.id);
+          return;
+        }
         if (action === 'free-map') {
           if (!this.progress.freeRaceMapIds().includes(value)) return;
           fr.mapId = value;
@@ -700,16 +811,10 @@ export class CampaignUi {
           return;
         }
         if (action === 'free-opponents') {
-          fr.opponents = Math.max(1, Math.min(7, fr.opponents + Number(value)));
+          const min = fr.format === 'knockout' ? KNOCKOUT_MIN_RIVALS : 1;
+          fr.opponents = Math.max(min, Math.min(7, Math.max(min, fr.opponents) + Number(value)));
           this.progress.setFreeRace(fr);
           this.syncStepperInPlace('free-opponents', fr.opponents, el);
-          return;
-        }
-        if (action === 'free-difficulty') {
-          if (!isAiDifficulty(value)) return;
-          fr.difficulty = value;
-          this.progress.setFreeRace(fr);
-          this.syncDifficultyTabsInPlace('free-difficulty', value);
           return;
         }
         return;
@@ -719,8 +824,9 @@ export class CampaignUi {
         if (!ev || !this.progress.isUnlocked(ev)) return;
         this.start({
           mapId: ev.mapId,
+          format: ev.format ?? 'race',
           laps: ev.laps,
-          difficulty: this.progress.difficulty,
+          difficulty: this.actions.getDifficulty(),
           rivals: ev.rivals.map((r) => ({ id: r.id, mod: r.mod })),
           featured: ev.featured,
           grid: ev.grid,
@@ -747,28 +853,51 @@ export class CampaignUi {
     this.actions.onStartRace(req);
   }
 
+  /** Rivals met in unlocked story races, with the pod they brought. */
+  private metRivals(): AiRaceEntry[] {
+    const met = new Map<RivalId, AiRaceEntry>();
+    for (const ev of STORY_RACES) {
+      if (!this.progress.isUnlocked(ev)) continue;
+      for (const r of ev.rivals) if (!met.has(r.id)) met.set(r.id, { id: r.id, mod: r.mod });
+    }
+    return [...met.values()];
+  }
+
+  private duelRival(met: AiRaceEntry[]): AiRaceEntry {
+    return met.find((r) => r.id === this.progress.freeRace.duelRival) ?? met[0];
+  }
+
+  private knockoutLapsText(rivals: number): string {
+    return `${lapsLabel(knockoutLaps(rivals + 1))}: one pod goes out on each but the last`;
+  }
+
   /** Free Race grid: rivals met in unlocked events first, only filling from locked rivals if needed. */
   private freeRaceRequest(mapId: string): AiRaceRequest {
     const fr = this.progress.freeRace;
+    const met = this.metRivals();
+    if (fr.format === 'duel') {
+      const foe = this.duelRival(met);
+      return {
+        mapId,
+        format: 'duel',
+        laps: fr.laps,
+        difficulty: this.actions.getDifficulty(),
+        rivals: [foe],
+        featured: foe.id,
+        eventId: null,
+      };
+    }
+    const count = fr.format === 'knockout' ? Math.max(KNOCKOUT_MIN_RIVALS, fr.opponents) : fr.opponents;
     const shuffle = <T>(arr: T[]): void => {
       for (let i = arr.length - 1; i > 0; i--) {
         const j = Math.floor(Math.random() * (i + 1));
         [arr[i], arr[j]] = [arr[j], arr[i]];
       }
     };
-    const unlocked: AiRaceEntry[] = [];
-    const seenIds = new Set<RivalId>();
-    for (const ev of CAMPAIGN_EVENTS) {
-      if (!this.progress.isUnlocked(ev)) continue;
-      for (const r of ev.rivals) {
-        if (seenIds.has(r.id)) continue;
-        seenIds.add(r.id);
-        unlocked.push({ id: r.id, mod: r.mod });
-      }
-    }
-    shuffle(unlocked);
-    const pool = unlocked.slice();
-    if (pool.length < fr.opponents) {
+    const seenIds = new Set<RivalId>(met.map((r) => r.id));
+    const pool = met;
+    shuffle(pool);
+    if (pool.length < count) {
       const locked: AiRaceEntry[] = [];
       for (const id of RIVAL_IDS) {
         if (seenIds.has(id)) continue;
@@ -778,11 +907,12 @@ export class CampaignUi {
       shuffle(locked);
       pool.push(...locked);
     }
-    const rivals = pool.slice(0, fr.opponents);
+    const rivals = pool.slice(0, count);
     return {
       mapId,
-      laps: fr.laps,
-      difficulty: fr.difficulty,
+      format: fr.format,
+      laps: fr.format === 'knockout' ? knockoutLaps(rivals.length + 1) : fr.laps,
+      difficulty: this.actions.getDifficulty(),
       rivals,
       featured: rivals[0]?.id,
       eventId: null,
@@ -808,7 +938,8 @@ export class CampaignUi {
     }
   }
 
-  public updateTower(standings: AiRaceStanding[]): void {
+  /** `lastOneOut`: knockout lap under way, whoever is last over the line goes out. */
+  public updateTower(standings: AiRaceStanding[], format: RaceFormat = 'race', lastOneOut = false): void {
     if (standings.length === 0) {
       if (this.towerKey !== '') {
         this.towerKey = '';
@@ -817,6 +948,7 @@ export class CampaignUi {
       return;
     }
     const playerIdx = standings.findIndex((s) => s.isPlayer);
+    const activeCount = standings.filter((s) => s.outLap === null).length;
     // Show the leader, then a window around the player (shorter on short screens)
     const compact = window.innerHeight < 520;
     const reach = compact ? 1 : 2;
@@ -824,12 +956,15 @@ export class CampaignUi {
     const shown = new Set<number>([0]);
     for (let i = Math.max(0, playerIdx - reach); i <= Math.min(standings.length - 1, playerIdx + reach); i++) shown.add(i);
     for (let i = 0; shown.size < Math.min(maxRows, standings.length) && i < standings.length; i++) shown.add(i);
-    const idx = [...shown].sort((a, b) => a - b);
+    // Short screens have no room to spare for pods that are out
+    const idx = [...shown].filter((i) => !compact || i < activeCount || i === playerIdx).sort((a, b) => a - b);
     const leader = standings[0];
     const rows = idx.map((i, k) => {
       const s = standings[i];
       let gap = '';
-      if (i > 0) {
+      if (s.outLap !== null) {
+        gap = 'OUT';
+      } else if (i > 0) {
         if (s.finishedMs !== null && leader.finishedMs !== null) {
           gap = `+${(Math.max(0, s.finishedMs - leader.finishedMs) / 1000).toFixed(1)}s`;
         } else {
@@ -839,8 +974,18 @@ export class CampaignUi {
         gap = 'FIN';
       }
       const sep = k > 0 && i > idx[k - 1] + 1 ? '<div class="cc-tower-sep"></div>' : '';
-      return `${sep}<div class="cc-tower-row${s.isPlayer ? ' is-player' : ''}${s.finishedMs !== null ? ' is-fin' : ''}"><span class="cc-tower-pos">${i + 1}</span><span class="cc-tower-bar" style="background:${esc(s.color)}"></span><span class="cc-tower-tag">${esc(s.tag)}</span><span class="cc-tower-gap">${gap}</span></div>`;
+      const state =
+        (s.isPlayer ? ' is-player' : '') +
+        (s.finishedMs !== null ? ' is-fin' : '') +
+        (s.outLap !== null ? ' is-out' : '') +
+        (lastOneOut && i === activeCount - 1 ? ' is-danger' : '');
+      return `${sep}<div class="cc-tower-row${state}"><span class="cc-tower-pos">${i + 1}</span><span class="cc-tower-bar" style="background:${esc(s.color)}"></span><span class="cc-tower-tag">${esc(s.tag)}</span><span class="cc-tower-gap">${gap}</span></div>`;
     });
+    if (format === 'knockout') {
+      rows.unshift(`<div class="cc-tower-note${lastOneOut ? ' is-danger' : ''}">${lastOneOut ? 'Last one out' : 'Final lap'}</div>`);
+    } else if (format === 'nowreck') {
+      rows.unshift('<div class="cc-tower-note">No wrecks</div>');
+    }
     const key = rows.join('');
     if (key === this.towerKey) return;
     this.towerKey = key;

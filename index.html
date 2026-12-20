@@ -179,11 +179,11 @@
         color: var(--text-muted);
       }
 
-      .race-pos-pill {
+      .lap-pill.race-pos-pill {
         white-space: nowrap;
-        background: rgba(56, 189, 248, 0.2) !important;
-        border-color: rgba(56, 189, 248, 0.6) !important;
-        color: #7dd3fc !important;
+        background: rgba(56, 189, 248, 0.2);
+        border-color: rgba(56, 189, 248, 0.6);
+        color: #7dd3fc;
       }
 
       .lap-pill {
@@ -327,6 +327,13 @@
         animation: pulseWarn 0.2s infinite alternate;
       }
 
+      .badge-wash-warn {
+        background: rgba(249, 115, 22, 0.32);
+        border: 2px solid #fb923c;
+        color: #fff7ed;
+        animation: pulseWarn 0.25s infinite alternate;
+      }
+
       .badge-vector-boost {
         background: linear-gradient(135deg, rgba(52, 211, 153, 0.36), rgba(251, 191, 36, 0.36));
         border: 2px solid var(--accent-gold);
@@ -385,6 +392,15 @@
         border-color: rgba(56, 189, 248, 0.85);
         background: rgba(56, 189, 248, 0.14);
         box-shadow: 0 0 16px rgba(56, 189, 248, 0.25);
+      }
+
+      .engine-widget.in-wash {
+        border-color: rgba(251, 146, 60, 0.9);
+        box-shadow: 0 0 18px rgba(249, 115, 22, 0.45);
+      }
+
+      .engine-widget.in-wash .heat-label-val {
+        color: #fb923c;
       }
 
       .mod-tank-section {
@@ -858,6 +874,18 @@
         width: 100%;
         padding: 14px 20px;
         font-size: 15px;
+      }
+
+      .btn-menu-trials .btn-menu-main,
+      .btn-menu-trials .btn-menu-sub {
+        display: block;
+      }
+
+      .btn-menu-trials .btn-menu-sub {
+        margin-top: 2px;
+        font-size: 0.78em;
+        font-weight: 600;
+        opacity: 0.82;
       }
 
       .btn-home-fullscreen {
@@ -6239,7 +6267,7 @@
             <h1 class="brand-title">PodMania</h1>
             <p class="brand-sub">Twin-turbine podracer time trials across pure dirt canyons, caves &amp; chasm jumps.</p>
             <div class="menu-home-actions">
-              <button type="button" class="btn btn-primary btn-menu-home" id="btn-menu-start">Start Game</button>
+              <button type="button" class="btn btn-primary btn-menu-home btn-menu-trials" id="btn-menu-start"><span class="btn-menu-main">Start Time Trials</span> <span class="btn-menu-sub">Against other players</span></button>
               <button type="button" class="btn btn-secondary btn-menu-home btn-menu-campaign" id="btn-menu-campaign">🏆 Canyon Crown Campaign</button>
               <button type="button" class="btn btn-secondary btn-menu-home btn-home-fullscreen" id="btn-home-fullscreen" aria-pressed="false">⛶ Enable Fullscreen</button>
               <button type="button" class="btn btn-secondary btn-menu-home" id="btn-menu-leaderboards">Leaderboards</button>
@@ -6299,6 +6327,12 @@
                   <input class="audio-range" id="slider-menu-music" type="range" min="0" max="100" step="1" value="50" />
                 </label>
               </div>
+            </div>
+            <div class="audio-settings-panel" id="options-difficulty-panel">
+              <span class="menu-section-title" id="options-difficulty-title">Rival Difficulty</span>
+              <div class="cc-diff-tabs" id="options-difficulty-tabs" role="radiogroup" aria-labelledby="options-difficulty-title"></div>
+              <div class="cc-diff-blurb" id="options-difficulty-blurb" role="status"></div>
+              <div class="cc-diff-scope">Applies to the Canyon Crown Campaign and Free Race.</div>
             </div>
             <div class="audio-settings-panel keybinds-panel">
               <div class="keybinds-header-row">

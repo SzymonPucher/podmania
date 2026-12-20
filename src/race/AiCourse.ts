@@ -1,6 +1,18 @@
 import type { ForkRouteHint } from '../types';
 import type { TrackBuilder } from '../world/TrackBuilder';
-import { AiRoute, LINE_HEATPROOF, LINE_STANDARD, type AiLineProfile } from './AiRoute';
+import { AiRoute, cornerSpeed, LINE_HEATPROOF, LINE_STANDARD, type AiLineProfile } from './AiRoute';
+
+/** Junction turns: pods swing from one line's heading to the other's over about this far (m). */
+const JUNCTION_ARC_M = 68;
+/** Where the headings either side of a junction are read (m from it). */
+const JUNCTION_SAMPLE_M = 34;
+const JUNCTION_MIN_SPEED = 58;
+/** Pods bound for a branch drift over to its line across the last metres before the split... */
+const SPLIT_LANE_M = 150;
+/** ...and pods coming off one take this long to ease onto the main line after the merge. */
+const MERGE_LANE_M = 120;
+/** How far toward its own side of the main route a branch's line comes in (share of half width). */
+const MERGE_LANE_SIDE = 0.4;
 
 /** A split-route fork as the AI sees it: the branch route and where it leaves / rejoins the main loop. */
 export interface AiFork {
@@ -14,12 +26,31 @@ export interface AiFork {
   readonly mainLength: number;
   readonly mainFavors: ForkRouteHint;
   readonly branchFavors: ForkRouteHint;
+  /** Fastest speed for turning into the branch at the split, per line profile (m/s). */
+  readonly entrySpeed: readonly [number, number];
+  /** Lateral position on the main route (m) where the branch's line starts and where it ends. */
+  readonly entryLat: readonly [number, number];
+  readonly exitLat: number;
 }
 
 /** Route choice per fork: 0 undecided, 1 main, 2 branch. */
 export const FORK_UNDECIDED = 0;
 export const FORK_MAIN = 1;
 export const FORK_BRANCH = 2;
+
+/** Smooth 0..1 blend (flat at both ends). */
+function ease(t: number): number {
+  const k = Math.min(1, Math.max(0, t));
+  return k * k * (3 - 2 * k);
+}
+
+/** Speed (m/s) for the turn between two line headings at a fork's split or merge. */
+function junctionSpeed(fromHeading: number, toHeading: number): number {
+  const a = toHeading - fromHeading;
+  const turn = Math.abs(a - Math.round(a / (Math.PI * 2)) * (Math.PI * 2));
+  if (turn < 0.05) return Infinity;
+  return Math.max(JUNCTION_MIN_SPEED, cornerSpeed(turn / JUNCTION_ARC_M, 1));
+}
 
 /** Where a pod is on the course. `route` is -1 on the main loop, otherwise a fork index. */
 export interface CourseNav {
@@ -29,10 +60,12 @@ export interface CourseNav {
   progress: number;
   /** Route choice per fork (see FORK_*). */
   plan: Uint8Array;
+  /** Fork whose branch the pod just left for the main loop (-1 once it is back on the main line). */
+  leftFork: number;
 }
 
 export function createNav(forkCount: number): CourseNav {
-  return { route: -1, idx: 0, progress: 0, plan: new Uint8Array(forkCount) };
+  return { route: -1, idx: 0, progress: 0, plan: new Uint8Array(forkCount), leftFork: -1 };
 }
 
 /** A point on a racing line some distance ahead of a pod. */
@@ -61,20 +94,41 @@ export class AiCourse {
   constructor(public readonly track: TrackBuilder) {
     this.main = new AiRoute(track, track);
     const main = this.main;
-    const std = main.lines[LINE_STANDARD];
-    const hp = main.lines[LINE_HEATPROOF];
     for (let b = 0; b < track.branches.length; b++) {
       const br = track.branches[b];
       const s0 = br.slices[0];
       const s1 = br.slices[br.slices.length - 1];
       const fromIdx = main.nearestIndexFull(s0.center.x, s0.center.y, s0.center.z);
       const toIdx = main.nearestIndexFull(s1.center.x, s1.center.y, s1.center.z);
-      // Only the merge is pinned to the main line: the branch's own line starts on its side of
-      // the split, so pods heading into it cross over before the divider instead of into it.
-      const branch = new AiRoute(br, track, [
-        { endX: std.lx[toIdx], endZ: std.lz[toIdx] },
-        { endX: hp.lx[toIdx], endZ: hp.lz[toIdx] },
-      ]);
+      // A branch comes in at an angle: its line ends on its own side of the main route, which
+      // leaves the rest of the width to finish the turn instead of running into the far wall.
+      const back = br.slices[Math.max(0, br.slices.length - 12)].center;
+      const exitLat = Math.sign(main.lateralOf(toIdx, back.x, back.z)) * main.halfWidth[toIdx] * MERGE_LANE_SIDE;
+      const exitPin = {
+        endX: main.cx[toIdx] + main.rx[toIdx] * exitLat,
+        endZ: main.cz[toIdx] + main.rz[toIdx] * exitLat,
+      };
+      const branch = new AiRoute(br, track, exitPin);
+      const entrySpeed: [number, number] = [0, 0];
+      const entryLat: [number, number] = [0, 0];
+      for (const p of [LINE_STANDARD, LINE_HEATPROOF] as const) {
+        const ml = main.lines[p];
+        const bl = branch.lines[p];
+        const last = branch.count - 1;
+        const inIdx = branch.indexAtDistance(JUNCTION_SAMPLE_M);
+        const outIdx = branch.indexAtDistance(branch.totalLength - JUNCTION_SAMPLE_M);
+        entrySpeed[p] = junctionSpeed(
+          ml.heading[main.indexAtDistance(main.dist[fromIdx] - JUNCTION_SAMPLE_M)],
+          bl.heading[inIdx]
+        );
+        branch.capSpeed(p, 0, inIdx, entrySpeed[p]);
+        entryLat[p] = main.lateralOf(fromIdx, bl.lx[0], bl.lz[0]);
+        const exitSpeed = junctionSpeed(
+          bl.heading[outIdx],
+          ml.heading[main.indexAtDistance(main.dist[toIdx] + JUNCTION_SAMPLE_M)]
+        );
+        branch.capSpeed(p, branch.indexAtDistance(branch.totalLength - 8), last, exitSpeed);
+      }
       let mainLength = main.dist[toIdx] - main.dist[fromIdx];
       if (mainLength < 0) mainLength += main.totalLength;
       const def = br.forkDef;
@@ -87,6 +141,9 @@ export class AiCourse {
         mainLength: Math.max(1, mainLength),
         mainFavors: def?.mainFavors ?? 'safe',
         branchFavors: def?.branchFavors ?? 'risky',
+        entrySpeed,
+        entryLat,
+        exitLat,
       });
     }
   }
@@ -204,9 +261,34 @@ export class AiCourse {
     out.rx = r.rx[idx];
     out.rz = r.rz[idx];
     out.offset = line.offset[idx];
+    if (r === this.main && this.forks.length > 0) this.junctionLane(nav, idx, profile, out);
     out.speed = line.targetSpeed[idx];
     out.heading = line.heading[idx];
     return out;
+  }
+
+  /**
+   * Main-route points near a junction the pod uses: the line eases over to the branch's entry
+   * before the split, and from the branch's exit back onto the main line after the merge.
+   */
+  private junctionLane(nav: CourseNav, idx: number, profile: AiLineProfile, out: LinePoint): void {
+    const main = this.main;
+    let lat = out.offset;
+    const from = nav.route >= 0 ? nav.route : nav.leftFork;
+    if (from >= 0) {
+      const f = this.forks[from];
+      const d = this.forwardDist(f.toIdx, idx);
+      if (d < MERGE_LANE_M) lat += (f.exitLat - lat) * ease(1 - d / MERGE_LANE_M);
+    }
+    for (const f of this.forks) {
+      if (nav.plan[f.index] !== FORK_BRANCH || f.index === from) continue;
+      const d = this.forwardDist(idx, f.fromIdx);
+      if (d < SPLIT_LANE_M) lat += (f.entryLat[profile] - lat) * ease(1 - d / SPLIT_LANE_M);
+    }
+    if (lat === out.offset || !main.isLaneFree(idx, lat)) return;
+    out.x += (lat - out.offset) * out.rx;
+    out.z += (lat - out.offset) * out.rz;
+    out.offset = lat;
   }
 
   /** Signed unwrapped distance along main relative to fork `f`'s split. */
@@ -232,6 +314,10 @@ export class AiCourse {
       const ni = main.nearestIndex(x, y, z, nav.idx);
       nav.progress += main.deltaDistance(nav.idx, ni);
       nav.idx = ni;
+      if (nav.leftFork >= 0 && this.forwardDist(this.forks[nav.leftFork].toIdx, ni) > MERGE_LANE_M) {
+        const before = this.forwardDist(ni, this.forks[nav.leftFork].toIdx);
+        if (before > MERGE_LANE_M) nav.leftFork = -1;
+      }
       // Entered a branch?
       for (const f of this.forks) {
         const intoFork = this.signedMainInto(f, ni);
@@ -242,10 +328,11 @@ export class AiCourse {
         const rB = this.corridorRatio(b, bi, x, y, z);
         const rM = this.corridorRatio(main, ni, x, y, z);
         // A pod that planned the branch commits once it is near the split and inside the branch
-        // corridor (with hysteresis against immediate bounce-back); anyone else only once clearly
-        // more inside the branch than the main route.
+        // corridor (with hysteresis against immediate bounce-back); anyone else only once it has
+        // left the main route's corridor: both floors overlap at the split, and a racing line
+        // along the far wall of the main route is still the main route.
         const planned = nav.plan[f.index] === FORK_BRANCH && intoFork >= -4 && intoFork < 90;
-        const entered = planned ? rB < 1.0 && rB < rM + 0.15 : rB < 1.0 && rB < rM - 0.15;
+        const entered = rB < 1.0 && (planned ? rB < rM + 0.15 : rM > 1.0);
         if (entered && bi < b.count - 4) {
           // Progress continues at the branch's equivalent of the main distance driven into the fork.
           const frac = b.dist[bi] / Math.max(1, b.totalLength);
@@ -283,6 +370,7 @@ export class AiCourse {
       nav.progress += mainInto - branchInto;
       nav.route = -1;
       nav.idx = mi;
+      if (nearEnd) nav.leftFork = f.index;
       return;
     }
     nav.progress += (b.dist[bi] - b.dist[nav.idx]) * scale;
@@ -305,5 +393,6 @@ export class AiCourse {
     nav.idx = idx;
     nav.progress = progress;
     nav.plan.fill(FORK_UNDECIDED);
+    nav.leftFork = -1;
   }
 }

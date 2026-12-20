@@ -5,6 +5,7 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 
 import { AudioEngine } from './core/AudioEngine';
+import type { RivalEngineSound } from './core/RivalEngineAudio';
 import { isMessengerInAppBrowser } from './core/BrowserEnv';
 import {
   hasHowToPlaySuggestionCookie,
@@ -61,6 +62,8 @@ const AI_FALSE_START_LOCK_SEC = 1.5;
 const AI_PLAYER_RESPAWN_GHOST_SEC = 2.0;
 /** How often the race position tower is redrawn. */
 const AI_TOWER_REFRESH_SEC = 0.2;
+/** A knocked-out player rolls on this long before the results show. */
+const AI_OUT_ROLL_SEC = 1.8;
 
 /** Resolves after the browser has had a chance to render a frame (with a fallback for hidden tabs). */
 function waitForPaint(): Promise<void> {
@@ -123,6 +126,10 @@ class PodManiaApp {
   private readonly campaignUi: CampaignUi;
   /** Seconds the player's engines stay locked after a false start in an AI race. */
   private engineLockSec = 0;
+  /** Seconds a knocked-out player still rolls before the results show (0 = not knocked out). */
+  private outRollSec = 0;
+  /** Lap on which the player was last warned about being in last place (knockout). */
+  private lastPlaceWarnedLap = 0;
   private towerRefreshSec = 0;
 
   private raceState: RaceState = 'MENU';
@@ -156,6 +163,7 @@ class PodManiaApp {
 
   private readonly tmpWreckFocusPos = new THREE.Vector3();
   private readonly tmpWreckFocusVel = new THREE.Vector3();
+  private readonly rivalSounds: RivalEngineSound[] = [];
   private readonly tmpCamRight = new THREE.Vector3();
 
   constructor() {
@@ -290,6 +298,7 @@ class PodManiaApp {
         this.audio.setMusicVolume(volume);
         this.storage.setMusicVolume(volume);
       },
+      onAiDifficultyChange: (difficulty) => this.storage.setAiDifficulty(difficulty),
       onKeyBindingChange: (action, code) => this.handleKeyBindingChange(action, code),
       onKeyBindingsReset: () => this.handleKeyBindingsReset(),
       onKeyBindCaptureChange: (capturing) => this.input.setKeyboardSuppressed(capturing),
@@ -313,12 +322,14 @@ class PodManiaApp {
       },
       onSelectModification: (modId) => this.selectModification(modId),
       getSelectedModification: () => this.selectedMod,
+      getDifficulty: () => this.storage.getAiDifficulty(),
     });
     const savedSfxVolume = this.storage.getSfxVolume();
     const savedMusicVolume = this.storage.getMusicVolume();
     this.audio.setSfxVolume(savedSfxVolume);
     this.audio.setMusicVolume(savedMusicVolume);
     this.hud.setAudioVolumes(savedSfxVolume, savedMusicVolume);
+    this.hud.setAiDifficulty(this.storage.getAiDifficulty());
     this.hud.setKeyBindings(this.keyBindings);
     this.hud.setFullscreenState(
       this.fullscreen.isFullscreen(),
@@ -578,8 +589,9 @@ class PodManiaApp {
     this.hud.setRacePosition(this.aiRace ? `P${this.aiRace.getPlayerPosition()} / ${this.aiRace.totalRacers}` : null);
     this.campaignUi.close();
     this.campaignUi.setRaceHudVisible(this.aiRace !== null);
-    if (this.aiRace) this.campaignUi.updateTower(this.aiRace.getStandings());
     this.engineLockSec = 0;
+    this.outRollSec = 0;
+    this.lastPlaceWarnedLap = 0;
     this.towerRefreshSec = 0;
     this.lastFinishedRun = null;
     this.raceTimeMs = 0;
@@ -601,6 +613,11 @@ class PodManiaApp {
     this.hud.setState('COUNTDOWN');
     this.hud.showMobileFullscreenPromptIfNeeded();
     this.hud.updateCountdown(this.countdownSec);
+    if (this.aiRace) {
+      this.campaignUi.updateTower(this.aiRace.getStandings(), this.aiRace.format, this.aiRace.lastOneOut);
+      if (this.aiRace.format === 'knockout') this.hud.showEventBadge('KNOCKOUT! LAST ONE OUT, EVERY LAP', 'vector_boost');
+      else if (this.aiRace.format === 'nowreck') this.hud.showEventBadge('ONE WRECK AND YOU ARE OUT', 'vector_boost');
+    }
     this.fullscreen.setWakeLockActive(true);
     this.audio.playCountdownBeep(false);
     this.audio.resumeRaceMusic();
@@ -641,6 +658,7 @@ class PodManiaApp {
     this.aiRaceSetup = {
       rivals: req.rivals.map((r) => ({ ...r })),
       laps: req.laps,
+      format: req.format,
       difficulty: req.difficulty,
       featured: req.featured,
       grid: req.grid,
@@ -667,15 +685,34 @@ class PodManiaApp {
 
   /** Position tower and rival radio, refreshed a few times a second. */
   private updateAiRaceHud(dt: number): void {
-    if (!this.aiRace) return;
-    for (const ev of this.aiRace.popEvents()) this.campaignUi.pushRadio(ev);
+    const race = this.aiRace;
+    if (!race) return;
+    for (const ev of race.popEvents()) {
+      this.campaignUi.pushRadio(ev);
+      if (ev.kind === 'out' && !race.playerOut) {
+        this.hud.showEventBadge(`${ev.rival.name.toUpperCase()} IS OUT! ${race.racersLeft} LEFT`, 'vector_boost');
+      }
+    }
     this.towerRefreshSec -= dt;
     if (this.towerRefreshSec > 0) return;
     this.towerRefreshSec = AI_TOWER_REFRESH_SEC;
-    const standings = this.aiRace.getStandings();
-    this.campaignUi.updateTower(standings);
+    const standings = race.getStandings();
+    this.campaignUi.updateTower(standings, race.format, race.lastOneOut);
+    if (race.playerOut) {
+      this.hud.setRacePosition('OUT', true);
+      return;
+    }
     const place = standings.findIndex((s) => s.isPlayer) + 1;
-    this.hud.setRacePosition(`P${place} / ${this.aiRace.totalRacers}`);
+    const last = race.lastOneOut && place === race.racersLeft;
+    this.hud.setRacePosition(`P${place} / ${race.racersLeft}`, last);
+    // One warning a lap, while there is still track left to do something about it
+    const lap = this.checkpoints?.getCurrentLap() ?? 1;
+    const lapPart = (standings[place - 1]?.progress ?? 0) / race.course.lapLength - (lap - 1);
+    if (last && lapPart > 0.6 && this.raceState === 'RACING' && this.lastPlaceWarnedLap !== lap) {
+      this.lastPlaceWarnedLap = lap;
+      this.hud.showEventBadge('LAST PLACE! PASS SOMEONE', 'false_start');
+      this.audio.playCheckpoint(false);
+    }
   }
 
   private respawnAtCheckpoint(): void {
@@ -685,6 +722,15 @@ class PodManiaApp {
         this.raceState !== 'WRECKING' &&
         this.raceState !== 'WRECKED')
     ) {
+      return;
+    }
+    if (this.aiRace?.playerOut) {
+      // Nothing to go back to: a wreck in a no-wreck run skips ahead to the results
+      if (this.raceState === 'WRECKING') this.onRaceFinished();
+      return;
+    }
+    if (this.aiRace?.format === 'nowreck') {
+      this.hud.showEventBadge('NO RESETS IN A NO-WRECK RUN', 'false_start');
       return;
     }
     this.disassembly.reassemble(this.podMesh, this.selectedMod);
@@ -1026,6 +1072,7 @@ class PodManiaApp {
   private triggerWreckSequence(): void {
     const st = this.physics.state;
     st.hullIntegrity = 0;
+    this.aiRace?.markPlayerWreck();
     this.input.clearAll();
 
     // Sync intact pod mesh to exact wreck pose before detaching parts into world space
@@ -1071,7 +1118,8 @@ class PodManiaApp {
     if (this.aiRace) {
       // Races against AI never save records, PBs or leaderboard times: contact with
       // opponents and their pace change lap times, so they are not comparable runs.
-      this.aiRace.markPlayerFinished(finishMs);
+      const out = this.aiRace.playerOut;
+      if (!out) this.aiRace.markPlayerFinished(finishMs);
       this.lastFinishedRun = null;
       const standings = this.aiRace.getStandings();
       const playerPlace = standings.findIndex((s) => s.isPlayer) + 1;
@@ -1091,7 +1139,7 @@ class PodManiaApp {
         this.hud.showFinishScreen({ timeMs: finishMs, stars, score, isNewPB: false, isSignedIn: true });
         this.hud.showAiRaceResults(standings, playerPlace, this.aiRace.totalRacers);
       }
-      this.audio.playCheckpoint(true);
+      this.audio.playCheckpoint(!out);
       this.audio.updateEngines(0, 0, 0, 0, false, false);
       return;
     }
@@ -1346,7 +1394,8 @@ class PodManiaApp {
         // In AI races the engines stay off until GO (and through a false-start lock)
         const driveNow =
           allowDrive &&
-          (!this.aiRace || (this.raceState === 'RACING' && this.engineLockSec <= 0));
+          (!this.aiRace ||
+            (this.raceState === 'RACING' && this.engineLockSec <= 0 && !this.aiRace.playerOut));
         if (this.raceState === 'RACING' && this.engineLockSec > 0) {
           this.engineLockSec = Math.max(0, this.engineLockSec - FIXED_DT);
         }
@@ -1441,7 +1490,7 @@ class PodManiaApp {
           break;
         }
 
-        if (this.raceState === 'RACING') {
+        if (this.raceState === 'RACING' && !this.aiRace?.playerOut) {
           const cpRes = this.checkpoints.update(
             st.pos,
             this.raceTimeMs,
@@ -1497,6 +1546,18 @@ class PodManiaApp {
         }
       }
 
+      if (this.raceState === 'RACING' && this.aiRace?.playerOut) {
+        // Knocked out: the engines cut, the pod rolls on for a moment, then the results show
+        if (this.outRollSec <= 0) {
+          this.outRollSec = AI_OUT_ROLL_SEC;
+          this.hud.showEventBadge('KNOCKED OUT!', 'hard_impact');
+          this.audio.playImpact(0.5, 'generic');
+        } else {
+          this.outRollSec -= dt;
+          if (this.outRollSec <= 0) this.onRaceFinished();
+        }
+      }
+
       if (this.raceState === 'COUNTDOWN' || this.raceState === 'RACING') {
         const st = this.physics.state;
         const renderSt = this.physics.updateRenderState(this.accumulator / FIXED_DT);
@@ -1531,8 +1592,12 @@ class PodManiaApp {
           st.airborneOverload,
           true,
           st.nitroActive,
-          st.coolantActive
+          st.coolantActive,
+          this.physics.wash.buffet
         );
+        const wash = this.physics.wash;
+        if (wash.buffet > 0.05) this.chaseCam.holdTrauma(0.12 + 0.22 * wash.buffet);
+        this.hud.setExhaustWash(wash.heatPerSec);
         this.hud.updateTelemetry(
           st,
           inputSnap,
@@ -1617,8 +1682,12 @@ class PodManiaApp {
       if (this.wreckTimerSec <= 0 && this.aiRace) {
         // AI races keep the clock running, so respawn straight away instead of waiting on a menu
         this.wreckTimerSec = 0;
-        this.respawnAtCheckpoint();
-        this.hud.showEventBadge('BACK IN THE RACE', 'vector_boost');
+        if (this.aiRace.playerOut) {
+          this.onRaceFinished();
+        } else {
+          this.respawnAtCheckpoint();
+          this.hud.showEventBadge('BACK IN THE RACE', 'vector_boost');
+        }
       } else if (this.wreckTimerSec <= 0) {
         this.wreckTimerSec = 0;
         this.raceState = 'WRECKED';
@@ -1632,6 +1701,7 @@ class PodManiaApp {
       this.podVfx.stepParticlesOnly(dt);
     }
 
+    this.updateRivalSound();
     if (this.raceState !== 'MENU') {
       this.composer.render();
     }
@@ -1640,6 +1710,20 @@ class PodManiaApp {
       requestAnimationFrame(() => this.dismissBootLoader());
     }
     requestAnimationFrame((t) => this.loop(t));
+  }
+
+  /** Rival engines around the camera: heard while the race runs, also during the player's own wreck. */
+  private updateRivalSound(): void {
+    const heard = this.rivalSounds;
+    const wrecking = this.raceState === 'WRECKING';
+    if (this.aiRace && (wrecking || this.raceState === 'RACING' || this.raceState === 'COUNTDOWN')) {
+      this.camera.updateMatrixWorld();
+      const earVel = wrecking ? this.tmpWreckFocusVel : this.physics.state.vel;
+      this.aiRace.collectEngineSounds(this.camera.matrixWorld, earVel, this.elapsedTime, heard);
+    } else {
+      heard.length = 0;
+    }
+    this.audio.updateRivals(heard);
   }
 
   private dismissBootLoader(): void {

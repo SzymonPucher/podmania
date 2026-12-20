@@ -1,5 +1,6 @@
-import type { AiDifficulty } from '../race/RivalRoster';
-import { CAMPAIGN_EVENTS, type CampaignEvent } from './CampaignData';
+import { isRaceFormat, type RaceFormat } from '../race/RaceFormat';
+import { RIVAL_IDS, type RivalId } from '../race/RivalRoster';
+import { CAMPAIGN_EVENTS, SIDE_EVENTS, STORY_RACES, getCampaignEvent, type CampaignEvent } from './CampaignData';
 
 /** Best result per campaign event. */
 export interface CampaignEventResult {
@@ -8,14 +9,25 @@ export interface CampaignEventResult {
   bestPlace: number | null;
 }
 
+export interface FreeRaceSettings {
+  mapId: string | null;
+  format: RaceFormat;
+  laps: number;
+  opponents: number;
+  /** Opponent picked for duels (null = not picked yet). */
+  duelRival: RivalId | null;
+}
+
+/** A knockout needs a field: with a single rival it would just be a one-lap duel. */
+export const KNOCKOUT_MIN_RIVALS = 2;
+
 interface CampaignSave {
   version: 1;
-  difficulty: AiDifficulty;
-  /** Highest event number the player may start (1-based). */
+  /** Highest story race the player may start (1-based). */
   unlocked: number;
   results: Record<string, CampaignEventResult>;
   /** Free race settings, remembered between visits. */
-  freeRace: { mapId: string | null; laps: number; opponents: number; difficulty: AiDifficulty };
+  freeRace: FreeRaceSettings;
 }
 
 const STORAGE_KEY = 'podmania_campaign_v1';
@@ -23,15 +35,10 @@ const STORAGE_KEY = 'podmania_campaign_v1';
 function defaultSave(): CampaignSave {
   return {
     version: 1,
-    difficulty: 'rookie',
     unlocked: 1,
     results: {},
-    freeRace: { mapId: null, laps: 3, opponents: 5, difficulty: 'rookie' },
+    freeRace: { mapId: null, format: 'race', laps: 3, opponents: 5, duelRival: null },
   };
-}
-
-export function isAiDifficulty(v: unknown): v is AiDifficulty {
-  return v === 'rookie' || v === 'pro' || v === 'legend';
 }
 
 /** Campaign progress in localStorage. `?campaign=unlockall` opens every event (testing). */
@@ -52,9 +59,8 @@ export class CampaignProgress {
       if (!raw) return base;
       const data = JSON.parse(raw) as Partial<CampaignSave>;
       if (!data || typeof data !== 'object' || data.version !== 1) return base;
-      if (isAiDifficulty(data.difficulty)) base.difficulty = data.difficulty;
       if (typeof data.unlocked === 'number' && Number.isFinite(data.unlocked)) {
-        base.unlocked = Math.max(1, Math.min(CAMPAIGN_EVENTS.length, Math.floor(data.unlocked)));
+        base.unlocked = Math.max(1, Math.min(STORY_RACES.length, Math.floor(data.unlocked)));
       }
       if (data.results && typeof data.results === 'object') {
         for (const ev of CAMPAIGN_EVENTS) {
@@ -73,13 +79,14 @@ export class CampaignProgress {
       const fr = data.freeRace;
       if (fr && typeof fr === 'object') {
         if (typeof fr.mapId === 'string') base.freeRace.mapId = fr.mapId;
+        if (isRaceFormat(fr.format)) base.freeRace.format = fr.format;
+        if (RIVAL_IDS.includes(fr.duelRival as RivalId)) base.freeRace.duelRival = fr.duelRival as RivalId;
         if (typeof fr.laps === 'number' && Number.isFinite(fr.laps)) {
           base.freeRace.laps = Math.max(1, Math.min(5, Math.round(fr.laps)));
         }
         if (typeof fr.opponents === 'number' && Number.isFinite(fr.opponents)) {
           base.freeRace.opponents = Math.max(1, Math.min(7, Math.round(fr.opponents)));
         }
-        if (isAiDifficulty(fr.difficulty)) base.freeRace.difficulty = fr.difficulty;
       }
     } catch {
       /* corrupt or blocked storage: start fresh */
@@ -95,32 +102,34 @@ export class CampaignProgress {
     }
   }
 
-  public get difficulty(): AiDifficulty {
-    return this.save.difficulty;
-  }
-
-  public setDifficulty(d: AiDifficulty): void {
-    if (!isAiDifficulty(d)) return;
-    this.save.difficulty = d;
-    this.persist();
-  }
-
+  /** Story races open one after the other, side events once the race before them is completed. */
   public isUnlocked(ev: CampaignEvent): boolean {
-    return this.unlockAll || ev.number <= this.save.unlocked;
+    if (this.unlockAll) return true;
+    if (ev.number !== null) return ev.number <= this.save.unlocked;
+    const race = ev.after ? getCampaignEvent(ev.after) : null;
+    return race !== null && this.result(race).completed;
   }
 
   public result(ev: CampaignEvent): CampaignEventResult {
     return this.save.results[ev.id] ?? { completed: false, bestPlace: null };
   }
 
-  public completedCount(): number {
-    return CAMPAIGN_EVENTS.filter((ev) => this.result(ev).completed).length;
+  public completedStoryRaces(): number {
+    return STORY_RACES.filter((ev) => this.result(ev).completed).length;
   }
 
-  /** Records a finished race. Returns true when this result unlocked the next event. */
-  public recordResult(ev: CampaignEvent, place: number, objectiveMet: boolean): boolean {
+  public completedSideEvents(): number {
+    return SIDE_EVENTS.filter((ev) => this.result(ev).completed).length;
+  }
+
+  /**
+   * Records a finished race (`place` null = no place worth keeping). Returns the events this
+   * result opened.
+   */
+  public recordResult(ev: CampaignEvent, place: number | null, objectiveMet: boolean): CampaignEvent[] {
+    const locked = CAMPAIGN_EVENTS.filter((e) => !this.isUnlocked(e));
     const prev = this.result(ev);
-    const validPlace = Number.isFinite(place) && place >= 1 ? Math.floor(place) : null;
+    const validPlace = place !== null && Number.isFinite(place) && place >= 1 ? Math.floor(place) : null;
     const bestPlace =
       validPlace === null
         ? prev.bestPlace
@@ -128,32 +137,31 @@ export class CampaignProgress {
           ? validPlace
           : Math.min(prev.bestPlace, validPlace);
     this.save.results[ev.id] = { completed: prev.completed || objectiveMet, bestPlace };
-    let unlockedNext = false;
     // Never let `?campaign=unlockall` permanently write higher unlock progression to storage.
-    if (!this.unlockAll && objectiveMet && ev.number >= this.save.unlocked && ev.number < CAMPAIGN_EVENTS.length) {
-      this.save.unlocked = ev.number + 1;
-      unlockedNext = true;
+    if (!this.unlockAll && objectiveMet && ev.number !== null) {
+      this.save.unlocked = Math.max(this.save.unlocked, Math.min(STORY_RACES.length, ev.number + 1));
     }
     this.persist();
-    return unlockedNext;
+    return locked.filter((e) => this.isUnlocked(e));
   }
 
-  /** Tracks available in Free Race: every unlocked event's track. */
+  /** Tracks available in Free Race: every unlocked story race's track. */
   public freeRaceMapIds(): string[] {
-    return CAMPAIGN_EVENTS.filter((ev) => this.isUnlocked(ev)).map((ev) => ev.mapId);
+    return STORY_RACES.filter((ev) => this.isUnlocked(ev)).map((ev) => ev.mapId);
   }
 
-  public get freeRace(): CampaignSave['freeRace'] {
+  public get freeRace(): FreeRaceSettings {
     return { ...this.save.freeRace };
   }
 
-  public setFreeRace(fr: CampaignSave['freeRace']): void {
+  public setFreeRace(fr: FreeRaceSettings): void {
     const cur = this.save.freeRace;
     this.save.freeRace = {
       mapId: typeof fr.mapId === 'string' ? fr.mapId : null,
+      format: fr.format,
+      duelRival: fr.duelRival,
       laps: Number.isFinite(fr.laps) ? Math.max(1, Math.min(5, Math.round(fr.laps))) : cur.laps,
       opponents: Number.isFinite(fr.opponents) ? Math.max(1, Math.min(7, Math.round(fr.opponents))) : cur.opponents,
-      difficulty: isAiDifficulty(fr.difficulty) ? fr.difficulty : cur.difficulty,
     };
     this.persist();
   }

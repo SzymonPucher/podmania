@@ -25,6 +25,7 @@ import {
   ION_CONDUIT_HALF_WIDTH,
   THERMAL_STREAM_HALF_WIDTH,
 } from '../world/track/surfaceLanes';
+import { clearWash, type ExhaustWash } from '../race/ExhaustWash';
 import { getHullPerformanceScale, getModificationById, POD_CONFIG } from './PodConfig';
 import { getFixedSurface } from './surfaceTable';
 
@@ -34,10 +35,20 @@ export interface PhysicsStateSnapshot {
   pitch: number;
 }
 
+/** Exhaust wash: seconds for a pod to feel a jet it flies into or out of. */
+const WASH_RESPONSE_SEC = 0.12;
+/** Yaw acceleration of full buffeting (rad/s^2): the nose wanders about 1.5 degrees either way. */
+const WASH_YAW_ACCEL = 1.8;
+
 export class PodPhysics {
   public readonly state: PodTelemetry;
   public readonly renderState: PodTelemetry;
   public readonly lastWreckInfo: WreckImpactInfo;
+  /** Exhaust of a pod just ahead, as felt right now (AI races; always zero in time trials). */
+  public readonly wash: ExhaustWash = { buffet: 0, heatPerSec: 0, powerLoss: 0 };
+  /** What `wash` settles toward; set every tick by the race manager. */
+  public readonly washTarget: ExhaustWash = { buffet: 0, heatPerSec: 0, powerLoss: 0 };
+  private washPhase = 0;
 
   private modification: PodModificationId = 'none';
   private rollVel = 0;
@@ -283,8 +294,33 @@ export class PodPhysics {
     this.wallGripGraceTimer = 0;
     this.wallSlideFxCooldown = 0;
 
+    this.clearExhaustWash();
+    this.washPhase = 0;
+
     this.capturePrevRenderPose();
     this.updateRenderState(1);
+  }
+
+  public clearExhaustWash(): void {
+    clearWash(this.wash);
+    clearWash(this.washTarget);
+  }
+
+  /** Eases the felt wash toward its target; returns false (and stays exactly zero) in clean air. */
+  private updateExhaustWash(dt: number): boolean {
+    const w = this.wash;
+    const t = this.washTarget;
+    if (t.buffet === 0 && w.buffet === 0) return false;
+    const k = 1 - Math.exp(-dt / WASH_RESPONSE_SEC);
+    w.buffet += (t.buffet - w.buffet) * k;
+    w.heatPerSec += (t.heatPerSec - w.heatPerSec) * k;
+    w.powerLoss += (t.powerLoss - w.powerLoss) * k;
+    if (t.buffet === 0 && w.buffet < 0.002) {
+      clearWash(w);
+      return false;
+    }
+    this.washPhase += dt;
+    return true;
   }
 
   private capturePrevRenderPose(): void {
@@ -574,6 +610,13 @@ export class PodPhysics {
         ? input.targetRight * nitroPowerMult
         : input.targetRight;
 
+    // Exhaust of a pod just ahead: hot gas goes straight through both engines
+    const inWash = this.updateExhaustWash(dt) && driveEnabled;
+    if (inWash && this.wash.heatPerSec > 0) {
+      const washHeat = this.wash.heatPerSec * heatRateMult * dt;
+      this.heatEngines(washHeat, washHeat);
+    }
+
     // Still rev visually during countdown when not overheated
     s.pLeft = this.spoolEngine(s.pLeft, effectiveTargetLeft, dt);
     s.pRight = this.spoolEngine(s.pRight, effectiveTargetRight, dt);
@@ -626,6 +669,15 @@ export class PodPhysics {
       const rawGust = getCrosswindAccel(nearestSlice);
       // Blowing right (+rawGust) turns the pod right (-yaw); blowing left (-rawGust) turns left (+yaw)
       windYawAccel = -(rawGust / 72.0) * 1.25 * windSpeedRamp;
+    }
+    if (inWash) {
+      // Turbulent exhaust: the nose wanders slowly, the whole pod shudders fast
+      const ph = this.washPhase;
+      const b = this.wash.buffet;
+      windYawAccel += b * WASH_YAW_ACCEL * (0.7 * Math.cos(ph * 5.7) + 0.5 * Math.cos(ph * 14.3));
+      this.rollVel += b * 5.5 * Math.sin(ph * 23.0 + 0.6) * dt;
+      this.cockpitVertVel += b * 7.0 * Math.sin(ph * 31.0) * dt;
+      this.cockpitLatVel += b * 5.0 * Math.sin(ph * 26.0 + 2.0) * dt;
     }
 
     const yawAccel =
@@ -728,6 +780,7 @@ export class PodPhysics {
       0.5 *
       (POD_CONFIG.maxForwardAccel * perfMult) *
       (s.isGrounded ? 1.0 : POD_CONFIG.airborneDriveScale);
+    if (inWash) driveAccel *= 1 - this.wash.powerLoss;
 
     if (s.landingBoost > 0 && s.isGrounded && driveEnabled) {
       driveAccel += s.landingBoost * POD_CONFIG.vectorBoostExtraAccel * hullPerfScale;

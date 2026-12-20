@@ -1,7 +1,16 @@
 import { getHullPerformanceScale, POD_CONFIG } from '../pod/PodConfig';
 import type { InputSnapshot, MapBiome, PodModificationId, PodTelemetry } from '../types';
 import type { AiCourse, CourseNav, LinePoint } from './AiCourse';
-import { LINE_HEATPROOF, LINE_STANDARD, type AiLineProfile } from './AiRoute';
+import {
+  brakingSpeed,
+  FAST_SPEED,
+  GAP_RUNWAY_MARGIN_M,
+  GAP_SPEED_MARGIN,
+  LINE_HEATPROOF,
+  LINE_STANDARD,
+  runwayLength,
+  type AiLineProfile,
+} from './AiRoute';
 import type { AiDifficultyDef, RivalTraits } from './RivalRoster';
 
 /** Players can only reverse an engine to -30%; AI drivers get the same range. */
@@ -27,7 +36,9 @@ const PREP_HEAT_FULL = 56;
 /** Fastest planned cool-down (%/s): about 70% power, so the pod keeps most of its speed. */
 const PREP_MAX_COOL = -6;
 /** Below this hull (%), nitro is never lit: the burn would wreck the pod. */
-const NITRO_HULL_MIN = 12;
+export const NITRO_HULL_MIN = 12;
+/** Flights longer than this count as big jumps, where even a botched landing gets some flare (s). */
+const BIG_JUMP_SEC = 0.9;
 /** Engine heat to leave a hot stretch with (%): some margin under the overheat cut-out. */
 const HOT_EXIT_HEAT = 86;
 /** Coolest entry worth planning for: long hot stretches are survived by throttling inside. */
@@ -82,7 +93,8 @@ export class Rng {
   }
 }
 
-function modPerfScale(mod: PodModificationId): number {
+/** Speed scale of a pod's mod (its weight penalty). */
+export function podSpeedScale(mod: PodModificationId): number {
   return mod === 'nitro'
     ? POD_CONFIG.nitroWeightScale
     : mod === 'cooled'
@@ -94,7 +106,7 @@ function modPerfScale(mod: PodModificationId): number {
 
 /** Straight-line top speed (m/s) of a healthy pod with this mod at full forward thrust (no nitro). */
 export function podTopSpeed(mod: PodModificationId): number {
-  const scale = modPerfScale(mod);
+  const scale = podSpeedScale(mod);
   const a = POD_CONFIG.maxForwardAccel * scale;
   const l = POD_CONFIG.linearDrag;
   const q = POD_CONFIG.quadDrag / scale;
@@ -169,7 +181,9 @@ export class AiDriver {
   public paceScale = 1;
   /** Do not drive faster than this (following a pod that cannot be passed). */
   public speedLimit = Infinity;
-  /** Straight-line speed this difficulty cruises at (m/s); Infinity on Legend. */
+  /** Heat soaking in from the exhaust of a pod just ahead (%/s). */
+  public washHeat = 0;
+  /** Straight-line speed this difficulty cruises at (m/s); Infinity on Hard. */
   private readonly cruiseSpeed: number;
   /**
    * Next void gap on the planned route: its take-off speed (0 = none in planning range) and
@@ -179,6 +193,13 @@ export class AiDriver {
   public prepNeed = 0;
   public prepDist = Infinity;
   public gapOverride = -1;
+  public gapOverrideDist = Infinity;
+  /** Turn into a planned branch ahead: its speed (Infinity = none) and the distance to the split. */
+  public turnInSpeed = Infinity;
+  public turnInDist = 0;
+  /** Next hot stretch on the planned route: the heat it pours in (%) and the distance to it. */
+  public hotLoad = 0;
+  public hotDist = Infinity;
   /** Attacking a pod just ahead / defending against one just behind. */
   public attacking = false;
   public defending = false;
@@ -224,8 +245,8 @@ export class AiDriver {
     private readonly rng: Rng
   ) {
     this.profile = mod === 'cooled' ? LINE_HEATPROOF : LINE_STANDARD;
-    this.modScale = modPerfScale(mod);
-    // Below Legend the whole lap is slower, straights included (corners alone barely matter)
+    this.modScale = podSpeedScale(mod);
+    // Below Hard the whole lap is slower, straights included (corners alone barely matter)
     this.cruiseSpeed = difficulty.paceMul < 0.999 ? podTopSpeed(mod) * difficulty.paceMul : Infinity;
     const glacier = biome === 'glacier';
     this.heatMul =
@@ -239,9 +260,14 @@ export class AiDriver {
     this.shift = 0;
     this.paceScale = 1;
     this.speedLimit = Infinity;
+    this.washHeat = 0;
     this.prepNeed = 0;
     this.prepDist = Infinity;
     this.gapOverride = -1;
+    this.gapOverrideDist = Infinity;
+    this.turnInSpeed = Infinity;
+    this.hotLoad = 0;
+    this.hotDist = Infinity;
     this.attacking = false;
     this.defending = false;
     this.startDelay = 0;
@@ -406,25 +432,29 @@ export class AiDriver {
     diff = clamp(diff, -MAX_DIFF, MAX_DIFF);
 
     // ---------------- Throttle: track the speed profile ----------------
-    course.lineAhead(nav, 3 + v * 0.16, this.profile, this.spd);
-    let vt = this.spd.speed * this.traits.pace * this.difficulty.paceMul * this.paceScale;
+    const speedLook = 3 + v * 0.16;
+    course.lineAhead(nav, speedLook, this.profile, this.spd);
+    let lineSpeed = this.spd.speed;
+    if (this.turnInSpeed < Infinity) {
+      lineSpeed = Math.min(lineSpeed, brakingSpeed(this.turnInSpeed, Math.max(0, this.turnInDist - speedLook)));
+    }
+    let vt = lineSpeed * this.traits.pace * this.difficulty.paceMul * this.paceScale;
     if (this.lateBrakeTimer > 0) vt *= 1.07;
     const cruise = this.cruiseSpeed * this.paceScale;
     const cruising = vt > cruise;
     if (cruising) vt = cruise;
     vt = Math.min(vt, this.speedLimit);
-    // Committed to a void gap only once inside the kinematic acceleration runway to the lip
-    // (avoiding overriding pre-gap corners/slits or firing nitro 400 m early).
+    // Committed to a void gap once the runway left to the lip is just long enough for the take-off
+    // speed, unless the line still asks to brake for a corner or slit before it.
+    const perfMult = Math.max(0.4, this.modScale * getHullPerformanceScale(st.hullIntegrity));
     const rawGapNeed = this.gapOverride >= 0 ? this.gapOverride : line.gapNeed[idx];
-    const gapDist = this.gapOverride >= 0 ? 0 : line.gapDist[idx];
-    const targetGapSpeed = rawGapNeed + 2;
-    const runwayNeeded =
-      rawGapNeed > 0
-        ? v < targetGapSpeed
-          ? (targetGapSpeed * targetGapSpeed - v * v) / 36 + 55
-          : 55
-        : 0;
-    const gapNeed = rawGapNeed > 0 && gapDist <= runwayNeeded ? rawGapNeed : 0;
+    const gapDist = this.gapOverride >= 0 ? this.gapOverrideDist : line.gapDist[idx];
+    const targetGapSpeed = rawGapNeed + GAP_SPEED_MARGIN;
+    let gapNeed = 0;
+    if (rawGapNeed > 0 && (gapDist <= 0 || lineSpeed > v - 3)) {
+      const power = this.mod === 'nitro' && st.modTankSec > 0.5 ? POD_CONFIG.nitroPowerMult : 1;
+      if (gapDist <= runwayLength(v, targetGapSpeed, perfMult, power) + GAP_RUNWAY_MARGIN_M) gapNeed = rawGapNeed;
+    }
     if (gapNeed > 0) vt = Math.max(vt, targetGapSpeed);
     // Gap ahead: arrive cool enough to afford a full-power (or nitro) take-off run.
     let prepRate = Infinity;
@@ -440,16 +470,16 @@ export class AiDriver {
     }
     // Hot surface ahead: arrive with room to soak it up (inside it the heat governor throttles
     // back as usual). Coolant pods with a full enough tank handle it with coolant instead.
-    const hotLoad = line.hotLoad[idx];
-    if (hotLoad > 0 && line.hotDist[idx] > 0 && !(this.mod === 'cooled' && st.modTankSec > 1.5)) {
-      const target = clamp(HOT_EXIT_HEAT - hotLoad * this.heatMul * 0.5, HOT_ENTRY_MIN, 90);
+    if (this.hotLoad > 0 && this.hotDist > 0 && !(this.mod === 'cooled' && st.modTankSec > 1.5)) {
+      const target = clamp(HOT_EXIT_HEAT - this.hotLoad * this.heatMul * 0.5, HOT_ENTRY_MIN, 90);
       if (heat > target - 3) {
-        const time = line.hotDist[idx] / Math.max(v, 40);
+        const time = this.hotDist / Math.max(v, 40);
         prepRate = Math.min(prepRate, clamp((target - heat) / Math.max(0.6, time), PREP_MAX_COOL, 10));
       }
     }
+    // Not on a windy ridge: holding the pod against the gale takes full power from both engines.
+    if (wind !== 0) prepRate = Infinity;
     const err = vt - v;
-    const perfMult = Math.max(0.4, this.modScale * getHullPerformanceScale(st.hullIntegrity));
     const drag =
       (POD_CONFIG.linearDrag * v + (POD_CONFIG.quadDrag / perfMult) * v * v) /
       (POD_CONFIG.maxForwardAccel * perfMult);
@@ -465,10 +495,20 @@ export class AiDriver {
     // ---------------- Pod mod tactics ----------------
     let space = false;
     const lat = route.lateralOf(idx, st.pos.x, st.pos.z);
-    const surfHeat = route.heatAt(idx, lat);
+    const surfHeat = route.heatAt(idx, lat) + this.washHeat;
     let coolant = 0;
     if (this.mod === 'nitro') {
-      space = this.nitroTactics(st, line.straightAhead[idx], v, vt, heat, dt, gapNeed, prepBoost);
+      const straight = line.straightAhead[idx];
+      space = this.nitroTactics(
+        st,
+        this.turnInSpeed < FAST_SPEED ? Math.min(straight, this.turnInDist) : straight,
+        v,
+        vt,
+        heat,
+        dt,
+        gapNeed,
+        prepBoost
+      );
       if (space) base = 1;
     } else if (this.mod === 'cooled') {
       const wasCoolant = this.coolantOn;
@@ -556,16 +596,18 @@ export class AiDriver {
         }
       } else {
         // Flare inside the physics' own ignition window (its time-to-impact estimate).
-        // When `airPlanMiss` rolled true on take-off, the rival skips the flare and loses the boost.
+        // When `airPlanMiss` rolled true on take-off, the rival skips the flare on a hop and gets
+        // only a soft one out of a big jump: it loses the boost, not half the pod.
         const flareAt = POD_CONFIG.thrustFlareWindowSec * 0.93;
+        const skipFlare = this.airPlanMiss && st.airTime < BIG_JUMP_SEC;
         const inGrace = st.airTime < POD_CONFIG.takeoffThrustGraceSec;
         left = 0;
         right = 0;
-        if (!this.airPlanMiss && st.coastReady && Number.isFinite(tti) && tti <= flareAt) {
+        if (!skipFlare && st.coastReady && Number.isFinite(tti) && tti <= flareAt) {
           // Fire both engines right before touchdown: vector boost landing. Where the line has
           // to be slower within the boost's reach (a corner, a cave roof), only feather them: a
           // soft flare still lands cleanly but adds less than half the boost.
-          const flare = this.boostFits(st, course, nav, v, tl) ? 1 : 0.05;
+          const flare = !this.airPlanMiss && this.boostFits(st, course, nav, v, tl) ? 1 : 0.05;
           left = flare;
           right = flare;
         } else if (
