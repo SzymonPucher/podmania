@@ -44,6 +44,8 @@ body.cc-open #finish-overlay {
   max-height: 100%;
   overflow-y: auto;
   overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.45) transparent;
   touch-action: pan-y;
   background: rgba(13, 19, 30, 0.95);
   border: 1px solid rgba(251, 191, 36, 0.22);
@@ -195,6 +197,13 @@ body.cc-open #finish-overlay {
 .cc-type-tabs {
   flex-wrap: wrap;
   border-radius: 20px;
+}
+
+@media (max-width: 520px) {
+  .cc-type-tabs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
 }
 
 .cc-ko-laps {
@@ -783,6 +792,14 @@ body.cc-racing #hud .cp-row .lap-pill {
 /* Knockout: out already, and next to go */
 .cc-tower-row.is-out {
   opacity: 0.5;
+}
+
+.cc-tower-row.is-out.is-player {
+  opacity: 0.85;
+}
+
+.cc-tower-row.is-out.is-player .cc-tower-gap {
+  color: #fecaca;
 }
 
 .cc-tower-row.is-danger {

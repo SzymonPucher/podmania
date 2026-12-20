@@ -335,8 +335,9 @@ export class AiRaceManager {
   }
 
   /**
-   * Places every rival on a two-wide staggered grid ahead of the player's start position.
-   * Slower rivals line up at the front so the field has to race through traffic.
+   * Places every rival on a two-wide staggered grid ahead of the player's start position
+   * (around it in a knockout). Slower rivals line up at the front so the field has to race
+   * through traffic.
    */
   public resetGrid(playerStart: THREE.Vector3): void {
     const main = this.course.main;
@@ -367,8 +368,11 @@ export class AiRaceManager {
     };
     const order = [...this.racers].sort((a, b) => rank(a) - rank(b));
     const rows = Math.ceil(order.length / 2);
-    // A knockout judges the very first lap, so there the player starts mid-grid, not last
-    const rowsAhead = this.format === 'knockout' ? Math.floor(rows / 2) : rows;
+    // A knockout judges the very first lap: the player starts mid-grid, with the quick rivals ahead
+    // and the slow ones behind, so nobody goes out for being stuck in traffic at the start.
+    const knockout = this.format === 'knockout';
+    if (knockout && listed.length === 0) order.reverse();
+    const rowsAhead = knockout ? Math.floor(rows / 2) : rows;
     order.forEach((r, k) => {
       const row = Math.floor(k / 2);
       const ahead =

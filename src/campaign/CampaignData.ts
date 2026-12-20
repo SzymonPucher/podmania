@@ -302,9 +302,9 @@ export const CAMPAIGN_EVENTS: CampaignEvent[] = [
     featured: 'vex',
     rivals: [
       { id: 'vex', mod: 'nitro' },
-      { id: 'juno', mod: 'nitro' },
       { id: 'kade', mod: 'nitro' },
-      { id: 'tamsin', mod: 'cooled' },
+      { id: 'brakka', mod: 'none' },
+      { id: 'ossa', mod: 'none' },
     ],
     tip: 'Only your place at the line counts. Nitro and coolant tanks are refilled there, so spend what you have left on the last stretch of every lap.',
     briefing: [
@@ -319,7 +319,7 @@ export const CAMPAIGN_EVENTS: CampaignEvent[] = [
     ],
     outroLose: [
       { speaker: 'kade', text: 'It is not so bad out here! Good seats, too.' },
-      { speaker: 'mags', text: 'One slow lap and you are out, that is the whole game. Get off the back row early next time.' },
+      { speaker: 'mags', text: 'One slow lap and you are out, that is the whole game. Next time, count the pods behind you before every line.' },
     ],
   },
   {

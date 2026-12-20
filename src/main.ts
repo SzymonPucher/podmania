@@ -615,8 +615,14 @@ class PodManiaApp {
     this.hud.updateCountdown(this.countdownSec);
     if (this.aiRace) {
       this.campaignUi.updateTower(this.aiRace.getStandings(), this.aiRace.format, this.aiRace.lastOneOut);
-      if (this.aiRace.format === 'knockout') this.hud.showEventBadge('KNOCKOUT! LAST ONE OUT, EVERY LAP', 'vector_boost');
-      else if (this.aiRace.format === 'nowreck') this.hud.showEventBadge('ONE WRECK AND YOU ARE OUT', 'vector_boost');
+      // The rule of the race stays up for the whole countdown
+      const rule =
+        this.aiRace.format === 'knockout'
+          ? 'KNOCKOUT! LAST ONE OUT, EVERY LAP'
+          : this.aiRace.format === 'nowreck'
+            ? 'ONE WRECK AND YOU ARE OUT'
+            : null;
+      if (rule) this.hud.showEventBadge(rule, 'vector_boost', this.countdownSec * 1000);
     }
     this.fullscreen.setWakeLockActive(true);
     this.audio.playCountdownBeep(false);

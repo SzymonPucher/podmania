@@ -1469,7 +1469,8 @@ export class HudController {
 
   public showEventBadge(
     text: string,
-    kind: 'vector_boost' | 'perfect_damp' | 'hard_impact' | 'false_start'
+    kind: 'vector_boost' | 'perfect_damp' | 'hard_impact' | 'false_start',
+    holdMs = 1450
   ): void {
     this.eventBadgeEl.dataset.livePrompt = '0';
     this.eventBadgeEl.textContent = text;
@@ -1489,7 +1490,7 @@ export class HudController {
     this.badgeHideTimeout = window.setTimeout(() => {
       this.eventBadgeEl.classList.add('hidden');
       this.badgeHideTimeout = null;
-    }, 1450);
+    }, holdMs);
   }
 
   public showFinishScreen(params: {
