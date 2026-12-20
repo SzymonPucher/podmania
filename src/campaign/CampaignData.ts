@@ -6,7 +6,7 @@ import type { RivalId } from '../race/RivalRoster';
  * See docs/proposals/ai-campaign-design.md for the design notes behind it.
  */
 
-export type CampaignSpeaker = RivalId | 'mags' | 'you' | 'announcer';
+export type CampaignSpeaker = RivalId | 'mags' | 'announcer';
 
 export interface StoryLine {
   speaker: CampaignSpeaker;
@@ -55,15 +55,13 @@ export const CAMPAIGN_TITLE = 'The Canyon Crown';
 export const CAMPAIGN_INTRO =
   'Twelve seasons ago Mags Orrin was the last independent pilot to win the Canyon Crown. Since then Vantorre Works has bought the championship one team at a time. Now Mags has rebuilt an old stock pod, and signed a rookie from Dustveil Gorge to fly it.';
 
-export const SPEAKER_NAMES: Record<'mags' | 'you' | 'announcer', string> = {
+export const SPEAKER_NAMES: Record<'mags' | 'announcer', string> = {
   mags: 'Mags Orrin',
-  you: 'You',
   announcer: 'Track Announcer',
 };
 
-export const SPEAKER_COLORS: Record<'mags' | 'you' | 'announcer', string> = {
+export const SPEAKER_COLORS: Record<'mags' | 'announcer', string> = {
   mags: '#f59e0b',
-  you: '#38bdf8',
   announcer: '#a3a3a3',
 };
 

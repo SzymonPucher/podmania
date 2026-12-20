@@ -30,7 +30,7 @@ function defaultSave(): CampaignSave {
   };
 }
 
-function isDifficulty(v: unknown): v is AiDifficulty {
+export function isAiDifficulty(v: unknown): v is AiDifficulty {
   return v === 'rookie' || v === 'pro' || v === 'legend';
 }
 
@@ -51,28 +51,35 @@ export class CampaignProgress {
       const raw = window.localStorage.getItem(STORAGE_KEY);
       if (!raw) return base;
       const data = JSON.parse(raw) as Partial<CampaignSave>;
-      if (isDifficulty(data.difficulty)) base.difficulty = data.difficulty;
+      if (!data || typeof data !== 'object' || data.version !== 1) return base;
+      if (isAiDifficulty(data.difficulty)) base.difficulty = data.difficulty;
       if (typeof data.unlocked === 'number' && Number.isFinite(data.unlocked)) {
         base.unlocked = Math.max(1, Math.min(CAMPAIGN_EVENTS.length, Math.floor(data.unlocked)));
       }
       if (data.results && typeof data.results === 'object') {
         for (const ev of CAMPAIGN_EVENTS) {
-          const r = (data.results as Record<string, Partial<CampaignEventResult>>)[ev.id];
-          if (!r) continue;
+          const r = (data.results as Record<string, unknown>)[ev.id];
+          if (!r || typeof r !== 'object') continue;
+          const rec = r as Partial<CampaignEventResult>;
           base.results[ev.id] = {
-            completed: r.completed === true,
-            bestPlace: typeof r.bestPlace === 'number' ? Math.max(1, Math.floor(r.bestPlace)) : null,
+            completed: rec.completed === true,
+            bestPlace:
+              typeof rec.bestPlace === 'number' && Number.isFinite(rec.bestPlace) && rec.bestPlace >= 1
+                ? Math.floor(rec.bestPlace)
+                : null,
           };
         }
       }
       const fr = data.freeRace;
       if (fr && typeof fr === 'object') {
         if (typeof fr.mapId === 'string') base.freeRace.mapId = fr.mapId;
-        if (typeof fr.laps === 'number') base.freeRace.laps = Math.max(1, Math.min(5, Math.round(fr.laps)));
-        if (typeof fr.opponents === 'number') {
+        if (typeof fr.laps === 'number' && Number.isFinite(fr.laps)) {
+          base.freeRace.laps = Math.max(1, Math.min(5, Math.round(fr.laps)));
+        }
+        if (typeof fr.opponents === 'number' && Number.isFinite(fr.opponents)) {
           base.freeRace.opponents = Math.max(1, Math.min(7, Math.round(fr.opponents)));
         }
-        if (isDifficulty(fr.difficulty)) base.freeRace.difficulty = fr.difficulty;
+        if (isAiDifficulty(fr.difficulty)) base.freeRace.difficulty = fr.difficulty;
       }
     } catch {
       /* corrupt or blocked storage: start fresh */
@@ -93,6 +100,7 @@ export class CampaignProgress {
   }
 
   public setDifficulty(d: AiDifficulty): void {
+    if (!isAiDifficulty(d)) return;
     this.save.difficulty = d;
     this.persist();
   }
@@ -105,14 +113,6 @@ export class CampaignProgress {
     return this.save.results[ev.id] ?? { completed: false, bestPlace: null };
   }
 
-  /** The first event that is unlocked but not completed, or the last one. */
-  public nextEvent(): CampaignEvent {
-    for (const ev of CAMPAIGN_EVENTS) {
-      if (this.isUnlocked(ev) && !this.result(ev).completed) return ev;
-    }
-    return CAMPAIGN_EVENTS[CAMPAIGN_EVENTS.length - 1];
-  }
-
   public completedCount(): number {
     return CAMPAIGN_EVENTS.filter((ev) => this.result(ev).completed).length;
   }
@@ -120,10 +120,17 @@ export class CampaignProgress {
   /** Records a finished race. Returns true when this result unlocked the next event. */
   public recordResult(ev: CampaignEvent, place: number, objectiveMet: boolean): boolean {
     const prev = this.result(ev);
-    const bestPlace = prev.bestPlace === null ? place : Math.min(prev.bestPlace, place);
+    const validPlace = Number.isFinite(place) && place >= 1 ? Math.floor(place) : null;
+    const bestPlace =
+      validPlace === null
+        ? prev.bestPlace
+        : prev.bestPlace === null
+          ? validPlace
+          : Math.min(prev.bestPlace, validPlace);
     this.save.results[ev.id] = { completed: prev.completed || objectiveMet, bestPlace };
     let unlockedNext = false;
-    if (objectiveMet && ev.number >= this.save.unlocked && ev.number < CAMPAIGN_EVENTS.length) {
+    // Never let `?campaign=unlockall` permanently write higher unlock progression to storage.
+    if (!this.unlockAll && objectiveMet && ev.number >= this.save.unlocked && ev.number < CAMPAIGN_EVENTS.length) {
       this.save.unlocked = ev.number + 1;
       unlockedNext = true;
     }
@@ -141,7 +148,13 @@ export class CampaignProgress {
   }
 
   public setFreeRace(fr: CampaignSave['freeRace']): void {
-    this.save.freeRace = { ...fr };
+    const cur = this.save.freeRace;
+    this.save.freeRace = {
+      mapId: typeof fr.mapId === 'string' ? fr.mapId : null,
+      laps: Number.isFinite(fr.laps) ? Math.max(1, Math.min(5, Math.round(fr.laps))) : cur.laps,
+      opponents: Number.isFinite(fr.opponents) ? Math.max(1, Math.min(7, Math.round(fr.opponents))) : cur.opponents,
+      difficulty: isAiDifficulty(fr.difficulty) ? fr.difficulty : cur.difficulty,
+    };
     this.persist();
   }
 }

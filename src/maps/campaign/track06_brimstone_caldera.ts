@@ -28,9 +28,8 @@ const built = new CourseBuilder({
     bankingDeg: -26,
     endBankingDeg: -20,
     feature: 'wallride_bowl',
-    checkpointAtEnd: true,
   })
-  .straight(95, 1, 0, { canyonWidth: 48, wallHeight: 24, feature: 'normal' })
+  .straight(95, 1, 0, { canyonWidth: 48, wallHeight: 24, feature: 'normal', checkpointAtEnd: true })
   .straight(170, 2, 0, { canyonWidth: 72, wallHeight: 24, feature: 'crater_crossing' })
   .straight(95, 1, 0, { canyonWidth: 32, wallHeight: 26, feature: 'normal', checkpointAtEnd: true })
   .arc(-30, 220, 3, 0, {

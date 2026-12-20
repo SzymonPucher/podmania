@@ -211,9 +211,11 @@ class PodManiaApp {
     this.input = new InputManager(
       {
         onAnyInteraction: () => this.audio.unlock(),
-        onRespawn: () => this.respawnAtCheckpoint(),
+        onRespawn: () => {
+          if (!this.campaignUi.isOpen()) this.respawnAtCheckpoint();
+        },
         onRestart: () => {
-          if (this.raceState !== 'MENU') this.startCountdown();
+          if (this.raceState !== 'MENU' && !this.campaignUi.isOpen()) this.startCountdown();
         },
         onEscape: () => this.handleEscape(),
         onToggleMute: () => this.audio.toggleMute(),
@@ -305,6 +307,9 @@ class PodManiaApp {
       onStartRace: (req) => this.startAiRace(req),
       onClose: () => {
         if (this.raceState !== 'MENU') this.showMenu('home');
+      },
+      onLeaveResults: () => {
+        if (this.raceState === 'FINISHED') this.showMenu('home');
       },
       onSelectModification: (modId) => this.selectModification(modId),
       getSelectedModification: () => this.selectedMod,
@@ -567,8 +572,8 @@ class PodManiaApp {
       this.howToPlay.close();
     }
     (document.activeElement as HTMLElement | null)?.blur();
-    this.resetPodToStart();
     this.syncAiRace();
+    this.resetPodToStart();
     this.aiRace?.resetGrid(this.physics.state.pos);
     this.hud.setRacePosition(this.aiRace ? `P${this.aiRace.getPlayerPosition()} / ${this.aiRace.totalRacers}` : null);
     this.campaignUi.close();
@@ -688,6 +693,7 @@ class PodManiaApp {
     this.physics.resetToPose(snap.pos, snap.yaw, snap.pitch, snap.modTankSec);
     this.checkpoints.syncPrevPos(snap.pos);
     // Rivals pass through a freshly respawned pod for a moment, as the player does through theirs
+    this.aiRace?.resetPlayerNav(snap.pos, this.checkpoints.getCurrentLap());
     this.aiRace?.setPlayerGhost(AI_PLAYER_RESPAWN_GHOST_SEC);
     this.podMesh.update(this.physics.state, 0.016, this.elapsedTime);
     this.chaseCam.snapToPod(this.physics.state);
@@ -862,6 +868,7 @@ class PodManiaApp {
     this.wreckTimerSec = 0;
     this.raceState = 'MENU';
     this.hud.setRacePosition(null);
+    this.campaignUi.setRaceHudVisible(false);
     this.hud.renderMapMenu(this.storage, this.selectedMod);
     this.syncAuthUi();
     this.hud.setState('MENU', menuScreen);
@@ -1343,6 +1350,10 @@ class PodManiaApp {
         if (this.raceState === 'RACING' && this.engineLockSec > 0) {
           this.engineLockSec = Math.max(0, this.engineLockSec - FIXED_DT);
         }
+        const prevRaceTimeMs = this.raceTimeMs;
+        if (this.raceState === 'RACING') {
+          this.raceTimeMs += FIXED_DT * 1000;
+        }
         this.physics.step(
           FIXED_DT,
           inputSnap,
@@ -1431,8 +1442,6 @@ class PodManiaApp {
         }
 
         if (this.raceState === 'RACING') {
-          const prevRaceTimeMs = this.raceTimeMs;
-          this.raceTimeMs += FIXED_DT * 1000;
           const cpRes = this.checkpoints.update(
             st.pos,
             this.raceTimeMs,

@@ -511,3 +511,32 @@ export const AI_DIFFICULTIES: Record<AiDifficulty, AiDifficultyDef> = {
     maxPush: 0.02,
   },
 };
+
+function colorLuminance(rgb: number): number {
+  const r = ((rgb >> 16) & 0xff) / 255;
+  const g = ((rgb >> 8) & 0xff) / 255;
+  const b = (rgb & 0xff) / 255;
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+/** Formats a 24-bit colour as `#rrggbb`. */
+export function hexColor(rgb: number): string {
+  return `#${(rgb & 0xffffff).toString(16).padStart(6, '0')}`;
+}
+
+/** Readable UI accent for a rival on dark surfaces (falls back to `accent` for near-black hulls). */
+export function rivalUiColor(def: RivalDef): string {
+  return hexColor(colorLuminance(def.primary) < 0.08 ? def.accent : def.primary);
+}
+
+/** High-contrast foreground colour (`#0f172a` or `#f8fafc`) for text placed on a hex background. */
+export function contrastTextForHex(hex: string): string {
+  const n = Number.parseInt(hex.replace('#', ''), 16);
+  if (!Number.isFinite(n)) return '#f8fafc';
+  return colorLuminance(n) > 0.55 ? '#0f172a' : '#f8fafc';
+}
+
+/** Resolves a rival's pod modification for a race (adaptive rivals default to nitro). */
+export function resolveRivalMod(def: RivalDef, override?: PodModificationId): PodModificationId {
+  return override ?? (def.mod === 'adaptive' ? 'nitro' : def.mod);
+}

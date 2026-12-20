@@ -4,11 +4,20 @@ import { PodPhysics } from '../pod/PodPhysics';
 import type { ForkRouteHint, PodModificationId, PodTelemetry } from '../types';
 import type { TrackBuilder } from '../world/TrackBuilder';
 import { AiCourse, createNav, FORK_BRANCH, FORK_MAIN, FORK_UNDECIDED, type CourseNav } from './AiCourse';
-import { AiDriver, DRIVER_EVENT_COOLANT, DRIVER_EVENT_NITRO, podTopSpeed, Rng } from './AiDriver';
+import {
+  AiDriver,
+  DRIVER_EVENT_COOLANT,
+  DRIVER_EVENT_NITRO,
+  DRIVER_EVENT_SIGNATURE_PLAY,
+  podTopSpeed,
+  Rng,
+} from './AiDriver';
 import { GAP_PREP_RANGE_M, LINE_STANDARD, type AiRoute } from './AiRoute';
 import {
   AI_DIFFICULTIES,
   getRival,
+  resolveRivalMod,
+  rivalUiColor,
   type AiDifficulty,
   type AiDifficultyDef,
   type RivalDef,
@@ -31,6 +40,8 @@ export interface AiRaceSetup {
   /** Start order from the front of the grid; rivals not listed line up behind by pace. */
   grid?: RivalId[];
   seed?: number;
+  /** Record per-cause damage spots and fork logs (enabled by the dev harness). */
+  diagnostics?: boolean;
 }
 
 export type AiRaceEventKind = 'start' | 'pass' | 'passed' | 'wreck' | 'signature' | 'win';
@@ -130,8 +141,18 @@ export interface AiRacerReport {
   damageSpots: string[];
 }
 
-function hex(c: number): string {
-  return `#${c.toString(16).padStart(6, '0')}`;
+interface CollisionBody {
+  st: PodTelemetry;
+  isPlayer: boolean;
+  racer: AiRacer | null;
+}
+
+interface TacticBody {
+  progress: number;
+  route: number;
+  lat: number;
+  speed: number;
+  racer: AiRacer | null;
 }
 
 /**
@@ -149,6 +170,7 @@ export class AiRaceManager {
   private readonly checkpointDists: number[];
   private readonly events: AiRaceEvent[] = [];
   private readonly setup: AiRaceSetup;
+  private readonly collectDiagnostics: boolean;
 
   private player: PodPhysics | null = null;
   private readonly playerNav: CourseNav;
@@ -164,6 +186,9 @@ export class AiRaceManager {
   private tick = 0;
 
   private readonly tmpPos = new THREE.Vector3();
+  private readonly tmpForkDist: [number] = [0];
+  private readonly collisionBodies: CollisionBody[] = [];
+  private readonly tacticBodies: TacticBody[] = [];
 
   constructor(
     private readonly scene: THREE.Scene | null,
@@ -172,6 +197,7 @@ export class AiRaceManager {
     course?: AiCourse
   ) {
     this.setup = setup;
+    this.collectDiagnostics = Boolean(setup.diagnostics);
     this.laps = Math.max(1, setup.laps);
     this.difficulty = AI_DIFFICULTIES[setup.difficulty] ?? AI_DIFFICULTIES.pro;
     this.course = course ?? new AiCourse(track);
@@ -186,7 +212,7 @@ export class AiRaceManager {
     const seed = setup.seed ?? 1337;
     setup.rivals.forEach((entry, i) => {
       const def = getRival(entry.id);
-      const mod: PodModificationId = entry.mod ?? (def.mod === 'adaptive' ? 'nitro' : def.mod);
+      const mod = resolveRivalMod(def, entry.mod);
       const rng = new Rng(seed * 7919 + i * 104729 + 17);
       const physics = new PodPhysics();
       physics.setModification(mod);
@@ -229,10 +255,6 @@ export class AiRaceManager {
     });
   }
 
-  public get opponentCount(): number {
-    return this.racers.length;
-  }
-
   public get totalRacers(): number {
     return this.racers.length + (this.player ? 1 : 0);
   }
@@ -256,6 +278,8 @@ export class AiRaceManager {
     this.playerGhostSec = 0;
     this.raceClockMs = 0;
     this.started = false;
+    this.lastBarkMs = -10000;
+    this.tick = 0;
     this.events.length = 0;
 
     // Slowest at the front, so the quick rivals have to race through the field, unless the
@@ -286,18 +310,38 @@ export class AiRaceManager {
       r.respawnsAt.clear();
       r.lastWreckProgress = -1;
       r.aheadOfPlayer = true;
+      r.lastBarkAt = -10000;
+      r.defendHold = 0;
       r.forkLog = [];
       r.damage = {};
       r.damageSpots = [];
       r.physics.setModification(r.mod);
       r.driver.reset();
+      r.driver.resetStats();
       r.driver.lapsAfterThis = this.laps - 1;
       r.driver.lastLap = this.laps === 1;
       if (r.model) {
         r.model.visible = true;
         r.model.update(r.physics.state, 0);
       }
+      if (r.tag) {
+        r.tag.visible = false;
+        r.tag.position.set(r.physics.state.pos.x, r.physics.state.pos.y + 3.4, r.physics.state.pos.z);
+        (r.tag.material as THREE.SpriteMaterial).opacity = 0.95;
+      }
     });
+  }
+
+  /** Re-syncs player progress after a checkpoint respawn so standings and pace-control stay accurate. */
+  public resetPlayerNav(pos: THREE.Vector3, currentLap: number): void {
+    const main = this.course.main;
+    const idx = main.nearestIndexFull(pos.x, pos.y, pos.z);
+    const lapBase = Math.max(0, currentLap - 1) * this.course.lapLength;
+    const progress = lapBase + main.dist[idx];
+    this.course.resetNav(this.playerNav, idx, progress);
+    for (const r of this.racers) {
+      r.aheadOfPlayer = r.nav.progress > progress;
+    }
   }
 
   /** Steps every rival by one fixed physics tick. `raceTimeMs` is the race clock (player's). */
@@ -346,7 +390,11 @@ export class AiRaceManager {
           r.driver.paceScale = this.paceFor(r);
         }
         r.driver.update(st, this.course, r.nav, dt);
-        if (r.driver.event === DRIVER_EVENT_NITRO || r.driver.event === DRIVER_EVENT_COOLANT) {
+        if (
+          r.driver.event === DRIVER_EVENT_NITRO ||
+          r.driver.event === DRIVER_EVENT_COOLANT ||
+          r.driver.event === DRIVER_EVENT_SIGNATURE_PLAY
+        ) {
           if (this.isNearPlayer(r, 160) && r.rng.next() < 0.35) this.bark(r, 'signature');
         }
       } else {
@@ -355,7 +403,7 @@ export class AiRaceManager {
       const hullBefore = st.hullIntegrity;
       r.physics.step(dt, r.driver.input, this.track, true, phase === 'RACING');
       const lost = hullBefore - st.hullIntegrity;
-      if (lost > 1e-6) this.recordDamage(r, st, lost, dt);
+      if (this.collectDiagnostics && lost > 1e-6) this.recordDamage(r, st, lost, dt);
 
       if (st.hullIntegrity <= 0) {
         this.wreck(r, r.physics.lastWreckInfo?.cause ?? 'unknown');
@@ -364,36 +412,54 @@ export class AiRaceManager {
 
       const prevProgress = r.nav.progress;
       this.course.locate(r.nav, st.pos.x, st.pos.y, st.pos.z);
+      const stepMs = dt * 1000;
+      const prevTimeMs = Math.max(0, raceTimeMs - stepMs);
+      const dProg = r.nav.progress - prevProgress;
 
-      // Laps: refill the mod tank like the player's, record lap times
-      const lapsNow = Math.floor(r.nav.progress / L);
-      if (lapsNow > r.lapsDone && r.finishedMs === null && phase === 'RACING' && prevProgress < r.nav.progress) {
-        r.lapsDone = lapsNow;
-        const lapMs = raceTimeMs - r.lapStartMs;
-        r.lapTimes.push(lapMs);
-        r.lapStartMs = raceTimeMs;
-        if (r.lapTimes.length > 1 || r.lapsDone === 1) {
+      // Laps: refill the mod tank like the player's, record sub-tick interpolated lap times.
+      if (r.finishedMs === null && phase === 'RACING' && dProg > 0) {
+        while (r.lapsDone < this.laps && r.nav.progress >= (r.lapsDone + 1) * L - 1e-6) {
+          const boundary = (r.lapsDone + 1) * L;
+          const frac = Math.max(0, Math.min(1, (boundary - prevProgress) / dProg));
+          const crossMs = prevTimeMs + frac * (raceTimeMs - prevTimeMs);
+          r.lapsDone++;
+          const lapMs = crossMs - r.lapStartMs;
+          r.lapTimes.push(lapMs);
+          r.lapStartMs = crossMs;
           if (r.bestLapMs === null || lapMs < r.bestLapMs) r.bestLapMs = lapMs;
+          if (st.modTankMaxSec > 0) st.modTankSec = st.modTankMaxSec;
         }
-        if (st.modTankMaxSec > 0) st.modTankSec = st.modTankMaxSec;
-      }
-      if (r.finishedMs === null && phase === 'RACING' && r.nav.progress >= this.finishDistance) {
-        r.finishedMs = raceTimeMs;
-        r.ghostTimer = 1e9;
-        if (this.finishedRivalCount() === 1 && (this.playerFinishedMs === null)) this.bark(r, 'win', true);
+        if (r.nav.progress >= this.finishDistance - 1e-6) {
+          const frac = Math.max(0, Math.min(1, (this.finishDistance - prevProgress) / dProg));
+          r.finishedMs = prevTimeMs + frac * (raceTimeMs - prevTimeMs);
+          r.ghostTimer = 1e9;
+          if (this.finishedRivalCount() === 1 && this.playerFinishedMs === null) this.bark(r, 'win', true);
+        }
       }
 
       if (phase === 'RACING' && st.speedMs < 4 && r.finishedMs === null && r.driver.startDelay <= 0) {
         r.stuckTimer += dt;
         if (r.stuckTimer > AI_STUCK_SEC) {
+          const savedHull = st.hullIntegrity;
+          const savedPlan = r.nav.plan.slice();
           const main = this.course.main;
           if (r.nav.route < 0) {
-            this.placeAt(r, main.wrap(r.nav.idx + 3), main.lines[LINE_STANDARD].offset[main.wrap(r.nav.idx + 3)], r.nav.progress + 12);
+            const nextIdx = main.wrap(r.nav.idx + 3);
+            const adv = Math.max(0, main.deltaDistance(r.nav.idx, nextIdx));
+            const nextProg = Math.min(this.finishDistance - 2, r.nav.progress + adv);
+            this.placeAt(r, nextIdx, main.lines[LINE_STANDARD].offset[nextIdx], nextProg);
           } else {
-            const b = this.course.forks[r.nav.route].branch;
-            const bi = Math.min(b.count - 1, r.nav.idx + 3);
+            const f = this.course.forks[r.nav.route];
+            const b = f.branch;
+            const oldIdx = r.nav.idx;
+            const bi = Math.min(b.count - 1, oldIdx + 3);
+            const scale = f.mainLength / Math.max(1, b.totalLength);
+            const adv = Math.max(0, (b.dist[bi] - b.dist[oldIdx]) * scale);
+            r.nav.progress = Math.min(this.finishDistance - 2, r.nav.progress + adv);
             this.placeOnRoute(r, b, bi, b.lines[LINE_STANDARD].offset[bi]);
           }
+          r.nav.plan.set(savedPlan);
+          st.hullIntegrity = savedHull;
           r.ghostTimer = AI_GHOST_SEC;
         }
       } else {
@@ -410,20 +476,37 @@ export class AiRaceManager {
    * camera shake and impact audio play.
    */
   public resolveCollisions(playerActive: boolean): void {
-    const bodies: { st: PodTelemetry; isPlayer: boolean; racer: AiRacer | null }[] = [];
+    const bodies = this.collisionBodies;
+    let bodyCount = 0;
+    const pushBody = (st: PodTelemetry, isPlayer: boolean, racer: AiRacer | null): void => {
+      if (bodyCount < bodies.length) {
+        const b = bodies[bodyCount];
+        b.st = st;
+        b.isPlayer = isPlayer;
+        b.racer = racer;
+      } else {
+        bodies.push({ st, isPlayer, racer });
+      }
+      bodyCount++;
+    };
     if (playerActive && this.player && this.player.state.hullIntegrity > 0 && this.playerGhostSec <= 0) {
-      bodies.push({ st: this.player.state, isPlayer: true, racer: null });
+      pushBody(this.player.state, true, null);
     }
     for (const r of this.racers) {
       if (r.wreckTimer > 0 || r.ghostTimer > 0 || r.physics.state.hullIntegrity <= 0) continue;
-      bodies.push({ st: r.physics.state, isPlayer: false, racer: r });
+      pushBody(r.physics.state, false, r);
     }
 
     const minDist = POD_RADIUS * 2;
-    for (let i = 0; i < bodies.length; i++) {
-      for (let j = i + 1; j < bodies.length; j++) {
-        const a = bodies[i].st;
-        const b = bodies[j].st;
+    for (let i = 0; i < bodyCount; i++) {
+      const bi = bodies[i];
+      if (bi.st.hullIntegrity <= 0) continue;
+      for (let j = i + 1; j < bodyCount; j++) {
+        const bj = bodies[j];
+        if (bi.st.hullIntegrity <= 0) break;
+        if (bj.st.hullIntegrity <= 0) continue;
+        const a = bi.st;
+        const b = bj.st;
         if (Math.abs(a.pos.y - b.pos.y) > 2.4) continue;
         let nx = b.pos.x - a.pos.x;
         let nz = b.pos.z - a.pos.z;
@@ -444,35 +527,74 @@ export class AiRaceManager {
 
         const vRel = (b.vel.x - a.vel.x) * nx + (b.vel.z - a.vel.z) * nz;
         if (vRel >= 0) continue;
+        const preAx = a.vel.x, preAy = a.vel.y, preAz = a.vel.z;
+        const preBx = b.vel.x, preBy = b.vel.y, preBz = b.vel.z;
         const jImp = (-(1 + POD_RESTITUTION) * vRel) * 0.5;
         a.vel.x -= nx * jImp;
         a.vel.z -= nz * jImp;
         b.vel.x += nx * jImp;
         b.vel.z += nz * jImp;
+        a.speedMs = a.vel.length();
+        a.speedKmh = a.speedMs * 3.6;
+        b.speedMs = b.vel.length();
+        b.speedKmh = b.speedMs * 3.6;
 
         const impact = -vRel;
         this.applyContactSpin(a, nx, nz, impact);
         this.applyContactSpin(b, -nx, -nz, impact);
 
         let dmg = impact > CONTACT_DAMAGE_SPEED ? Math.min(12, (impact - CONTACT_DAMAGE_SPEED) * 0.7) : 0;
-        if (!bodies[i].isPlayer && !bodies[j].isPlayer) dmg *= RIVAL_CONTACT_DAMAGE_SCALE;
-        for (const body of [bodies[i], bodies[j]]) {
-          const st = body.st;
-          if (dmg > 0) {
-            const lost = Math.min(st.hullIntegrity, dmg);
-            st.hullIntegrity = Math.max(0, st.hullIntegrity - dmg);
-            if (body.racer) body.racer.damage.contact = (body.racer.damage.contact ?? 0) + lost;
-          }
-          if (body.isPlayer && impact > 2.5 && st.lastLandingEvent === 'none') {
-            const other = body === bodies[i] ? b : a;
-            const rightX = Math.cos(st.yaw);
-            const rightZ = -Math.sin(st.yaw);
-            const side = (other.pos.x - st.pos.x) * rightX + (other.pos.z - st.pos.z) * rightZ;
-            st.lastLandingEvent = 'object_collision';
-            st.lastLandingDamage = dmg;
-            st.lastImpactPan = Math.max(-1, Math.min(1, side / POD_RADIUS));
-          }
-        }
+        if (!bi.isPlayer && !bj.isPlayer) dmg *= RIVAL_CONTACT_DAMAGE_SCALE;
+        this.applyCollisionOutcome(bi, b, -nx, -nz, preAx, preAy, preAz, impact, dmg);
+        this.applyCollisionOutcome(bj, a, nx, nz, preBx, preBy, preBz, impact, dmg);
+      }
+    }
+  }
+
+  private applyCollisionOutcome(
+    body: CollisionBody,
+    other: PodTelemetry,
+    normalX: number,
+    normalZ: number,
+    preVx: number,
+    preVy: number,
+    preVz: number,
+    impact: number,
+    dmg: number
+  ): void {
+    const st = body.st;
+    const wasAlive = st.hullIntegrity > 0;
+    if (dmg > 0) {
+      const lost = Math.min(st.hullIntegrity, dmg);
+      st.hullIntegrity = Math.max(0, st.hullIntegrity - dmg);
+      if (this.collectDiagnostics && body.racer) {
+        body.racer.damage.contact = (body.racer.damage.contact ?? 0) + lost;
+      }
+    }
+    if (body.isPlayer && impact > 2.5 && st.lastLandingEvent === 'none') {
+      const rightX = Math.cos(st.yaw);
+      const rightZ = -Math.sin(st.yaw);
+      const side = (other.pos.x - st.pos.x) * rightX + (other.pos.z - st.pos.z) * rightZ;
+      st.lastLandingEvent = 'object_collision';
+      st.lastLandingDamage = dmg;
+      st.lastImpactPan = Math.max(-1, Math.min(1, side / POD_RADIUS));
+    }
+    if (wasAlive && st.hullIntegrity <= 0) {
+      if (body.racer) {
+        this.wreck(body.racer, 'contact');
+      } else if (body.isPlayer && this.player) {
+        const info = this.player.lastWreckInfo;
+        info.cause = 'wall_impact';
+        info.preImpactVel.set(preVx, preVy, preVz);
+        info.impactNormal.set(normalX, 0, normalZ);
+        info.impactSpeed = Math.max(impact, Math.hypot(preVx, preVy, preVz));
+        info.omegaYaw = st.omegaYaw;
+        info.pitchVel = 0;
+        info.rollVel = 0;
+        info.overheatedLeft = st.overheatedLeft;
+        info.overheatedRight = st.overheatedRight;
+        info.pLeftAtWreck = st.pLeft;
+        info.pRightAtWreck = st.pRight;
       }
     }
   }
@@ -487,10 +609,12 @@ export class AiRaceManager {
       if (!visible) continue;
       const rs = r.physics.updateRenderState(alpha);
       r.model.update(rs, elapsed);
+      const distSq = cameraPos ? cameraPos.distanceToSquared(rs.pos) : 0;
+      r.model.setShadowsEnabled(distSq < 130 * 130);
       // Ghosting rivals (just respawned / finished) show a faded name tag
       const ghost = r.ghostTimer > 0;
       if (r.tag) {
-        const near = !cameraPos || cameraPos.distanceToSquared(rs.pos) < 220 * 220;
+        const near = !cameraPos || distSq < 220 * 220;
         r.tag.visible = near;
         r.tag.position.set(rs.pos.x, rs.pos.y + 3.4, rs.pos.z);
         (r.tag.material as THREE.SpriteMaterial).opacity = ghost ? 0.45 : 0.95;
@@ -522,11 +646,6 @@ export class AiRaceManager {
     return this.getStandings().findIndex((s) => s.isPlayer) + 1;
   }
 
-  /** Current lap (1-based) of the race leader, for the HUD. */
-  public get playerProgress(): number {
-    return this.playerNav.progress;
-  }
-
   public getStandings(): AiRaceStanding[] {
     const entries: AiRaceStanding[] = [];
     const now = this.raceClockMs;
@@ -547,12 +666,13 @@ export class AiRaceManager {
         bestLapMs: this.playerBestLapMs,
       });
     }
+    const estFloorMs = Math.max(now, this.playerFinishedMs ?? 0) + 10;
     for (const r of this.racers) {
       const progress = r.finishedMs !== null ? this.finishDistance : r.nav.progress;
       let estimatedMs: number | null = null;
       if (r.finishedMs === null && now > 5000) {
         const avg = Math.max(25, r.nav.progress / (now / 1000));
-        estimatedMs = now + ((this.finishDistance - r.nav.progress) / avg) * 1000;
+        estimatedMs = Math.max(estFloorMs, now + ((this.finishDistance - r.nav.progress) / avg) * 1000);
       }
       entries.push({
         name: r.def.name,
@@ -565,7 +685,7 @@ export class AiRaceManager {
         gapM: Math.max(0, this.finishDistance - progress),
         progress,
         wrecks: r.wrecks,
-        color: hex(r.def.primary === 0x0a0a0a || r.def.primary === 0x111111 ? r.def.accent : r.def.primary),
+        color: rivalUiColor(r.def),
         bestLapMs: r.bestLapMs,
       });
     }
@@ -651,11 +771,6 @@ export class AiRaceManager {
     };
   }
 
-  /** World positions of the rivals (minimap / debugging). */
-  public forEachRival(fn: (def: RivalDef, st: PodTelemetry, visible: boolean) => void): void {
-    for (const r of this.racers) fn(r.def, r.physics.state, r.wreckTimer <= 0);
-  }
-
   public dispose(): void {
     for (const r of this.racers) {
       r.model?.dispose();
@@ -667,6 +782,8 @@ export class AiRaceManager {
       }
     }
     this.racers.length = 0;
+    this.events.length = 0;
+    this.player = null;
   }
 
   // --------------------------------------------------------------------------------------------
@@ -679,7 +796,7 @@ export class AiRaceManager {
     canvas.height = 64;
     const ctx = canvas.getContext('2d');
     if (ctx) {
-      const color = hex(def.primary === 0x0a0a0a || def.primary === 0x111111 ? def.accent : def.primary);
+      const color = rivalUiColor(def);
       ctx.fillStyle = 'rgba(8, 12, 20, 0.72)';
       ctx.beginPath();
       ctx.roundRect(8, 10, 240, 44, 12);
@@ -741,14 +858,14 @@ export class AiRaceManager {
     // A crash on the cool-down lap after the flag is not part of the race: no count, no radio.
     if (r.finishedMs !== null) return;
     r.wrecks++;
-    r.wreckCauses.push(`${cause}@${Math.round(this.course.mainDistance(r.nav))}`);
+    if (this.collectDiagnostics) r.wreckCauses.push(`${cause}@${Math.round(this.course.mainDistance(r.nav))}`);
     if (this.isNearPlayer(r, 400) || r.def.id === this.setup.featured) this.bark(r, 'wreck');
   }
 
   /** Respawns at the last checkpoint passed, exactly like the player (or past a repeat trap). */
   private respawnAtCheckpoint(r: AiRacer): void {
     const L = this.course.lapLength;
-    const p = r.lastWreckProgress >= 0 ? r.lastWreckProgress : r.nav.progress;
+    const p = Math.max(0, r.lastWreckProgress >= 0 ? r.lastWreckProgress : r.nav.progress);
     const lapBase = Math.floor(p / L) * L;
     const into = p - lapBase;
     let cp = 0;
@@ -758,16 +875,15 @@ export class AiRaceManager {
     r.respawnsAt.set(target, count);
     const main = this.course.main;
     if (count >= 3) {
-      // Safety net: the same section wrecked this rival twice already; drop it past the trouble.
-      target = Math.max(target, p + 45);
+      // Safety net: the same section wrecked this rival twice already; drop it past the trouble,
+      // never teleporting across the finish line.
+      target = Math.min(this.finishDistance - 5, Math.max(target, p + 45));
     }
     const idx = main.indexAtDistance(target);
     const line = main.lines[r.driver.profile];
     this.course.resetNav(r.nav, idx, target);
-    r.physics.state.hullIntegrity = 100;
     this.placeOnRoute(r, main, idx, line.offset[idx]);
-    r.physics.state.hullIntegrity = 100;
-    r.ghostTimer = AI_GHOST_SEC;
+    r.ghostTimer = r.finishedMs !== null ? 1e9 : AI_GHOST_SEC;
     r.lastWreckProgress = -1;
     if (r.model) r.model.visible = true;
   }
@@ -790,14 +906,16 @@ export class AiRaceManager {
   private decideForks(r: AiRacer): void {
     if (this.course.forks.length === 0 || r.nav.route >= 0) return;
     // Forget choices for forks already passed (beyond the merge): decisions are taken well
-    // before the split, so the next lap's choice is made fresh.
-    const out = [0];
+    // before the split, so the next lap's choice is made fresh even on shorter loop tracks.
+    const out = this.tmpForkDist;
     const L = this.course.main.totalLength;
     for (const f of this.course.forks) {
       if (r.nav.plan[f.index] === FORK_UNDECIDED) continue;
       const ahead = this.course.forkDistance(r.nav, f.index);
       const past = L - ahead;
-      if (ahead > FORK_DECIDE_M + 50 && past > f.mainLength + 60) r.nav.plan[f.index] = FORK_UNDECIDED;
+      if (past > f.mainLength + 60 && (ahead > FORK_DECIDE_M + 50 || past < f.mainLength + 300)) {
+        r.nav.plan[f.index] = FORK_UNDECIDED;
+      }
     }
     const fi = this.course.nextFork(r.nav, FORK_DECIDE_M, out);
     if (fi < 0 || r.nav.plan[fi] !== FORK_UNDECIDED) return;
@@ -866,7 +984,7 @@ export class AiRaceManager {
       hotPenalty(branchHot) +
       r.rng.next() * 0.35;
     r.nav.plan[fi] = sb > sm ? FORK_BRANCH : FORK_MAIN;
-    r.forkLog.push(`${f.id}:${sb > sm ? 'branch' : 'main'}`);
+    if (this.collectDiagnostics) r.forkLog.push(`${f.id}:${sb > sm ? 'branch' : 'main'}`);
   }
 
   /**
@@ -880,7 +998,7 @@ export class AiRaceManager {
     let dist = line.prepDist[idx];
     let override = -1;
     if (r.nav.route < 0) {
-      const out = [0];
+      const out = this.tmpForkDist;
       const fi = this.course.nextFork(r.nav, GAP_PREP_RANGE_M, out);
       if (fi >= 0 && r.nav.plan[fi] === FORK_BRANCH) {
         const f = this.course.forks[fi];
@@ -901,30 +1019,31 @@ export class AiRaceManager {
 
   /** Passing, defending and following, evaluated a few times per second. */
   private updateTactics(): void {
-    type Body = { progress: number; route: number; lat: number; speed: number; racer: AiRacer | null };
-    const bodies: Body[] = [];
+    const bodies = this.tacticBodies;
+    let bodyCount = 0;
+    const pushBody = (progress: number, route: number, lat: number, speed: number, racer: AiRacer | null): void => {
+      if (bodyCount < bodies.length) {
+        const b = bodies[bodyCount];
+        b.progress = progress;
+        b.route = route;
+        b.lat = lat;
+        b.speed = speed;
+        b.racer = racer;
+      } else {
+        bodies.push({ progress, route, lat, speed, racer });
+      }
+      bodyCount++;
+    };
     if (this.player && this.playerActive && this.player.state.hullIntegrity > 0) {
       const st = this.player.state;
       const r = this.course.routeOf(this.playerNav);
-      bodies.push({
-        progress: this.playerNav.progress,
-        route: this.playerNav.route,
-        lat: r.lateralOf(this.playerNav.idx, st.pos.x, st.pos.z),
-        speed: st.speedMs,
-        racer: null,
-      });
+      pushBody(this.playerNav.progress, this.playerNav.route, r.lateralOf(this.playerNav.idx, st.pos.x, st.pos.z), st.speedMs, null);
     }
     for (const r of this.racers) {
       if (r.wreckTimer > 0 || r.ghostTimer > 0) continue;
       const st = r.physics.state;
       const route = this.course.routeOf(r.nav);
-      bodies.push({
-        progress: r.nav.progress,
-        route: r.nav.route,
-        lat: route.lateralOf(r.nav.idx, st.pos.x, st.pos.z),
-        speed: st.speedMs,
-        racer: r,
-      });
+      pushBody(r.nav.progress, r.nav.route, route.lateralOf(r.nav.idx, st.pos.x, st.pos.z), st.speedMs, r);
     }
 
     for (const r of this.racers) {
@@ -940,11 +1059,12 @@ export class AiRaceManager {
       const idx = r.nav.idx;
       const myLat = route.lateralOf(idx, st.pos.x, st.pos.z);
       const t = r.def.traits;
-      let ahead: Body | null = null;
-      let behind: Body | null = null;
+      let ahead: TacticBody | null = null;
+      let behind: TacticBody | null = null;
       let gapAhead = Infinity;
       let gapBehind = Infinity;
-      for (const b of bodies) {
+      for (let bi = 0; bi < bodyCount; bi++) {
+        const b = bodies[bi];
         if (b.racer === r || b.route !== r.nav.route) continue;
         const gap = b.progress - r.nav.progress;
         if (gap > 0.5 && gap < 45 && gap < gapAhead) {
@@ -966,7 +1086,7 @@ export class AiRaceManager {
         const closing = st.speedMs - ahead.speed;
         const latGap = ahead.lat - myLat;
         const inTheWay = Math.abs(latGap) < 4.8;
-        drv.attacking = gapAhead < 60 && (ahead.racer === null || t.aggression > 0.5);
+        drv.attacking = ahead.racer === null || t.aggression > 0.5;
         if (inTheWay && gapAhead < 22 + t.aggression * 10 && closing > -3) {
           // Pick a side to pass: free lanes for the next ~30 m, preferring the inside of the next turn.
           const look = route.wrap(idx + 6);
@@ -975,7 +1095,7 @@ export class AiRaceManager {
           const base = line.offset[idx];
           let best = NaN;
           let bestScore = -Infinity;
-          for (const side of [-1, 1]) {
+          for (let side = -1; side <= 1; side += 2) {
             const targetLat = ahead.lat + side * (4.8 + (1 - t.aggression) * 1.2);
             let free = true;
             for (let k = 0; k <= 8 && free; k += 2) {
@@ -998,11 +1118,29 @@ export class AiRaceManager {
         }
         if (gapAhead < 8 && closing > 5 && inTheWay) drv.speedLimit = Math.min(drv.speedLimit, ahead.speed);
       }
-      // Single-file gate ahead (hurdle slit, narrow bridge): no passing into it. A pod alongside or
-      // just ahead goes through first, wherever it is laterally; this one tucks in behind.
+      if (!ahead && behind && t.defending > 0.45 && r.defendHold <= 0) {
+        const closing = behind.speed - st.speedMs;
+        if (closing > 1.5 && gapBehind < 24 && line.straightAhead[idx] > 120 && r.rng.next() < t.defending * 0.5) {
+          // One defensive move toward the attacker's line (expressed relative to line.offset), then hold it.
+          const towards = Math.max(-3.5, Math.min(3.5, behind.lat - myLat));
+          const targetLat = myLat + towards;
+          if (route.isLaneFree(idx, targetLat)) {
+            shift = targetLat - line.offset[idx];
+            drv.defending = true;
+            r.defendHold = 2.5;
+          }
+        }
+      } else if (r.defendHold > 0 && !ahead) {
+        drv.defending = true;
+        shift = drv.desiredShift;
+      }
+      // Single-file gate ahead (hurdle slit, narrow bridge): no passing or blocking into it. A pod
+      // alongside or just ahead goes through first; this one tucks in behind.
       if (line.narrowAhead[idx] < 60 + st.speedMs * 0.6) {
         shift = 0;
-        for (const b of bodies) {
+        drv.defending = false;
+        for (let bi = 0; bi < bodyCount; bi++) {
+          const b = bodies[bi];
           if (b.racer === r || b.route !== r.nav.route) continue;
           const gap = b.progress - r.nav.progress;
           if (gap <= 0 || gap > 20) continue;
@@ -1010,24 +1148,9 @@ export class AiRaceManager {
           drv.speedLimit = Math.min(drv.speedLimit, follow);
         }
       }
-      if (!ahead && behind && t.defending > 0.45 && r.defendHold <= 0) {
-        const closing = behind.speed - st.speedMs;
-        if (closing > 1.5 && gapBehind < 24 && line.straightAhead[idx] > 120 && r.rng.next() < t.defending * 0.5) {
-          // One defensive move toward the attacker's line, then hold it.
-          const towards = Math.max(-3.5, Math.min(3.5, behind.lat - myLat));
-          shift = towards;
-          drv.defending = true;
-          r.defendHold = 2.5;
-        }
-      }
-      if (r.defendHold > 0 && !ahead) {
-        drv.defending = true;
-        shift = drv.desiredShift;
-      }
       // Lining up for a planned branch: no side-by-side moves that would miss the split.
       if (r.nav.route < 0 && shift !== 0) {
-        const out = [0];
-        const fi = this.course.nextFork(r.nav, FORK_LINEUP_M, out);
+        const fi = this.course.nextFork(r.nav, FORK_LINEUP_M, this.tmpForkDist);
         if (fi >= 0 && r.nav.plan[fi] === FORK_BRANCH) shift = 0;
       }
       drv.desiredShift = shift;
@@ -1078,7 +1201,7 @@ export class AiRaceManager {
   private bark(r: AiRacer, kind: AiRaceEventKind, force = false): void {
     const now = this.raceClockMs;
     if (!force && (now - this.lastBarkMs < 4500 || now - r.lastBarkAt < 14000)) return;
-    const pool = kind === 'signature' ? r.def.lines.signature : r.def.lines[kind];
+    const pool = r.def.lines[kind];
     if (!pool || pool.length === 0) return;
     const text = pool[Math.floor(r.rng.next() * pool.length) % pool.length];
     this.lastBarkMs = now;

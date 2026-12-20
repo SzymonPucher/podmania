@@ -110,8 +110,6 @@ export class PodMeshBuilder {
   private cockpitLeftArmGroup!: THREE.Group;
   private cockpitRightArmGroup!: THREE.Group;
   private readonly damperLight: THREE.PointLight;
-  private liveryPrimaryMats: THREE.MeshStandardMaterial[] = [];
-  private liveryAccentMats: THREE.MeshStandardMaterial[] = [];
 
   private readonly cockpitLeftArmDummy = new THREE.Object3D();
   private readonly cockpitRightArmDummy = new THREE.Object3D();
@@ -213,20 +211,6 @@ export class PodMeshBuilder {
     this.leftCable = this.createDetailedCableAssembly(-1, mats);
     this.rightCable = this.createDetailedCableAssembly(1, mats);
     this.podRoot.add(this.leftCable.group, this.rightCable.group);
-  }
-
-  /** Recolours the hull paint (used to tell AI opponents apart). */
-  public setLivery(primary: number, accent: number): void {
-    for (const m of this.liveryPrimaryMats) m.color.setHex(primary);
-    for (const m of this.liveryAccentMats) m.color.setHex(accent);
-  }
-
-  /**
-   * Hides the pod's own point light. Opponent pods use this: every extra visible light
-   * makes every lit material in the scene more expensive to shade.
-   */
-  public disableDynamicLight(): void {
-    this.damperLight.visible = false;
   }
 
   public setModification(mod: PodModificationId): void {
@@ -1115,7 +1099,7 @@ export class PodMeshBuilder {
       roughness: 0.2,
       metalness: 0.3,
     });
-    const mats = {
+    return {
       steel: new THREE.MeshStandardMaterial({
         color: 0xb6c0cc,
         map: titaniumColorTex,
@@ -1253,9 +1237,6 @@ export class PodMeshBuilder {
         side: THREE.DoubleSide,
       }),
     };
-    this.liveryPrimaryMats = [mats.yellow, mats.cabinOrange];
-    this.liveryAccentMats = [mats.blue, mats.cabinSlate];
-    return mats;
   }
 
   private buildSingleEngine(

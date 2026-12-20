@@ -48,70 +48,77 @@ export async function runAiHarness(
   const t0 = performance.now();
   const track = new TrackBuilder(map);
   const course = new AiCourse(track);
-  const entries = (opts.rivals ?? RIVAL_IDS.slice(0, 7)).map((r) =>
-    typeof r === 'string' ? { id: r, mod: r === 'sable' ? ('nitro' as PodModificationId) : undefined } : r
-  );
+  const entries = (opts.rivals ?? RIVAL_IDS.slice(0, 7)).map((r) => (typeof r === 'string' ? { id: r } : r));
   const setup: AiRaceSetup = {
     rivals: entries,
     laps: opts.laps ?? map.laps ?? 1,
     difficulty: opts.difficulty ?? 'legend',
     grid: opts.grid,
     seed: opts.seed ?? 7,
+    diagnostics: true,
   };
   const race = new AiRaceManager(null, track, setup, course);
-  const start = track.startSlice.center.clone();
-  start.y += 2;
-  race.resetGrid(new THREE.Vector3(start.x, start.y, start.z));
+  try {
+    const start = track.startSlice.center.clone();
+    start.y += 2;
+    race.resetGrid(new THREE.Vector3(start.x, start.y, start.z));
 
-  let ms = 0;
-  // One second of countdown so the pods settle on their hover springs.
-  for (let i = 0; i < 120; i++) race.step(FIXED_DT, 'COUNTDOWN', 0, false);
-  const maxMs = (opts.maxSeconds ?? 60 * 12) * 1000;
-  let steps = 0;
-  const trace: Record<string, number | string | boolean>[] = [];
-  while (ms < maxMs && !race.allRivalsFinished) {
-    ms += FIXED_DT * 1000;
-    race.step(FIXED_DT, 'RACING', ms, false);
-    race.resolveCollisions(false);
-    steps++;
-    if (opts.traceEvery && steps % opts.traceEvery === 0) {
-      const smp = race.debugSample(opts.traceRacer ?? 0);
-      if (smp) trace.push(smp);
+    let ms = 0;
+    // One second of countdown so the pods settle on their hover springs.
+    for (let i = 0; i < 120; i++) race.step(FIXED_DT, 'COUNTDOWN', 0, false);
+    const maxMs = (opts.maxSeconds ?? 60 * 12) * 1000;
+    let steps = 0;
+    const trace: Record<string, number | string | boolean>[] = [];
+    while (ms < maxMs && !race.allRivalsFinished) {
+      ms += FIXED_DT * 1000;
+      race.step(FIXED_DT, 'RACING', ms, false);
+      race.resolveCollisions(false);
+      steps++;
+      if (opts.traceEvery && steps % opts.traceEvery === 0) {
+        const smp = race.debugSample(opts.traceRacer ?? 0);
+        if (smp) trace.push(smp);
+      }
+      if (steps % 2400 === 0) await new Promise((r) => setTimeout(r, 0));
     }
-    if (steps % 2400 === 0) await new Promise((r) => setTimeout(r, 0));
-  }
 
-  let gapSlices = 0;
-  let narrowSlices = 0;
-  for (let i = 0; i < course.main.count; i++) {
-    if (course.main.flags[i] & ROUTE_FLAG_GAP) gapSlices++;
-    if (course.main.flags[i] & ROUTE_FLAG_NARROW) narrowSlices++;
+    let gapSlices = 0;
+    let narrowSlices = 0;
+    for (let i = 0; i < course.main.count; i++) {
+      if (course.main.flags[i] & ROUTE_FLAG_GAP) gapSlices++;
+      if (course.main.flags[i] & ROUTE_FLAG_NARROW) narrowSlices++;
+    }
+    return {
+      mapId: opts.mapId,
+      lapLength: Math.round(course.lapLength),
+      forks: course.forks.map((f) => ({
+        id: f.id,
+        mainLength: Math.round(f.mainLength),
+        branchLength: Math.round(f.branch.totalLength),
+      })),
+      gapSlices,
+      narrowSlices,
+      raceSeconds: Math.round(ms) / 1000,
+      wallMs: Math.round(performance.now() - t0),
+      racers: race.getReports(),
+      trace: opts.traceEvery ? trace : undefined,
+    };
+  } finally {
+    race.dispose();
+    track.dispose();
   }
-  const result: AiHarnessResult = {
-    mapId: opts.mapId,
-    lapLength: Math.round(course.lapLength),
-    forks: course.forks.map((f) => ({
-      id: f.id,
-      mainLength: Math.round(f.mainLength),
-      branchLength: Math.round(f.branch.totalLength),
-    })),
-    gapSlices,
-    narrowSlices,
-    raceSeconds: Math.round(ms) / 1000,
-    wallMs: Math.round(performance.now() - t0),
-    racers: race.getReports(),
-    trace: opts.traceEvery ? trace : undefined,
-  };
-  race.dispose();
-  track.dispose();
-  return result;
 }
 
 /** Builds the AI course of a map for inspection in the console (dev only). */
 export function buildAiCourse(mapId: string, resolveMap: (id: string) => MapDefinition | null): AiCourse {
   const map = resolveMap(mapId);
   if (!map) throw new Error(`Unknown map ${mapId}`);
-  return new AiCourse(new TrackBuilder(map));
+  const track = new TrackBuilder(map);
+  try {
+    return new AiCourse(track);
+  } finally {
+    // Free GPU meshes/materials immediately while keeping slice/collision data intact for inspection.
+    track.dispose();
+  }
 }
 
 /** Compact one-line-per-rival summary of a harness result. */

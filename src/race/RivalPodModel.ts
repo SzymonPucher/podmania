@@ -277,7 +277,9 @@ export class RivalPodModel {
   private readonly plumeMatR: THREE.MeshBasicMaterial;
   private readonly binderMat: THREE.MeshBasicMaterial;
   private readonly glowMat: THREE.MeshBasicMaterial;
-  private readonly bodyMat: THREE.MeshStandardMaterial;
+  private readonly engineBodyMat: THREE.MeshStandardMaterial;
+  private readonly shadowMeshes: THREE.Mesh[] = [];
+  private shadowsEnabled = true;
   private readonly geometries: Geo[] = [];
   private readonly materials: THREE.Material[] = [];
   private readonly nozzleZ: number;
@@ -301,7 +303,8 @@ export class RivalPodModel {
     addModHardware(spec.engine, mod);
     this.nozzleZ = spec.nozzleZ;
 
-    this.bodyMat = this.mat(new THREE.MeshStandardMaterial({ color: primary, metalness: 0.55, roughness: 0.36 }));
+    this.engineBodyMat = this.mat(new THREE.MeshStandardMaterial({ color: primary, metalness: 0.55, roughness: 0.36 }));
+    const cockpitBodyMat = this.mat(new THREE.MeshStandardMaterial({ color: primary, metalness: 0.55, roughness: 0.36 }));
     const accentMat = this.mat(new THREE.MeshStandardMaterial({ color: accent, metalness: 0.5, roughness: 0.42 }));
     const metalMat = this.mat(new THREE.MeshStandardMaterial({ color: 0x2b3038, metalness: 0.82, roughness: 0.32 }));
     const canopyMat = this.mat(
@@ -317,31 +320,32 @@ export class RivalPodModel {
       new THREE.MeshBasicMaterial({ color: glow, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false })
     );
 
-    const addSet = (group: THREE.Group, set: PartSet, shadow: boolean): void => {
+    const buildPartMeshes = (set: PartSet, bodyMat: THREE.Material, shadow: boolean): THREE.Mesh[] => {
       const pairs: [Geo[], THREE.Material, boolean][] = [
-        [set.body, this.bodyMat, shadow],
+        [set.body, bodyMat, shadow],
         [set.accent, accentMat, false],
         [set.metal, metalMat, false],
         [set.glow, this.glowMat, false],
       ];
+      const meshes: THREE.Mesh[] = [];
       for (const [geos, m, sh] of pairs) {
         const g = merge(geos);
         if (!g) continue;
         this.geometries.push(g);
         const mesh = new THREE.Mesh(g, m);
         mesh.castShadow = sh;
-        group.add(mesh);
+        if (sh) this.shadowMeshes.push(mesh);
+        meshes.push(mesh);
       }
+      return meshes;
     };
 
     // Engines: one merged set shared by both sides (the left one is mirrored).
-    const engineGroupProto = new THREE.Group();
-    addSet(engineGroupProto, spec.engine, true);
-    for (const child of engineGroupProto.children) {
-      const m = child as THREE.Mesh;
+    for (const m of buildPartMeshes(spec.engine, this.engineBodyMat, true)) {
       this.rightEngine.add(m);
       const l = new THREE.Mesh(m.geometry, m.material);
       l.castShadow = m.castShadow;
+      if (l.castShadow) this.shadowMeshes.push(l);
       this.leftEngine.add(l);
     }
     this.leftEngine.scale.x = -1;
@@ -365,7 +369,9 @@ export class RivalPodModel {
     this.rightEngine.add(this.plumeR);
 
     // Cockpit
-    addSet(this.cockpit, spec.cockpit, true);
+    for (const m of buildPartMeshes(spec.cockpit, cockpitBodyMat, true)) {
+      this.cockpit.add(m);
+    }
     const canopyGeo = merge(spec.canopy);
     if (canopyGeo) {
       this.geometries.push(canopyGeo);
@@ -405,6 +411,12 @@ export class RivalPodModel {
     return this.root.visible;
   }
 
+  public setShadowsEnabled(enabled: boolean): void {
+    if (this.shadowsEnabled === enabled) return;
+    this.shadowsEnabled = enabled;
+    for (const m of this.shadowMeshes) m.castShadow = enabled;
+  }
+
   /** Poses the pod from (interpolated) physics telemetry. */
   public update(t: PodTelemetry, elapsed: number): void {
     this.root.position.copy(t.pos);
@@ -434,21 +446,11 @@ export class RivalPodModel {
     this.cockpit.rotation.set(t.cockpitPitchOffset, t.cockpitYawOffset, t.cockpitRollOffset, 'YXZ');
 
     // Exhaust plumes follow engine power; nitro burns pink-hot, a vector boost flashes blue.
-    const plume = (mesh: THREE.Mesh, mat: THREE.MeshBasicMaterial, p: number): void => {
-      const pw = Math.max(0, p);
-      const len = 0.25 + pw * (t.nitroActive ? 3.4 : 1.7) + t.landingBoost * 1.2;
-      mesh.scale.set(0.7 + pw * 0.35, 0.7 + pw * 0.35, len);
-      mesh.visible = pw > 0.02 || t.landingBoost > 0.05;
-      if (t.nitroActive) mat.color.copy(this.nitroColor);
-      else if (t.landingBoost > 0.05) mat.color.copy(this.boostColor);
-      else mat.color.copy(this.glowColor);
-      mat.opacity = 0.35 + pw * 0.5;
-    };
-    plume(this.plumeL, this.plumeMatL, t.pLeft);
-    plume(this.plumeR, this.plumeMatR, t.pRight);
+    this.updatePlume(this.plumeL, this.plumeMatL, t.pLeft, t.nitroActive, t.landingBoost);
+    this.updatePlume(this.plumeR, this.plumeMatR, t.pRight, t.nitroActive, t.landingBoost);
 
     const heat = Math.max(t.heatLeft, t.heatRight) / 100;
-    this.bodyMat.emissive.setRGB(heat * heat * 0.45, heat * heat * 0.06, 0);
+    this.engineBodyMat.emissive.setRGB(heat * heat * 0.45, heat * heat * 0.06, 0);
     if (t.coolantActive) this.glowMat.color.copy(this.frostColor);
     else this.glowMat.color.copy(this.glowColor);
     this.binderMat.opacity = 0.45 + Math.sin(elapsed * 23 + t.pos.x) * 0.15 + Math.max(0, t.pLeft + t.pRight) * 0.12;
@@ -460,6 +462,23 @@ export class RivalPodModel {
 
     this.placeCable(this.cableL, this.leftEngine, -0.35);
     this.placeCable(this.cableR, this.rightEngine, 0.35);
+  }
+
+  private updatePlume(
+    mesh: THREE.Mesh,
+    mat: THREE.MeshBasicMaterial,
+    p: number,
+    nitroActive: boolean,
+    landingBoost: number
+  ): void {
+    const pw = Math.max(0, p);
+    const len = 0.25 + pw * (nitroActive ? 3.4 : 1.7) + landingBoost * 1.2;
+    mesh.scale.set(0.7 + pw * 0.35, 0.7 + pw * 0.35, len);
+    mesh.visible = pw > 0.02 || landingBoost > 0.05;
+    if (nitroActive) mat.color.copy(this.nitroColor);
+    else if (landingBoost > 0.05) mat.color.copy(this.boostColor);
+    else mat.color.copy(this.glowColor);
+    mat.opacity = 0.35 + pw * 0.5;
   }
 
   private placeCable(cable: THREE.Mesh, engine: THREE.Group, cockpitSide: number): void {

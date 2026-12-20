@@ -12,17 +12,16 @@ const built = new CourseBuilder({
   bankingDeg: 0,
   feature: 'finish_basin',
 })
-  .straight(480, 4, 0, { canyonWidth: 34, wallHeight: 22, feature: 'normal' })
-  .straight(560, 5, 6, { canyonWidth: 28, wallHeight: 14, feature: 'crosswind_zone', checkpointAtEnd: true })
+  .straight(480, 4, 0, { canyonWidth: 34, wallHeight: 22, feature: 'normal', checkpointAtEnd: true })
+  .straight(560, 5, 6, { canyonWidth: 28, wallHeight: 14, feature: 'crosswind_zone' })
   .arc(90, 230, 5, 0, {
     canyonWidth: 24,
     wallHeight: 44,
     bankingDeg: 7,
     feature: 'rim_road',
-    checkpointAtEnd: true,
   })
   .fork('fork_cavern_shelf', { mirror: true })
-  .straight(250, 2, 0, { canyonWidth: 30, wallHeight: 26, feature: 'normal' })
+  .straight(250, 2, 0, { canyonWidth: 30, wallHeight: 26, feature: 'normal', checkpointAtEnd: true })
   .arc(90, 420, 4, 0, {
     canyonWidth: 30,
     wallHeight: 26,

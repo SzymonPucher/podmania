@@ -12,7 +12,7 @@ const built = new CourseBuilder({
   bankingDeg: 0,
   feature: 'finish_basin',
 })
-  .straight(600, 5, 0, { canyonWidth: 34, wallHeight: 22, feature: 'normal' })
+  .straight(600, 5, 0, { canyonWidth: 34, wallHeight: 22, feature: 'normal', checkpointAtEnd: true })
   .fork('fork_twin_gaps', { mirror: true })
   .arc(180, 1300, 12, 0, {
     canyonWidth: 34,
@@ -20,9 +20,8 @@ const built = new CourseBuilder({
     bankingDeg: -28,
     endBankingDeg: -28,
     feature: 'wallride_bowl',
-    checkpointAtEnd: true,
   })
-  .straight(95, 1, 0, { canyonWidth: 54, wallHeight: 20, feature: 'normal' })
+  .straight(95, 1, 0, { canyonWidth: 54, wallHeight: 20, feature: 'normal', checkpointAtEnd: true })
   .straight(255, 3, 0, { canyonWidth: 54, endWidth: 24, wallHeight: 20, feature: 'funnel_squeeze' })
   .straight(110, 1, 0, { canyonWidth: 28, wallHeight: 22, feature: 'normal', checkpointAtEnd: true })
   .straight(170, 2, 0, { canyonWidth: 30, wallHeight: 22, feature: 'humpback_crest' })

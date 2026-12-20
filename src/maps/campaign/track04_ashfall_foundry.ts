@@ -12,8 +12,8 @@ const built = new CourseBuilder({
   bankingDeg: 0,
   feature: 'finish_basin',
 })
-  .straight(330, 3, 0, { canyonWidth: 34, wallHeight: 22, feature: 'normal' })
-  .straight(450, 4, 0, { canyonWidth: 30, wallHeight: 26, feature: 'vent_floor', checkpointAtEnd: true })
+  .straight(330, 3, 0, { canyonWidth: 34, wallHeight: 22, feature: 'normal', checkpointAtEnd: true })
+  .straight(450, 4, 0, { canyonWidth: 30, wallHeight: 26, feature: 'vent_floor' })
   .arc(90, 430, 4, 0, {
     canyonWidth: 28,
     wallHeight: 30,

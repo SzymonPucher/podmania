@@ -68,7 +68,6 @@ const PRECISION_SPEED = 74;
 
 export const ROUTE_FLAG_GAP = 1;
 export const ROUTE_FLAG_OPEN_EDGE = 2;
-export const ROUTE_FLAG_HEAT = 4;
 export const ROUTE_FLAG_NARROW = 8;
 /** Free width (m) below which two pods cannot pass through side by side. */
 const SINGLE_FILE_WIDTH = 9.5;
@@ -93,8 +92,6 @@ const HOT_SURFACE_MIN = 3;
 /** Under a roof lower than this (m), cap the speed: crests launch fast pods into the ceiling. */
 const ROOF_CLEARANCE_M = 18;
 const ROOF_SPEED = 112;
-export const ROUTE_FLAG_SLIPPERY = 16;
-export const ROUTE_FLAG_HAZARD = 32;
 export const ROUTE_FLAG_WIND = 64;
 
 export type AiLineProfile = 0 | 1;
@@ -162,7 +159,8 @@ function sampleSurface(s: SampledSlice, lat: number, along: number, out: Surface
       const clear = Math.max(0, distWall - POD_R);
       if (clear < MAGMA_WALL_HEAT_RANGE_M) {
         const prox = Math.sqrt(Math.min(1, Math.max(0, 1 - clear / MAGMA_WALL_HEAT_RANGE_M)));
-        out.heat = 36 * prox;
+        // Peak single-engine heating on the wall side (matches PodPhysics's 55 * prox).
+        out.heat = 55 * prox;
       }
       return;
     }
@@ -265,9 +263,8 @@ function surfaceCost(m: SurfaceSample, heatWeight: number): number {
 }
 
 function wrapAngle(a: number): number {
-  while (a > Math.PI) a -= Math.PI * 2;
-  while (a < -Math.PI) a += Math.PI * 2;
-  return a;
+  if (!Number.isFinite(a)) return 0;
+  return a - Math.round(a / (Math.PI * 2)) * (Math.PI * 2);
 }
 
 /** One fitted racing line of a route (per line profile). */
@@ -290,17 +287,12 @@ export class AiLine {
   public readonly straightAhead: Float32Array;
   /** Floor height under the line (NaN over void). */
   public readonly groundY: Float32Array;
-  /**
-   * Jumps: on the approach to a predicted take-off (and in the air) the slice index where the
-   * pod should land, otherwise -1. Drivers aim at it so they leave the ramp on the right chord.
-   */
-  public readonly landIdx: Int32Array;
-  /** Predicted air time when leaving the ground at this slice at the target speed (s, 0 = stays down). */
-  public readonly airTime: Float32Array;
   /** Physically free width (m) around the planned lane, ignoring cost preferences. */
   public readonly freeWidth: Float32Array;
   /** Take-off speed (m/s) needed for the void gap ahead (0 = no gap within reach). */
   public readonly gapNeed: Float32Array;
+  /** Distance (m) to the take-off lip of that void gap (0 on lip / over gap, Infinity if none). */
+  public readonly gapDist: Float32Array;
   /** Distance (m) to the next gate too narrow for two pods side by side (capped at 500). */
   public readonly narrowAhead: Float32Array;
   /**
@@ -329,10 +321,9 @@ export class AiLine {
     this.heat = new Float32Array(n);
     this.straightAhead = new Float32Array(n);
     this.groundY = new Float32Array(n);
-    this.landIdx = new Int32Array(n).fill(-1);
-    this.airTime = new Float32Array(n);
     this.freeWidth = new Float32Array(n);
     this.gapNeed = new Float32Array(n);
+    this.gapDist = new Float32Array(n).fill(Infinity);
     this.narrowAhead = new Float32Array(n);
     this.prepNeed = new Float32Array(n);
     this.prepDist = new Float32Array(n);
@@ -366,8 +357,6 @@ export class AiRoute {
   public readonly flags: Uint8Array;
   /** Highest take-off speed any void gap on this route needs (0 = no gaps). */
   public gapNeedMax = 0;
-  /** Lateral wind / banking push along the slice right vector (m/s^2). */
-  public readonly lateralPush: Float32Array;
   /** Crosswind gust along the slice right vector (m/s^2); it also turns the pod (weathervane). */
   public readonly windAccel: Float32Array;
   /** Lateral position of the best cooling lane (NaN when the slice has none). */
@@ -387,7 +376,7 @@ export class AiRoute {
   public readonly lines: [AiLine, AiLine];
   private readonly root: TrackBuilder;
 
-  constructor(track: TrackBuilder, root: TrackBuilder, pins?: AiRoutePins) {
+  constructor(track: TrackBuilder, root: TrackBuilder, pins?: AiRoutePins | [AiRoutePins, AiRoutePins]) {
     this.track = track;
     this.root = root;
     const slices = track.slices;
@@ -404,7 +393,6 @@ export class AiRoute {
     this.halfWidth = new Float32Array(n);
     this.dist = new Float32Array(n);
     this.flags = new Uint8Array(n);
-    this.lateralPush = new Float32Array(n);
     this.windAccel = new Float32Array(n);
     this.coolLane = new Float32Array(n);
     this.laneStart = new Int32Array(n);
@@ -435,9 +423,12 @@ export class AiRoute {
     this.laneGrip = new Float32Array(total);
     this.laneHeat = new Float32Array(total);
 
-    this.analyseLanes(slices, root);
+    const laneCool = this.analyseLanes(slices, root);
     this.markObstacles();
-    this.lines = [this.fitLine(LINE_STANDARD, pins), this.fitLine(LINE_HEATPROOF, pins)];
+    this.computeCoolLanes(laneCool);
+    const stdPins = Array.isArray(pins) ? pins[0] : pins;
+    const hpPins = Array.isArray(pins) ? pins[1] : pins;
+    this.lines = [this.fitLine(LINE_STANDARD, stdPins), this.fitLine(LINE_HEATPROOF, hpPins)];
   }
 
   public wrap(i: number): number {
@@ -458,6 +449,7 @@ export class AiRoute {
       else hi = mid;
     }
     if (lo > 0 && Math.abs(this.dist[lo - 1] - dd) < Math.abs(this.dist[lo] - dd)) return lo - 1;
+    if (this.isLoop && lo === this.count - 1 && L - dd < Math.abs(this.dist[lo] - dd)) return 0;
     return lo;
   }
 
@@ -465,24 +457,29 @@ export class AiRoute {
   public nearestIndex(x: number, y: number, z: number, hint: number): number {
     let best = hint;
     let bestD2 = Infinity;
+    let bestHorizD2 = Infinity;
+    let bestDy = Infinity;
     for (let k = -10; k <= 30; k++) {
       const i = this.isLoop ? this.wrap(hint + k) : hint + k;
       if (i < 0 || i >= this.count) continue;
       const dx = x - this.cx[i];
       const dz = z - this.cz[i];
       const dy = y - this.cy[i];
-      const d2 = dx * dx + dz * dz + dy * dy * 3.5;
+      const h2 = dx * dx + dz * dz;
+      const d2 = h2 + dy * dy * 3.5;
       if (d2 < bestD2) {
         bestD2 = d2;
+        bestHorizD2 = h2;
+        bestDy = Math.abs(dy);
         best = i;
       }
     }
     const hw = this.halfWidth[best] + 14;
-    if (bestD2 <= hw * hw) return best;
+    if (bestHorizD2 <= hw * hw && bestDy <= 45) return best;
     return this.nearestIndexFull(x, y, z);
   }
 
-  /** Nearest slice index over the whole route, with its squared distance metric. */
+  /** Nearest slice index over the whole route. */
   public nearestIndexFull(x: number, y: number, z: number): number {
     let best = 0;
     let bestD2 = Infinity;
@@ -496,12 +493,8 @@ export class AiRoute {
         best = i;
       }
     }
-    this.lastFullD2 = bestD2;
     return best;
   }
-
-  /** Squared distance metric of the last nearestIndexFull() call. */
-  public lastFullD2 = 0;
 
   /** Signed lateral offset of a world position from the slice centre (m, + = right). */
   public lateralOf(i: number, x: number, z: number): number {
@@ -526,15 +519,6 @@ export class AiRoute {
     return this.laneBlocked[this.laneStart[i] + k] === 0;
   }
 
-  /** Lane cost at a lateral position (BLOCKED when not drivable). */
-  public laneCostAt(i: number, lat: number, profile: AiLineProfile): number {
-    const k = this.laneIndex(i, lat);
-    if (k < 0) return BLOCKED;
-    const j = this.laneStart[i] + k;
-    if (this.laneBlocked[j]) return BLOCKED;
-    return profile === LINE_HEATPROOF ? this.laneCost1[j] : this.laneCost0[j];
-  }
-
   /** Surface heating (%/s) at a lateral position of slice `i`. */
   public heatAt(i: number, lat: number): number {
     const k = this.laneIndex(i, lat);
@@ -543,7 +527,7 @@ export class AiRoute {
 
   private laneIndex(i: number, lat: number): number {
     const k = Math.round((lat + this.halfWidth[i]) / this.laneStep[i]);
-    if (k < 0 || k >= this.laneCount[i]) return -1;
+    if (!(k >= 0 && k < this.laneCount[i])) return -1;
     return k;
   }
 
@@ -555,9 +539,10 @@ export class AiRoute {
   // Analysis
   // --------------------------------------------------------------------------------------------
 
-  private analyseLanes(slices: SampledSlice[], root: TrackBuilder): void {
+  private analyseLanes(slices: SampledSlice[], root: TrackBuilder): Float32Array {
     const n = this.count;
     const surf: SurfaceSample = { drag: 1, quad: 1, grip: 1, heat: 0, cool: 0, damage: 0 };
+    const laneCool = new Float32Array(this.laneBlocked.length);
     let floorY = new Float32Array(64);
     for (let i = 0; i < n; i++) {
       const s = slices[i];
@@ -573,11 +558,6 @@ export class AiRoute {
       if (edge) flags |= ROUTE_FLAG_OPEN_EDGE;
       const wind = getCrosswindAccel(s);
       if (wind !== 0) flags |= ROUTE_FLAG_WIND;
-      let push = wind;
-      if (s.variant === 'rim_road' || s.feature === 'banked_corkscrew') {
-        push -= POD_CONFIG.gravity * 0.55 * Math.sin(s.bankingRad);
-      }
-      this.lateralPush[i] = push;
       this.windAccel[i] = wind;
 
       // Floor probe: which lanes have ground under them (bridges, rock spans, ledges)
@@ -592,7 +572,7 @@ export class AiRoute {
         const x = this.cx[i] + this.rx[i] * lat;
         const z = this.cz[i] + this.rz[i] * lat;
         const g = root.sampleGround(x, probeY, z);
-        if (!g.found && g.groundY < this.cy[i] - 25) {
+        if (g.groundY < this.cy[i] - 25) {
           floorY[k] = NaN;
         } else {
           floorY[k] = g.groundY;
@@ -602,8 +582,10 @@ export class AiRoute {
       const allVoid = withFloor === 0;
       if (allVoid) flags |= ROUTE_FLAG_GAP;
 
-      let bestCool = 0;
-      let bestCoolLat = NaN;
+      // Narrow walled gates (e.g. precision_gate, hw = 3.1 m < WALL_MARGIN = 3.7 m) still need
+      // an unblocked centre lane so Viterbi & alignSlits thread the slit instead of giving up.
+      const wallMargin = Math.min(WALL_MARGIN, Math.max(POD_R + 0.25, hw - 0.5));
+      const edgeSteps = Math.ceil(OPEN_EDGE_MARGIN / step);
       for (let k = 0; k < cnt; k++) {
         const lat = -hw + k * step;
         const j = base + k;
@@ -612,7 +594,7 @@ export class AiRoute {
         const absLat = Math.abs(lat);
         if (edge && isOnOpenSide(edge, lat)) {
           if (absLat > hw - OPEN_EDGE_MARGIN) blocked = true;
-        } else if (absLat > hw - WALL_MARGIN) {
+        } else if (absLat > hw - wallMargin) {
           blocked = true;
         }
         if (!allVoid) {
@@ -620,7 +602,7 @@ export class AiRoute {
           const fy = floorY[k];
           if (Number.isNaN(fy)) blocked = true;
           else {
-            for (let dk = -2; dk <= 2 && !blocked; dk++) {
+            for (let dk = -edgeSteps; dk <= edgeSteps && !blocked; dk++) {
               const kk = k + dk;
               if (kk < 0 || kk >= cnt || dk === 0) continue;
               const fo = floorY[kk];
@@ -636,6 +618,7 @@ export class AiRoute {
         this.laneBlocked[j] = blocked ? 1 : 0;
         this.laneGrip[j] = surf.grip;
         this.laneHeat[j] = surf.heat;
+        laneCool[j] = surf.cool;
         // Steep side slopes (bowl walls, banks of a channel) launch the pod into long, uncontrollable
         // flights at speed: prefer the flatter floor.
         let slopeCost = 0;
@@ -654,15 +637,42 @@ export class AiRoute {
         const centre = (absLat / Math.max(1, hw)) * 0.004;
         this.laneCost0[j] = blocked ? BLOCKED : c0 + centre;
         this.laneCost1[j] = blocked ? BLOCKED : c1 + centre;
-        if (surf.grip < 0.6) flags |= ROUTE_FLAG_SLIPPERY;
-        if (surf.damage > 0) flags |= ROUTE_FLAG_HAZARD;
-        if (!blocked && surf.cool > bestCool + 0.5) {
-          bestCool = surf.cool;
-          bestCoolLat = lat;
+      }
+      this.flags[i] = flags;
+    }
+    return laneCool;
+  }
+
+  /** Picks the centred unblocked cooling lane per slice after obstacles have been marked. */
+  private computeCoolLanes(laneCool: Float32Array): void {
+    const n = this.count;
+    for (let i = 0; i < n; i++) {
+      const base = this.laneStart[i];
+      const cnt = this.laneCount[i];
+      let bestCool = 0;
+      for (let k = 0; k < cnt; k++) {
+        const j = base + k;
+        if (this.laneBlocked[j]) continue;
+        if (laneCool[j] > bestCool) bestCool = laneCool[j];
+      }
+      if (bestCool < 15) {
+        this.coolLane[i] = NaN;
+        continue;
+      }
+      // Among unblocked lanes matching the peak cooling rate, pick the one closest to the centre.
+      let bestLat = NaN;
+      let bestAbs = Infinity;
+      for (let k = 0; k < cnt; k++) {
+        const j = base + k;
+        if (this.laneBlocked[j] || laneCool[j] < bestCool - 0.5) continue;
+        const lat = this.laneLat(i, k);
+        const a = Math.abs(lat);
+        if (a < bestAbs) {
+          bestAbs = a;
+          bestLat = lat;
         }
       }
-      this.coolLane[i] = bestCool >= 15 ? bestCoolLat : NaN;
-      this.flags[i] = flags;
+      this.coolLane[i] = bestLat;
     }
   }
 
@@ -683,7 +693,8 @@ export class AiRoute {
       for (let d = -span; d <= span; d++) {
         const i = this.isLoop ? this.wrap(i0 + d) : i0 + d;
         if (i < 0 || i >= n) continue;
-        if (Math.abs(ob.y - this.cy[i]) > 18) continue;
+        const podY = this.cy[i] + POD_CONFIG.hoverHeight;
+        if (podY > ob.y + ob.height + 1.5 || podY + POD_R < ob.y - 2.0) continue;
         const dx = ob.x - this.cx[i];
         const dz = ob.z - this.cz[i];
         const along = dx * this.rz[i] - dz * this.rx[i];
@@ -751,12 +762,13 @@ export class AiRoute {
       let hi = this.laneLat(i, b);
       // Keep a little room inside surface boundaries; blocked lanes already include clearance.
       if (b > a) {
-        lo += Math.min(0.4, (hi - lo) * 0.25);
-        hi -= Math.min(0.4, (hi - lo) * 0.25);
+        const inset = Math.min(0.4, (hi - lo) * 0.25);
+        lo += inset;
+        hi -= inset;
       }
       line.lo[i] = lo;
       line.hi[i] = hi;
-      if (hi - lo < 7.5) this.flags[i] |= ROUTE_FLAG_NARROW;
+      if (profile === LINE_STANDARD && hi - lo < 7.5) this.flags[i] |= ROUTE_FLAG_NARROW;
       // Free width regardless of cost: a slit between obstacles needs a slower, precise pass.
       let fa = p;
       let fb = p;
@@ -774,7 +786,7 @@ export class AiRoute {
     this.relax(line, pins);
     this.buildGeometry(line);
     this.buildSpeedProfile(line);
-    this.predictJumps(line);
+    this.sampleLineGround(line);
     this.gapSpeeds(line);
     this.gapPrep(line);
     return line;
@@ -809,8 +821,12 @@ export class AiRoute {
       if (!key[i]) continue;
       const sLo = wLo[i];
       const sHi = wHi[i];
-      line.lo[i] = Math.max(line.lo[i], sLo);
-      line.hi[i] = Math.min(line.hi[i], sHi);
+      const lo = Math.max(line.lo[i], sLo);
+      const hi = Math.min(line.hi[i], sHi);
+      if (hi >= lo) {
+        line.lo[i] = lo;
+        line.hi[i] = hi;
+      }
       // In a slalom of squeezes, each run-up only takes half the room back to the previous one.
       let runup = SLIT_RUNUP_M;
       {
@@ -898,7 +914,7 @@ export class AiRoute {
           dist = 0;
         } else {
           const nx = this.isLoop ? this.wrap(t + 1) : Math.min(n - 1, t + 1);
-          dist += Math.max(0.5, Math.abs(this.deltaDistance(t, nx)));
+          if (nx !== t) dist += Math.max(0.5, Math.abs(this.deltaDistance(t, nx)));
           if (dist >= GAP_PREP_RANGE_M) {
             need = 0;
             dist = GAP_PREP_RANGE_M;
@@ -916,7 +932,7 @@ export class AiRoute {
     for (let p = 0; p < passes; p++) {
       for (let t = n - 1; t >= 0; t--) {
         const nx = this.isLoop ? this.wrap(t + 1) : Math.min(n - 1, t + 1);
-        const ds = Math.max(0.5, Math.abs(this.deltaDistance(t, nx)));
+        const ds = nx === t ? 0 : Math.max(0.5, Math.abs(this.deltaDistance(t, nx)));
         const h = line.heat[t];
         if (h > HOT_SURFACE_MIN) {
           zone += (h * ds) / Math.max(40, Math.min(100, line.targetSpeed[t]));
@@ -951,6 +967,7 @@ export class AiRoute {
     const prev = (i: number): number => (this.isLoop ? this.wrap(i - 1) : Math.max(0, i - 1));
     const dd = (a: number, b: number): number => Math.max(0.5, Math.abs(this.deltaDistance(a, b)));
     line.gapNeed.fill(0);
+    line.gapDist.fill(Infinity);
     for (let s0 = 0; s0 < n; s0++) {
       if (!(f[s0] & ROUTE_FLAG_GAP) || f[prev(s0)] & ROUTE_FLAG_GAP || s0 === prev(s0)) continue;
       let e = s0;
@@ -985,15 +1002,19 @@ export class AiRoute {
       }
       const y1 = Number.isNaN(gY[land]) ? (Number.isNaN(gY[far]) ? y0 : gY[far]) : gY[land];
       const th = Math.atan(Math.max(-0.3, Math.min(0.6, slope)));
-      const x = len + 10;
+      const x = len + Math.max(2, lx);
       const den = x * Math.tan(th) - (y1 - y0);
       const g = POD_CONFIG.gravity;
-      const need = den > 0.5 ? Math.sqrt((g * x * x) / (2 * Math.cos(th) ** 2 * den)) * 1.05 + 3 : V_MAX;
+      // PodPhysics accelerates horizontally (vFwd) and launches with vy = vFwd * tan(th).
+      const need = den > 0.5 ? Math.sqrt((g * x * x) / (2 * den)) * 1.05 + 3 : V_MAX;
       // Approach (long enough for a capped-throttle difficulty to wind up) and the gap itself
       let d = 0;
       let a = lip;
       for (let c = 0; c < n && d < GAP_APPROACH_M; c++) {
-        line.gapNeed[a] = Math.max(line.gapNeed[a], need);
+        if (need > line.gapNeed[a] || (need === line.gapNeed[a] && d < line.gapDist[a])) {
+          line.gapNeed[a] = need;
+          line.gapDist[a] = d;
+        }
         const b = prev(a);
         if (b === a) break;
         d += dd(b, a);
@@ -1001,6 +1022,7 @@ export class AiRoute {
       }
       for (let q = s0, c = 0; c < n; c++) {
         line.gapNeed[q] = Math.max(line.gapNeed[q], need);
+        line.gapDist[q] = 0;
         if (q === e) break;
         q = next(q);
       }
@@ -1039,7 +1061,7 @@ export class AiRoute {
         const pCnt = this.laneCount[prevSlice];
         const pStep = this.laneStep[prevSlice];
         const pHw = this.halfWidth[prevSlice];
-        const ds = Math.max(1, Math.abs(this.dist[i] - this.dist[prevSlice]) || 4);
+        const ds = Math.max(1, Math.abs(this.deltaDistance(prevSlice, i)) || 4);
         const maxShift = Math.max(this.laneStep[i] * 1.01, MAX_SHIFT_PER_M * ds);
         for (let k = 0; k < cnt; k++) {
           const lat = this.laneLat(i, k);
@@ -1204,11 +1226,8 @@ export class AiRoute {
     }
   }
 
-  /**
-   * Finds where a pod driving the line at its target speed leaves the ground (crests, ramps,
-   * gaps) and where it lands, using the pod's gravity and repulsor reach.
-   */
-  private predictJumps(line: AiLine): void {
+  /** Samples floor elevation under the fitted racing line (NaN over void gaps). */
+  private sampleLineGround(line: AiLine): void {
     const n = this.count;
     const gY = line.groundY;
     for (let i = 0; i < n; i++) {
@@ -1217,72 +1236,7 @@ export class AiRoute {
         continue;
       }
       const g = this.root.sampleGround(line.lx[i], this.cy[i] + 6, line.lz[i]);
-      gY[i] = !g.found && g.groundY < this.cy[i] - 25 ? NaN : g.groundY;
-    }
-    line.landIdx.fill(-1);
-    line.airTime.fill(0);
-    const grav = POD_CONFIG.gravity;
-    const reach = POD_CONFIG.maxRepulsorReach - POD_CONFIG.hoverHeight + 0.2;
-    const limit = this.isLoop ? n : n - 1;
-    let s = 0;
-    while (s < limit) {
-      const i = this.wrap(s);
-      const p = this.isLoop ? this.wrap(i - 1) : i - 1;
-      const gi = gY[i];
-      if (p < 0 || Number.isNaN(gi) || Number.isNaN(gY[p])) {
-        s++;
-        continue;
-      }
-      const v = Math.max(20, line.targetSpeed[i]);
-      const ds0 = Math.max(0.5, Math.abs(this.deltaDistance(p, i)));
-      const slope = Math.max(-1.5, Math.min(1.5, (gi - gY[p]) / ds0));
-      const vy = v * slope;
-      let d = 0;
-      let up = false;
-      let land = -1;
-      let tAir = 0;
-      let k = 1;
-      for (; k < 260; k++) {
-        const q = this.isLoop ? this.wrap(i + k) : i + k;
-        if (q >= n) break;
-        const qp = this.isLoop ? this.wrap(q - 1) : q - 1;
-        d += Math.max(0.5, Math.abs(this.deltaDistance(qp, q)));
-        const t = d / v;
-        const arc = gi + vy * t - 0.5 * grav * t * t;
-        const gq = gY[q];
-        if (Number.isNaN(gq) || arc - gq > reach) {
-          up = true;
-          if (!Number.isNaN(gq) && arc < gq - 60) break;
-        } else if (up) {
-          land = q;
-          tAir = t;
-          break;
-        } else if (k >= 4) {
-          break;
-        }
-      }
-      if (up && land >= 0 && tAir > 0.25) {
-        line.airTime[i] = tAir;
-        // Approach zone: the last ~0.7 s before take-off aims at the landing point.
-        const approach = Math.max(30, v * 0.7);
-        let back = 0;
-        for (let m = 0; m < 80 && back <= approach; m++) {
-          const a = this.isLoop ? this.wrap(i - m) : i - m;
-          if (a < 0) break;
-          if (line.landIdx[a] < 0) line.landIdx[a] = land;
-          const ap = this.isLoop ? this.wrap(a - 1) : a - 1;
-          if (ap < 0) break;
-          back += Math.max(0.5, Math.abs(this.deltaDistance(ap, a)));
-        }
-        for (let m = 1; m < k; m++) {
-          const a = this.isLoop ? this.wrap(i + m) : i + m;
-          if (a >= n) break;
-          line.landIdx[a] = land;
-        }
-        s += k;
-      } else {
-        s++;
-      }
+      gY[i] = g.groundY < this.cy[i] - 25 ? NaN : g.groundY;
     }
   }
 
@@ -1331,8 +1285,7 @@ export class AiRoute {
         const vn = v[nx];
         const brake =
           BRAKE_EFF *
-          (POD_CONFIG.linearDrag * vn + 0.002755 * vn * vn + 0.3 * 46) *
-          Math.min(1.2, Math.max(0.55, line.grip[nx]));
+          (POD_CONFIG.linearDrag * vn + POD_CONFIG.quadDrag * vn * vn + 0.3 * POD_CONFIG.maxForwardAccel);
         const reach = Math.sqrt(vn * vn + 2 * brake * ds);
         if (reach < v[i]) v[i] = reach;
       }
@@ -1354,8 +1307,8 @@ export class AiRoute {
       for (let t = n - 1; t >= 0; t--) {
         const i = t;
         const nx = this.wrap(t + 1);
-        const ds = Math.max(0.5, Math.abs(this.deltaDistance(i, nx)));
-        if (v[i] < fastLimit || (this.flags[i] & (ROUTE_FLAG_GAP | ROUTE_FLAG_NARROW))) run = 0;
+        const ds = nx === i ? 0 : Math.max(0.5, Math.abs(this.deltaDistance(i, nx)));
+        if (v[i] < fastLimit || (this.flags[i] & ROUTE_FLAG_GAP) || line.hi[i] - line.lo[i] < 7.5) run = 0;
         else run = Math.min(1500, run + ds);
         sa[i] = run;
       }
@@ -1367,7 +1320,7 @@ export class AiRoute {
     for (let p = 0; p < passes; p++) {
       for (let t = n - 1; t >= 0; t--) {
         const nx = this.wrap(t + 1);
-        const ds = Math.max(0.5, Math.abs(this.deltaDistance(t, nx)));
+        const ds = nx === t ? 0 : Math.max(0.5, Math.abs(this.deltaDistance(t, nx)));
         if (line.freeWidth[t] < SINGLE_FILE_WIDTH) toGate = 0;
         else toGate = Math.min(NARROW_AHEAD_CAP, toGate + ds);
         na[t] = toGate;

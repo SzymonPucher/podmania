@@ -407,6 +407,37 @@ export class TrackBuilder {
     return best ?? lowest ?? fallback!;
   }
 
+  /** Zero-allocation ground height probe (returns null if no road/ramp triangle covers (x, z)). */
+  public sampleGroundY(x: number, y: number, z: number): number | null {
+    const maxSnapUp = y + 4.8;
+    let bestBelow = -Infinity;
+    let lowestFallback = Infinity;
+    const probe = (tb: TrackBuilder): void => {
+      const cx = Math.floor(x / CELL_SIZE);
+      const cz = Math.floor(z / CELL_SIZE);
+      const key = packCellKey(cx, cz);
+      const scan = (tris: Tri2D[] | undefined): void => {
+        if (!tris) return;
+        for (let i = 0; i < tris.length; i++) {
+          const yHit = tb.barycentricY(x, z, tris[i]);
+          if (yHit === null) continue;
+          if (yHit <= maxSnapUp) {
+            if (yHit > bestBelow) bestBelow = yHit;
+          } else if (yHit < lowestFallback) {
+            lowestFallback = yHit;
+          }
+        }
+      };
+      scan(tb.groundGrid.get(key));
+      scan(tb.rampGrid.get(key));
+    };
+    probe(this);
+    for (let i = 0; i < this.branches.length; i++) probe(this.branches[i]);
+    if (bestBelow > -Infinity) return bestBelow;
+    if (lowestFallback < Infinity) return lowestFallback;
+    return null;
+  }
+
   private sampleGroundLocal(x: number, y: number, z: number): GroundSample {
     const cx = Math.floor(x / CELL_SIZE);
     const cz = Math.floor(z / CELL_SIZE);

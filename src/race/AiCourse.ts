@@ -1,6 +1,6 @@
 import type { ForkRouteHint } from '../types';
 import type { TrackBuilder } from '../world/TrackBuilder';
-import { AiRoute, LINE_STANDARD, type AiLineProfile } from './AiRoute';
+import { AiRoute, LINE_HEATPROOF, LINE_STANDARD, type AiLineProfile } from './AiRoute';
 
 /** A split-route fork as the AI sees it: the branch route and where it leaves / rejoins the main loop. */
 export interface AiFork {
@@ -62,6 +62,7 @@ export class AiCourse {
     this.main = new AiRoute(track, track);
     const main = this.main;
     const std = main.lines[LINE_STANDARD];
+    const hp = main.lines[LINE_HEATPROOF];
     for (let b = 0; b < track.branches.length; b++) {
       const br = track.branches[b];
       const s0 = br.slices[0];
@@ -70,10 +71,10 @@ export class AiCourse {
       const toIdx = main.nearestIndexFull(s1.center.x, s1.center.y, s1.center.z);
       // Only the merge is pinned to the main line: the branch's own line starts on its side of
       // the split, so pods heading into it cross over before the divider instead of into it.
-      const branch = new AiRoute(br, track, {
-        endX: std.lx[toIdx],
-        endZ: std.lz[toIdx],
-      });
+      const branch = new AiRoute(br, track, [
+        { endX: std.lx[toIdx], endZ: std.lz[toIdx] },
+        { endX: hp.lx[toIdx], endZ: hp.lz[toIdx] },
+      ]);
       let mainLength = main.dist[toIdx] - main.dist[fromIdx];
       if (mainLength < 0) mainLength += main.totalLength;
       const def = br.forkDef;
@@ -98,18 +99,22 @@ export class AiCourse {
     return nav.route < 0 ? this.main : this.forks[nav.route].branch;
   }
 
-  /** Main-loop distance (m, wrapped) of a pod, mapping branch positions onto the main loop. */
+  /** Main-loop distance (m, wrapped on loops) of a pod, mapping branch positions onto the main loop. */
   public mainDistance(nav: CourseNav): number {
     if (nav.route < 0) return this.main.dist[nav.idx];
     const f = this.forks[nav.route];
     const frac = f.branch.dist[nav.idx] / Math.max(1, f.branch.totalLength);
-    return (this.main.dist[f.fromIdx] + frac * f.mainLength) % this.main.totalLength;
+    const d = this.main.dist[f.fromIdx] + frac * f.mainLength;
+    return this.main.isLoop ? d % this.main.totalLength : Math.min(this.main.totalLength, d);
   }
 
-  /** Main-loop metres from main slice `fromIdx` forward to `toIdx` (0..L). */
+  /** Main-loop metres from main slice `fromIdx` forward to `toIdx` (Infinity if passed on open tracks). */
   private forwardDist(fromIdx: number, toIdx: number): number {
     let d = this.main.dist[toIdx] - this.main.dist[fromIdx];
-    if (d < 0) d += this.main.totalLength;
+    if (d < 0) {
+      if (!this.main.isLoop) return Infinity;
+      d += this.main.totalLength;
+    }
     return d;
   }
 
@@ -144,36 +149,50 @@ export class AiCourse {
   public lineAhead(nav: CourseNav, ahead: number, profile: AiLineProfile, out: LinePoint): LinePoint {
     let r: AiRoute;
     let d: number;
+    let curMainIdx = nav.idx;
+    let remaining = ahead;
     if (nav.route < 0) {
       r = this.main;
       d = this.main.dist[nav.idx] + ahead;
-      // A planned branch split within reach: continue the walk on the branch.
-      let taken = -1;
-      let splitAt = Infinity;
-      for (const f of this.forks) {
-        if (nav.plan[f.index] !== FORK_BRANCH) continue;
-        const toSplit = this.forwardDist(nav.idx, f.fromIdx);
-        if (toSplit <= ahead && toSplit < splitAt) {
-          splitAt = toSplit;
-          taken = f.index;
-        }
-      }
-      if (taken >= 0) {
-        const f = this.forks[taken];
-        r = f.branch;
-        d = ahead - splitAt;
-        if (d > r.totalLength) {
-          d = this.main.dist[f.toIdx] + (d - r.totalLength);
-          r = this.main;
-        }
-      }
     } else {
       const f = this.forks[nav.route];
       r = f.branch;
       d = r.dist[nav.idx] + ahead;
       if (d > r.totalLength) {
-        d = this.main.dist[f.toIdx] + (d - r.totalLength);
+        remaining = d - r.totalLength;
+        curMainIdx = f.toIdx;
         r = this.main;
+        d = this.main.dist[f.toIdx] + remaining;
+      }
+    }
+    // Walk across any planned branch split within reach (including back-to-back forks).
+    for (let hop = 0; hop < 4 && r === this.main; hop++) {
+      let taken = -1;
+      let splitAt = Infinity;
+      for (const f of this.forks) {
+        if (nav.plan[f.index] !== FORK_BRANCH) continue;
+        let toSplit = this.forwardDist(curMainIdx, f.fromIdx);
+        // If we just nudged past the split marker before committing to the branch, stay aimed at it.
+        if (hop === 0 && nav.route < 0 && toSplit > remaining) {
+          const past = this.main.deltaDistance(f.fromIdx, curMainIdx);
+          if (past >= 0 && past < 20) toSplit = -past;
+        }
+        if (toSplit <= remaining && toSplit < splitAt) {
+          splitAt = toSplit;
+          taken = f.index;
+        }
+      }
+      if (taken < 0) break;
+      const f = this.forks[taken];
+      const intoBranch = remaining - splitAt;
+      if (intoBranch > f.branch.totalLength) {
+        remaining = intoBranch - f.branch.totalLength;
+        curMainIdx = f.toIdx;
+        r = this.main;
+        d = this.main.dist[f.toIdx] + remaining;
+      } else {
+        r = f.branch;
+        d = Math.max(0, intoBranch);
       }
     }
     const idx = r.indexAtDistance(d);
@@ -190,6 +209,19 @@ export class AiCourse {
     return out;
   }
 
+  /** Signed unwrapped distance along main relative to fork `f`'s split. */
+  private signedMainInto(f: AiFork, mainIdx: number, preferMerge = false): number {
+    const main = this.main;
+    let mainInto = main.dist[mainIdx] - main.dist[f.fromIdx];
+    if (main.isLoop) {
+      const L = main.totalLength;
+      if (mainInto < -L * 0.5) mainInto += L;
+      else if (mainInto > L * 0.5) mainInto -= L;
+      if ((f.mainLength > L * 0.5 || preferMerge) && mainInto < -30) mainInto += L;
+    }
+    return mainInto;
+  }
+
   /**
    * Updates where a pod is (route, slice, progress) from its world position. Handles fork
    * splits (the pod may take either route, whatever its plan) and merges.
@@ -202,22 +234,22 @@ export class AiCourse {
       nav.idx = ni;
       // Entered a branch?
       for (const f of this.forks) {
-        const intoFork = this.forwardDist(f.fromIdx, ni);
-        if (intoFork > f.mainLength + 20 && intoFork < main.totalLength - 30) continue;
+        const intoFork = this.signedMainInto(f, ni);
+        if (intoFork < -30 || intoFork > f.mainLength + 20) continue;
         const b = f.branch;
-        const bi = b.nearestIndexFull(x, y, z);
-        const rB = this.corridorRatio(b, bi, x, z);
-        const rM = this.corridorRatio(main, ni, x, z);
-        // A pod that planned the branch commits as soon as it is past the split and inside the
-        // branch; anyone else only once it is clearly more inside the branch than the main route.
-        const planned =
-          nav.plan[f.index] === FORK_BRANCH && (intoFork < 90 || intoFork > main.totalLength - 4);
-        const entered = planned ? rB < 1.0 : rB < 1.0 && rB < rM - 0.15;
+        const estDist = Math.max(0, Math.min(b.totalLength, (intoFork / f.mainLength) * b.totalLength));
+        const bi = b.nearestIndex(x, y, z, b.indexAtDistance(estDist));
+        const rB = this.corridorRatio(b, bi, x, y, z);
+        const rM = this.corridorRatio(main, ni, x, y, z);
+        // A pod that planned the branch commits once it is near the split and inside the branch
+        // corridor (with hysteresis against immediate bounce-back); anyone else only once clearly
+        // more inside the branch than the main route.
+        const planned = nav.plan[f.index] === FORK_BRANCH && intoFork >= -4 && intoFork < 90;
+        const entered = planned ? rB < 1.0 && rB < rM + 0.15 : rB < 1.0 && rB < rM - 0.15;
         if (entered && bi < b.count - 4) {
           // Progress continues at the branch's equivalent of the main distance driven into the fork.
           const frac = b.dist[bi] / Math.max(1, b.totalLength);
-          const mainInto = intoFork > main.totalLength * 0.5 ? intoFork - main.totalLength : intoFork;
-          nav.progress += frac * f.mainLength - mainInto;
+          nav.progress += frac * f.mainLength - intoFork;
           nav.route = f.index;
           nav.idx = bi;
           nav.plan[f.index] = FORK_BRANCH;
@@ -233,17 +265,20 @@ export class AiCourse {
     const nearEnd = bi >= b.count - 3;
     let backOnMain = nearEnd;
     let mi = -1;
-    if (!backOnMain) {
-      // Pushed back onto the main route (only where the floors still overlap)?
+    if (!backOnMain && bi < 30) {
+      // Pushed back onto the main route (only in the split overlap zone where floors share space)?
       mi = main.nearestIndex(x, y, z, f.fromIdx);
-      const rB = this.corridorRatio(b, bi, x, z);
-      const rM = this.corridorRatio(main, mi, x, z);
-      if (rM < 1.0 && rM < rB - 0.3) backOnMain = true;
+      const rB = this.corridorRatio(b, bi, x, y, z);
+      const rM = this.corridorRatio(main, mi, x, y, z);
+      if (nav.plan[f.index] === FORK_BRANCH) {
+        if (rB > 1.05 && rM < 0.85) backOnMain = true;
+      } else if (rM < 1.0 && rM < rB - 0.3) {
+        backOnMain = true;
+      }
     }
     if (backOnMain) {
       if (mi < 0) mi = main.nearestIndex(x, y, z, f.toIdx);
-      const startDist = main.dist[f.fromIdx];
-      const mainInto = (main.dist[mi] - startDist + main.totalLength) % main.totalLength;
+      const mainInto = this.signedMainInto(f, mi, nearEnd);
       const branchInto = b.dist[nav.idx] * scale;
       nav.progress += mainInto - branchInto;
       nav.route = -1;
@@ -254,8 +289,9 @@ export class AiCourse {
     nav.idx = bi;
   }
 
-  /** |lateral| / half width of a position relative to a route slice (inf when far along it). */
-  private corridorRatio(r: AiRoute, i: number, x: number, z: number): number {
+  /** |lateral| / half width of a position relative to a route slice (inf when far along/above it). */
+  private corridorRatio(r: AiRoute, i: number, x: number, y: number, z: number): number {
+    if (Math.abs(y - r.cy[i]) > 20) return Infinity;
     const dx = x - r.cx[i];
     const dz = z - r.cz[i];
     const along = Math.abs(dx * r.rz[i] - dz * r.rx[i]);
