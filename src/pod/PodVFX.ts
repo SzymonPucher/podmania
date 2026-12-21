@@ -241,6 +241,11 @@ export class PodVFX {
   private readonly tmpDustPrimary = new THREE.Color();
   private readonly tmpSurfaceColor = new THREE.Color();
   private readonly biomeIrradiance = new THREE.Color(1, 1, 1);
+  private dustHasActive = false;
+  private sparkHasActive = false;
+  private flameHasActive = false;
+  private smokeHasActive = false;
+  private coolantHasActive = false;
   private dustColorDirty = false;
   private readonly prevPodPos = new THREE.Vector3();
   private prevGroundY = 0;
@@ -342,6 +347,7 @@ export class PodVFX {
     this.dustMesh = new THREE.Mesh(dustGeo, dustMat);
     this.dustMesh.frustumCulled = false;
     this.dustMesh.matrixAutoUpdate = false;
+    this.dustMesh.visible = false;
     this.group.add(this.dustMesh);
 
     for (let i = 0; i < DUST_COUNT; i++) {
@@ -366,6 +372,7 @@ export class PodVFX {
     });
     this.sparkMesh = new THREE.InstancedMesh(sparkGeo, sparkMat, SPARK_COUNT);
     this.sparkMesh.frustumCulled = false;
+    this.sparkMesh.visible = false;
     this.group.add(this.sparkMesh);
 
     for (let i = 0; i < SPARK_COUNT; i++) {
@@ -392,6 +399,7 @@ export class PodVFX {
     });
     this.flameMesh = new THREE.InstancedMesh(flameGeo, flameMat, FLAME_COUNT);
     this.flameMesh.frustumCulled = false;
+    this.flameMesh.visible = false;
     this.group.add(this.flameMesh);
 
     for (let i = 0; i < FLAME_COUNT; i++) {
@@ -418,6 +426,7 @@ export class PodVFX {
     });
     this.smokeMesh = new THREE.InstancedMesh(smokeGeo, smokeMat, SMOKE_COUNT);
     this.smokeMesh.frustumCulled = false;
+    this.smokeMesh.visible = false;
     this.group.add(this.smokeMesh);
 
     for (let i = 0; i < SMOKE_COUNT; i++) {
@@ -445,6 +454,7 @@ export class PodVFX {
     });
     this.coolantMesh = new THREE.InstancedMesh(coolantGeo, coolantMat, COOLANT_COUNT);
     this.coolantMesh.frustumCulled = false;
+    this.coolantMesh.visible = false;
     this.group.add(this.coolantMesh);
 
     for (let i = 0; i < COOLANT_COUNT; i++) {
@@ -555,6 +565,10 @@ export class PodVFX {
       );
       p.scale = (0.8 + Math.random() * 0.9) * Math.min(1.5, 0.75 + speedScale * 0.3);
     }
+    if (count > 0) {
+      this.sparkHasActive = true;
+      this.sparkMesh.visible = true;
+    }
   }
 
   public triggerExplosionBurst(
@@ -593,6 +607,10 @@ export class PodVFX {
       );
       p.scale = (1.35 + Math.random() * 1.6) * Math.min(1.6, 0.8 + intensity * 0.35);
     }
+    if (flameCount > 0) {
+      this.flameHasActive = true;
+      this.flameMesh.visible = true;
+    }
 
     // Thick billowing dark smoke cloud
     const smokeCount = Math.min(90, Math.round(52 * intensity));
@@ -616,6 +634,10 @@ export class PodVFX {
       );
       p.scale = (1.2 + Math.random() * 1.5) * Math.min(1.6, 0.85 + intensity * 0.3);
     }
+    if (smokeCount > 0) {
+      this.smokeHasActive = true;
+      this.smokeMesh.visible = true;
+    }
 
     // High-energy spark shower
     this.triggerSparks(pos, Math.round(56 * intensity), baseVel, 1.35);
@@ -636,6 +658,8 @@ export class PodVFX {
         );
         p.scale = 1.1 + Math.random() * 1.2;
       }
+      this.coolantHasActive = true;
+      this.coolantMesh.visible = true;
     }
   }
 
@@ -665,6 +689,8 @@ export class PodVFX {
         vel.z * 0.35 + (Math.random() - 0.5) * 4.5
       );
       p.scale = 0.75 + Math.random() * 0.75;
+      this.flameHasActive = true;
+      this.flameMesh.visible = true;
     }
 
     this.wreckSmokeAccum += smokeRate * dt;
@@ -686,6 +712,8 @@ export class PodVFX {
         vel.z * 0.28 + (Math.random() - 0.5) * 3.6
       );
       p.scale = 0.9 + Math.random() * 0.85;
+      this.smokeHasActive = true;
+      this.smokeMesh.visible = true;
     }
   }
 
@@ -717,6 +745,10 @@ export class PodVFX {
       );
       p.scale = 0.85 + Math.random() * 0.95;
     }
+    if (dustCnt > 0) {
+      this.dustHasActive = true;
+      this.dustMesh.visible = true;
+    }
   }
 
   public clearAll(): void {
@@ -745,6 +777,16 @@ export class PodVFX {
       }
       mesh.instanceMatrix.needsUpdate = true;
     }
+    this.dustHasActive = false;
+    this.sparkHasActive = false;
+    this.flameHasActive = false;
+    this.smokeHasActive = false;
+    this.coolantHasActive = false;
+    this.dustMesh.visible = false;
+    this.sparkMesh.visible = false;
+    this.flameMesh.visible = false;
+    this.smokeMesh.visible = false;
+    this.coolantMesh.visible = false;
     this.shockAge = -1;
     this.shockRing.visible = false;
     this.blastAge = -1;
@@ -823,6 +865,8 @@ export class PodVFX {
           );
           p.scale = 0.65 + Math.random() * 0.55;
         }
+        this.coolantHasActive = true;
+        this.coolantMesh.visible = true;
       }
     } else {
       this.coolantAccum = 0;
@@ -1010,6 +1054,8 @@ export class PodVFX {
       colArr[i3 + 2] = this.tmpDustPrimary.b * tone;
       this.dustColorDirty = true;
     }
+    this.dustHasActive = true;
+    this.dustMesh.visible = true;
     return nextAccum;
   }
 
@@ -1056,154 +1102,198 @@ export class PodVFX {
       );
       p.scale = (0.55 + Math.random() * 0.45) * sizeMod;
     }
+    this.coolantHasActive = true;
+    this.coolantMesh.visible = true;
     return nextAccum;
   }
 
   public stepParticlesOnly(dt: number): void {
-    // Update soft blurred billboard dust pool
-    const csArr = this.dustCenterScaleAttr.array as Float32Array;
-    const raArr = this.dustRotAlphaAttr.array as Float32Array;
-    for (let i = 0; i < DUST_COUNT; i++) {
-      const p = this.dustPool[i];
-      const i4 = i * 4;
-      const i2 = i * 2;
-      if (!p.active) {
-        csArr[i4 + 3] = 0;
-        raArr[i2 + 1] = 0;
-        continue;
-      }
-      p.age += dt;
-      if (p.age >= p.life) {
-        p.active = false;
-        csArr[i4 + 3] = 0;
-        raArr[i2 + 1] = 0;
-      } else {
-        p.pos.addScaledVector(p.vel, dt);
-        const u = Math.max(0, p.age / p.life);
-        const radius = p.scale * (0.76 + u * 1.48);
-        const fadeIn = Math.min(1, u / 0.1);
-        const fadeOut = Math.pow(Math.max(0, 1 - u), 1.45);
-        csArr[i4] = p.pos.x;
-        csArr[i4 + 1] = p.pos.y;
-        csArr[i4 + 2] = p.pos.z;
-        csArr[i4 + 3] = radius;
-        raArr[i2] = i * 1.37 + u * (i % 2 === 0 ? 1.2 : -1.2);
-        raArr[i2 + 1] = fadeIn * fadeOut;
-      }
-    }
-    this.dustCenterScaleAttr.needsUpdate = true;
-    this.dustRotAlphaAttr.needsUpdate = true;
-    if (this.dustColorDirty) {
-      this.dustColorAttr.needsUpdate = true;
-      this.dustColorDirty = false;
-    }
-
-    // Update spark pool
-    for (let i = 0; i < SPARK_COUNT; i++) {
-      const p = this.sparkPool[i];
-      if (!p.active) continue;
-      p.age += dt;
-      if (p.age >= p.life) {
-        p.active = false;
-        this.dummy.scale.set(0, 0, 0);
-      } else {
-        p.vel.y -= 26 * dt;
-        p.pos.addScaledVector(p.vel, dt);
-        const u = p.age / p.life;
-        const s = p.scale * (1 - u);
-        this.dummy.position.copy(p.pos);
-        this.dummy.lookAt(
-          p.pos.x + p.vel.x,
-          p.pos.y + p.vel.y,
-          p.pos.z + p.vel.z
-        );
-        this.dummy.scale.set(s, s, s);
-      }
-      this.dummy.updateMatrix();
-      this.sparkMesh.setMatrixAt(i, this.dummy.matrix);
-    }
-    this.sparkMesh.instanceMatrix.needsUpdate = true;
-
-    // Update flame pool
-    for (let i = 0; i < FLAME_COUNT; i++) {
-      const p = this.flamePool[i];
-      if (!p.active) continue;
-      p.age += dt;
-      if (p.age >= p.life) {
-        p.active = false;
-        this.dummy.scale.set(0, 0, 0);
-      } else {
-        p.vel.y += 6.5 * dt;
-        p.pos.addScaledVector(p.vel, dt);
-        const u = p.age / p.life;
-        const s = p.scale * (0.75 + u * 1.1) * (1 - u * 0.88);
-        this.dummy.position.copy(p.pos);
-        this.dummy.rotation.set(u * 4, u * 5, u * 2);
-        this.dummy.scale.set(s, s, s);
-        if (u < 0.45) {
-          this.tmpFlameColor.copy(this.flameHotColor).lerp(this.flameMidColor, u / 0.45);
-        } else {
-          this.tmpFlameColor.copy(this.flameMidColor).lerp(this.flameCoolColor, (u - 0.45) / 0.55);
+    // Update soft blurred billboard dust pool (only when active)
+    if (this.dustHasActive) {
+      const csArr = this.dustCenterScaleAttr.array as Float32Array;
+      const raArr = this.dustRotAlphaAttr.array as Float32Array;
+      let anyDust = false;
+      for (let i = 0; i < DUST_COUNT; i++) {
+        const p = this.dustPool[i];
+        const i4 = i * 4;
+        const i2 = i * 2;
+        if (!p.active) {
+          if (csArr[i4 + 3] !== 0) {
+            csArr[i4 + 3] = 0;
+            raArr[i2 + 1] = 0;
+          }
+          continue;
         }
-        this.flameMesh.setColorAt(i, this.tmpFlameColor);
+        p.age += dt;
+        if (p.age >= p.life) {
+          p.active = false;
+          csArr[i4 + 3] = 0;
+          raArr[i2 + 1] = 0;
+        } else {
+          anyDust = true;
+          p.pos.addScaledVector(p.vel, dt);
+          const u = Math.max(0, p.age / p.life);
+          const radius = p.scale * (0.76 + u * 1.48);
+          const fadeIn = Math.min(1, u / 0.1);
+          const fadeOut = Math.pow(Math.max(0, 1 - u), 1.45);
+          csArr[i4] = p.pos.x;
+          csArr[i4 + 1] = p.pos.y;
+          csArr[i4 + 2] = p.pos.z;
+          csArr[i4 + 3] = radius;
+          raArr[i2] = i * 1.37 + u * (i % 2 === 0 ? 1.2 : -1.2);
+          raArr[i2 + 1] = fadeIn * fadeOut;
+        }
       }
-      this.dummy.updateMatrix();
-      this.flameMesh.setMatrixAt(i, this.dummy.matrix);
-    }
-    this.flameMesh.instanceMatrix.needsUpdate = true;
-    if (this.flameMesh.instanceColor) {
-      this.flameMesh.instanceColor.needsUpdate = true;
+      this.dustCenterScaleAttr.needsUpdate = true;
+      this.dustRotAlphaAttr.needsUpdate = true;
+      if (this.dustColorDirty) {
+        this.dustColorAttr.needsUpdate = true;
+        this.dustColorDirty = false;
+      }
+      this.dustHasActive = anyDust;
+      this.dustMesh.visible = anyDust;
     }
 
-    // Update smoke pool
-    for (let i = 0; i < SMOKE_COUNT; i++) {
-      const p = this.smokePool[i];
-      if (!p.active) continue;
-      p.age += dt;
-      if (p.age >= p.life) {
-        p.active = false;
-        this.dummy.scale.set(0, 0, 0);
-      } else {
-        p.vel.y += 4.5 * dt;
-        p.pos.addScaledVector(p.vel, dt);
-        const u = p.age / p.life;
-        const s = p.scale * (0.8 + u * 2.1) * (1 - u * 0.9);
-        this.dummy.position.copy(p.pos);
-        this.dummy.rotation.set(u * 1.8, u * 2.4, 0);
-        this.dummy.scale.set(s, s, s);
+    // Update spark pool (only when active)
+    if (this.sparkHasActive) {
+      let anySpark = false;
+      for (let i = 0; i < SPARK_COUNT; i++) {
+        const p = this.sparkPool[i];
+        if (!p.active) continue;
+        p.age += dt;
+        if (p.age >= p.life) {
+          p.active = false;
+          this.dummy.scale.set(0, 0, 0);
+        } else {
+          anySpark = true;
+          p.vel.y -= 26 * dt;
+          p.pos.addScaledVector(p.vel, dt);
+          const u = p.age / p.life;
+          const s = p.scale * (1 - u);
+          this.dummy.position.copy(p.pos);
+          this.dummy.lookAt(
+            p.pos.x + p.vel.x,
+            p.pos.y + p.vel.y,
+            p.pos.z + p.vel.z
+          );
+          this.dummy.scale.set(s, s, s);
+        }
+        this.dummy.updateMatrix();
+        this.sparkMesh.setMatrixAt(i, this.dummy.matrix);
       }
-      this.dummy.updateMatrix();
-      this.smokeMesh.setMatrixAt(i, this.dummy.matrix);
+      this.sparkMesh.instanceMatrix.needsUpdate = true;
+      this.sparkHasActive = anySpark;
+      this.sparkMesh.visible = anySpark;
     }
-    this.smokeMesh.instanceMatrix.needsUpdate = true;
 
-    // Update coolant vapor pool
-    for (let i = 0; i < COOLANT_COUNT; i++) {
-      const p = this.coolantPool[i];
-      if (!p.active) continue;
-      p.age += dt;
-      if (p.age >= p.life) {
-        p.active = false;
-        this.dummy.scale.set(0, 0, 0);
-      } else {
-        p.pos.addScaledVector(p.vel, dt);
-        const u = p.age / p.life;
-        const s = p.scale * (0.7 + u * 2.0) * (1 - u);
-        this.dummy.position.copy(p.pos);
-        this.dummy.rotation.set(u * 2.5, u * 3.1, 0);
-        this.dummy.scale.set(s, s, s);
+    // Update flame pool (only when active)
+    if (this.flameHasActive) {
+      let anyFlame = false;
+      for (let i = 0; i < FLAME_COUNT; i++) {
+        const p = this.flamePool[i];
+        if (!p.active) continue;
+        p.age += dt;
+        if (p.age >= p.life) {
+          p.active = false;
+          this.dummy.scale.set(0, 0, 0);
+        } else {
+          anyFlame = true;
+          p.vel.y += 6.5 * dt;
+          p.pos.addScaledVector(p.vel, dt);
+          const u = p.age / p.life;
+          const s = p.scale * (0.75 + u * 1.1) * (1 - u * 0.88);
+          this.dummy.position.copy(p.pos);
+          this.dummy.rotation.set(u * 4, u * 5, u * 2);
+          this.dummy.scale.set(s, s, s);
+          if (u < 0.45) {
+            this.tmpFlameColor.copy(this.flameHotColor).lerp(this.flameMidColor, u / 0.45);
+          } else {
+            this.tmpFlameColor.copy(this.flameMidColor).lerp(this.flameCoolColor, (u - 0.45) / 0.55);
+          }
+          this.flameMesh.setColorAt(i, this.tmpFlameColor);
+        }
+        this.dummy.updateMatrix();
+        this.flameMesh.setMatrixAt(i, this.dummy.matrix);
       }
-      this.dummy.updateMatrix();
-      this.coolantMesh.setMatrixAt(i, this.dummy.matrix);
+      this.flameMesh.instanceMatrix.needsUpdate = true;
+      if (this.flameMesh.instanceColor) {
+        this.flameMesh.instanceColor.needsUpdate = true;
+      }
+      this.flameHasActive = anyFlame;
+      this.flameMesh.visible = anyFlame;
     }
-    this.coolantMesh.instanceMatrix.needsUpdate = true;
+
+    // Update smoke pool (only when active)
+    if (this.smokeHasActive) {
+      let anySmoke = false;
+      for (let i = 0; i < SMOKE_COUNT; i++) {
+        const p = this.smokePool[i];
+        if (!p.active) continue;
+        p.age += dt;
+        if (p.age >= p.life) {
+          p.active = false;
+          this.dummy.scale.set(0, 0, 0);
+        } else {
+          anySmoke = true;
+          p.vel.y += 4.5 * dt;
+          p.pos.addScaledVector(p.vel, dt);
+          const u = p.age / p.life;
+          const s = p.scale * (0.8 + u * 2.1) * (1 - u * 0.9);
+          this.dummy.position.copy(p.pos);
+          this.dummy.rotation.set(u * 1.8, u * 2.4, 0);
+          this.dummy.scale.set(s, s, s);
+        }
+        this.dummy.updateMatrix();
+        this.smokeMesh.setMatrixAt(i, this.dummy.matrix);
+      }
+      this.smokeMesh.instanceMatrix.needsUpdate = true;
+      this.smokeHasActive = anySmoke;
+      this.smokeMesh.visible = anySmoke;
+    }
+
+    // Update coolant vapor pool (only when active)
+    if (this.coolantHasActive) {
+      let anyCoolant = false;
+      for (let i = 0; i < COOLANT_COUNT; i++) {
+        const p = this.coolantPool[i];
+        if (!p.active) continue;
+        p.age += dt;
+        if (p.age >= p.life) {
+          p.active = false;
+          this.dummy.scale.set(0, 0, 0);
+        } else {
+          anyCoolant = true;
+          p.pos.addScaledVector(p.vel, dt);
+          const u = p.age / p.life;
+          const s = p.scale * (0.7 + u * 2.0) * (1 - u);
+          this.dummy.position.copy(p.pos);
+          this.dummy.rotation.set(u * 2.5, u * 3.1, 0);
+          this.dummy.scale.set(s, s, s);
+        }
+        this.dummy.updateMatrix();
+        this.coolantMesh.setMatrixAt(i, this.dummy.matrix);
+      }
+      this.coolantMesh.instanceMatrix.needsUpdate = true;
+      this.coolantHasActive = anyCoolant;
+      this.coolantMesh.visible = anyCoolant;
+    }
 
     // Update shockwave ring
     if (this.shockAge >= 0) {
       this.shockAge += dt;
       const dur = 0.42;
       if (this.shockAge >= dur) {
-        this.shockAge = -1;
+        this.dustHasActive = false;
+    this.sparkHasActive = false;
+    this.flameHasActive = false;
+    this.smokeHasActive = false;
+    this.coolantHasActive = false;
+    this.dustMesh.visible = false;
+    this.sparkMesh.visible = false;
+    this.flameMesh.visible = false;
+    this.smokeMesh.visible = false;
+    this.coolantMesh.visible = false;
+    this.shockAge = -1;
         this.shockRing.visible = false;
       } else {
         const u = this.shockAge / dur;
@@ -1279,6 +1369,8 @@ export class PodVFX {
       if (Math.random() < 0.2) {
         this.triggerSparks(p.pos, 1);
       }
+      this.flameHasActive = true;
+      this.flameMesh.visible = true;
     }
 
     return nextAccum;
@@ -1325,6 +1417,8 @@ export class PodVFX {
         t.vel.z * 0.55 - fwdZ * (4 + Math.random() * 5) + (Math.random() - 0.5) * 3.5
       );
       p.scale = (0.75 + Math.random() * 0.65) * (0.7 + intensity * 0.5);
+      this.smokeHasActive = true;
+      this.smokeMesh.visible = true;
     }
 
     return nextAccum;
@@ -1371,6 +1465,8 @@ export class PodVFX {
         t.vel.z * 0.55 - fwdZ * (3 + Math.random() * 4) + (Math.random() - 0.5) * 3
       );
       p.scale = (0.48 + Math.random() * 0.42) * (0.65 + tier * 0.22);
+      this.smokeHasActive = true;
+      this.smokeMesh.visible = true;
     }
 
     // Occasional electrical / turbine malfunction sparks
@@ -1415,6 +1511,8 @@ export class PodVFX {
           t.vel.z * 0.6 - fwdZ * (9 + Math.random() * 8) + (Math.random() - 0.5) * 4
         );
         p.scale = 0.55 + Math.random() * 0.45 * (tier === 3 ? 1.25 : 0.85);
+        this.flameHasActive = true;
+        this.flameMesh.visible = true;
       }
     } else {
       this.malfunctionBackfireAccum = 0;

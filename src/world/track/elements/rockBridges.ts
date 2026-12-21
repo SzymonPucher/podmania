@@ -14,6 +14,7 @@ import {
   type RockSpanLayout,
 } from '../featureShapes';
 import { collectFeatureSpans } from './surfaceOverlays';
+import { enhanceTerrainMaterial } from '../terrainShader';
 
 /**
  * Rock Bridge Pair: two parallel rock spans over an open chasm with crossover slabs.
@@ -38,7 +39,12 @@ export function rockSpanLayoutFor(ctx: TrackBuilder, s: SampledSlice): RockSpanL
  * fallen chunks; the span about to collapse shows glowing amber fissures and the intact span is marked
  * by emerald crystals at each decision saddle. The deck tops are the only ground there.
  */
-export function buildRockTwinSpans(ctx: TrackBuilder, terrainPos: Float32Array, cols: number, lateralSteps: number): void {
+export function buildRockTwinSpans(
+  ctx: TrackBuilder,
+  terrainPos: Float32Array,
+  cols: number,
+  colLatNorms: Float32Array
+): void {
   const spans = collectFeatureSpans(ctx, (s) => s.variant === 'rock_bridge_pair');
   if (spans.length === 0) return;
   const n = ctx.slices.length;
@@ -129,13 +135,14 @@ export function buildRockTwinSpans(ctx: TrackBuilder, terrainPos: Float32Array, 
 
   // Top samples per span: with merged spans they land exactly on the terrain floor columns, so
   // the decks weld seamlessly onto the canyon floor at both cliffs.
+  const lateralSteps = cols - 1;
   const cMid = lateralSteps / 2;
   let cWallR = cMid + 1;
-  while (cWallR < lateralSteps && Math.abs((cWallR / lateralSteps) * 2 - 1) <= 0.55) cWallR++;
+  while (cWallR < lateralSteps && Math.abs(colLatNorms[cWallR]) <= 0.55 + 1e-5) cWallR++;
   const cWallL = lateralSteps - cWallR;
   const topN = cWallR - cMid + 1;
   const topU: number[] = [];
-  for (let k = 0; k < topN; k++) topU.push(k === topN - 1 ? 1 : (k / lateralSteps) * 2 / 0.55);
+  for (let k = 0; k < topN; k++) topU.push(topN > 1 ? k / (topN - 1) : 1);
 
   const keelDepth = (layout: RockSpanLayout, x: number): number => {
     const run = rockSpanRunAt(layout, x);
@@ -603,16 +610,19 @@ export function buildRockTwinSpans(ctx: TrackBuilder, terrainPos: Float32Array, 
   geo.computeBoundingBox();
   geo.computeBoundingSphere();
   const mat = ctx.trackMat(
-    new THREE.MeshStandardMaterial({
-      vertexColors: true,
-      map: groundTex.map,
-      roughnessMap: groundTex.roughnessMap,
-      bumpMap: groundTex.bumpMap,
-      bumpScale: pal.bumpScale,
-      roughness: pal.roughness,
-      metalness: pal.metalness,
-      side: THREE.DoubleSide,
-    })
+    enhanceTerrainMaterial(
+      new THREE.MeshStandardMaterial({
+        vertexColors: true,
+        map: groundTex.map,
+        roughnessMap: groundTex.roughnessMap,
+        normalMap: groundTex.normalMap,
+        normalScale: new THREE.Vector2(pal.normalScale, pal.normalScale),
+        roughness: pal.roughness,
+        metalness: pal.metalness,
+        side: THREE.DoubleSide,
+      }),
+      ctx.biome
+    )
   );
   const mesh = new THREE.Mesh(geo, mat);
   mesh.castShadow = true;

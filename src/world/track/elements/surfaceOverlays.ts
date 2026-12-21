@@ -57,12 +57,18 @@ export function buildAnimatedWaterAndHazardRibbons(ctx: TrackBuilder): void {
           varying vec2 vUv;
           void main() {
             float edge = abs(vUv.x * 2.0 - 1.0);
-            float waveA = sin(vUv.y * 0.55 - uTime * 3.8 + sin(vUv.x * 8.0) * 1.2);
-            float waveB = cos(vUv.y * 0.92 - uTime * 5.2 - vUv.x * 6.0);
-            float crest = smoothstep(0.45, 0.95, 0.5 + 0.25 * (waveA + waveB));
-            float foam = smoothstep(0.76, 0.98, edge) * (0.65 + 0.35 * waveA);
-            vec3 col = mix(uDeepColor, uShallowColor, crest * 0.55 + foam * 0.85);
-            float alpha = mix(0.62, 0.88, foam + crest * 0.25) * (1.0 - smoothstep(0.92, 1.0, edge));
+            float t = uTime;
+            float w1 = sin(vUv.y * 0.52 - t * 3.8 + sin(vUv.x * 8.5 + vUv.y * 0.12) * 1.35);
+            float w2 = cos(vUv.y * 0.94 - t * 5.2 - cos(vUv.x * 11.5 - vUv.y * 0.19) * 1.15);
+            float w3 = sin(vUv.y * 1.78 + vUv.x * 13.0 - t * 6.5);
+            // Interference caustic network & crisp sunlit water glint
+            float caustics = pow(max(0.0, 1.0 - abs(w1 + w2) * 0.65), 3.0);
+            float crest = smoothstep(0.42, 0.94, 0.5 + 0.24 * w1 + 0.18 * w2 + 0.10 * w3);
+            float glint = pow(max(0.0, 0.5 + 0.28 * w1 + 0.22 * w3), 7.0) * (1.0 - edge * 0.6);
+            float foam = smoothstep(0.72, 0.98, edge + w1 * 0.06) * (0.62 + 0.38 * (0.5 + 0.5 * w2));
+            vec3 col = mix(uDeepColor, uShallowColor, clamp(crest * 0.42 + caustics * 0.34 + foam * 0.85, 0.0, 1.0));
+            col += vec3(0.75, 0.96, 1.0) * glint * 0.65;
+            float alpha = mix(0.64, 0.90, clamp(foam + crest * 0.22 + caustics * 0.15, 0.0, 1.0)) * (1.0 - smoothstep(0.90, 1.0, edge));
             gl_FragColor = vec4(col, alpha);
           }
         `,
@@ -91,11 +97,36 @@ export function buildAnimatedWaterAndHazardRibbons(ctx: TrackBuilder): void {
           uniform vec3 uCoreColor;
           uniform vec3 uCrustColor;
           varying vec2 vUv;
+
+          float h21(vec2 p) {
+            vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+            p3 += dot(p3, p3.yzx + 33.33);
+            return fract((p3.x + p3.y) * p3.z);
+          }
+
+          float n2(vec2 p) {
+            vec2 i = floor(p);
+            vec2 f = fract(p);
+            f = f * f * (3.0 - 2.0 * f);
+            return mix(
+              mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x),
+              mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), f.x),
+              f.y
+            );
+          }
+
           void main() {
             float edge = abs(vUv.x * 2.0 - 1.0);
-            float swirl = sin(vUv.y * 0.35 - uTime * 1.8 + sin(vUv.x * 7.0 + uTime * 0.9));
-            float veins = smoothstep(-0.15, 0.55, swirl + 0.45 * cos(vUv.y * 0.68 + vUv.x * 9.0 + uTime * 1.4));
-            vec3 col = mix(uCrustColor, uCoreColor * 1.55, veins * (1.0 - edge * 0.45));
+            vec2 p = vec2(vUv.x * 4.5, vUv.y * 0.18 - uTime * 0.22);
+            float wA = n2(p * 1.3 + vec2(uTime * 0.08, 0.0));
+            float wB = n2(p * 2.9 + vec2(-uTime * 0.06, wA * 1.8));
+            float cells = abs(n2(p * 2.2 + vec2(wA, wB) * 1.35) - 0.5) * 2.0;
+            float veins = 1.0 - smoothstep(0.08, 0.56, cells);
+            float pulse = 0.88 + 0.14 * sin(uTime * 2.4 + vUv.y * 0.35 + wA * 4.0);
+            float heat = clamp(veins * (1.0 - edge * 0.42) + wB * 0.18 * (1.0 - edge), 0.0, 1.0);
+            vec3 crust = uCrustColor * (0.75 + 0.5 * wB);
+            vec3 col = mix(crust, uCoreColor * 1.45 * pulse, smoothstep(0.18, 0.65, heat));
+            col = mix(col, vec3(1.0, 0.92, 0.48) * 1.75 * pulse, smoothstep(0.72, 0.96, heat));
             gl_FragColor = vec4(col, 1.0);
           }
         `,
@@ -451,22 +482,26 @@ export function createMagmaFissureMaterial(ctx: TrackBuilder, isWall = false): T
         }
 
         void main() {
-          vec2 p = vUv * (uWallMode > 0.5 ? vec2(2.8, 1.9) : vec2(2.2, 2.2));
-          float warp = noise2(p * 1.4 + vec2(0.0, uTime * 0.06)) * 1.85;
-          float ridgeA = 1.0 - abs(sin(p.x * 2.4 + warp * 2.4 + sin(p.y * 1.7)));
-          float ridgeB = 1.0 - abs(sin(p.y * 2.1 - warp * 2.2 + cos(p.x * 1.9)));
-          float crackA = pow(max(0.0, ridgeA), 7.5);
-          float crackB = pow(max(0.0, ridgeB), 8.5);
-          float cracks = clamp(max(crackA, crackB) + crackA * crackB * 0.75, 0.0, 1.0);
-          float pulse = 0.84 + 0.16 * sin(uTime * 2.1 + p.y * 1.3 + warp * 3.0);
+          vec2 p = vUv * (uWallMode > 0.5 ? vec2(2.6, 1.8) : vec2(2.1, 2.1));
+          // Domain-warped cellular basalt plates floating over incandescent molten veins
+          float wA = noise2(p * 1.15 + vec2(0.0, uTime * 0.05));
+          float wB = noise2(p * 2.45 + vec2(wA * 1.6, -uTime * 0.07));
+          vec2 wp = p + vec2(wA - 0.5, wB - 0.5) * 1.45;
+          float cellA = abs(noise2(wp * 2.1) - 0.5) * 2.0;
+          float cellB = abs(noise2(wp * 4.2 + vec2(3.7, -2.1)) - 0.5) * 2.0;
+          float crackA = 1.0 - smoothstep(0.04, 0.34, cellA);
+          float crackB = (1.0 - smoothstep(0.03, 0.28, cellB)) * 0.62;
+          float cracks = clamp(max(crackA, crackB) + crackA * crackB * 0.55, 0.0, 1.0);
+          float pulse = 0.86 + 0.15 * sin(uTime * 2.2 + p.y * 1.2 + wA * 4.5);
 
-          float halo = smoothstep(0.10, 0.52, cracks);
-          float hotCore = smoothstep(0.58, 0.94, cracks);
-          vec3 col = mix(uCrustColor, uCoreColor * 1.45 * pulse, halo);
-          col = mix(col, uHotColor * 1.85 * pulse, hotCore);
+          float halo = smoothstep(0.08, 0.48, cracks);
+          float hotCore = smoothstep(0.56, 0.92, cracks);
+          vec3 crust = uCrustColor * (0.72 + 0.52 * wB);
+          vec3 col = mix(crust, uCoreColor * 1.48 * pulse, halo);
+          col = mix(col, uHotColor * 1.88 * pulse, hotCore);
 
-          // Subtle dark charred rock crust around glowing magma fissures
-          float alpha = clamp(halo * 0.95 + 0.22 * smoothstep(0.03, 0.25, cracks), 0.0, 0.96) * vCol.a;
+          // Dark charred volcanic crust plates around glowing magma fissures
+          float alpha = clamp(halo * 0.96 + 0.24 * smoothstep(0.02, 0.24, cracks), 0.0, 0.97) * vCol.a;
           gl_FragColor = vec4(col, alpha);
           #include <fog_fragment>
         }
@@ -572,11 +607,11 @@ export function buildBlackIceOverlays(ctx: TrackBuilder): void {
         vertexColors: true,
         map: iceTex.map,
         roughnessMap: iceTex.roughnessMap,
-        bumpMap: iceTex.bumpMap,
-        bumpScale: 0.2,
-        roughness: 0.34,
+        normalMap: iceTex.normalMap,
+        normalScale: new THREE.Vector2(0.7, 0.7),
+        roughness: 0.32,
         metalness: 0.28,
-        envMapIntensity: 1.55,
+        envMapIntensity: 1.6,
         transparent: true,
         depthWrite: false,
         polygonOffset: true,
@@ -596,8 +631,8 @@ export function buildBlackIceOverlays(ctx: TrackBuilder): void {
         vertexColors: true,
         map: ribTex.map,
         roughnessMap: ribTex.roughnessMap,
-        bumpMap: ribTex.bumpMap,
-        bumpScale: 0.36,
+        normalMap: ribTex.normalMap,
+        normalScale: new THREE.Vector2(0.9, 0.9),
         roughness: 0.72,
         metalness: 0.1,
         transparent: true,
@@ -718,11 +753,14 @@ export function buildThermalAndMagmaOverlays(ctx: TrackBuilder): void {
             float w1 = sin(vUv.y * 0.42 - uTime * 3.8 + sin(vUv.x * 9.0 + vUv.y * 0.14) * 1.4);
             float w2 = cos(vUv.y * 0.86 - uTime * 5.1 - cos(vUv.x * 13.0 - vUv.y * 0.22) * 1.1);
             float w3 = sin((vUv.y * 1.65 + vUv.x * 11.0) - uTime * 6.4);
+            float caustics = pow(max(0.0, 1.0 - abs(w1 + w2) * 0.65), 3.0);
             float ripple = 0.5 + 0.22 * w1 + 0.18 * w2 + 0.10 * w3;
-            float crest = smoothstep(0.54, 0.94, ripple);
-            float foam = smoothstep(0.70, 0.96, edge) * (0.58 + 0.42 * (0.5 + 0.5 * w1));
-            vec3 col = mix(uDeepColor, uShallowColor, crest * 0.36 + foam * 0.78);
-            float alpha = mix(0.62, 0.88, foam + crest * 0.18) * (1.0 - smoothstep(0.86, 1.0, edge)) * vCol.a;
+            float crest = smoothstep(0.52, 0.94, ripple);
+            float glint = pow(max(0.0, ripple), 7.5) * (1.0 - edge * 0.5);
+            float foam = smoothstep(0.68, 0.96, edge + w1 * 0.05) * (0.58 + 0.42 * (0.5 + 0.5 * w2));
+            vec3 col = mix(uDeepColor, uShallowColor, clamp(crest * 0.36 + caustics * 0.32 + foam * 0.78, 0.0, 1.0));
+            col += vec3(0.75, 0.97, 1.0) * glint * 0.6;
+            float alpha = mix(0.62, 0.88, clamp(foam + crest * 0.18 + caustics * 0.14, 0.0, 1.0)) * (1.0 - smoothstep(0.86, 1.0, edge)) * vCol.a;
             gl_FragColor = vec4(col, alpha);
             #include <fog_fragment>
           }
@@ -1007,8 +1045,8 @@ export function buildIonConduitOverlays(ctx: TrackBuilder): void {
         vertexColors: true,
         map: conduitTex.map,
         roughnessMap: conduitTex.roughnessMap,
-        bumpMap: conduitTex.bumpMap,
-        bumpScale: 0.22,
+        normalMap: conduitTex.normalMap,
+        normalScale: new THREE.Vector2(0.72, 0.72),
         emissive: 0x1a2238,
         emissiveIntensity: 0.07,
         roughness: 0.42,
@@ -1159,8 +1197,8 @@ export function buildChicaneRibbonOverlays(ctx: TrackBuilder): void {
         vertexColors: true,
         map: ribTex.map,
         roughnessMap: ribTex.roughnessMap,
-        bumpMap: ribTex.bumpMap,
-        bumpScale: 0.32,
+        normalMap: ribTex.normalMap,
+        normalScale: new THREE.Vector2(0.85, 0.85),
         roughness: 0.66,
         metalness: 0.14,
         transparent: true,
@@ -1228,8 +1266,8 @@ export function buildObsidianTrenchOverlays(ctx: TrackBuilder): void {
         vertexColors: true,
         map: obsTex.map,
         roughnessMap: obsTex.roughnessMap,
-        bumpMap: obsTex.bumpMap,
-        bumpScale: 0.25,
+        normalMap: obsTex.normalMap,
+        normalScale: new THREE.Vector2(0.75, 0.75),
         roughness: 0.28,
         metalness: 0.38,
         envMapIntensity: 1.6,
@@ -1377,11 +1415,14 @@ export function buildDeltaWaterAndTrackMarkers(ctx: TrackBuilder): void {
             float w1 = sin(vUv.y * 0.34 - uTime * 2.6 + sin(vUv.x * 7.5 + vUv.y * 0.09) * 1.4);
             float w2 = cos(vUv.y * 0.68 - uTime * 3.7 - cos(vUv.x * 11.0 - vUv.y * 0.15) * 1.2);
             float w3 = sin((vUv.y * 1.35 + vUv.x * 9.0) - uTime * 4.9);
+            float caustics = pow(max(0.0, 1.0 - abs(w1 + w2) * 0.65), 3.0);
             float ripple = 0.5 + 0.22 * w1 + 0.18 * w2 + 0.10 * w3;
-            float crest = smoothstep(0.55, 0.94, ripple);
-            float bankFoam = smoothstep(0.68, 0.96, edge) * (0.52 + 0.42 * (0.5 + 0.5 * w1));
-            vec3 col = mix(uDeepColor, uShallowColor, crest * 0.34 + bankFoam * 0.58);
-            float alpha = mix(0.52, 0.76, bankFoam + crest * 0.16) * (1.0 - smoothstep(0.84, 1.0, edge)) * vCol.a;
+            float crest = smoothstep(0.54, 0.94, ripple);
+            float glint = pow(max(0.0, ripple), 7.5) * (1.0 - edge * 0.5);
+            float bankFoam = smoothstep(0.66, 0.96, edge + w1 * 0.05) * (0.52 + 0.42 * (0.5 + 0.5 * w2));
+            vec3 col = mix(uDeepColor, uShallowColor, clamp(crest * 0.34 + caustics * 0.28 + bankFoam * 0.58, 0.0, 1.0));
+            col += vec3(0.75, 0.96, 1.0) * glint * 0.48;
+            float alpha = mix(0.52, 0.78, clamp(bankFoam + crest * 0.16 + caustics * 0.12, 0.0, 1.0)) * (1.0 - smoothstep(0.84, 1.0, edge)) * vCol.a;
             gl_FragColor = vec4(col, alpha);
             #include <fog_fragment>
           }

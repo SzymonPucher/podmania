@@ -8,6 +8,8 @@ import type {
   TrackStationDef,
 } from '../types';
 import { getTerrainLabel } from '../maps/featureLabels';
+import { BIOME_PALETTES, getBiomeGroundTextures } from './BiomeTextures';
+import { enhanceTerrainMaterial } from './track/terrainShader';
 import type {
   CheckpointMarkerData,
   CrystalAnchor,
@@ -382,14 +384,17 @@ export class TrackBuilder {
   }
 
   public sampleGround(x: number, y: number, z: number): GroundSample {
-    if (this.branches.length === 0) return this.sampleGroundLocal(x, y, z);
-    // Split-route fork: union of all routes' ground
+    const branchCount = this.branches.length;
+    if (branchCount === 0) return this.sampleGroundLocal(x, y, z);
+    // Split-route fork: union of all routes' ground (zero closure allocations)
     const maxSnapUp = y + 4.8;
     let best: GroundSample | null = null;
     let lowest: GroundSample | null = null;
     let fallback: GroundSample | null = null;
     let fallbackD2 = Infinity;
-    const consider = (b: TrackBuilder): void => {
+
+    for (let bi = -1; bi < branchCount; bi++) {
+      const b = bi < 0 ? this : this.branches[bi];
       const g = b.sampleGroundLocal(x, y, z);
       if (g.found) {
         if (g.groundY <= maxSnapUp) {
@@ -401,9 +406,7 @@ export class TrackBuilder {
         fallbackD2 = b.lastNearestD2;
         fallback = g;
       }
-    };
-    consider(this);
-    for (let i = 0; i < this.branches.length; i++) consider(this.branches[i]);
+    }
     return best ?? lowest ?? fallback!;
   }
 
@@ -444,38 +447,54 @@ export class TrackBuilder {
     const key = packCellKey(cx, cz);
     const maxSnapUp = y + 4.8;
 
-    let bestBelow: GroundSample | null = null;
-    let lowestFallback: GroundSample | null = null;
+    let bestBelowY = -Infinity;
+    let bestBelowTri: Tri2D | null = null;
+    let lowestFallbackY = Infinity;
+    let lowestFallbackTri: Tri2D | null = null;
 
-    const considerList = (tris: Tri2D[] | undefined): void => {
-      if (!tris) return;
+    for (let pass = 0; pass < 2; pass++) {
+      const tris = pass === 0 ? this.groundGrid.get(key) : this.rampGrid.get(key);
+      if (!tris) continue;
       for (let i = 0; i < tris.length; i++) {
         const t = tris[i];
-        const yHit = this.barycentricY(x, z, t);
-        if (yHit === null) continue;
+        if (x < t.minX || x > t.maxX || z < t.minZ || z > t.maxZ) continue;
+        const v2x = x - t.ax;
+        const v2z = z - t.az;
+        const dot02 = t.v0x * v2x + t.v0z * v2z;
+        const dot12 = t.v1x * v2x + t.v1z * v2z;
+        const u = (t.dot11 * dot02 - t.dot01 * dot12) * t.invDenom;
+        if (u < -0.002) continue;
+        const v = (t.dot00 * dot12 - t.dot01 * dot02) * t.invDenom;
+        if (v < -0.002 || u + v > 1.004) continue;
+        const yHit = t.ay + u * t.dyC + v * t.dyB;
         if (yHit <= maxSnapUp) {
-          if (!bestBelow || yHit > bestBelow.groundY) {
-            bestBelow = {
-              groundY: yHit,
-              normal: new THREE.Vector3(t.nx, t.ny, t.nz),
-              found: true,
-            };
+          if (yHit > bestBelowY) {
+            bestBelowY = yHit;
+            bestBelowTri = t;
           }
-        } else if (!lowestFallback || yHit < lowestFallback.groundY) {
-          lowestFallback = {
-            groundY: yHit,
-            normal: new THREE.Vector3(t.nx, t.ny, t.nz),
-            found: true,
-          };
+        } else if (yHit < lowestFallbackY) {
+          lowestFallbackY = yHit;
+          lowestFallbackTri = t;
         }
       }
-    };
+    }
 
-    considerList(this.groundGrid.get(key));
-    considerList(this.rampGrid.get(key));
-
-    if (bestBelow) return bestBelow;
-    if (lowestFallback) return lowestFallback;
+    if (bestBelowTri !== null) {
+      const tri = bestBelowTri as Tri2D;
+      return {
+        groundY: bestBelowY,
+        normal: new THREE.Vector3(tri.nx, tri.ny, tri.nz),
+        found: true,
+      };
+    }
+    if (lowestFallbackTri !== null) {
+      const tri = lowestFallbackTri as Tri2D;
+      return {
+        groundY: lowestFallbackY,
+        normal: new THREE.Vector3(tri.nx, tri.ny, tri.nz),
+        found: true,
+      };
+    }
 
     // Fallback: nearest slice center (or deep abyss if off the edge of an open-edge section / void_gap)
     const nearest = this.slices[this.findNearestSliceIndex(x, z, y)];
@@ -1149,23 +1168,72 @@ export class TrackBuilder {
     receiveShadow = false
   ): THREE.InstancedMesh | null {
     if (matrices.length === 0) return null;
-    const im = new THREE.InstancedMesh(geo, mat, matrices.length);
+    if (!geo.boundingBox) geo.computeBoundingBox();
+
+    const buildBucketMesh = (
+      bMatrices: THREE.Matrix4[],
+      bColors: THREE.Color[] | undefined
+    ): THREE.InstancedMesh => {
+      const im = new THREE.InstancedMesh(geo, mat, bMatrices.length);
+      for (let i = 0; i < bMatrices.length; i++) {
+        im.setMatrixAt(i, bMatrices[i]);
+        if (bColors) {
+          im.setColorAt(i, bColors[i]);
+        }
+      }
+      im.instanceMatrix.needsUpdate = true;
+      if (im.instanceColor) {
+        im.instanceColor.needsUpdate = true;
+      }
+      im.computeBoundingBox();
+      if (im.boundingBox && !im.boundingBox.isEmpty()) {
+        im.boundingSphere = im.boundingBox.getBoundingSphere(new THREE.Sphere());
+        im.frustumCulled = true;
+      } else {
+        im.frustumCulled = false;
+      }
+      im.matrixAutoUpdate = false;
+      im.castShadow = castShadow;
+      im.receiveShadow = receiveShadow;
+      this.group.add(im);
+      return im;
+    };
+
+    // Spatially bucket large or shadow-casting instance sets so Three.js frustum-culls
+    // distant buckets out of both the tight sun shadow frustum and the main camera frustum.
+    if (matrices.length <= 20) {
+      return buildBucketMesh(matrices, colors);
+    }
+
+    const cellSize = castShadow ? 220 : 420;
+    const buckets = new Map<number, { mats: THREE.Matrix4[]; cols?: THREE.Color[] }>();
     for (let i = 0; i < matrices.length; i++) {
-      im.setMatrixAt(i, matrices[i]);
-      if (colors) {
-        im.setColorAt(i, colors[i]);
+      const m = matrices[i];
+      const e = m.elements;
+      const gx = Math.floor(e[12] / cellSize);
+      const gz = Math.floor(e[14] / cellSize);
+      const key = packCellKey(gx, gz);
+      let b = buckets.get(key);
+      if (!b) {
+        b = { mats: [], cols: colors ? [] : undefined };
+        buckets.set(key, b);
+      }
+      b.mats.push(m);
+      if (colors && b.cols) {
+        b.cols.push(colors[i]);
       }
     }
-    im.instanceMatrix.needsUpdate = true;
-    if (im.instanceColor) {
-      im.instanceColor.needsUpdate = true;
+
+    if (buckets.size <= 1) {
+      return buildBucketMesh(matrices, colors);
     }
-    im.frustumCulled = false;
-    im.matrixAutoUpdate = false;
-    im.castShadow = castShadow;
-    im.receiveShadow = receiveShadow;
-    this.group.add(im);
-    return im;
+
+    let firstMesh: THREE.InstancedMesh | null = null;
+    for (const b of buckets.values()) {
+      const im = buildBucketMesh(b.mats, b.cols);
+      if (!firstMesh) firstMesh = im;
+    }
+    return firstMesh;
   }
 
   private interpolateStationProps(
@@ -1338,12 +1406,22 @@ export class TrackBuilder {
   /** @internal Shared with the builders in ./track/. */
   flushRockCollector(): void {
     if (!this.sharedRockCollector) return;
+    const pal = BIOME_PALETTES[this.biome];
+    const groundTex = getBiomeGroundTextures(this.biome);
     const rockMat = this.trackMat(
-      new THREE.MeshStandardMaterial({
-        color: 0xffffff,
-        flatShading: true,
-        roughness: 0.93,
-      })
+      enhanceTerrainMaterial(
+        new THREE.MeshStandardMaterial({
+          color: 0xffffff,
+          map: groundTex.map,
+          roughnessMap: groundTex.roughnessMap,
+          normalMap: groundTex.normalMap,
+          normalScale: new THREE.Vector2(pal.normalScale * 0.9, pal.normalScale * 0.9),
+          flatShading: true,
+          roughness: pal.roughness,
+          metalness: pal.metalness,
+        }),
+        this.biome
+      )
     );
     const { rockGeos, batches, colors } = this.sharedRockCollector;
     for (let v = 0; v < 3; v++) {
@@ -1427,11 +1505,47 @@ export class TrackBuilder {
       nz = -nz;
     }
 
-    const tri: Tri2D = { ax, ay, az, bx, by, bz, cx, cy, cz, nx, ny, nz };
-    const minX = Math.floor(Math.min(ax, bx, cx) / CELL_SIZE);
-    const maxX = Math.floor(Math.max(ax, bx, cx) / CELL_SIZE);
-    const minZ = Math.floor(Math.min(az, bz, cz) / CELL_SIZE);
-    const maxZ = Math.floor(Math.max(az, bz, cz) / CELL_SIZE);
+    const v0x = cx - ax;
+    const v0z = cz - az;
+    const v1x = bx - ax;
+    const v1z = bz - az;
+    const dot00 = v0x * v0x + v0z * v0z;
+    const dot01 = v0x * v1x + v0z * v1z;
+    const dot11 = v1x * v1x + v1z * v1z;
+    const denom = dot00 * dot11 - dot01 * dot01;
+    if (Math.abs(denom) < 1e-8) return;
+
+    const minXVal = Math.min(ax, bx, cx);
+    const maxXVal = Math.max(ax, bx, cx);
+    const minZVal = Math.min(az, bz, cz);
+    const maxZVal = Math.max(az, bz, cz);
+
+    const tri: Tri2D = {
+      ax,
+      ay,
+      az,
+      v0x,
+      v0z,
+      v1x,
+      v1z,
+      dyC: cy - ay,
+      dyB: by - ay,
+      dot00,
+      dot01,
+      dot11,
+      invDenom: 1 / denom,
+      minX: minXVal - 0.05,
+      maxX: maxXVal + 0.05,
+      minZ: minZVal - 0.05,
+      maxZ: maxZVal + 0.05,
+      nx,
+      ny,
+      nz,
+    };
+    const minX = Math.floor(minXVal / CELL_SIZE);
+    const maxX = Math.floor(maxXVal / CELL_SIZE);
+    const minZ = Math.floor(minZVal / CELL_SIZE);
+    const maxZ = Math.floor(maxZVal / CELL_SIZE);
 
     for (let gx = minX; gx <= maxX; gx++) {
       for (let gz = minZ; gz <= maxZ; gz++) {
@@ -1447,28 +1561,15 @@ export class TrackBuilder {
   }
 
   private barycentricY(x: number, z: number, t: Tri2D): number | null {
-    const v0x = t.cx - t.ax;
-    const v0z = t.cz - t.az;
-    const v1x = t.bx - t.ax;
-    const v1z = t.bz - t.az;
+    if (x < t.minX || x > t.maxX || z < t.minZ || z > t.maxZ) return null;
     const v2x = x - t.ax;
     const v2z = z - t.az;
-
-    const dot00 = v0x * v0x + v0z * v0z;
-    const dot01 = v0x * v1x + v0z * v1z;
-    const dot02 = v0x * v2x + v0z * v2z;
-    const dot11 = v1x * v1x + v1z * v1z;
-    const dot12 = v1x * v2x + v1z * v2z;
-
-    const denom = dot00 * dot11 - dot01 * dot01;
-    if (Math.abs(denom) < 1e-8) return null;
-    const inv = 1 / denom;
-    const u = (dot11 * dot02 - dot01 * dot12) * inv;
-    const v = (dot00 * dot12 - dot01 * dot02) * inv;
-
-    if (u >= -0.002 && v >= -0.002 && u + v <= 1.004) {
-      return t.ay + u * (t.cy - t.ay) + v * (t.by - t.ay);
-    }
-    return null;
+    const dot02 = t.v0x * v2x + t.v0z * v2z;
+    const dot12 = t.v1x * v2x + t.v1z * v2z;
+    const u = (t.dot11 * dot02 - t.dot01 * dot12) * t.invDenom;
+    if (u < -0.002) return null;
+    const v = (t.dot00 * dot12 - t.dot01 * dot02) * t.invDenom;
+    if (v < -0.002 || u + v > 1.004) return null;
+    return t.ay + u * t.dyC + v * t.dyB;
   }
 }

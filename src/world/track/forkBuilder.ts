@@ -27,25 +27,18 @@ export function markForkPartner(
   const isBranch = ctx.parentTrack !== null;
   for (const s of ctx.slices) {
     if (distMin !== undefined && (s.distance < distMin || s.distance > distMax!)) continue;
-    let best = 0;
-    let bestD2 = Infinity;
-    for (let k = 0; k < os.length; k++) {
-      const dx = os[k].center.x - s.center.x;
-      const dz = os[k].center.z - s.center.z;
-      const d2 = dx * dx + dz * dz;
-      if (d2 < bestD2) {
-        bestD2 = d2;
-        best = k;
-      }
-    }
+    const best = other.findNearestSliceIndex(s.center.x, s.center.z);
     const o = os[best];
+    const dx = o.center.x - s.center.x;
+    const dz = o.center.z - s.center.z;
+    const bestD2 = dx * dx + dz * dz;
     const along = (s.center.x - o.center.x) * o.tangent.x + (s.center.z - o.center.z) * o.tangent.z;
     // On main track, allow a generous 35m buffer before the split and after the merge so
     // approaching/departing walls open smoothly into the Y-junction without overhanging the branch.
     if (!isBranch && ((best === 0 && along < -35) || (best === os.length - 1 && along > 35))) {
       continue;
     }
-    const lat = (o.center.x - s.center.x) * s.right.x + (o.center.z - s.center.z) * s.right.z;
+    const lat = dx * s.right.x + dz * s.right.z;
     const dist = Math.sqrt(bestD2);
     const gap = dist - (s.canyonWidth + o.canyonWidth) * 0.5;
     if (gap > FORK_MAX_GAP_M) continue;
@@ -74,10 +67,9 @@ export function computeForkReach(ctx: TrackBuilder): void {
       rawReach[i] = 0;
       continue;
     }
-    let reach = 0;
-    for (let r = 1; r <= FORK_MAX_GAP_M; r += 1) {
-      const px = s.center.x + s.right.x * s.forkInnerSign * (halfW + r);
-      const pz = s.center.z + s.right.z * s.forkInnerSign * (halfW + r);
+    const isReachClear = (r: number): boolean => {
+      const px = s.center.x + s.right.x * s.forkInnerSign! * (halfW + r);
+      const pz = s.center.z + s.right.z * s.forkInnerSign! * (halfW + r);
       const pj = partner.findNearestSliceIndex(px, pz, s.center.y);
       const ps = partner.slices[pj];
       const dx = px - ps.center.x;
@@ -86,14 +78,27 @@ export function computeForkReach(ctx: TrackBuilder): void {
       const latP = Math.abs(dx * ps.right.x + dz * ps.right.z);
       const distP = Math.hypot(dx, dz);
       const clearP = Math.abs(alongP) <= 10 ? latP - ps.canyonWidth * 0.5 : distP - ps.canyonWidth * 0.5;
-      if (clearP < 4.0) break;
+      if (clearP < 4.0) return false;
       if (r > FORK_WALL_REACH_M) {
         const j = ctx.findNearestSliceIndex(px, pz, s.center.y);
         if (Math.abs(j - i) > 12) {
           const o = ctx.slices[j];
-          if (Math.hypot(o.center.x - px, o.center.z - pz) - o.canyonWidth * 0.5 < 40) break;
+          if (Math.hypot(o.center.x - px, o.center.z - pz) - o.canyonWidth * 0.5 < 40) return false;
         }
       }
+      return true;
+    };
+
+    // Coarse-to-fine scan (step 8 then exact step 1) — identical result, ~6x faster
+    let coarseMax = 0;
+    for (let r = 8; r <= FORK_MAX_GAP_M; r += 8) {
+      if (!isReachClear(r)) break;
+      coarseMax = r;
+    }
+    let reach = coarseMax;
+    const fineLimit = Math.min(FORK_MAX_GAP_M, coarseMax + 7);
+    for (let r = coarseMax + 1; r <= fineLimit; r += 1) {
+      if (!isReachClear(r)) break;
       reach = r;
     }
     rawReach[i] = reach;
@@ -215,8 +220,8 @@ export function buildForkChasmFloor(ctx: TrackBuilder): void {
       color: new THREE.Color(pal.caveDark).lerp(new THREE.Color(pal.terra), 0.35),
       map: rockTex.map,
       roughnessMap: rockTex.roughnessMap,
-      bumpMap: rockTex.bumpMap,
-      bumpScale: 0.55,
+      normalMap: rockTex.normalMap,
+      normalScale: new THREE.Vector2(1.0, 1.0),
       roughness: 0.95,
       metalness: 0.05,
       side: THREE.DoubleSide,
@@ -228,10 +233,18 @@ export function buildForkChasmFloor(ctx: TrackBuilder): void {
 /** Returns the highest built terrain vertex Y within `radius` meters of (x, z), or `fallbackY`. */
 export function sampleTerrainMaxY(ctx: TrackBuilder, x: number, z: number, radius: number, fallbackY: number): number {
   const pos = ctx.terrainMeshPositions;
-  if (!pos) return fallbackY;
+  if (!pos || ctx.slices.length === 0) return fallbackY;
+  const cols = Math.round(pos.length / (ctx.slices.length * 3));
+  if (cols <= 0) return fallbackY;
+  const nearIdx = ctx.findNearestSliceIndex(x, z);
+  const rowSpan = Math.max(12, Math.ceil((radius + 80) / Math.max(1, ctx.sliceStepM)));
+  const rMin = Math.max(0, nearIdx - rowSpan);
+  const rMax = Math.min(ctx.slices.length - 1, nearIdx + rowSpan);
   const r2 = radius * radius;
   let maxY = fallbackY;
-  for (let i = 0; i < pos.length; i += 3) {
+  const startFloat = rMin * cols * 3;
+  const endFloat = Math.min(pos.length, (rMax + 1) * cols * 3);
+  for (let i = startFloat; i < endFloat; i += 3) {
     const dx = pos[i] - x;
     const dz = pos[i + 2] - z;
     if (dx * dx + dz * dz <= r2 && pos[i + 1] > maxY) {

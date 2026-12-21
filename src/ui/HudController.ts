@@ -268,6 +268,62 @@ export class HudController {
   private lastGlobalEntries: GlobalStandingEntry[] = [];
   private worldRecords: Record<string, TrackLeaderboardEntry> = {};
   private lastRenderedFps = -1;
+  // Dirty-checking cache to eliminate redundant per-frame HUD DOM writes & style recalcs
+  private hudCache = {
+    timer: '',
+    lap: '',
+    cp: '',
+    speed: -1,
+    hullText: '',
+    hullPct: -1,
+    hullTier: -1,
+    tankText: '',
+    tankPct: -1,
+    tankActive: false,
+    tankBg: '',
+    lPct: -999,
+    rPct: -999,
+    lBg: '',
+    rBg: '',
+    lNitro: false,
+    rNitro: false,
+    coolant: false,
+    lHeatPct: -1,
+    lOverheat: false,
+    lHeatTier: -1,
+    rHeatPct: -1,
+    rOverheat: false,
+    rHeatTier: -1,
+    lCode: '__init__' as string | null,
+    rCode: '__init__' as string | null,
+    promptText: '',
+    promptClass: '',
+  };
+
+  private resetHudDirtyCache(): void {
+    this.hudCache.timer = '';
+    this.hudCache.lap = '';
+    this.hudCache.cp = '';
+    this.hudCache.speed = -1;
+    this.hudCache.hullText = '';
+    this.hudCache.hullPct = -1;
+    this.hudCache.hullTier = -1;
+    this.hudCache.tankText = '';
+    this.hudCache.tankPct = -1;
+    this.hudCache.tankBg = '';
+    this.hudCache.lPct = -999;
+    this.hudCache.rPct = -999;
+    this.hudCache.lBg = '';
+    this.hudCache.rBg = '';
+    this.hudCache.lHeatPct = -1;
+    this.hudCache.lHeatTier = -1;
+    this.hudCache.rHeatPct = -1;
+    this.hudCache.rHeatTier = -1;
+    this.hudCache.lCode = '__init__';
+    this.hudCache.rCode = '__init__';
+    this.hudCache.promptText = '';
+    this.hudCache.promptClass = '';
+  }
 
   private static readMinimalHudPref(): boolean {
     try {
@@ -1377,6 +1433,7 @@ export class HudController {
     selectedMod: PodModificationId
   ): void {
     this.currentMod = selectedMod;
+    this.resetHudDirtyCache();
 
     if (selectedMod === 'nitro') {
       this.hudSpaceHintEl.classList.remove('hidden');
@@ -2010,31 +2067,60 @@ export class HudController {
     currentLap = 1,
     totalLaps = 1
   ): void {
-    this.timerEl.textContent = formatTimeMs(raceTimeMs);
-    if (totalLaps > 1) {
-      this.lapProgressEl.textContent = tr('LAP {lap} / {total}', { lap: currentLap, total: totalLaps });
+    const c = this.hudCache;
+    const timerStr = formatTimeMs(raceTimeMs);
+    if (timerStr !== c.timer) {
+      c.timer = timerStr;
+      this.timerEl.textContent = timerStr;
     }
-    this.cpProgressEl.textContent = tr('CP {cp} / {total}', { cp: cpCount, total: totalCps });
-    this.speedEl.textContent = String(Math.round(t.speedKmh));
+    if (totalLaps > 1) {
+      const lapStr = tr('LAP {lap} / {total}', { lap: currentLap, total: totalLaps });
+      if (lapStr !== c.lap) {
+        c.lap = lapStr;
+        this.lapProgressEl.textContent = lapStr;
+      }
+    }
+    const cpStr = tr('CP {cp} / {total}', { cp: cpCount, total: totalCps });
+    if (cpStr !== c.cp) {
+      c.cp = cpStr;
+      this.cpProgressEl.textContent = cpStr;
+    }
+    const speedRounded = Math.round(t.speedKmh);
+    if (speedRounded !== c.speed) {
+      c.speed = speedRounded;
+      this.speedEl.textContent = String(speedRounded);
+    }
 
     // Hull bar (aligned with <75% -5%, <50% -10%, <25% -20% slowdown tiers)
     const hullPct = Math.round(t.hullIntegrity);
     const hullSlowPct = Math.round((1 - getHullPerformanceScale(t.hullIntegrity)) * 100);
-    this.hullPctEl.textContent =
+    const hullText =
       hullSlowPct > 0 && t.hullIntegrity > 0 ? `${hullPct}% (-${hullSlowPct}%)` : `${hullPct}%`;
-    this.hullBarEl.style.width = `${hullPct}%`;
-    if (t.hullIntegrity >= 75) {
-      this.hullBarEl.style.background = '#38bdf8';
-      this.hullBarEl.classList.remove('hull-low');
-    } else if (t.hullIntegrity >= 50) {
-      this.hullBarEl.style.background = '#facc15';
-      this.hullBarEl.classList.remove('hull-low');
-    } else if (t.hullIntegrity >= 25) {
-      this.hullBarEl.style.background = '#f59e0b';
-      this.hullBarEl.classList.remove('hull-low');
-    } else {
-      this.hullBarEl.style.background = '#f87171';
-      this.hullBarEl.classList.add('hull-low');
+    if (hullText !== c.hullText) {
+      c.hullText = hullText;
+      this.hullPctEl.textContent = hullText;
+    }
+    if (hullPct !== c.hullPct) {
+      c.hullPct = hullPct;
+      this.hullBarEl.style.width = `${hullPct}%`;
+    }
+    const hullTier =
+      t.hullIntegrity >= 75 ? 3 : t.hullIntegrity >= 50 ? 2 : t.hullIntegrity >= 25 ? 1 : 0;
+    if (hullTier !== c.hullTier) {
+      c.hullTier = hullTier;
+      if (hullTier === 3) {
+        this.hullBarEl.style.background = '#38bdf8';
+        this.hullBarEl.classList.remove('hull-low');
+      } else if (hullTier === 2) {
+        this.hullBarEl.style.background = '#facc15';
+        this.hullBarEl.classList.remove('hull-low');
+      } else if (hullTier === 1) {
+        this.hullBarEl.style.background = '#f59e0b';
+        this.hullBarEl.classList.remove('hull-low');
+      } else {
+        this.hullBarEl.style.background = '#f87171';
+        this.hullBarEl.classList.add('hull-low');
+      }
     }
 
     // Active Modification Tank Bar (Nitro / Coolant)
@@ -2044,62 +2130,77 @@ export class HudController {
     }
     if (t.modTankMaxSec > 0) {
       const tankFrac = Math.max(0, Math.min(1, t.modTankSec / t.modTankMaxSec));
-      this.modTankValEl.textContent =
-        t.modTankSec > 0.01 ? `${t.modTankSec.toFixed(1)}s` : tr('EMPTY');
-      this.modTankBarEl.style.width = `${Math.round(tankFrac * 100)}%`;
+      const tankText = t.modTankSec > 0.01 ? `${t.modTankSec.toFixed(1)}s` : tr('EMPTY');
+      if (tankText !== c.tankText) {
+        c.tankText = tankText;
+        this.modTankValEl.textContent = tankText;
+      }
+      const tankPct = Math.round(tankFrac * 100);
+      if (tankPct !== c.tankPct) {
+        c.tankPct = tankPct;
+        this.modTankBarEl.style.width = `${tankPct}%`;
+      }
       const isActive = t.nitroActive || t.coolantActive;
-      this.modTankSectionEl.classList.toggle('active-pulse', isActive);
-      if (t.modification === 'nitro') {
-        this.modTankBarEl.style.background = t.nitroActive
-          ? 'linear-gradient(90deg, #f97316, #ec4899)'
-          : '#f97316';
-      } else {
-        this.modTankBarEl.style.background = t.coolantActive
-          ? 'linear-gradient(90deg, #38bdf8, #a5f3fc)'
-          : '#38bdf8';
+      if (isActive !== c.tankActive) {
+        c.tankActive = isActive;
+        this.modTankSectionEl.classList.toggle('active-pulse', isActive);
+      }
+      const tankBg =
+        t.modification === 'nitro'
+          ? t.nitroActive
+            ? 'linear-gradient(90deg, #f97316, #ec4899)'
+            : '#f97316'
+          : t.coolantActive
+            ? 'linear-gradient(90deg, #38bdf8, #a5f3fc)'
+            : '#38bdf8';
+      if (tankBg !== c.tankBg) {
+        c.tankBg = tankBg;
+        this.modTankBarEl.style.background = tankBg;
       }
     }
 
     // Contextual airborne sequence coaching & overload warning
     if (this.badgeHideTimeout === null) {
+      let promptText = '';
+      let promptClass = '';
       if (t.airborneOverload) {
-        this.eventBadgeEl.dataset.livePrompt = '1';
-        this.eventBadgeEl.textContent = 'AIR OVERLOAD — CUT THRUST!';
-        this.eventBadgeEl.className = 'event-badge badge-overload-warn';
+        promptText = 'AIR OVERLOAD — CUT THRUST!';
+        promptClass = 'event-badge badge-overload-warn';
       } else if (!t.isGrounded && t.airTime > 0.28 && t.vel.y < -6.5) {
         const bothEnginesActive = input.targetLeft > 0 && input.targetRight > 0;
         if (t.modification === 'flying') {
           if (t.timeToImpact <= 0.45 && !bothEnginesActive) {
-            this.eventBadgeEl.dataset.livePrompt = '1';
-            this.eventBadgeEl.textContent = tr('ENGINES ON TO LAND!');
-            this.eventBadgeEl.className = 'event-badge badge-vector-prompt';
-          } else if (this.eventBadgeEl.dataset.livePrompt === '1') {
-            this.eventBadgeEl.dataset.livePrompt = '0';
-            this.eventBadgeEl.classList.add('hidden');
+            promptText = tr('ENGINES ON TO LAND!');
+            promptClass = 'event-badge badge-vector-prompt';
           }
         } else if (
           t.coastReady &&
           t.timeToImpact <= POD_CONFIG.thrustFlareWindowSec &&
           !bothEnginesActive
         ) {
-          this.eventBadgeEl.dataset.livePrompt = '1';
-          this.eventBadgeEl.textContent = tr('ENGINES ON NOW — BOOST!');
-          this.eventBadgeEl.className = 'event-badge badge-vector-prompt';
+          promptText = tr('ENGINES ON NOW — BOOST!');
+          promptClass = 'event-badge badge-vector-prompt';
         } else if (!t.coastReady && (input.targetLeft > 0 || input.targetRight > 0)) {
-          this.eventBadgeEl.dataset.livePrompt = '1';
-          this.eventBadgeEl.textContent = tr('CUT BOTH ENGINES ({sec}s)', {
+          promptText = tr('CUT BOTH ENGINES ({sec}s)', {
             sec: POD_CONFIG.minEnginesOffSec,
           });
-          this.eventBadgeEl.className = 'event-badge badge-damp-prompt';
-        } else if (this.eventBadgeEl.dataset.livePrompt === '1') {
-          this.eventBadgeEl.dataset.livePrompt = '0';
-          this.eventBadgeEl.classList.add('hidden');
+          promptClass = 'event-badge badge-damp-prompt';
         }
       } else if (this.inHotWash) {
-        this.eventBadgeEl.dataset.livePrompt = '1';
-        this.eventBadgeEl.textContent = tr('EXHAUST WASH! PULL OUT');
-        this.eventBadgeEl.className = 'event-badge badge-wash-warn';
-      } else if (this.eventBadgeEl.dataset.livePrompt === '1') {
+        promptText = tr('EXHAUST WASH! PULL OUT');
+        promptClass = 'event-badge badge-wash-warn';
+      }
+      if (promptText) {
+        if (promptText !== c.promptText || promptClass !== c.promptClass) {
+          c.promptText = promptText;
+          c.promptClass = promptClass;
+          this.eventBadgeEl.dataset.livePrompt = '1';
+          this.eventBadgeEl.textContent = promptText;
+          this.eventBadgeEl.className = promptClass;
+        }
+      } else if (c.promptText !== '' || this.eventBadgeEl.dataset.livePrompt === '1') {
+        c.promptText = '';
+        c.promptClass = '';
         this.eventBadgeEl.dataset.livePrompt = '0';
         this.eventBadgeEl.classList.add('hidden');
       }
@@ -2108,56 +2209,87 @@ export class HudController {
     // Engine bars & keycaps
     const lPct = Math.round(t.pLeft * 100);
     const rPct = Math.round(t.pRight * 100);
-    this.leftPctEl.textContent = `${lPct}%`;
-    this.rightPctEl.textContent = `${rPct}%`;
-    this.leftBarEl.style.width = `${Math.min(100, Math.abs(lPct))}%`;
-    this.rightBarEl.style.width = `${Math.min(100, Math.abs(rPct))}%`;
-    this.leftBarEl.style.background =
+    if (lPct !== c.lPct) {
+      c.lPct = lPct;
+      this.leftPctEl.textContent = `${lPct}%`;
+      this.leftBarEl.style.width = `${Math.min(100, Math.abs(lPct))}%`;
+    }
+    if (rPct !== c.rPct) {
+      c.rPct = rPct;
+      this.rightPctEl.textContent = `${rPct}%`;
+      this.rightBarEl.style.width = `${Math.min(100, Math.abs(rPct))}%`;
+    }
+    const lBg =
       t.pLeft < 0
         ? '#f87171'
         : t.nitroActive && !t.overheatedLeft
           ? 'linear-gradient(90deg, #f97316, #ec4899)'
           : 'linear-gradient(90deg, #f59e0b, #38bdf8)';
-    this.rightBarEl.style.background =
+    if (lBg !== c.lBg) {
+      c.lBg = lBg;
+      this.leftBarEl.style.background = lBg;
+    }
+    const rBg =
       t.pRight < 0
         ? '#f87171'
         : t.nitroActive && !t.overheatedRight
           ? 'linear-gradient(90deg, #f97316, #ec4899)'
           : 'linear-gradient(90deg, #f59e0b, #38bdf8)';
+    if (rBg !== c.rBg) {
+      c.rBg = rBg;
+      this.rightBarEl.style.background = rBg;
+    }
 
-    this.leftWidgetEl.classList.toggle('nitro-active', t.nitroActive && !t.overheatedLeft);
-    this.rightWidgetEl.classList.toggle('nitro-active', t.nitroActive && !t.overheatedRight);
-    this.leftWidgetEl.classList.toggle('coolant-active', t.coolantActive);
-    this.rightWidgetEl.classList.toggle('coolant-active', t.coolantActive);
+    const lNitro = t.nitroActive && !t.overheatedLeft;
+    if (lNitro !== c.lNitro) {
+      c.lNitro = lNitro;
+      this.leftWidgetEl.classList.toggle('nitro-active', lNitro);
+    }
+    const rNitro = t.nitroActive && !t.overheatedRight;
+    if (rNitro !== c.rNitro) {
+      c.rNitro = rNitro;
+      this.rightWidgetEl.classList.toggle('nitro-active', rNitro);
+    }
+    if (t.coolantActive !== c.coolant) {
+      c.coolant = t.coolantActive;
+      this.leftWidgetEl.classList.toggle('coolant-active', t.coolantActive);
+      this.rightWidgetEl.classList.toggle('coolant-active', t.coolantActive);
+    }
 
     this.updateEngineHeatHud(
       this.leftWidgetEl,
       this.leftHeatPctEl,
       this.leftHeatBarEl,
       t.heatLeft,
-      t.overheatedLeft
+      t.overheatedLeft,
+      true
     );
     this.updateEngineHeatHud(
       this.rightWidgetEl,
       this.rightHeatPctEl,
       this.rightHeatBarEl,
       t.heatRight,
-      t.overheatedRight
+      t.overheatedRight,
+      false
     );
 
-    for (const el of this.leftKeycaps) {
-      const code = el.dataset.code;
-      const active = code === input.leftActiveCode;
-      const isRev = el.dataset.action === 'leftRev';
-      el.classList.toggle('active-pos', active && !isRev);
-      el.classList.toggle('active-rev', active && isRev);
+    if (input.leftActiveCode !== c.lCode) {
+      c.lCode = input.leftActiveCode;
+      for (const el of this.leftKeycaps) {
+        const active = el.dataset.code === input.leftActiveCode;
+        const isRev = el.dataset.action === 'leftRev';
+        el.classList.toggle('active-pos', active && !isRev);
+        el.classList.toggle('active-rev', active && isRev);
+      }
     }
-    for (const el of this.rightKeycaps) {
-      const code = el.dataset.code;
-      const active = code === input.rightActiveCode;
-      const isRev = el.dataset.action === 'rightRev';
-      el.classList.toggle('active-pos', active && !isRev);
-      el.classList.toggle('active-rev', active && isRev);
+    if (input.rightActiveCode !== c.rCode) {
+      c.rCode = input.rightActiveCode;
+      for (const el of this.rightKeycaps) {
+        const active = el.dataset.code === input.rightActiveCode;
+        const isRev = el.dataset.action === 'rightRev';
+        el.classList.toggle('active-pos', active && !isRev);
+        el.classList.toggle('active-rev', active && isRev);
+      }
     }
   }
 
@@ -2166,18 +2298,31 @@ export class HudController {
     pctEl: HTMLElement,
     barEl: HTMLElement,
     heat: number,
-    overheated: boolean
+    overheated: boolean,
+    isLeft: boolean
   ): void {
+    const c = this.hudCache;
     const heatPct = Math.round(heat);
-    widgetEl.classList.toggle('overheated', overheated);
-    pctEl.textContent = overheated ? t('OVERHEAT {pct}%', { pct: heatPct }) : `${heatPct}%`;
-    barEl.style.width = `${heatPct}%`;
-    if (overheated || heatPct >= 85) {
-      barEl.style.background = '#ef4444';
-    } else if (heatPct >= 55) {
-      barEl.style.background = '#f97316';
-    } else {
-      barEl.style.background = '#f59e0b';
+    const heatTier = overheated || heatPct >= 85 ? 2 : heatPct >= 55 ? 1 : 0;
+    const prevPct = isLeft ? c.lHeatPct : c.rHeatPct;
+    const prevOver = isLeft ? c.lOverheat : c.rOverheat;
+    const prevTier = isLeft ? c.lHeatTier : c.rHeatTier;
+    if (overheated !== prevOver) {
+      if (isLeft) c.lOverheat = overheated;
+      else c.rOverheat = overheated;
+      widgetEl.classList.toggle('overheated', overheated);
+    }
+    if (heatPct !== prevPct || overheated !== prevOver) {
+      if (isLeft) c.lHeatPct = heatPct;
+      else c.rHeatPct = heatPct;
+      pctEl.textContent = overheated ? t('OVERHEAT {pct}%', { pct: heatPct }) : `${heatPct}%`;
+      barEl.style.width = `${heatPct}%`;
+    }
+    if (heatTier !== prevTier) {
+      if (isLeft) c.lHeatTier = heatTier;
+      else c.rHeatTier = heatTier;
+      barEl.style.background =
+        heatTier === 2 ? '#ef4444' : heatTier === 1 ? '#f97316' : '#f59e0b';
     }
   }
 
@@ -2281,6 +2426,7 @@ export class HudController {
     raceTimeMs: number,
     wreckSpeedKmh: number
   ): void {
+    this.resetHudDirtyCache();
     this.timerEl.textContent = formatTimeMs(raceTimeMs);
     this.speedEl.textContent = String(Math.max(0, Math.round(wreckSpeedKmh)));
 

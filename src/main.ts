@@ -1,8 +1,5 @@
 import * as THREE from 'three';
-import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { RenderPipeline } from './world/RenderPipeline';
 
 import { AudioEngine } from './core/AudioEngine';
 import type { RivalEngineSound } from './core/RivalEngineAudio';
@@ -97,8 +94,7 @@ class PodManiaApp {
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene: THREE.Scene;
   private readonly camera: THREE.PerspectiveCamera;
-  private readonly composer: EffectComposer;
-  private readonly bloomPass: UnrealBloomPass;
+  private readonly pipeline: RenderPipeline;
   private readonly env: EnvironmentSetup;
 
   private readonly auth = new GoogleAuthManager();
@@ -188,7 +184,8 @@ class PodManiaApp {
     const { width: initW, height: initH } = this.getViewportSize();
 
     this.renderer = new THREE.WebGLRenderer({
-      antialias: true,
+      antialias: false,
+      stencil: false,
       powerPreference: 'high-performance',
     });
     const initDpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -217,20 +214,12 @@ class PodManiaApp {
     this.scene.add(this.disassembly.group);
     this.scene.add(this.podVfx.group);
 
-    // Post-processing with quarter-res bloom (UnrealBloomPass.setSize halves its input internally)
-    this.composer = new EffectComposer(this.renderer);
-    this.composer.setPixelRatio(initDpr);
-    this.composer.setSize(initW, initH);
-    this.composer.addPass(new RenderPass(this.scene, this.camera));
-    this.bloomPass = new UnrealBloomPass(
-      new THREE.Vector2(Math.max(1, Math.floor(initW / 2)), Math.max(1, Math.floor(initH / 2))),
-      0.35,
-      0.35,
-      1.05
-    );
-    this.composer.addPass(this.bloomPass);
-    this.setBloomQuarterRes(initW, initH, initDpr);
-    this.composer.addPass(new OutputPass());
+    // Lightweight HDR render pipeline with Dual-Kawase bloom fused into ACES Filmic output
+    this.pipeline = new RenderPipeline(this.renderer, this.scene, this.camera, initW, initH, initDpr, {
+      bloomStrength: 0.36,
+      bloomThreshold: 1.05,
+      bloomScatter: 0.72,
+    });
 
     this.keyBindings = loadKeyBindingsFromCookie(this.auth.getUser()?.uid ?? null);
     this.input = new InputManager(
@@ -540,7 +529,7 @@ class PodManiaApp {
       }
 
       // Render a warmup frame (texture uploads) while the race loader is still covering the screen.
-      this.composer.render();
+      this.pipeline.render();
       await waitForPaint();
       await waitForPaint();
 
@@ -1747,7 +1736,7 @@ class PodManiaApp {
 
     this.updateRivalSound();
     if (this.raceState !== 'MENU') {
-      this.composer.render();
+      this.pipeline.render();
     }
     if (!this.bootLoaderDismissed) {
       this.bootLoaderDismissed = true;
@@ -1807,12 +1796,6 @@ class PodManiaApp {
     });
   }
 
-  private setBloomQuarterRes(w: number, h: number, dpr: number): void {
-    const bw = Math.max(32, Math.floor((w * dpr) / 2));
-    const bh = Math.max(32, Math.floor((h * dpr) / 2));
-    this.bloomPass.setSize(bw, bh);
-  }
-
   private onResize(): void {
     const { width: w, height: h } = this.getViewportSize();
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -1820,9 +1803,7 @@ class PodManiaApp {
     this.camera.updateProjectionMatrix();
     this.renderer.setPixelRatio(dpr);
     this.renderer.setSize(w, h, false);
-    this.composer.setPixelRatio(dpr);
-    this.composer.setSize(w, h);
-    this.setBloomQuarterRes(w, h, dpr);
+    this.pipeline.setSize(w, h, dpr);
   }
 
   private registerServiceWorker(): void {

@@ -1,10 +1,12 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {
   BIOME_PALETTES,
   getBiomeGroundTextures,
   getStoneGateTextures,
   TRACK_FEATURE_COLORS,
 } from '../../BiomeTextures';
+import { enhanceTerrainMaterial } from '../terrainShader';
 import type { TrackBuilder } from '../../TrackBuilder';
 import type { SampledSlice } from '../trackTypes';
 import { fbm2D, hash2D, lerp, smooth01 } from '../trackMath';
@@ -285,16 +287,19 @@ export function buildFeatureProps(ctx: TrackBuilder): void {
     const archGeo = createSculptedArchGeometry(ctx, 14, 2.4);
     const archTex = getBiomeGroundTextures(ctx.biome);
     const archMat = ctx.trackMat(
-      new THREE.MeshStandardMaterial({
-        color: pal.sandstone,
-        map: archTex.map,
-        roughnessMap: archTex.roughnessMap,
-        bumpMap: archTex.bumpMap,
-        bumpScale: pal.bumpScale,
-        flatShading: true,
-        roughness: pal.roughness,
-        metalness: pal.metalness,
-      })
+      enhanceTerrainMaterial(
+        new THREE.MeshStandardMaterial({
+          color: pal.sandstone,
+          map: archTex.map,
+          roughnessMap: archTex.roughnessMap,
+          normalMap: archTex.normalMap,
+          normalScale: new THREE.Vector2(pal.normalScale, pal.normalScale),
+          flatShading: true,
+          roughness: pal.roughness,
+          metalness: pal.metalness,
+        }),
+        ctx.biome
+      )
     );
     ctx.createInstancedMesh(archGeo, archMat, archMatrices, undefined, true, true);
   }
@@ -820,8 +825,8 @@ export function buildBarrierHurdles(ctx: TrackBuilder): void {
         color: bodyColor,
         map: stoneTex.map,
         roughnessMap: stoneTex.roughnessMap,
-        bumpMap: stoneTex.bumpMap,
-        bumpScale: 0.4,
+        normalMap: stoneTex.normalMap,
+        normalScale: new THREE.Vector2(0.95, 0.95),
         roughness: 0.9,
         metalness: 0.08,
       })
@@ -1280,16 +1285,19 @@ export function addLaunchRamp(
 
   const groundTex = getBiomeGroundTextures(ctx.biome);
   const rampMat = ctx.trackMat(
-    new THREE.MeshStandardMaterial({
-      vertexColors: true,
-      map: groundTex.map,
-      roughnessMap: groundTex.roughnessMap,
-      bumpMap: groundTex.bumpMap,
-      bumpScale: pal.bumpScale,
-      flatShading: false,
-      roughness: pal.roughness,
-      metalness: pal.metalness,
-    })
+    enhanceTerrainMaterial(
+      new THREE.MeshStandardMaterial({
+        vertexColors: true,
+        map: groundTex.map,
+        roughnessMap: groundTex.roughnessMap,
+        normalMap: groundTex.normalMap,
+        normalScale: new THREE.Vector2(pal.normalScale, pal.normalScale),
+        flatShading: false,
+        roughness: pal.roughness,
+        metalness: pal.metalness,
+      }),
+      ctx.biome
+    )
   );
   const rampMesh = new THREE.Mesh(geo, rampMat);
   rampMesh.receiveShadow = true;
@@ -1305,33 +1313,37 @@ export function buildDecorativeProps(ctx: TrackBuilder): void {
   const secondaryMatrices: THREE.Matrix4[] = [];
   const secondaryColors: THREE.Color[] = [];
   const accentMatrices: THREE.Matrix4[] = [];
+  const rimCragMatrices: THREE.Matrix4[] = [];
+  const rimCragColors: THREE.Color[] = [];
 
-  for (let i = 12; i < ctx.slices.length - 8; i += 14) {
+  for (let i = 10; i < ctx.slices.length - 8; i += 12) {
     const s = ctx.slices[i];
     if (s.feature === 'cave' || s.feature === 'stalactite_corridor' || s.feature === 'cave_mouth_jump') continue;
-    if (s.feature === 'bridge_deck' || isHelixDeck(s.feature)) continue;
+    if (s.feature === 'bridge_deck' || isHelixDeck(s.feature) || s.feature === 'crumbling_bridge') continue;
 
-    const side = (Math.floor(i / 14) % 2 === 0 ? 1 : -1);
+    const side = Math.floor(i / 12) % 2 === 0 ? 1 : -1;
     if (oneSideOpenSign(s) !== 0 && side === oneSideOpenSign(s)) continue;
-    const offset = s.canyonWidth * 0.5 + 24 + hash2D(i, 3) * 24;
+    const offset = s.canyonWidth * 0.5 + 24 + hash2D(i, 3) * 26;
     // Split-route fork: keep landmarks off the island unless it is wide enough
-    if (s.forkInnerSign === side && (s.forkGap ?? 0) < (offset - s.canyonWidth * 0.5) * 2 + 30) {
+    if (s.forkInnerSign === side && (s.forkGap ?? 0) < (offset - s.canyonWidth * 0.5) * 2 + 32) {
       continue;
     }
     const px = s.center.x + s.right.x * side * offset;
     const pz = s.center.z + s.right.z * side * offset;
-    const py = s.center.y + s.wallHeight * 0.72;
-    if (isPointInsidePartnerFloor(ctx, px, s.center.y, pz, 22)) continue;
+    if (isPointInsidePartnerFloor(ctx, px, s.center.y, pz, 24)) continue;
+    const gLand = ctx.sampleGround(px, s.center.y + 120, pz);
+    if (!gLand.found || gLand.groundY < s.center.y + s.wallHeight * 0.45) continue;
+    const py = gLand.groundY - 2.4;
     const yaw = hash2D(i, 19) * Math.PI * 2;
-    const scaleXZ = 1 + hash2D(i, 7) * 0.85;
-    const scaleY = 1 + hash2D(i, 11) * 0.95;
+    const scaleXZ = 0.95 + hash2D(i, 7) * 0.85;
+    const scaleY = 0.95 + hash2D(i, 11) * 0.9;
 
     const isPrimary = hash2D(i, 29) > 0.42;
     ctx.dummyObj.position.set(px, py, pz);
     ctx.dummyObj.rotation.set(
-      (hash2D(i, 31) - 0.5) * 0.14,
+      (hash2D(i, 31) - 0.5) * 0.06,
       yaw,
-      (hash2D(i, 37) - 0.5) * 0.14
+      (hash2D(i, 37) - 0.5) * 0.06
     );
     ctx.dummyObj.scale.set(scaleXZ, scaleY, scaleXZ);
     ctx.dummyObj.updateMatrix();
@@ -1347,50 +1359,150 @@ export function buildDecorativeProps(ctx: TrackBuilder): void {
       secondaryColors.push(ctx.tmpCol.clone());
     }
 
-    // Optional glowing beacon / geode crystal / fumarole rim crown on selected landmarks
+    // Glowing beacon / geode crystal / fumarole vent / glacial ice prism on selected primary landmarks
     if (
+      isPrimary &&
       (ctx.biome === 'desert_geode' ||
         ctx.biome === 'skyway' ||
         ctx.biome === 'starlight' ||
         ctx.biome === 'badlands' ||
-        ctx.biome === 'volcanic') &&
-      i % 28 === 12
+        ctx.biome === 'volcanic' ||
+        ctx.biome === 'glacier') &&
+      hash2D(i, 53) > 0.42
     ) {
-      ctx.dummyObj.position.set(px, py + 15 * scaleY, pz);
+      ctx.dummyObj.position.set(px, py, pz);
       ctx.dummyObj.rotation.set(0, yaw, 0);
-      ctx.dummyObj.scale.set(scaleXZ * 0.85, scaleY * 0.85, scaleXZ * 0.85);
+      ctx.dummyObj.scale.set(scaleXZ, scaleY, scaleXZ);
       ctx.dummyObj.updateMatrix();
       accentMatrices.push(ctx.dummyObj.matrix.clone());
     }
+
+    // Sculpted rim-edge rock outcrops seated firmly on sampled rim terrain (never floating!)
+    const cragSide = -side;
+    if (
+      (oneSideOpenSign(s) === 0 || cragSide !== oneSideOpenSign(s)) &&
+      !(s.forkInnerSign === cragSide && (s.forkGap ?? 0) < 54)
+    ) {
+      const cragOff = s.canyonWidth * 0.5 + 22 + hash2D(i, 61) * 16;
+      const cx = s.center.x + s.right.x * cragSide * cragOff;
+      const cz = s.center.z + s.right.z * cragSide * cragOff;
+      if (!isPointInsidePartnerFloor(ctx, cx, s.center.y, cz, 18)) {
+        const gCrag = ctx.sampleGround(cx, s.center.y + 120, cz);
+        if (gCrag.found && gCrag.groundY > s.center.y + s.wallHeight * 0.65 && gCrag.normal.y > 0.45) {
+          const sx = 4.4 + hash2D(i, 67) * 5.0;
+          const sy = 3.2 + hash2D(i, 71) * 4.8;
+          const sz = 4.2 + hash2D(i, 73) * 4.8;
+          ctx.dummyObj.position.set(cx, gCrag.groundY - sy * 0.18, cz);
+          ctx.dummyObj.rotation.set(
+            (hash2D(i, 79) - 0.5) * 0.22,
+            hash2D(i, 83) * Math.PI * 2,
+            (hash2D(i, 89) - 0.5) * 0.22
+          );
+          ctx.dummyObj.scale.set(sx, sy, sz);
+          ctx.dummyObj.updateMatrix();
+          rimCragMatrices.push(ctx.dummyObj.matrix.clone());
+          ctx.tmpCol.setHex(pal.terra).lerp(new THREE.Color(pal.rim), 0.32 + hash2D(i, 97) * 0.35);
+          rimCragColors.push(ctx.tmpCol.clone());
+        }
+      }
+    }
   }
 
-  const { primaryGeo, secondaryGeo, accentGeo, primaryRough, primaryMetal } =
+  const { primaryGeo, secondaryGeo, accentGeo, primaryRough, primaryMetal, flatShaded } =
     createBiomeLandmarkGeometries(ctx);
+  const groundTex = getBiomeGroundTextures(ctx.biome);
 
   const matBase = ctx.trackMat(
-    new THREE.MeshStandardMaterial({
-      color: 0xffffff,
-      flatShading: true,
-      roughness: primaryRough,
-      metalness: primaryMetal,
-    })
+    enhanceTerrainMaterial(
+      new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        map: groundTex.map,
+        roughnessMap: groundTex.roughnessMap,
+        normalMap: groundTex.normalMap,
+        normalScale: new THREE.Vector2(pal.normalScale * 0.95, pal.normalScale * 0.95),
+        flatShading: flatShaded,
+        roughness: primaryRough,
+        metalness: primaryMetal,
+      }),
+      ctx.biome
+    )
   );
 
   ctx.createInstancedMesh(primaryGeo, matBase, primaryMatrices, primaryColors);
   ctx.createInstancedMesh(secondaryGeo, matBase, secondaryMatrices, secondaryColors);
+
+  if (rimCragMatrices.length > 0) {
+    const cragGeo = ctx.createRockVariants()[0];
+    ctx.createInstancedMesh(cragGeo, matBase, rimCragMatrices, rimCragColors);
+  }
 
   if (accentGeo && accentMatrices.length > 0) {
     const accentMat = ctx.trackMat(
       new THREE.MeshStandardMaterial({
         color: pal.accentEmissive,
         emissive: pal.accentEmissive,
-        emissiveIntensity: 1.45,
+        emissiveIntensity: ctx.biome === 'glacier' ? 0.9 : 1.45,
         flatShading: true,
-        roughness: 0.25,
+        roughness: 0.22,
+        metalness: 0.15,
       })
     );
     ctx.createInstancedMesh(accentGeo, accentMat, accentMatrices);
   }
+}
+
+function sculptLandmarkPart(
+  geo: THREE.BufferGeometry,
+  tx: number,
+  ty: number,
+  tz: number,
+  rx = 0,
+  ry = 0,
+  rz = 0,
+  jitter = 0,
+  seed = 1
+): THREE.BufferGeometry {
+  const g = geo.index ? geo.toNonIndexed() : geo.clone();
+  if (rx !== 0) g.rotateX(rx);
+  if (ry !== 0) g.rotateY(ry);
+  if (rz !== 0) g.rotateZ(rz);
+  if (tx !== 0 || ty !== 0 || tz !== 0) g.translate(tx, ty, tz);
+
+  const pos = g.getAttribute('position') as THREE.BufferAttribute;
+  const uv = g.getAttribute('uv') as THREE.BufferAttribute | undefined;
+  if (jitter > 0) {
+    for (let i = 0; i < pos.count; i++) {
+      const vx = pos.getX(i);
+      const vy = pos.getY(i);
+      const vz = pos.getZ(i);
+      const n = (fbm2D(vx * 0.11 + seed * 3.1, vz * 0.11 + vy * 0.08) - 0.5) * 2 * jitter;
+      const radial = Math.hypot(vx, vz) || 1;
+      pos.setXYZ(i, vx + (vx / radial) * n, vy + n * 0.35, vz + (vz / radial) * n);
+    }
+  }
+  // World-scaled box/cylindrical UVs so biome textures tile crisply across merged multi-part landmarks
+  if (uv) {
+    for (let i = 0; i < pos.count; i++) {
+      const vx = pos.getX(i);
+      const vy = pos.getY(i);
+      const vz = pos.getZ(i);
+      uv.setXY(i, (vx + vz) / 14, vy / 14);
+    }
+  }
+  g.computeVertexNormals();
+  geo.dispose();
+  return g;
+}
+
+function mergeLandmarkParts(ctx: TrackBuilder, parts: THREE.BufferGeometry[]): THREE.BufferGeometry {
+  const merged = mergeGeometries(parts, false);
+  for (const p of parts) p.dispose();
+  if (!merged) {
+    return ctx.trackGeo(new THREE.BoxGeometry(8, 24, 8));
+  }
+  merged.computeBoundingBox();
+  merged.computeBoundingSphere();
+  return ctx.trackGeo(merged);
 }
 
 export function createBiomeLandmarkGeometries(ctx: TrackBuilder): {
@@ -1399,55 +1511,164 @@ export function createBiomeLandmarkGeometries(ctx: TrackBuilder): {
   accentGeo: THREE.BufferGeometry | null;
   primaryRough: number;
   primaryMetal: number;
+  flatShaded: boolean;
 } {
   if (ctx.biome === 'desert') {
-    // Stepped flat-top sandstone mesa + wind-carved monolith spire
-    const mesa = ctx.trackGeo(new THREE.CylinderGeometry(7.5, 13.5, 26, 7));
-    const spire = ctx.trackGeo(new THREE.ConeGeometry(6.5, 34, 6));
-    return { primaryGeo: mesa, secondaryGeo: spire, accentGeo: null, primaryRough: 0.92, primaryMetal: 0.04 };
+    // 3-tier Monument Valley stepped sandstone mesa with talus apron & caprock overhang
+    const mesa = mergeLandmarkParts(ctx, [
+      sculptLandmarkPart(new THREE.CylinderGeometry(12.5, 19.5, 14, 9, 2), 0, -1, 0, 0, 0.2, 0, 1.35, 11),
+      sculptLandmarkPart(new THREE.CylinderGeometry(9.6, 12.2, 14, 9, 2), 0.6, 12, -0.4, 0, 0.5, 0, 0.95, 17),
+      sculptLandmarkPart(new THREE.CylinderGeometry(10.8, 9.2, 5.2, 9, 1), 0.5, 21.2, -0.3, 0, 0.5, 0, 0.65, 23),
+    ]);
+    // Twin wind-carved sandstone monolith spires
+    const spire = mergeLandmarkParts(ctx, [
+      sculptLandmarkPart(new THREE.CylinderGeometry(2.6, 8.2, 34, 8, 3), -2.2, 9, 0, 0.04, 0.1, -0.05, 0.9, 31),
+      sculptLandmarkPart(new THREE.CylinderGeometry(1.6, 5.4, 24, 7, 2), 5.8, 4, 1.8, -0.05, 0.6, 0.07, 0.75, 37),
+      sculptLandmarkPart(new THREE.CylinderGeometry(9.5, 13.5, 10, 8, 1), 1.4, -3, 0.6, 0, 0.3, 0, 1.1, 41),
+    ]);
+    return { primaryGeo: mesa, secondaryGeo: spire, accentGeo: null, primaryRough: 0.92, primaryMetal: 0.04, flatShaded: true };
   }
+
   if (ctx.biome === 'volcanic') {
-    // Hexagonal basalt columns + obsidian shard + glowing magma vent cap
-    const basalt = ctx.trackGeo(new THREE.CylinderGeometry(5.5, 6.2, 32, 6));
-    const shard = ctx.trackGeo(new THREE.OctahedronGeometry(8.5, 0));
-    shard.scale(0.65, 2.2, 0.55);
-    const magmaTip = ctx.trackGeo(new THREE.CylinderGeometry(2.8, 3.8, 2.2, 6));
-    return { primaryGeo: basalt, secondaryGeo: shard, accentGeo: magmaTip, primaryRough: 0.78, primaryMetal: 0.16 };
+    // 7-column Giant's Causeway hexagonal basalt organ-pipe cluster
+    const cols: THREE.BufferGeometry[] = [
+      sculptLandmarkPart(new THREE.CylinderGeometry(4.4, 5.1, 34, 6, 1), 0, 9, 0, 0, 0, 0, 0.25, 51),
+    ];
+    const ringOffsets: Array<[number, number, number, number]> = [
+      [6.4, 0.0, 26, 4],
+      [-6.2, 1.2, 24, 3],
+      [3.1, 5.6, 20, 1],
+      [-3.4, 5.4, 28, 6],
+      [3.2, -5.5, 22, 2],
+      [-3.0, -5.6, 18, 0],
+    ];
+    for (let k = 0; k < ringOffsets.length; k++) {
+      const [ox, oz, h, cy] = ringOffsets[k];
+      cols.push(sculptLandmarkPart(new THREE.CylinderGeometry(3.2, 3.8, h, 6, 1), ox, cy, oz, 0, 0.52 * k, 0, 0.2, 57 + k));
+    }
+    const basaltCluster = mergeLandmarkParts(ctx, cols);
+
+    // Jagged tilted obsidian shard cluster
+    const shardBase = new THREE.OctahedronGeometry(7.2, 0);
+    shardBase.scale(0.58, 2.5, 0.52);
+    const shardSideA = new THREE.OctahedronGeometry(5.4, 0);
+    shardSideA.scale(0.52, 2.2, 0.48);
+    const shardSideB = new THREE.OctahedronGeometry(4.6, 0);
+    shardSideB.scale(0.55, 1.9, 0.5);
+    const shard = mergeLandmarkParts(ctx, [
+      sculptLandmarkPart(shardBase, 0, 12, 0, 0.08, 0.2, -0.14, 0.35, 71),
+      sculptLandmarkPart(shardSideA, 5.2, 7, 1.6, -0.16, 0.9, 0.28, 0.3, 73),
+      sculptLandmarkPart(shardSideB, -4.4, 5, -2.0, 0.14, 1.7, -0.24, 0.25, 79),
+    ]);
+
+    const magmaTip = ctx.trackGeo(new THREE.TorusGeometry(3.2, 0.85, 6, 6));
+    magmaTip.rotateX(Math.PI / 2);
+    magmaTip.translate(0, 26.2, 0);
+    return { primaryGeo: basaltCluster, secondaryGeo: shard, accentGeo: magmaTip, primaryRough: 0.78, primaryMetal: 0.16, flatShaded: true };
   }
+
   if (ctx.biome === 'glacier') {
-    // Crystalline ice needles + faceted serac blocks
-    const needle = ctx.trackGeo(new THREE.ConeGeometry(5.5, 38, 5));
-    const serac = ctx.trackGeo(new THREE.DodecahedronGeometry(9.0, 0));
-    serac.scale(0.85, 1.55, 0.75);
-    return { primaryGeo: needle, secondaryGeo: serac, accentGeo: null, primaryRough: 0.32, primaryMetal: 0.14 };
+    // Fractured 3-spire crystalline glacial serac cluster
+    const seracCluster = mergeLandmarkParts(ctx, [
+      sculptLandmarkPart(new THREE.ConeGeometry(5.8, 38, 5, 2), 0, 11, 0, 0.05, 0.2, -0.12, 0.65, 83),
+      sculptLandmarkPart(new THREE.ConeGeometry(4.6, 29, 5, 2), 5.6, 6.5, 2.0, -0.08, 1.1, 0.18, 0.55, 89),
+      sculptLandmarkPart(new THREE.ConeGeometry(4.2, 24, 5, 2), -5.0, 4.5, -2.2, 0.1, 2.3, -0.22, 0.5, 97),
+      sculptLandmarkPart(new THREE.CylinderGeometry(8.5, 12.0, 11, 6, 1), 0.5, -3, 0, 0, 0.4, 0, 0.85, 101),
+    ]);
+    // Sheared ice-fin ridge monolith
+    const finA = new THREE.DodecahedronGeometry(8.8, 0);
+    finA.scale(0.7, 1.9, 0.45);
+    const finB = new THREE.DodecahedronGeometry(6.8, 0);
+    finB.scale(0.75, 1.45, 0.55);
+    const seracRidge = mergeLandmarkParts(ctx, [
+      sculptLandmarkPart(finA, -1.8, 11, 0, 0.06, 0.3, -0.18, 0.4, 107),
+      sculptLandmarkPart(finB, 4.6, 6, 1.2, -0.08, 0.8, 0.14, 0.35, 109),
+    ]);
+    const icePrism = ctx.trackGeo(new THREE.OctahedronGeometry(2.2, 0));
+    icePrism.scale(0.6, 2.2, 0.6);
+    icePrism.translate(0, 29.5, 0);
+    return { primaryGeo: seracCluster, secondaryGeo: seracRidge, accentGeo: icePrism, primaryRough: 0.3, primaryMetal: 0.14, flatShaded: true };
   }
+
   if (ctx.biome === 'skyway') {
-    // Tapered architectural sky-towers + cantilevered monolith + glowing crown
-    const tower = ctx.trackGeo(new THREE.CylinderGeometry(2.8, 6.0, 38, 8));
-    const pylon = ctx.trackGeo(new THREE.BoxGeometry(7.0, 32, 7.0));
+    // Architectural fluted sky-tower with cantilevered observation collar & spire finial
+    const tower = mergeLandmarkParts(ctx, [
+      sculptLandmarkPart(new THREE.CylinderGeometry(6.4, 8.2, 10, 8), 0, -2, 0),
+      sculptLandmarkPart(new THREE.CylinderGeometry(3.2, 6.0, 32, 8), 0, 15, 0),
+      sculptLandmarkPart(new THREE.CylinderGeometry(7.2, 5.6, 3.2, 8), 0, 24, 0),
+      sculptLandmarkPart(new THREE.ConeGeometry(2.8, 10, 8), 0, 35.5, 0),
+    ]);
+    // Stepped cantilevered monument pylon
+    const pylon = mergeLandmarkParts(ctx, [
+      sculptLandmarkPart(new THREE.BoxGeometry(9.0, 12, 9.0), 0, -2, 0),
+      sculptLandmarkPart(new THREE.BoxGeometry(6.2, 24, 6.2), 0, 14, 0),
+      sculptLandmarkPart(new THREE.BoxGeometry(11.0, 3.2, 4.8), 0, 23, 0),
+    ]);
     const beacon = ctx.trackGeo(new THREE.OctahedronGeometry(2.6, 0));
-    return { primaryGeo: tower, secondaryGeo: pylon, accentGeo: beacon, primaryRough: 0.48, primaryMetal: 0.42 };
+    beacon.scale(0.85, 1.4, 0.85);
+    beacon.translate(0, 42.5, 0);
+    return { primaryGeo: tower, secondaryGeo: pylon, accentGeo: beacon, primaryRough: 0.46, primaryMetal: 0.42, flatShaded: false };
   }
+
   if (ctx.biome === 'desert_geode') {
-    // Stratified canyon mesa + giant crystalline geode spire + glowing crystal crown
-    const mesa = ctx.trackGeo(new THREE.CylinderGeometry(7.0, 12.5, 24, 7));
-    const crystal = ctx.trackGeo(new THREE.OctahedronGeometry(7.5, 0));
-    crystal.scale(0.55, 2.3, 0.55);
-    const crown = ctx.trackGeo(new THREE.OctahedronGeometry(3.2, 0));
-    crown.scale(0.6, 1.8, 0.6);
-    return { primaryGeo: mesa, secondaryGeo: crystal, accentGeo: crown, primaryRough: 0.74, primaryMetal: 0.14 };
+    // Cracked sandstone geode mesa housing crystal crown
+    const mesa = mergeLandmarkParts(ctx, [
+      sculptLandmarkPart(new THREE.CylinderGeometry(11.5, 17.5, 14, 8, 2), 0, -1, 0, 0, 0.1, 0, 1.2, 127),
+      sculptLandmarkPart(new THREE.CylinderGeometry(8.2, 11.2, 14, 8, 2), -2.2, 11, 0, 0, 0.4, -0.06, 0.9, 131),
+      sculptLandmarkPart(new THREE.CylinderGeometry(7.4, 10.0, 11, 7, 1), 3.6, 9, 1.0, 0, 0.9, 0.08, 0.8, 137),
+    ]);
+    // Bursting giant crystal cluster
+    const c1 = new THREE.OctahedronGeometry(7.0, 0);
+    c1.scale(0.48, 2.5, 0.48);
+    const c2 = new THREE.OctahedronGeometry(5.5, 0);
+    c2.scale(0.46, 2.2, 0.46);
+    const c3 = new THREE.OctahedronGeometry(4.8, 0);
+    c3.scale(0.46, 2.0, 0.46);
+    const crystal = mergeLandmarkParts(ctx, [
+      sculptLandmarkPart(c1, 0, 13, 0, 0.06, 0.2, -0.1, 0.2, 139),
+      sculptLandmarkPart(c2, 4.8, 9, 1.6, -0.16, 0.8, 0.28, 0.2, 149),
+      sculptLandmarkPart(c3, -4.6, 8, -1.8, 0.18, 1.9, -0.32, 0.2, 151),
+    ]);
+    const crownA = new THREE.OctahedronGeometry(3.2, 0);
+    crownA.scale(0.55, 2.2, 0.55);
+    const crownB = new THREE.OctahedronGeometry(2.5, 0);
+    crownB.scale(0.5, 1.9, 0.5);
+    const crown = mergeLandmarkParts(ctx, [
+      sculptLandmarkPart(crownA, 0.4, 21.5, 0.2, 0.05, 0.3, 0.12),
+      sculptLandmarkPart(crownB, 3.2, 19.5, -1.0, -0.14, 1.2, 0.34),
+    ]);
+    return { primaryGeo: mesa, secondaryGeo: crystal, accentGeo: crown, primaryRough: 0.72, primaryMetal: 0.14, flatShaded: true };
   }
+
   if (ctx.biome === 'badlands') {
-    // Hoodoo rock spire + fumarole stack + glowing sulfur vent rim
-    const hoodoo = ctx.trackGeo(new THREE.CylinderGeometry(5.8, 3.6, 30, 7));
-    const fumarole = ctx.trackGeo(new THREE.CylinderGeometry(4.2, 10.0, 26, 7));
-    const vent = ctx.trackGeo(new THREE.TorusGeometry(3.2, 0.85, 6, 10));
+    // Classic eroded desert mushroom hoodoo (broad base + pinched stalk + wide flat shale caprock)
+    const hoodoo = mergeLandmarkParts(ctx, [
+      sculptLandmarkPart(new THREE.CylinderGeometry(5.8, 11.5, 12, 8, 2), 0, -2, 0, 0, 0.2, 0, 0.9, 163),
+      sculptLandmarkPart(new THREE.CylinderGeometry(3.2, 5.2, 15, 7, 2), 0.3, 11, -0.2, 0, 0.4, 0.04, 0.55, 167),
+      sculptLandmarkPart(new THREE.CylinderGeometry(8.8, 6.2, 5.4, 8, 1), 0.5, 20.5, -0.2, 0.04, 0.4, -0.04, 0.8, 173),
+    ]);
+    // Clustered alkali fumarole chimneys
+    const fumarole = mergeLandmarkParts(ctx, [
+      sculptLandmarkPart(new THREE.CylinderGeometry(4.0, 10.8, 26, 8, 2), 0, 6, 0, 0, 0.1, 0, 0.9, 179),
+      sculptLandmarkPart(new THREE.CylinderGeometry(2.5, 6.6, 18, 7, 2), 6.5, 2, 2.2, 0.06, 0.8, 0.06, 0.7, 181),
+    ]);
+    const vent = ctx.trackGeo(new THREE.TorusGeometry(3.8, 0.85, 6, 10));
     vent.rotateX(Math.PI / 2);
-    return { primaryGeo: hoodoo, secondaryGeo: fumarole, accentGeo: vent, primaryRough: 0.9, primaryMetal: 0.06 };
+    vent.translate(0.5, 23.4, -0.2);
+    return { primaryGeo: hoodoo, secondaryGeo: fumarole, accentGeo: vent, primaryRough: 0.9, primaryMetal: 0.06, flatShaded: true };
   }
-  // starlight: astral monoliths + ring obelisk + glowing starlight core
-  const monolith = ctx.trackGeo(new THREE.BoxGeometry(5.5, 36, 5.5));
-  const obelisk = ctx.trackGeo(new THREE.CylinderGeometry(2.2, 6.2, 38, 4));
-  const core = ctx.trackGeo(new THREE.TorusGeometry(4.2, 0.7, 6, 14));
-  return { primaryGeo: monolith, secondaryGeo: obelisk, accentGeo: core, primaryRough: 0.55, primaryMetal: 0.32 };
+
+  // starlight: twin-blade split astral monolith + ringed celestial obelisk + glowing levitating core ring
+  const monolith = mergeLandmarkParts(ctx, [
+    sculptLandmarkPart(new THREE.CylinderGeometry(7.2, 9.8, 9, 6), 0, -3, 0),
+    sculptLandmarkPart(new THREE.BoxGeometry(2.8, 34, 5.4), -3.2, 16, 0, 0, 0, 0.06),
+    sculptLandmarkPart(new THREE.BoxGeometry(2.8, 34, 5.4), 3.2, 16, 0, 0, 0, -0.06),
+  ]);
+  const obelisk = mergeLandmarkParts(ctx, [
+    sculptLandmarkPart(new THREE.CylinderGeometry(1.8, 6.4, 38, 4), 0, 13, 0, 0, Math.PI * 0.25, 0),
+    sculptLandmarkPart(new THREE.TorusGeometry(6.8, 0.8, 6, 14), 0, 21, 0, Math.PI * 0.35, 0.2, 0.25),
+  ]);
+  const core = ctx.trackGeo(new THREE.TorusGeometry(3.4, 0.58, 6, 16));
+  core.translate(0, 27.5, 0);
+  return { primaryGeo: monolith, secondaryGeo: obelisk, accentGeo: core, primaryRough: 0.52, primaryMetal: 0.34, flatShaded: false };
 }

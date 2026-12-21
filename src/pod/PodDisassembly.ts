@@ -85,7 +85,7 @@ export class PodDisassembly {
 
   private readonly shrapnelMesh: THREE.InstancedMesh;
   private readonly shrapnelPool: ShrapnelChunk[] = [];
-  private readonly explosionLight: THREE.PointLight;
+  private explosionLightIntensity = 0;
 
   // Scratch math objects (zero hot-loop GC)
   private readonly tmpVecA = new THREE.Vector3();
@@ -114,6 +114,7 @@ export class PodDisassembly {
     );
     this.shrapnelMesh.castShadow = true;
     this.shrapnelMesh.frustumCulled = false;
+    this.shrapnelMesh.visible = false;
     this.group.add(this.shrapnelMesh);
 
     const palette = [
@@ -145,9 +146,6 @@ export class PodDisassembly {
     if (this.shrapnelMesh.instanceColor) {
       this.shrapnelMesh.instanceColor.needsUpdate = true;
     }
-
-    this.explosionLight = new THREE.PointLight(0xff7722, 0, 34, 1.4);
-    this.group.add(this.explosionLight);
   }
 
   public get isActive(): boolean {
@@ -376,9 +374,11 @@ export class PodDisassembly {
       );
     }
 
-    this.explosionLight.position.copy(this.tmpBlastOrigin);
-    this.explosionLight.position.y += 1.2;
-    this.explosionLight.intensity = 42;
+    this.shrapnelMesh.visible = true;
+    this.explosionLightIntensity = 42;
+    this.tmpVecA.copy(this.tmpBlastOrigin);
+    this.tmpVecA.y += 1.2;
+    podMesh.setWreckLight(this.tmpVecA, 0xff7722, this.explosionLightIntensity, 34, this.group);
 
     audio.playDisassemblyExplosion();
   }
@@ -614,17 +614,21 @@ export class PodDisassembly {
     this.elapsedSec += dt;
     let majorImpactTrauma = 0;
 
-    // Fade initial detonation flash light
-    if (this.explosionLight.intensity > 0.05) {
-      this.explosionLight.intensity *= Math.exp(-7.5 * dt);
+    // Fade initial detonation flash light (reusing PodMeshBuilder's dynamic PointLight)
+    if (this.explosionLightIntensity > 0.05) {
+      this.explosionLightIntensity *= Math.exp(-7.5 * dt);
       if (this.leftEngineBody) {
-        this.explosionLight.position
+        this.tmpVecA
           .copy(this.leftEngineBody.comPos)
           .lerp(this.rightEngineBody?.comPos ?? this.leftEngineBody.comPos, 0.5);
-        this.explosionLight.position.y += 1.4;
+        this.tmpVecA.y += 1.4;
+      } else {
+        this.tmpVecA.copy(this.tmpBlastOrigin);
       }
-    } else {
-      this.explosionLight.intensity = 0;
+      podMesh.setWreckLight(this.tmpVecA, 0xff7722, this.explosionLightIntensity, 34, this.group);
+    } else if (this.explosionLightIntensity !== 0) {
+      this.explosionLightIntensity = 0;
+      podMesh.clearWreckLight();
     }
 
     // Check local track feature for crosswind gusts & surface properties
@@ -1042,7 +1046,8 @@ export class PodDisassembly {
       this.shrapnelMesh.setMatrixAt(i, this.dummy.matrix);
     }
     this.shrapnelMesh.instanceMatrix.needsUpdate = true;
-    this.explosionLight.intensity = 0;
+    this.shrapnelMesh.visible = false;
+    this.explosionLightIntensity = 0;
 
     podMesh.restoreAfterDisassembly(selectedMod);
     this.active = false;

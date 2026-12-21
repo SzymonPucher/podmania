@@ -52,11 +52,15 @@ export class CheckpointSystem {
     const pal = BIOME_PALETTES[biome] ?? BIOME_PALETTES.desert;
     const stoneMatrices: THREE.Matrix4[] = [];
     const stoneColors: THREE.Color[] = [];
+    const bandMatrices: THREE.Matrix4[] = [];
+    const bandColors: THREE.Color[] = [];
     const stonePalette = [
       new THREE.Color(pal.sandstone),
       new THREE.Color(pal.terra).lerp(new THREE.Color(pal.sandstone), 0.45),
       new THREE.Color(pal.rim),
     ];
+    const cpBandColor = new THREE.Color(pal.accentEmissive);
+    const finishBandColor = new THREE.Color(0x38bdf8);
     const dummy = new THREE.Object3D();
 
     // Start gate pillars (on open tracks; closed loops share the Start/Finish gate at u=0)
@@ -68,6 +72,9 @@ export class CheckpointSystem {
         stonePalette,
         stoneMatrices,
         stoneColors,
+        bandMatrices,
+        bandColors,
+        finishBandColor,
         dummy
       );
     }
@@ -82,6 +89,9 @@ export class CheckpointSystem {
         stonePalette,
         stoneMatrices,
         stoneColors,
+        bandMatrices,
+        bandColors,
+        cp.isFinish ? finishBandColor : cpBandColor,
         dummy
       );
       this.gates.push(cp);
@@ -89,6 +99,7 @@ export class CheckpointSystem {
 
     if (stoneMatrices.length > 0) {
       const unitBox = new THREE.BoxGeometry(1, 1, 1);
+      unitBox.computeBoundingBox();
       this.disposableGeos.push(unitBox);
 
       const stoneTex = getStoneGateTextures();
@@ -96,26 +107,79 @@ export class CheckpointSystem {
         color: 0xffffff,
         map: stoneTex.map,
         roughnessMap: stoneTex.roughnessMap,
-        bumpMap: stoneTex.bumpMap,
-        bumpScale: 0.35,
+        normalMap: stoneTex.normalMap,
+        normalScale: new THREE.Vector2(0.95, 0.95),
         roughness: 0.9,
         metalness: biome === 'skyway' || biome === 'starlight' ? 0.22 : 0.05,
       });
       this.disposableMats.push(stoneMat);
 
-      const im = new THREE.InstancedMesh(unitBox, stoneMat, stoneMatrices.length);
-      for (let i = 0; i < stoneMatrices.length; i++) {
-        im.setMatrixAt(i, stoneMatrices[i]);
-        im.setColorAt(i, stoneColors[i]);
+      this.addBucketedInstanced(unitBox, stoneMat, stoneMatrices, stoneColors, true, true);
+
+      if (bandMatrices.length > 0) {
+        const bandMat = new THREE.MeshStandardMaterial({
+          color: 0xffffff,
+          emissive: 0xffffff,
+          emissiveIntensity: 1.4,
+          roughness: 0.22,
+          metalness: 0.15,
+        });
+        // Use instance color to tint emissive bands after #include <color_fragment>
+        bandMat.onBeforeCompile = (shader) => {
+          shader.fragmentShader = shader.fragmentShader.replace(
+            '#include <emissivemap_fragment>',
+            '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= diffuseColor.rgb;'
+          );
+        };
+        bandMat.customProgramCacheKey = () => 'podmania-cp-band-v1';
+        this.disposableMats.push(bandMat);
+        this.addBucketedInstanced(unitBox, bandMat, bandMatrices, bandColors, false, false);
+      }
+    }
+  }
+
+  private addBucketedInstanced(
+    geo: THREE.BufferGeometry,
+    mat: THREE.Material,
+    matrices: THREE.Matrix4[],
+    colors: THREE.Color[],
+    castShadow: boolean,
+    receiveShadow: boolean
+  ): void {
+    // Bucket gate stones per 180m spatial cell so distant gates are frustum-culled from shadows & view
+    const buckets = new Map<string, { mats: THREE.Matrix4[]; cols: THREE.Color[] }>();
+    for (let i = 0; i < matrices.length; i++) {
+      const e = matrices[i].elements;
+      const key = `${Math.floor(e[12] / 180)},${Math.floor(e[14] / 180)}`;
+      let b = buckets.get(key);
+      if (!b) {
+        b = { mats: [], cols: [] };
+        buckets.set(key, b);
+      }
+      b.mats.push(matrices[i]);
+      b.cols.push(colors[i]);
+    }
+
+    for (const b of buckets.values()) {
+      const im = new THREE.InstancedMesh(geo, mat, b.mats.length);
+      for (let i = 0; i < b.mats.length; i++) {
+        im.setMatrixAt(i, b.mats[i]);
+        im.setColorAt(i, b.cols[i]);
       }
       im.instanceMatrix.needsUpdate = true;
       if (im.instanceColor) {
         im.instanceColor.needsUpdate = true;
       }
-      im.frustumCulled = false;
+      im.computeBoundingBox();
+      if (im.boundingBox && !im.boundingBox.isEmpty()) {
+        im.boundingSphere = im.boundingBox.getBoundingSphere(new THREE.Sphere());
+        im.frustumCulled = true;
+      } else {
+        im.frustumCulled = false;
+      }
       im.matrixAutoUpdate = false;
-      im.castShadow = true;
-      im.receiveShadow = true;
+      im.castShadow = castShadow;
+      im.receiveShadow = receiveShadow;
       this.group.add(im);
     }
   }
@@ -347,6 +411,9 @@ export class CheckpointSystem {
     stonePalette: THREE.Color[],
     matricesOut: THREE.Matrix4[],
     colorsOut: THREE.Color[],
+    bandMatricesOut: THREE.Matrix4[],
+    bandColorsOut: THREE.Color[],
+    bandColor: THREE.Color,
     dummy: THREE.Object3D
   ): void {
     const yaw = Math.atan2(-tangent.x, -tangent.z);
@@ -376,6 +443,16 @@ export class CheckpointSystem {
       colorsOut.push(color);
     };
 
+    const pushBand = (x: number, y: number, sx: number, sy: number, sz: number) => {
+      dummy.position.set(x, y, 0);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(sx, sy, sz);
+      dummy.updateMatrix();
+      localMat.copy(parentMat).multiply(dummy.matrix);
+      bandMatricesOut.push(localMat.clone());
+      bandColorsOut.push(bandColor);
+    };
+
     const rows = 10;
     const rowH = pillarH / rows;
     for (const s of [-1, 1]) {
@@ -397,6 +474,9 @@ export class CheckpointSystem {
           stonePalette[(r + (s > 0 ? 1 : 0)) % 3]
         );
       }
+
+      // Luminous biome-accent gate collar below the cornice for long-range landmark clarity
+      pushBand(px, pillarH - 0.55, blockT * 1.04, 0.32, depth * 1.04);
 
       // Sculpted cornice & stepped obelisk cap (never wider than blockT)
       pushStone(px, pillarH + 0.24, 0, blockT, 0.46, depth * 1.12, stonePalette[2]);

@@ -40,21 +40,55 @@ import {
 } from './featureShapes';
 import { getPartnerFloorClearance } from './forkBuilder';
 import { buildRockTwinSpans } from './elements/rockBridges';
+import { enhanceTerrainMaterial } from './terrainShader';
+
+// Non-linear wall profile steps: exact floor-wall crease (0.0), crisp viaduct curb (0.45),
+// full visible cliff face top (0.59 -> ~23.7m), and broad rim plateau out to 1.0 (68m).
+const WALL_FRACS = [0.0, 0.08, 0.2, 0.33, 0.45, 0.59, 0.74, 0.88, 1.0] as const;
+
+function buildLateralGrid(isWideOrFine: boolean): {
+  colLatNorms: Float32Array;
+  cMid: number;
+  floorSteps: number;
+  wallSteps: number;
+} {
+  const floorSteps = isWideOrFine ? 44 : 20;
+  const wallSteps = WALL_FRACS.length - 1;
+  const cols = floorSteps + wallSteps * 2 + 1;
+  const colLatNorms = new Float32Array(cols);
+  for (let i = 0; i < wallSteps; i++) {
+    const wf = WALL_FRACS[wallSteps - i];
+    colLatNorms[i] = -(0.55 + wf * 0.45);
+  }
+  for (let i = 0; i <= floorSteps; i++) {
+    colLatNorms[wallSteps + i] = -0.55 + (i / floorSteps) * 1.1;
+  }
+  for (let i = 1; i <= wallSteps; i++) {
+    const wf = WALL_FRACS[i];
+    colLatNorms[wallSteps + floorSteps + i] = 0.55 + wf * 0.45;
+  }
+  return {
+    colLatNorms,
+    cMid: wallSteps + floorSteps / 2,
+    floorSteps,
+    wallSteps,
+  };
+}
 
 /**
  * Builds the canyon terrain mesh (floor, walls, rim and underside) and its collision triangles.
  */
 export function buildTerrainMesh(ctx: TrackBuilder): void {
-  // Wide-open and fine-detail starlight elements need a finer lateral grid; every other map keeps 32 steps
-  const lateralSteps = ctx.slices.some(
+  // Exact-crease non-linear lateral grid: lands precisely on +/-0.55 (floor-wall boundary)
+  // and cuts wide/starlight terrain vertex & collision counts by ~37% vs the old 96-step grid.
+  const isWideOrFine = ctx.slices.some(
     (sl) =>
       isWideOpenFeature(sl.feature) ||
       sl.feature === 'lunar_craters' ||
       sl.feature === 'ion_conduit'
-  )
-    ? 96
-    : 32;
-  const cols = lateralSteps + 1;
+  );
+  const { colLatNorms, cMid } = buildLateralGrid(isWideOrFine);
+  const cols = colLatNorms.length;
   const rows = ctx.slices.length;
 
   const positions = new Float32Array(rows * cols * 3);
@@ -171,15 +205,15 @@ export function buildTerrainMesh(ctx: TrackBuilder): void {
     const isBankedTurn = Math.abs(s.bankingRad) >= bankKerbThreshold;
 
     for (let c = 0; c < cols; c++) {
-      const latNorm = (c / lateralSteps) * 2 - 1;
+      const latNorm = colLatNorms[c];
       const absN = Math.abs(latNorm);
       const sideOpenSign = oneSideOpenSign(s);
       const shelfOpenCol = sideOpenSign !== 0 && Math.sign(latNorm) === sideOpenSign;
       const forkInnerCol =
-        s.forkInnerSign !== undefined && absN > 0.55 && Math.sign(latNorm) === s.forkInnerSign;
+        s.forkInnerSign !== undefined && absN > 0.55 + 1e-5 && Math.sign(latNorm) === s.forkInnerSign;
       // Fade toward an open flank on rows next to an open-flank span (0 for all other rows)
       const flankBlend =
-        shelfOpenCol || absN <= 0.55
+        shelfOpenCol || absN <= 0.55 + 1e-5
           ? 0
           : latNorm < 0
             ? openBlendL[r]
@@ -187,7 +221,7 @@ export function buildTerrainMesh(ctx: TrackBuilder): void {
       const flankSlope = latNorm < 0 ? openSlopeL[r] : openSlopeR[r];
       let d = 0;
       let wallFrac = 0;
-      if (absN <= 0.55) {
+      if (absN <= 0.55 + 1e-5) {
         d = (latNorm / 0.55) * halfW;
       } else {
         wallFrac = (absN - 0.55) / 0.45;
@@ -223,12 +257,13 @@ export function buildTerrainMesh(ctx: TrackBuilder): void {
       const absD = Math.abs(d);
       const noise = (hash2D(wx * 0.08, wz * 0.08) - 0.5) * 2;
       const macroFbm = fbm2D(wx * 0.022, wz * 0.022);
+      const midFbm = absN > 0.55 + 1e-5 ? fbm2D(wx * 0.065 + 13.7, wz * 0.065 - 9.1) : 0;
 
       let wy = s.center.y;
       let aoFactor = 1.0;
 
-      if (absD <= halfW) {
-        const uFloor = absD / halfW;
+      if (absN <= 0.55 + 1e-5) {
+        const uFloor = Math.min(1, absD / halfW);
         const bank = d * Math.tan(s.bankingRad);
 
         if (s.feature === 'sand_dunes') {
@@ -645,8 +680,8 @@ export function buildTerrainMesh(ctx: TrackBuilder): void {
             aoFactor *= 0.82;
           } else if (q <= 31) {
             const wFrac = (q - 7) / 24;
-            const wallProfile = Math.floor(wFrac * 4.5) * 0.11 + wFrac * 0.89;
-            const cliffSculpt = macroFbm * (3.8 * wFrac) + noise * 1.6;
+            const wallProfile = wFrac + Math.sin(wFrac * Math.PI * 4.0) * 0.032;
+            const cliffSculpt = macroFbm * (4.1 * wFrac) + midFbm * (1.7 * wFrac) + noise * 0.35;
             wy += bank - 5 + wallProfile * (6.4 + s.wallHeight) + cliffSculpt;
             const band = 0.5 + 0.5 * Math.sin(wy * 0.42 + macroFbm * 2.6);
             tmpCol
@@ -655,7 +690,7 @@ export function buildTerrainMesh(ctx: TrackBuilder): void {
               .lerp(colSandstone, Math.min(1, wFrac * 1.35));
           } else {
             const rimFrac = Math.min(1, (q - 31) / 44);
-            const rimSculpt = macroFbm * 7.5 + noise * 2.6;
+            const rimSculpt = macroFbm * 8.0 + midFbm * 3.2 + noise * 0.45;
             wy += 1.4 + bank + s.wallHeight + rimFrac * 6.5 + rimSculpt;
             const band = 0.5 + 0.5 * Math.sin(wy * 0.35 + macroFbm * 2.1);
             tmpCol.copy(colSandstone).lerp(colWallStrata, band * 0.25).lerp(colRim, rimFrac);
@@ -697,17 +732,17 @@ export function buildTerrainMesh(ctx: TrackBuilder): void {
                   ? Math.min(1, Math.pow(wFrac, 0.28))
                   : isMagmaWallSide
                     ? wFrac
-                    : Math.floor(wFrac * 4.5) * 0.11 + wFrac * 0.89;
+                    : wFrac + Math.sin(wFrac * Math.PI * 4.0) * 0.032;
           const cliffSculpt =
             s.feature === 'pinch_chicane' || s.feature === 'chicane_apron'
-              ? noise * 0.45
+              ? noise * 0.35
               : isMagmaWallSide
-                ? macroFbm * (1.8 * wFrac) + noise * 0.45
-                : macroFbm * (3.8 * wFrac) + noise * 1.6;
+                ? macroFbm * (1.8 * wFrac) + noise * 0.35
+                : macroFbm * (4.1 * wFrac) + midFbm * (1.7 * wFrac) + noise * 0.35;
           const canyonY = 1.4 + bank + wallProfile * s.wallHeight + cliffSculpt;
           const curbY =
             bank +
-            (wallFrac <= 0.45
+            (wallFrac <= 0.45 + 1e-4
               ? (wallFrac / 0.45) * 1.4
               : 1.4 - ((wallFrac - 0.45) / 0.55) * 3.8);
           wy += lerp(canyonY, curbY, vBlend);
@@ -723,11 +758,11 @@ export function buildTerrainMesh(ctx: TrackBuilder): void {
           aoFactor *= lerp(0.76, 1.0, Math.min(1, wFrac * 3.2)) * lerp(1.0, 0.84, vBlend);
         } else {
           const rimFrac = Math.min(1, (wallD - 24) / 44);
-          const rimSculpt = macroFbm * 7.5 + noise * 2.6;
+          const rimSculpt = macroFbm * 8.0 + midFbm * 3.2 + noise * 0.45;
           const canyonY = 1.4 + bank + s.wallHeight + rimFrac * 6.5 + rimSculpt;
           const curbY =
             bank +
-            (wallFrac <= 0.45
+            (wallFrac <= 0.45 + 1e-4
               ? (wallFrac / 0.45) * 1.4
               : 1.4 - ((wallFrac - 0.45) / 0.55) * 3.8);
           wy += lerp(canyonY, curbY, vBlend);
@@ -764,7 +799,7 @@ export function buildTerrainMesh(ctx: TrackBuilder): void {
       // 1) Never allow ANY wall vertex of one route to cover or overhang the partner route's drivable floor.
       // 2) Slightly recess overlapping branch mouth floors below the main floor to eliminate Z-fighting.
       if (ctx.parentTrack !== null || ctx.branches.length > 0) {
-        if (absN > 0.55) {
+        if (absN > 0.55 + 1e-5) {
           const partners = ctx.parentTrack
             ? [ctx.parentTrack]
             : s.forkPartner
@@ -800,12 +835,6 @@ export function buildTerrainMesh(ctx: TrackBuilder): void {
       positions[idx + 1] = wy;
       positions[idx + 2] = wz;
 
-      const uvIdx = (r * cols + c) * 2;
-      // Rock Bridge Pair chasm walls drop ~150m: let the texture keep tiling down the face
-      const uvD = isRockSpanRow && absN > 0.55 ? d + Math.sign(d) * Math.max(0, s.center.y - wy) : d;
-      uvs[uvIdx] = uvD / 16;
-      uvs[uvIdx + 1] = s.distance / 16;
-
       if (s.feature === 'obsidian_trench') {
         tmpCol.multiplyScalar(0.32 * aoFactor);
       } else if (
@@ -824,15 +853,46 @@ export function buildTerrainMesh(ctx: TrackBuilder): void {
       colors[idx + 1] = tmpCol.g;
       colors[idx + 2] = tmpCol.b;
     }
+
+    // True 3D cross-section arc-length UVs outward from centerline so steep canyon walls,
+    // chasm faces, and cliff drops tile at crisp 1:1 metric scale with zero vertical stretching.
+    const rowBaseV = r * cols;
+    const vDist = s.distance / 16;
+    uvs[(rowBaseV + cMid) * 2] = 0;
+    uvs[(rowBaseV + cMid) * 2 + 1] = vDist;
+    let arcR = 0;
+    for (let c = cMid + 1; c < cols; c++) {
+      const p0 = (rowBaseV + c - 1) * 3;
+      const p1 = (rowBaseV + c) * 3;
+      arcR += Math.hypot(
+        positions[p1] - positions[p0],
+        positions[p1 + 1] - positions[p0 + 1],
+        positions[p1 + 2] - positions[p0 + 2]
+      );
+      uvs[(rowBaseV + c) * 2] = arcR / 16;
+      uvs[(rowBaseV + c) * 2 + 1] = vDist;
+    }
+    let arcL = 0;
+    for (let c = cMid - 1; c >= 0; c--) {
+      const p0 = (rowBaseV + c + 1) * 3;
+      const p1 = (rowBaseV + c) * 3;
+      arcL -= Math.hypot(
+        positions[p1] - positions[p0],
+        positions[p1 + 1] - positions[p0 + 1],
+        positions[p1 + 2] - positions[p0 + 2]
+      );
+      uvs[(rowBaseV + c) * 2] = arcL / 16;
+      uvs[(rowBaseV + c) * 2 + 1] = vDist;
+    }
   }
 
-  computeWallTops(ctx, positions, cols, lateralSteps);
+  computeWallTops(ctx, positions, cols, colLatNorms);
 
   // Rock Bridge Pair: the floor strip of these rows is an open chasm (the spans are built
   // separately), so its quads are neither drawn nor collidable.
   const rockRow = ctx.slices.map((sl) => sl.variant === 'rock_bridge_pair');
   const floorCol: boolean[] = [];
-  for (let c = 0; c < cols; c++) floorCol.push(Math.abs((c / lateralSteps) * 2 - 1) <= 0.55);
+  for (let c = 0; c < cols; c++) floorCol.push(Math.abs(colLatNorms[c]) <= 0.55 + 1e-5);
   const isChasmQuad = (r: number, c: number): boolean =>
     (rockRow[r] || rockRow[r + 1]) && (floorCol[c] || floorCol[c + 1]);
 
@@ -863,9 +923,9 @@ export function buildTerrainMesh(ctx: TrackBuilder): void {
       accumulateFaceNormal(positions, normals, a, b, d);
       accumulateFaceNormal(positions, normals, b, e, d);
 
-      const n0 = Math.abs((c / lateralSteps) * 2 - 1);
-      const n1 = Math.abs(((c + 1) / lateralSteps) * 2 - 1);
-      const inViaductWrap = viaductRow && (n0 > 0.7525 || n1 > 0.7525);
+      const n0 = Math.abs(colLatNorms[c]);
+      const n1 = Math.abs(colLatNorms[c + 1]);
+      const inViaductWrap = viaductRow && (n0 > 0.7525 + 1e-4 || n1 > 0.7525 + 1e-4);
       if (!inViaductWrap && !isVoidBoundary) {
         ctx.insertTriIntoGrid(ctx.groundGrid, positions, a, d, b);
         ctx.insertTriIntoGrid(ctx.groundGrid, positions, b, d, e);
@@ -908,16 +968,19 @@ export function buildTerrainMesh(ctx: TrackBuilder): void {
 
   const groundTex = getBiomeGroundTextures(ctx.biome);
   const mat = ctx.trackMat(
-    new THREE.MeshStandardMaterial({
-      vertexColors: true,
-      map: groundTex.map,
-      roughnessMap: groundTex.roughnessMap,
-      bumpMap: groundTex.bumpMap,
-      bumpScale: pal.bumpScale,
-      flatShading: false,
-      roughness: pal.roughness,
-      metalness: pal.metalness,
-    })
+    enhanceTerrainMaterial(
+      new THREE.MeshStandardMaterial({
+        vertexColors: true,
+        map: groundTex.map,
+        roughnessMap: groundTex.roughnessMap,
+        normalMap: groundTex.normalMap,
+        normalScale: new THREE.Vector2(pal.normalScale, pal.normalScale),
+        flatShading: false,
+        roughness: pal.roughness,
+        metalness: pal.metalness,
+      }),
+      ctx.biome
+    )
   );
 
   // Split terrain into spatial chunks of CHUNK_SLICES for frustum culling & Uint16 indices
@@ -969,7 +1032,7 @@ export function buildTerrainMesh(ctx: TrackBuilder): void {
     ctx.terrainMeshPositions = positions;
   }
   buildUndersideTerrain(ctx, positions, cols, viaductBlend);
-  buildRockTwinSpans(ctx, positions, cols, lateralSteps);
+  buildRockTwinSpans(ctx, positions, cols, colLatNorms);
 }
 
 /**
@@ -977,7 +1040,12 @@ export function buildTerrainMesh(ctx: TrackBuilder): void {
  * vertex of the face, i.e. the first ~24m of the wall profile, before the rim plateau), lightly
  * smoothed along the track. The wall hitbox stops at this height.
  */
-export function computeWallTops(ctx: TrackBuilder, positions: Float32Array, cols: number, lateralSteps: number): void {
+export function computeWallTops(
+  ctx: TrackBuilder,
+  positions: Float32Array,
+  cols: number,
+  colLatNorms: Float32Array
+): void {
   const rows = ctx.slices.length;
   const rawL = new Float32Array(rows);
   const rawR = new Float32Array(rows);
@@ -985,9 +1053,9 @@ export function computeWallTops(ctx: TrackBuilder, positions: Float32Array, cols
     let topL = -Infinity;
     let topR = -Infinity;
     for (let c = 0; c < cols; c++) {
-      const latNorm = (c / lateralSteps) * 2 - 1;
+      const latNorm = colLatNorms[c];
       const absN = Math.abs(latNorm);
-      if (absN <= 0.55) continue;
+      if (absN <= 0.55 + 1e-5) continue;
       const wallFrac = (absN - 0.55) / 0.45;
       if (wallFrac * wallFrac * FORK_WALL_REACH_M > WALL_FACE_PROFILE_DEPTH_M) continue;
       const y = positions[(r * cols + c) * 3 + 1];
@@ -1209,18 +1277,19 @@ export function buildUndersideTerrain(
       vertexColors: true,
       map: rockTex.map,
       roughnessMap: rockTex.roughnessMap,
-      bumpMap: rockTex.bumpMap,
-      bumpScale: 0.6,
+      normalMap: rockTex.normalMap,
+      normalScale: new THREE.Vector2(1.1, 1.1),
       flatShading: false,
       roughness: 0.94,
       metalness: 0.06,
-      side: THREE.DoubleSide,
+      side: THREE.FrontSide,
     })
   );
 
-  // Split underside into frustum-culled chunks aligned with top terrain CHUNK_SLICES
-  for (let startR = 0; startR < rows - 1; startR += CHUNK_SLICES) {
-    const endR = Math.min(rows - 1, startR + CHUNK_SLICES);
+  // Split underside into wider frustum-culled chunks (FrontSide skips hidden underside fill-rate)
+  const underChunkSlices = CHUNK_SLICES * 2;
+  for (let startR = 0; startR < rows - 1; startR += underChunkSlices) {
+    const endR = Math.min(rows - 1, startR + underChunkSlices);
     const chunkRows = endR - startR + 1;
     const vStart = startR * underCols;
     const vEnd = (endR + 1) * underCols;
@@ -1269,6 +1338,9 @@ export function buildUndersideTerrain(
     ctx.group.add(mesh);
   }
 
+  const capMat = ctx.trackMat(underMat.clone());
+  capMat.side = THREE.DoubleSide;
+
   buildUndersideEndCaps(
     ctx,
     topPositions,
@@ -1277,7 +1349,7 @@ export function buildUndersideTerrain(
     underCols,
     colEdge,
     colKeel,
-    underMat
+    capMat
   );
 }
 

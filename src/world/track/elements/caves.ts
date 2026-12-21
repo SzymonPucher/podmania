@@ -8,6 +8,7 @@ import {
   OVERHANG_CEILING_CLEARANCE_M,
   OVERHANG_CREST_MAX_LEN_M,
 } from '../featureShapes';
+import { enhanceTerrainMaterial } from '../terrainShader';
 
 /**
  * Caves, cave-mouth jumps, overhang gates and their portal rock.
@@ -313,17 +314,20 @@ export function buildCaveMouthJumps(ctx: TrackBuilder): void {
     cliffGeo.setIndex(cliffIdx);
     cliffGeo.computeVertexNormals();
     const cliffMat = ctx.trackMat(
-      new THREE.MeshStandardMaterial({
-        vertexColors: true,
-        map: groundTex.map,
-        roughnessMap: groundTex.roughnessMap,
-        bumpMap: groundTex.bumpMap,
-        bumpScale: pal.bumpScale,
-        roughness: pal.roughness,
-        metalness: pal.metalness,
-        flatShading: false,
-        side: THREE.DoubleSide,
-      })
+      enhanceTerrainMaterial(
+        new THREE.MeshStandardMaterial({
+          vertexColors: true,
+          map: groundTex.map,
+          roughnessMap: groundTex.roughnessMap,
+          normalMap: groundTex.normalMap,
+          normalScale: new THREE.Vector2(pal.normalScale, pal.normalScale),
+          roughness: pal.roughness,
+          metalness: pal.metalness,
+          flatShading: false,
+          side: THREE.DoubleSide,
+        }),
+        ctx.biome
+      )
     );
     const cliffMesh = new THREE.Mesh(cliffGeo, cliffMat);
     cliffMesh.receiveShadow = true;
@@ -636,17 +640,20 @@ export function buildOverhangGates(ctx: TrackBuilder): void {
     shellGeo.setIndex(shellIdx);
     shellGeo.computeVertexNormals();
     const shellMat = ctx.trackMat(
-      new THREE.MeshStandardMaterial({
-        vertexColors: true,
-        map: groundTex.map,
-        roughnessMap: groundTex.roughnessMap,
-        bumpMap: groundTex.bumpMap,
-        bumpScale: pal.bumpScale,
-        roughness: pal.roughness,
-        metalness: pal.metalness,
-        flatShading: false,
-        side: THREE.DoubleSide,
-      })
+      enhanceTerrainMaterial(
+        new THREE.MeshStandardMaterial({
+          vertexColors: true,
+          map: groundTex.map,
+          roughnessMap: groundTex.roughnessMap,
+          normalMap: groundTex.normalMap,
+          normalScale: new THREE.Vector2(pal.normalScale, pal.normalScale),
+          roughness: pal.roughness,
+          metalness: pal.metalness,
+          flatShading: false,
+          side: THREE.DoubleSide,
+        }),
+        ctx.biome
+      )
     );
     const shellMesh = new THREE.Mesh(shellGeo, shellMat);
     shellMesh.receiveShadow = true;
@@ -1025,17 +1032,20 @@ export function buildCavePortalRock(
   geo.computeBoundingBox();
   geo.computeBoundingSphere();
   const mat = ctx.trackMat(
-    new THREE.MeshStandardMaterial({
-      vertexColors: true,
-      map: groundTex.map,
-      roughnessMap: groundTex.roughnessMap,
-      bumpMap: groundTex.bumpMap,
-      bumpScale: pal.bumpScale,
-      roughness: pal.roughness,
-      metalness: pal.metalness,
-      flatShading: false,
-      side: THREE.DoubleSide,
-    })
+    enhanceTerrainMaterial(
+      new THREE.MeshStandardMaterial({
+        vertexColors: true,
+        map: groundTex.map,
+        roughnessMap: groundTex.roughnessMap,
+        normalMap: groundTex.normalMap,
+        normalScale: new THREE.Vector2(pal.normalScale, pal.normalScale),
+        roughness: pal.roughness,
+        metalness: pal.metalness,
+        flatShading: false,
+        side: THREE.DoubleSide,
+      }),
+      ctx.biome
+    )
   );
   const mesh = new THREE.Mesh(geo, mat);
   mesh.castShadow = true;

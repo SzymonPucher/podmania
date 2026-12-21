@@ -213,6 +213,309 @@ export class PodMeshBuilder {
     this.leftCable = this.createDetailedCableAssembly(-1, mats);
     this.rightCable = this.createDetailedCableAssembly(1, mats);
     this.podRoot.add(this.leftCable.group, this.rightCable.group);
+
+    this.optimizeStaticPodMeshes();
+  }
+
+  private optimizeStaticPodMeshes(): void {
+    // Dynamic/animated materials that MUST remain distinct (never baked into vertex-colored merges)
+    const dynamicMats = new Set<THREE.Material>([
+      this.leftEngine.louverMat,
+      this.rightEngine.louverMat,
+      this.leftEngine.afterburnerMat,
+      this.rightEngine.afterburnerMat,
+      this.cockpitRepulsorMat,
+      this.conduitEnergyMat,
+      this.couplerGlowMat,
+    ]);
+    for (const eng of [this.leftEngine, this.rightEngine]) {
+      for (const hm of eng.heatMaterials) {
+        dynamicMats.add(hm.mat);
+      }
+    }
+
+    // Shared vertex-colored PBR finish buckets (preserves exact colors + metallic/satin/painted response)
+    const sharedFinishMats = new Map<string, THREE.MeshStandardMaterial>();
+    const getFinishMat = (finishKey: string, side: THREE.Side): THREE.MeshStandardMaterial => {
+      const fullKey = `${finishKey}|${side}`;
+      let mat = sharedFinishMats.get(fullKey);
+      if (!mat) {
+        if (finishKey === 'metalBright') {
+          mat = new THREE.MeshStandardMaterial({
+            color: 0xffffff,
+            vertexColors: true,
+            metalness: 0.88,
+            roughness: 0.24,
+            side,
+          });
+        } else if (finishKey === 'metalSatin') {
+          mat = new THREE.MeshStandardMaterial({
+            color: 0xffffff,
+            vertexColors: true,
+            metalness: 0.72,
+            roughness: 0.34,
+            side,
+          });
+        } else {
+          mat = new THREE.MeshStandardMaterial({
+            color: 0xffffff,
+            vertexColors: true,
+            metalness: 0.28,
+            roughness: 0.42,
+            side,
+          });
+        }
+        sharedFinishMats.set(fullKey, mat);
+      }
+      return mat;
+    };
+
+    const classifyStaticPbr = (
+      mat: THREE.Material,
+      forceSingleFinish: boolean
+    ): { finishKey: string; color: THREE.Color; side: THREE.Side } | null => {
+      if (dynamicMats.has(mat)) return null;
+      if (!(mat as THREE.MeshStandardMaterial).isMeshStandardMaterial) return null;
+      const sm = mat as THREE.MeshStandardMaterial;
+      if (
+        sm.transparent ||
+        sm.opacity < 0.99 ||
+        sm.map ||
+        sm.normalMap ||
+        sm.bumpMap ||
+        sm.roughnessMap ||
+        sm.metalnessMap ||
+        sm.emissiveMap ||
+        sm.vertexColors ||
+        sm.emissive.r > 0.001 ||
+        sm.emissive.g > 0.001 ||
+        sm.emissive.b > 0.001
+      ) {
+        return null;
+      }
+      const finishKey = forceSingleFinish
+        ? 'metalSatin'
+        : sm.metalness >= 0.72 && sm.roughness < 0.34
+          ? 'metalBright'
+          : sm.metalness >= 0.45
+            ? 'metalSatin'
+            : 'paintedSatin';
+      return { finishKey, color: sm.color, side: sm.side };
+    };
+
+    const mergeGroup = (
+      root: THREE.Object3D,
+      skipSet: Set<THREE.Object3D>,
+      forceSingleFinish = false
+    ): void => {
+      root.updateMatrixWorld(true);
+      const invRoot = root.matrixWorld.clone().invert();
+      const relMat = new THREE.Matrix4();
+      const buckets = new Map<
+        string,
+        {
+          mat: THREE.Material;
+          bakeVertexColor: boolean;
+          castShadow: boolean;
+          receiveShadow: boolean;
+          entries: Array<{ mesh: THREE.Mesh; color?: THREE.Color }>;
+        }
+      >();
+      const matIds = new Map<THREE.Material, number>();
+      let nextMatId = 1;
+
+      const collect = (node: THREE.Object3D): void => {
+        for (let i = 0; i < node.children.length; i++) {
+          const child = node.children[i];
+          if (skipSet.has(child)) continue;
+          if ((child as THREE.Mesh).isMesh) {
+            const mesh = child as THREE.Mesh;
+            if (!Array.isArray(mesh.material)) {
+              const pbr = classifyStaticPbr(mesh.material, forceSingleFinish);
+              if (pbr) {
+                const key = `vc|${pbr.finishKey}|${pbr.side}`;
+                let bucket = buckets.get(key);
+                if (!bucket) {
+                  bucket = {
+                    mat: getFinishMat(pbr.finishKey, pbr.side),
+                    bakeVertexColor: true,
+                    castShadow: false,
+                    receiveShadow: false,
+                    entries: [],
+                  };
+                  buckets.set(key, bucket);
+                }
+                bucket.castShadow = bucket.castShadow || mesh.castShadow;
+                bucket.receiveShadow = bucket.receiveShadow || mesh.receiveShadow;
+                bucket.entries.push({ mesh, color: pbr.color });
+              } else {
+                let mid = matIds.get(mesh.material);
+                if (mid === undefined) {
+                  mid = nextMatId++;
+                  matIds.set(mesh.material, mid);
+                }
+                const key = `m|${mid}|${mesh.castShadow ? 1 : 0}|${mesh.receiveShadow ? 1 : 0}`;
+                let bucket = buckets.get(key);
+                if (!bucket) {
+                  bucket = {
+                    mat: mesh.material,
+                    bakeVertexColor: false,
+                    castShadow: mesh.castShadow,
+                    receiveShadow: mesh.receiveShadow,
+                    entries: [],
+                  };
+                  buckets.set(key, bucket);
+                }
+                bucket.entries.push({ mesh });
+              }
+            }
+          } else {
+            collect(child);
+          }
+        }
+      };
+
+      collect(root);
+
+      for (const bucket of buckets.values()) {
+        if (bucket.entries.length < 2) continue;
+        const geos: THREE.BufferGeometry[] = [];
+        for (let i = 0; i < bucket.entries.length; i++) {
+          const { mesh: m, color } = bucket.entries[i];
+          const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
+          if (!g.getAttribute('normal')) {
+            g.computeVertexNormals();
+          }
+          const posAttr = g.getAttribute('position');
+          if (!g.getAttribute('uv')) {
+            g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(posAttr.count * 2), 2));
+          }
+          // Strip extra mismatched attributes (keep only position, normal, uv)
+          for (const attrName of Object.keys(g.attributes)) {
+            if (attrName !== 'position' && attrName !== 'normal' && attrName !== 'uv') {
+              g.deleteAttribute(attrName);
+            }
+          }
+          if (bucket.bakeVertexColor && color) {
+            const cols = new Float32Array(posAttr.count * 3);
+            const r = color.r;
+            const gr = color.g;
+            const b = color.b;
+            for (let v = 0; v < posAttr.count; v++) {
+              const v3 = v * 3;
+              cols[v3] = r;
+              cols[v3 + 1] = gr;
+              cols[v3 + 2] = b;
+            }
+            g.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+          }
+          relMat.multiplyMatrices(invRoot, m.matrixWorld);
+          g.applyMatrix4(relMat);
+          geos.push(g);
+        }
+
+        const merged = mergeGeometries(geos, false);
+        for (let i = 0; i < geos.length; i++) geos[i].dispose();
+        if (!merged) continue;
+
+        for (let i = 0; i < bucket.entries.length; i++) {
+          const m = bucket.entries[i].mesh;
+          m.parent?.remove(m);
+          m.geometry.dispose();
+        }
+
+        const mergedMesh = new THREE.Mesh(merged, bucket.mat);
+        mergedMesh.castShadow = bucket.castShadow;
+        mergedMesh.receiveShadow = bucket.receiveShadow;
+        root.add(mergedMesh);
+      }
+
+      // Prune empty non-skipped wrapper groups
+      const prune = (node: THREE.Object3D): void => {
+        for (let i = node.children.length - 1; i >= 0; i--) {
+          const child = node.children[i];
+          if (skipSet.has(child) || (child as THREE.Mesh).isMesh) continue;
+          prune(child);
+          if (child.children.length === 0) {
+            node.remove(child);
+          }
+        }
+      };
+      prune(root);
+    };
+
+    const emptySkip = new Set<THREE.Object3D>();
+    for (const eng of [this.leftEngine, this.rightEngine]) {
+      const engSkip = new Set<THREE.Object3D>([
+        eng.bellyGroup,
+        eng.intakeGroup,
+        eng.fanGroup,
+        eng.exhaustCore,
+        eng.exhaustOuter,
+        eng.reversePuff,
+        eng.emitterWorldDummy,
+        eng.pylonDummy,
+        eng.modNitroGroup,
+        eng.modCoolantGroup,
+        eng.modFlyingGroup,
+      ]);
+      for (const f of eng.flaps) {
+        engSkip.add(f.hingeOffset);
+        engSkip.add(f.pivot);
+      }
+      mergeGroup(eng.root, engSkip, false);
+      mergeGroup(eng.bellyGroup, emptySkip, true);
+      mergeGroup(eng.modNitroGroup, emptySkip, true);
+      mergeGroup(eng.modCoolantGroup, emptySkip, true);
+      mergeGroup(eng.modFlyingGroup, emptySkip, true);
+      for (const f of eng.flaps) {
+        mergeGroup(f.pivot, emptySkip, true);
+      }
+    }
+
+    const cockpitSkip = new Set<THREE.Object3D>([
+      this.cockpitPilotGroup,
+      this.cockpitLeftWingGroup,
+      this.cockpitRightWingGroup,
+      this.cockpitLeftArmGroup,
+      this.cockpitRightArmGroup,
+      this.cockpitLeftArmDummy,
+      this.cockpitRightArmDummy,
+    ]);
+    mergeGroup(this.cockpitGroup, cockpitSkip, false);
+    mergeGroup(this.cockpitPilotGroup, emptySkip, true);
+    mergeGroup(this.cockpitLeftWingGroup, emptySkip, true);
+    mergeGroup(this.cockpitRightWingGroup, emptySkip, true);
+    const armSkip = new Set<THREE.Object3D>([this.cockpitLeftArmDummy, this.cockpitRightArmDummy]);
+    mergeGroup(this.cockpitLeftArmGroup, armSkip, true);
+    mergeGroup(this.cockpitRightArmGroup, armSkip, true);
+
+    for (const cable of [this.leftCable, this.rightCable]) {
+      for (const m of cable.mounts) {
+        mergeGroup(m.node, emptySkip, true);
+      }
+    }
+  }
+
+  public setWreckLight(
+    worldPos: THREE.Vector3,
+    colorHex: number,
+    intensity: number,
+    distance: number,
+    worldGroup: THREE.Group
+  ): void {
+    if (this.damperLight.parent !== worldGroup) {
+      worldGroup.add(this.damperLight);
+    }
+    this.damperLight.color.setHex(colorHex);
+    this.damperLight.distance = distance;
+    this.damperLight.decay = 1.4;
+    this.damperLight.intensity = intensity;
+    this.damperLight.position.copy(worldPos);
+  }
+
+  public clearWreckLight(): void {
+    this.damperLight.intensity = 0;
   }
 
   public setModification(mod: PodModificationId): void {
@@ -2592,6 +2895,7 @@ export class PodMeshBuilder {
       1,
       22
     );
+    energyConduit.mesh.castShadow = false;
     const dataConduit = this.createCableBuffer(
       mats.conduitData,
       AUX_CABLE_RINGS,
@@ -2599,6 +2903,7 @@ export class PodMeshBuilder {
       1,
       22
     );
+    dataConduit.mesh.castShadow = false;
     group.add(mainCable.mesh, energyConduit.mesh, dataConduit.mesh);
 
     const mounts: CableHardwareMount[] = [];
@@ -3300,6 +3605,12 @@ export class PodMeshBuilder {
   }
 
   public restoreAfterDisassembly(mod: PodModificationId): void {
+    if (this.damperLight.parent !== this.podRoot) {
+      this.podRoot.add(this.damperLight);
+    }
+    this.damperLight.position.set(0, -0.5, 0.5);
+    this.damperLight.distance = 14;
+    this.damperLight.decay = 1.5;
     this.damperLight.intensity = 0;
     this.podRoot.add(this.leftCable.group, this.rightCable.group);
     this.plasmaGroup.visible = true;
