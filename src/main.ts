@@ -30,6 +30,7 @@ import { getDevTestMap } from './maps/dev/devTestMaps';
 import { isCampaignMap } from './maps/campaign/campaignMaps';
 import { findDevMapForFeature } from './maps/dev/terrainCatalog';
 import { getTerrainLabel } from './maps/featureLabels';
+import { applyStaticTranslations, onLanguageChange, t, tMap } from './i18n';
 import { FIXED_DT, WRECK_ANIM_DURATION_SEC } from './pod/PodConfig';
 import { PodDisassembly } from './pod/PodDisassembly';
 import { PodMeshBuilder } from './pod/PodMeshBuilder';
@@ -342,6 +343,11 @@ class PodManiaApp {
       this.storage.getCookieConsentStatus() === 'unset'
     );
     this.hud.setMessengerBannerVisible(isMessengerInAppBrowser());
+    onLanguageChange(() => {
+      this.hud.refreshLanguage();
+      this.howToPlay.refreshLanguage();
+      this.syncAuthUi();
+    });
 
     this.gamepadMenu = new GamepadMenuNavigator({
       isGameplayActive: () =>
@@ -486,27 +492,27 @@ class PodManiaApp {
     const map = findMapById(mapId) ?? getMapById(mapId);
     this.input.clearAll();
     (document.activeElement as HTMLElement | null)?.blur();
-    this.showRaceLoader(map.name, map.subtitle);
+    this.showRaceLoader(map.name, tMap(map.id, 'subtitle', map.subtitle));
     const eyebrowEl = document.getElementById('race-loader-eyebrow');
     if (eyebrowEl) {
       const req = this.aiRaceSetup && this.aiRaceMapId === mapId ? this.aiRaceRequest : null;
       eyebrowEl.textContent = req
         ? req.eventId
-          ? 'Canyon Crown Campaign'
-          : 'Free Race vs AI'
+          ? t('Canyon Crown Campaign')
+          : t('Free Race vs AI')
         : isCampaignMap(mapId)
-          ? 'Race vs AI'
-          : 'Time Trial';
+          ? t('Race vs AI')
+          : t('Time Trial');
     }
 
     try {
       // Let the overlay fade in and paint before blocking the main thread.
-      this.setRaceLoaderStatus('Building track');
+      this.setRaceLoaderStatus(t('Building track'));
       await waitForPaint();
       await waitForPaint();
       this.loadMapScene(mapId);
 
-      this.setRaceLoaderStatus('Warming up turbines');
+      this.setRaceLoaderStatus(t('Warming up turbines'));
       this.chaseCam.update(this.camera, this.physics.state, 0.016);
       await waitForPaint();
       try {
@@ -625,9 +631,9 @@ class PodManiaApp {
       // The rule of the race stays up for the whole countdown
       const rule =
         this.aiRace.format === 'knockout'
-          ? 'KNOCKOUT! LAST ONE OUT, EVERY LAP'
+          ? t('KNOCKOUT! LAST ONE OUT, EVERY LAP')
           : this.aiRace.format === 'nowreck'
-            ? 'ONE WRECK AND YOU ARE OUT'
+            ? t('ONE WRECK AND YOU ARE OUT')
             : null;
       if (rule) this.hud.showEventBadge(rule, 'vector_boost', this.countdownSec * 1000);
     }
@@ -703,7 +709,10 @@ class PodManiaApp {
     for (const ev of race.popEvents()) {
       this.campaignUi.pushRadio(ev);
       if (ev.kind === 'out' && !race.playerOut) {
-        this.hud.showEventBadge(`${ev.rival.name.toUpperCase()} IS OUT! ${race.racersLeft} LEFT`, 'vector_boost');
+        this.hud.showEventBadge(
+          t('{name} IS OUT! {left} LEFT', { name: ev.rival.name.toUpperCase(), left: race.racersLeft }),
+          'vector_boost'
+        );
       }
     }
     this.towerRefreshSec -= dt;
@@ -712,7 +721,7 @@ class PodManiaApp {
     const standings = race.getStandings();
     this.campaignUi.updateTower(standings, race.format, race.lastOneOut);
     if (race.playerOut) {
-      this.hud.setRacePosition('OUT', true);
+      this.hud.setRacePosition(t('OUT'), true);
       return;
     }
     const place = standings.findIndex((s) => s.isPlayer) + 1;
@@ -723,7 +732,7 @@ class PodManiaApp {
     const lapPart = (standings[place - 1]?.progress ?? 0) / race.course.lapLength - (lap - 1);
     if (last && lapPart > 0.6 && this.raceState === 'RACING' && this.lastPlaceWarnedLap !== lap) {
       this.lastPlaceWarnedLap = lap;
-      this.hud.showEventBadge('LAST PLACE! PASS SOMEONE', 'false_start');
+      this.hud.showEventBadge(t('LAST PLACE! PASS SOMEONE'), 'false_start');
       this.audio.playCheckpoint(false);
     }
   }
@@ -743,7 +752,7 @@ class PodManiaApp {
       return;
     }
     if (this.aiRace?.format === 'nowreck') {
-      this.hud.showEventBadge('NO RESETS IN A NO-WRECK RUN', 'false_start');
+      this.hud.showEventBadge(t('NO RESETS IN A NO-WRECK RUN'), 'false_start');
       return;
     }
     this.disassembly.reassemble(this.podMesh, this.selectedMod);
@@ -875,16 +884,16 @@ class PodManiaApp {
   private getSyncErrorNotice(): string {
     const code = this.leaderboard.getLastSyncError();
     if (code === 'permission-denied') {
-      return 'Cloud sync blocked by Firestore rules — publish firebase/firestore.rules in Firebase Console.';
+      return t('Cloud sync blocked by Firestore rules — publish firebase/firestore.rules in Firebase Console.');
     }
     if (code === 'not-found' || code === 'failed-precondition') {
-      return 'Firestore database not ready — create Cloud Firestore in Firebase Console.';
+      return t('Firestore database not ready — create Cloud Firestore in Firebase Console.');
     }
-    return 'Offline — cloud times could not be synced yet, so PB was not saved.';
+    return t('Offline — cloud times could not be synced yet, so PB was not saved.');
   }
 
   private async syncAuthenticatedUser(user: GoogleUserProfile): Promise<void> {
-    this.syncAuthUi({ busy: false, statusText: 'Syncing cloud times…', statusTone: 'info' });
+    this.syncAuthUi({ busy: false, statusText: t('Syncing cloud times…'), statusTone: 'info' });
     const synced = await this.leaderboard.ensureUserSynced(user, this.storage);
     this.hud.renderMapMenu(this.storage, this.selectedMod);
     this.syncAuthUi({
@@ -1370,10 +1379,10 @@ class PodManiaApp {
         if (this.aiRace) {
           // Rivals share the race clock, so a jump start costs engine time instead of +5 s
           this.engineLockSec = AI_FALSE_START_LOCK_SEC;
-          this.hud.showEventBadge('FALSE START! ENGINES LOCKED', 'false_start');
+          this.hud.showEventBadge(t('FALSE START! ENGINES LOCKED'), 'false_start');
         } else {
           this.raceTimeMs += 5000;
-          this.hud.showEventBadge('FALSE START! +5.0s PENALTY', 'false_start');
+          this.hud.showEventBadge(t('FALSE START! +5.0s PENALTY'), 'false_start');
         }
         this.audio.playImpact(0.45, 'generic');
       }
@@ -1441,19 +1450,19 @@ class PodManiaApp {
           this.podVfx.triggerShockwave(st.pos, st.groundHeight);
           this.chaseCam.addTrauma(0.22);
           this.hud.showEventBadge(
-            `VECTOR BOOST! +${st.lastLandingBoostKmh} KM/H`,
+            t('VECTOR BOOST! +{kmh} KM/H', { kmh: st.lastLandingBoostKmh }),
             'vector_boost'
           );
           this.audio.playPerfectDamp(true);
         } else if (st.lastLandingEvent === 'damped_landing') {
           this.podVfx.triggerShockwave(st.pos, st.groundHeight);
-          this.hud.showEventBadge('DAMPED LANDING', 'perfect_damp');
+          this.hud.showEventBadge(t('DAMPED LANDING'), 'perfect_damp');
           this.audio.playPerfectDamp(false);
         } else if (st.lastLandingEvent === 'hard_impact') {
           this.podVfx.triggerSparks(st.pos, 32);
           this.chaseCam.addTrauma(Math.min(1, st.lastLandingDamage / 30));
           this.hud.showEventBadge(
-            `HARD IMPACT -${Math.round(st.lastLandingDamage)}%`,
+            t('HARD IMPACT -{pct}%', { pct: Math.round(st.lastLandingDamage) }),
             'hard_impact'
           );
           this.audio.playImpact(
@@ -1487,7 +1496,7 @@ class PodManiaApp {
           this.podVfx.triggerSparks(st.pos, 24);
           this.chaseCam.addTrauma(0.35);
           this.hud.showEventBadge(
-            `ENGINE OVERHEAT -${Math.round(st.lastOverheatDamage)}%`,
+            t('ENGINE OVERHEAT -{pct}%', { pct: Math.round(st.lastOverheatDamage) }),
             'hard_impact'
           );
           this.audio.playImpact(0.35, 'generic');
@@ -1545,8 +1554,8 @@ class PodManiaApp {
             const nextLap = this.checkpoints.getCurrentLap();
             const lapText =
               nextLap === this.checkpoints.totalLaps
-                ? `FINAL LAP! (${nextLap} / ${this.checkpoints.totalLaps})`
-                : `LAP ${nextLap} / ${this.checkpoints.totalLaps}`;
+                ? t('FINAL LAP! ({lap} / {total})', { lap: nextLap, total: this.checkpoints.totalLaps })
+                : t('LAP {lap} / {total}', { lap: nextLap, total: this.checkpoints.totalLaps });
             this.hud.showEventBadge(lapText, 'vector_boost');
             this.audio.playCheckpoint(true);
           } else if (cpRes.finished) {
@@ -1563,7 +1572,7 @@ class PodManiaApp {
         // Knocked out: the engines cut, the pod rolls on for a moment, then the results show
         if (this.outRollSec <= 0) {
           this.outRollSec = AI_OUT_ROLL_SEC;
-          this.hud.showEventBadge('KNOCKED OUT!', 'hard_impact');
+          this.hud.showEventBadge(t('KNOCKED OUT!'), 'hard_impact');
           this.audio.playImpact(0.5, 'generic');
         } else {
           this.outRollSec -= dt;
@@ -1699,7 +1708,7 @@ class PodManiaApp {
           this.onRaceFinished();
         } else {
           this.respawnAtCheckpoint();
-          this.hud.showEventBadge('BACK IN THE RACE', 'vector_boost');
+          this.hud.showEventBadge(t('BACK IN THE RACE'), 'vector_boost');
         }
       } else if (this.wreckTimerSec <= 0) {
         this.wreckTimerSec = 0;
@@ -1809,4 +1818,6 @@ class PodManiaApp {
   }
 }
 
+// Translate the static index.html markup before any UI script rewrites it.
+applyStaticTranslations();
 new PodManiaApp();

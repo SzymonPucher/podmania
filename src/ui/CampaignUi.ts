@@ -41,6 +41,7 @@ import {
 import type { AiRaceEntry, AiRaceEvent, AiRaceStanding } from '../race/AiRaceManager';
 import { RACE_FORMATS, RACE_FORMAT_ORDER, isRaceFormat, knockoutLaps, type RaceFormat } from '../race/RaceFormat';
 import type { PodModificationId } from '../types';
+import { getLanguage, t, tc, tMap, tn } from '../i18n';
 
 /** Everything main.ts needs to start an AI race. */
 export interface AiRaceRequest {
@@ -100,7 +101,13 @@ const MAX_RADIO = 3;
 
 const ACT_ROMAN = ['I', 'II', 'III', 'IV'] as const;
 
+/** Escapes for HTML, translating campaign/story text on the way (English text is its own key). */
 function esc(s: string): string {
+  return raw(tc(s));
+}
+
+/** Escapes for HTML without translating (names, colours, already-translated text). */
+function raw(s: string): string {
   return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 }
 
@@ -109,12 +116,12 @@ function actRoman(act: number): string {
 }
 
 function lapsLabel(laps: number): string {
-  return `${laps} ${laps === 1 ? 'lap' : 'laps'}`;
+  return tn(laps, '{n} lap', '{n} laps');
 }
 
 /** "Race 3" for story races, "side event" for the optional ones. */
 function eventLabel(ev: CampaignEvent): string {
-  return ev.number !== null ? `Race ${ev.number}` : 'Side event';
+  return ev.number !== null ? t('Race {n}', { n: ev.number }) : t('Side event');
 }
 
 function formatTime(ms: number): string {
@@ -126,6 +133,7 @@ function formatTime(ms: number): string {
 }
 
 function ordinal(n: number): string {
+  if (getLanguage() === 'pl') return `${n}.`;
   if (n === 1) return '1st';
   if (n === 2) return '2nd';
   if (n === 3) return '3rd';
@@ -135,6 +143,18 @@ function ordinal(n: number): string {
 function speakerName(s: CampaignSpeaker): string {
   if (s === 'mags' || s === 'announcer') return SPEAKER_NAMES[s];
   return RIVALS[s].name;
+}
+
+/** Objective sentence in the active language. */
+function objective(ev: CampaignEvent): string {
+  return ev.objective.kind === 'beat'
+    ? t('Finish ahead of {name}', { name: RIVALS[ev.objective.rival].name })
+    : tc(objectiveText(ev.objective, (id) => RIVALS[id].name));
+}
+
+/** Campaign track subtitle/description in the active language. */
+function mapText(mapId: string, field: 'subtitle' | 'description', fallback: string): string {
+  return tMap(mapId, field, fallback);
 }
 
 function speakerColor(s: CampaignSpeaker): string {
@@ -194,7 +214,7 @@ export class CampaignUi {
     const hud = document.getElementById('hud') ?? app;
     this.tower = document.createElement('div');
     this.tower.className = 'cc-tower hidden';
-    this.tower.setAttribute('aria-label', 'Race positions');
+    this.tower.setAttribute('aria-label', t('Race positions'));
     // Stacks under the race timer in the top-right HUD column
     (hud.querySelector('.hud-corner-right') ?? hud).appendChild(this.tower);
     this.radio = document.createElement('div');
@@ -408,21 +428,21 @@ export class CampaignUi {
           const after = ev.after ? getCampaignEvent(ev.after) : null;
           const styleMark = res.completed
             ? res.cleanCompleted
-              ? '<span class="cc-clean-badge" title="Completed Clean (no Paddock Plays)">✨ Clean</span>'
-              : '<span class="cc-schemer-badge" title="Completed with Paddock Plays — beat clean for a laurel">🔧 Plays</span>'
+              ? `<span class="cc-clean-badge" title="${raw(t('Completed Clean (no Paddock Plays)'))}">✨ ${raw(t('Clean'))}</span>`
+              : `<span class="cc-schemer-badge" title="${raw(t('Completed with Paddock Plays — beat clean for a laurel'))}">🔧 ${raw(t('Plays'))}</span>`
             : '';
           const status = res.completed
-            ? `<span class="cc-status cc-status-done">${trophyFor(res.bestPlace)} ${res.bestPlace ? ordinal(res.bestPlace) : 'Done'} ${styleMark}</span>`
+            ? `<span class="cc-status cc-status-done">${trophyFor(res.bestPlace)} ${res.bestPlace ? ordinal(res.bestPlace) : raw(t('Done'))} ${styleMark}</span>`
             : unlocked
-              ? '<span class="cc-status cc-status-open">Ready</span>'
-              : `<span class="cc-status cc-status-locked">🔒 ${after ? `After race ${after.number}` : 'Locked'}</span>`;
+              ? `<span class="cc-status cc-status-open">${raw(t('Ready'))}</span>`
+              : `<span class="cc-status cc-status-locked">🔒 ${raw(after ? t('After race {n}', { n: after.number ?? '' }) : t('Locked'))}</span>`;
           return `
             <button type="button" class="cc-event${side ? ' is-side' : ''}${unlocked ? '' : ' is-locked'}${res.completed ? ' is-done' : ''}" data-action="briefing" data-value="${ev.id}" ${unlocked ? '' : 'disabled'}>
               <span class="cc-event-num" aria-hidden="${side}">${side ? fmt.icon : ev.number}</span>
               <span class="cc-event-main">
-                <span class="cc-event-title">${esc(ev.title)}${side ? ` <span class="cc-type">Side event: ${esc(fmt.label)}</span>` : ''}</span>
-                <span class="cc-event-track">${esc(map?.name ?? ev.mapId)} · ${lapsLabel(ev.laps)} · ${esc(BIOME_TILE_META[map?.biome ?? 'desert'].label)}</span>
-                <span class="cc-event-obj">${esc(objectiveText(ev.objective, (id) => RIVALS[id].name))}</span>
+                <span class="cc-event-title">${esc(ev.title)}${side ? ` <span class="cc-type">${raw(t('Side event'))}: ${esc(fmt.label)}</span>` : ''}</span>
+                <span class="cc-event-track">${raw(map?.name ?? ev.mapId)} · ${lapsLabel(ev.laps)} · ${esc(BIOME_TILE_META[map?.biome ?? 'desert'].label)}</span>
+                <span class="cc-event-obj">${raw(objective(ev))}</span>
               </span>
               <span class="cc-event-side">
                 <span class="cc-event-rival" style="--rival:${rivalUiColor(featured)}">${esc(featured.name)}</span>
@@ -433,26 +453,33 @@ export class CampaignUi {
         .join('');
       return `
         <section class="cc-act">
-          <div class="cc-act-head"><span class="cc-act-num">Act ${actRoman(act.number)}</span><span class="cc-act-title">${esc(act.title)}</span></div>
+          <div class="cc-act-head"><span class="cc-act-num">${raw(t('Act {n}', { n: actRoman(act.number) }))}</span><span class="cc-act-title">${esc(act.title)}</span></div>
           <p class="cc-act-blurb">${esc(act.blurb)}</p>
           <div class="cc-event-list">${events}</div>
         </section>`;
     }).join('');
     const cleanNote =
       completedStory > 0
-        ? ` · <strong>✨ ${cleanStory} / ${STORY_RACES.length} clean</strong>`
+        ? ` · <strong>✨ ${raw(t('{done} / {total} clean', { done: cleanStory, total: STORY_RACES.length }))}</strong>`
         : '';
     return `
       <div class="cc-header">
-        <button type="button" class="btn btn-secondary cc-back" data-action="close">← Back</button>
+        <button type="button" class="btn btn-secondary cc-back" data-action="close">← ${raw(t('Back'))}</button>
         <div class="cc-title-wrap">
           <h2 class="cc-title" id="cc-title">${esc(CAMPAIGN_TITLE)}</h2>
-          <div class="cc-subtitle">AI race campaign · ${completedStory} / ${STORY_RACES.length} races · ${this.progress.completedSideEvents()} / ${SIDE_EVENTS.length} side events${cleanNote}</div>
+          <div class="cc-subtitle">${raw(
+            t('AI race campaign · {races} / {totalRaces} races · {side} / {totalSide} side events', {
+              races: completedStory,
+              totalRaces: STORY_RACES.length,
+              side: this.progress.completedSideEvents(),
+              totalSide: SIDE_EVENTS.length,
+            })
+          )}${cleanNote}</div>
         </div>
-        <button type="button" class="btn btn-secondary cc-free-btn" data-action="free">Free Race</button>
+        <button type="button" class="btn btn-secondary cc-free-btn" data-action="free">${raw(t('Free Race'))}</button>
       </div>
       <p class="cc-intro">${esc(CAMPAIGN_INTRO)}</p>
-      <div class="cc-paddock-banner">Full-speed rivals on every grid — fly them <strong>Clean</strong> for a ✨ laurel, or tilt the odds with pre-race <strong>Paddock Plays</strong>.</div>
+      <div class="cc-paddock-banner">${t('Full-speed rivals on every grid — fly them <strong>Clean</strong> for a ✨ laurel, or tilt the odds with pre-race <strong>Paddock Plays</strong>.')}</div>
       ${acts}`;
   }
 
@@ -472,14 +499,14 @@ export class CampaignUi {
     const sel = this.actions.getSelectedModification();
     const def = getModificationById(sel);
     return `
-      <div class="mod-grid" role="tablist" aria-label="Pod loadout">${POD_MODIFICATIONS.map((m) => {
+      <div class="mod-grid" role="tablist" aria-label="${raw(t('Pod loadout'))}">${POD_MODIFICATIONS.map((m) => {
         const isSelected = m.id === sel;
         return `<button type="button" class="mod-card mod-type-${m.id}${isSelected ? ' selected' : ''}" data-action="pod" data-value="${m.id}" style="--mod-accent:${esc(m.accentColor)}" role="tab" aria-selected="${isSelected}">
           <div class="mod-card-top">
             <span class="mod-card-dot" aria-hidden="true"></span>
             <span class="mod-card-tag">${esc(m.tag)}</span>
           </div>
-          <h3>${esc(m.name)}</h3>
+          <h3>${raw(t(m.name))}</h3>
         </button>`;
       }).join('')}</div>
       <div class="pod-spec-sheet" style="--mod-accent:${esc(def.accentColor)}">${this.podSpecSheetInner(def)}</div>`;
@@ -502,11 +529,11 @@ export class CampaignUi {
           <div class="cc-rival${tags.length > 0 ? ' is-tampered' : ''}" style="--rival:${primary};--rival2:${accent};--rival-fg:${chipFg}">
             <span class="cc-rival-chip">${esc(def.tag)}</span>
             <span class="cc-rival-main">
-              <span class="cc-rival-name">${esc(def.name)}</span>
+              <span class="cc-rival-name">${raw(def.name)}</span>
               <span class="cc-rival-title">${esc(def.title)}</span>
               ${tagHtml}
             </span>
-            <span class="cc-rival-mod cc-mod-${mod}">${MOD_LABEL[mod]}</span>
+            <span class="cc-rival-mod cc-mod-${mod}">${raw(t(MOD_LABEL[mod]))}</span>
           </div>`;
       })
       .join('');
@@ -546,8 +573,8 @@ export class CampaignUi {
         <div class="cc-paddock-bar is-locked">
           <div class="cc-paddock-bar-main">
             <div class="cc-paddock-bar-top">
-              <span class="cc-paddock-bar-title">Paddock Plays</span>
-              <span class="cc-tier-pill is-clean">✨ Fair Fight Only</span>
+              <span class="cc-paddock-bar-title">${raw(t('Paddock Plays'))}</span>
+              <span class="cc-tier-pill is-clean">✨ ${raw(t('Fair Fight Only'))}</span>
             </div>
             <div class="cc-paddock-bar-sub is-italic">${esc(cfg.lockedNote)}</div>
           </div>
@@ -563,24 +590,24 @@ export class CampaignUi {
     const subHtml =
       armed.size > 0
         ? `<div class="cc-armed-chips">${armedChips}</div>`
-        : '<div class="cc-paddock-bar-sub">Optional pre-race schemes to rattle rivals or tamper with their pods.</div>';
+        : `<div class="cc-paddock-bar-sub">${raw(t('Optional pre-race schemes to rattle rivals or tamper with their pods.'))}</div>`;
     const resetBtn =
       armed.size > 0
-        ? '<button type="button" class="cc-paddock-reset" data-action="clear-plays">Reset</button>'
+        ? `<button type="button" class="cc-paddock-reset" data-action="clear-plays">${raw(t('Reset'))}</button>`
         : '';
 
     return `
       <div class="cc-paddock-bar${armed.size > 0 ? ' has-plays' : ''}">
         <div class="cc-paddock-bar-main">
           <div class="cc-paddock-bar-top">
-            <span class="cc-paddock-bar-title">Paddock Plays</span>
+            <span class="cc-paddock-bar-title">${raw(t('Paddock Plays'))}</span>
             <span class="cc-tier-pill is-${tier.tone}">${tier.tone === 'clean' ? '✨ ' : ''}${esc(tier.label)}</span>
           </div>
           ${subHtml}
         </div>
         <div class="cc-paddock-bar-actions">
           ${resetBtn}
-          <button type="button" class="btn btn-secondary cc-paddock-open-btn" data-action="open-paddock" data-value="${ev.id}">${armed.size > 0 ? 'Edit Plays →' : 'Visit Paddock →'}</button>
+          <button type="button" class="btn btn-secondary cc-paddock-open-btn" data-action="open-paddock" data-value="${ev.id}">${raw(armed.size > 0 ? t('Edit Plays →') : t('Visit Paddock →'))}</button>
         </div>
       </div>`;
   }
@@ -605,7 +632,7 @@ export class CampaignUi {
           <button type="button" class="cc-play-tab is-kind-${kindMeta.tone}${isSelected ? ' is-selected' : ''}${isArmed ? ' is-armed' : ''}" data-action="select-play" data-value="${play.id}" aria-pressed="${isSelected}">
             <span class="cc-play-tab-top">
               <span class="cc-play-tab-icon" aria-hidden="true">${play.icon}</span>
-              ${isArmed ? '<span class="cc-play-tab-badge">✓ Armed</span>' : ''}
+              ${isArmed ? `<span class="cc-play-tab-badge">✓ ${raw(t('Armed'))}</span>` : ''}
             </span>
             <span class="cc-play-tab-title">${esc(play.title)}</span>
             <span class="cc-play-tab-meta">${esc(kindMeta.label)} · ${esc(play.targetLabel)}</span>
@@ -622,8 +649,8 @@ export class CampaignUi {
       selected.approaches.length > 1
         ? `
           <div class="cc-stage-choices">
-            <div class="cc-stage-choices-label">How do you play it?</div>
-            <div class="cc-approach-grid" role="radiogroup" aria-label="${esc(selected.title)} angle">${selected.approaches
+            <div class="cc-stage-choices-label">${raw(t('How do you play it?'))}</div>
+            <div class="cc-approach-grid" role="radiogroup" aria-label="${esc(selected.title)}">${selected.approaches
               .map((a) => {
                 const on = a.id === approach.id;
                 return `<button type="button" class="cc-approach-choice${on ? ' is-active' : ''}" data-action="pick-approach" data-play="${selected.id}" data-value="${a.id}" role="radio" aria-checked="${on}">${esc(a.label)}</button>`;
@@ -634,12 +661,12 @@ export class CampaignUi {
 
     const affectedParts: string[] = [];
     if (resolved.playerGridSlot !== undefined) {
-      affectedParts.push(`<span class="cc-impact-item"><strong>Grid:</strong> Start P${resolved.playerGridSlot + 1}</span>`);
+      affectedParts.push(`<span class="cc-impact-item"><strong>${raw(t('Grid:'))}</strong> ${raw(t('Start P{n}', { n: resolved.playerGridSlot + 1 }))}</span>`);
     }
     for (const r of ev.rivals) {
       const tags = resolved.rivalBadges.get(r.id);
       if (tags && tags.length > 0) {
-        affectedParts.push(`<span class="cc-impact-item"><strong>${esc(RIVALS[r.id].name)}:</strong> ${esc(tags.join(', '))}</span>`);
+        affectedParts.push(`<span class="cc-impact-item"><strong>${raw(RIVALS[r.id].name)}:</strong> ${raw(tags.map((tag) => tc(tag)).join(', '))}</span>`);
       }
     }
     const summaryStrip =
@@ -649,61 +676,63 @@ export class CampaignUi {
 
     const activeCount = resolved.activePlays.length;
     const raceBtnLabel =
-      activeCount > 0 ? `Race · ${activeCount} ${activeCount === 1 ? 'play' : 'plays'}` : 'Race Clean';
+      activeCount > 0 ? tn(activeCount, 'Race · {n} play', 'Race · {n} plays') : t('Race Clean');
     const resetBtn =
       activeCount > 0
-        ? '<button type="button" class="btn btn-secondary cc-paddock-clear" data-action="clear-plays">Keep It Clean</button>'
+        ? `<button type="button" class="btn btn-secondary cc-paddock-clear" data-action="clear-plays">${raw(t('Keep It Clean'))}</button>`
         : '';
 
     return `
       <div class="cc-header">
-        <button type="button" class="btn btn-secondary cc-back" data-action="briefing" data-value="${ev.id}">← Briefing</button>
+        <button type="button" class="btn btn-secondary cc-back" data-action="briefing" data-value="${ev.id}">← ${raw(t('Briefing'))}</button>
         <div class="cc-title-wrap">
-          <div class="cc-eyebrow">${esc(eventLabel(ev))} · ${esc(ev.title)}</div>
-          <h2 class="cc-title" id="cc-title">The Paddock</h2>
+          <div class="cc-eyebrow">${raw(eventLabel(ev))} · ${esc(ev.title)}</div>
+          <h2 class="cc-title" id="cc-title">${raw(t('The Paddock'))}</h2>
         </div>
         <span class="cc-tier-pill is-${tier.tone}">${tier.tone === 'clean' ? '✨ ' : ''}${esc(tier.label)}</span>
       </div>
       <p class="cc-paddock-lead">${esc(cfg.paddockIntro)}</p>
-      <div class="cc-play-tabs is-count-${cfg.plays.length}" role="group" aria-label="Available paddock plays">${tabs}</div>
+      <div class="cc-play-tabs is-count-${cfg.plays.length}" role="group" aria-label="${raw(t('Available paddock plays'))}">${tabs}</div>
       <section class="cc-play-stage is-kind-${kindMeta.tone}${isSelectedArmed ? ' is-armed' : ''}">
         <div class="cc-stage-head">
           <div class="cc-stage-head-main">
             <div class="cc-stage-eyebrow">${esc(kindMeta.label)} · ${esc(selected.targetLabel)}</div>
             <h3 class="cc-stage-title">${selected.icon} ${esc(selected.title)}</h3>
           </div>
-          <button type="button" class="btn ${isSelectedArmed ? 'btn-secondary' : 'btn-primary'} cc-arm-btn${isSelectedArmed ? ' is-armed' : ''}" data-action="arm-play" data-value="${selected.id}">${isSelectedArmed ? '✓ Armed · Remove' : 'Arm This Play'}</button>
+          <button type="button" class="btn ${isSelectedArmed ? 'btn-secondary' : 'btn-primary'} cc-arm-btn${isSelectedArmed ? ' is-armed' : ''}" data-action="arm-play" data-value="${selected.id}">${raw(isSelectedArmed ? t('✓ Armed · Remove') : t('Arm This Play'))}</button>
         </div>
         <div class="cc-stage-story">
           ${this.dialogue(selected.setup)}
           ${approachPicker}
           ${this.dialogue(approach.lines)}
         </div>
-        <div class="cc-stage-effect"><strong>On track:</strong> ${esc(approach.effectSummary)}</div>
+        <div class="cc-stage-effect"><strong>${raw(t('On track:'))}</strong> ${esc(approach.effectSummary)}</div>
       </section>
       ${summaryStrip}
       <div class="cc-actions cc-paddock-footer">
         ${resetBtn}
-        <button type="button" class="btn btn-secondary" data-action="briefing" data-value="${ev.id}">Back to Briefing</button>
-        <button type="button" class="btn btn-primary cc-race-btn" data-action="race-event" data-value="${ev.id}">${esc(raceBtnLabel)}</button>
+        <button type="button" class="btn btn-secondary" data-action="briefing" data-value="${ev.id}">${raw(t('Back to Briefing'))}</button>
+        <button type="button" class="btn btn-primary cc-race-btn" data-action="race-event" data-value="${ev.id}">${raw(raceBtnLabel)}</button>
       </div>`;
   }
 
   private renderBriefing(ev: CampaignEvent): string {
     const map = getCampaignMap(ev.mapId);
     const res = this.progress.result(ev);
-    const cleanMark = res.cleanCompleted ? ' <span class="cc-clean-badge">✨ Clean</span>' : '';
+    const cleanMark = res.cleanCompleted ? ` <span class="cc-clean-badge">✨ ${raw(t('Clean'))}</span>` : '';
     const best = res.bestPlace
-      ? `<span class="cc-best">Best: ${trophyFor(res.bestPlace)} ${ordinal(res.bestPlace)}${cleanMark}</span>`
+      ? `<span class="cc-best">${raw(t('Best:'))} ${trophyFor(res.bestPlace)} ${ordinal(res.bestPlace)}${cleanMark}</span>`
       : '';
     const fmt = RACE_FORMATS[ev.format ?? 'race'];
     const side = ev.number === null;
-    const eyebrow = side ? `Side event · ${esc(fmt.label)}` : `Race ${ev.number} of ${STORY_RACES.length}`;
+    const eyebrow = side
+      ? `${raw(t('Side event'))} · ${esc(fmt.label)}`
+      : raw(t('Race {n} of {total}', { n: ev.number ?? '', total: STORY_RACES.length }));
     // Side events are optional: the next story race is one tap away
     const onward = side ? this.nextStoryRace(ev) : null;
     const skip =
       onward && this.progress.isUnlocked(onward) && !this.progress.result(onward).completed
-        ? `<button type="button" class="btn btn-secondary" data-action="briefing" data-value="${onward.id}">Skip to race ${onward.number}</button>`
+        ? `<button type="button" class="btn btn-secondary" data-action="briefing" data-value="${onward.id}">${raw(t('Skip to race {n}', { n: onward.number ?? '' }))}</button>`
         : '';
 
     const armed = this.progress.isPaddockVisible(ev) ? this.getArmedMap(ev.id) : new Map<string, string>();
@@ -718,41 +747,41 @@ export class CampaignUi {
 
     const activeCount = resolved.activePlays.length;
     const gridPosNote =
-      resolved.playerGridSlot !== undefined ? ` · Starting P${resolved.playerGridSlot + 1}` : '';
+      resolved.playerGridSlot !== undefined ? ` · ${raw(t('Starting P{n}', { n: resolved.playerGridSlot + 1 }))}` : '';
     const raceBtnLabel =
-      activeCount > 0 ? `Race · ${activeCount} ${activeCount === 1 ? 'play' : 'plays'}` : 'Race';
+      activeCount > 0 ? tn(activeCount, 'Race · {n} play', 'Race · {n} plays') : t('Race');
 
     return `
       <div class="cc-header">
-        <button type="button" class="btn btn-secondary cc-back" data-action="hub">← Campaign</button>
+        <button type="button" class="btn btn-secondary cc-back" data-action="hub">← ${raw(t('Campaign'))}</button>
         <div class="cc-title-wrap">
-          <div class="cc-eyebrow">Act ${actRoman(ev.act)} · ${eyebrow}</div>
+          <div class="cc-eyebrow">${raw(t('Act {n}', { n: actRoman(ev.act) }))} · ${eyebrow}</div>
           <h2 class="cc-title" id="cc-title">${esc(ev.title)}</h2>
-          <div class="cc-subtitle">${esc(map?.name ?? ev.mapId)} · ${esc(map?.subtitle ?? '')}</div>
+          <div class="cc-subtitle">${raw(map?.name ?? ev.mapId)} · ${raw(mapText(ev.mapId, 'subtitle', map?.subtitle ?? ''))}</div>
         </div>
         <span class="cc-header-spacer"></span>
       </div>
       ${this.dialogue(briefingLines)}
       <div class="cc-objective">
-        <span class="cc-objective-label">Objective</span>
-        <span class="cc-objective-text">${esc(objectiveText(ev.objective, (id) => RIVALS[id].name))}</span>
-        <span class="cc-objective-meta">${lapsLabel(ev.laps)} · ${ev.rivals.length} ${ev.rivals.length === 1 ? 'rival' : 'rivals'}${gridPosNote} ${best}</span>
+        <span class="cc-objective-label">${raw(t('Objective'))}</span>
+        <span class="cc-objective-text">${raw(objective(ev))}</span>
+        <span class="cc-objective-meta">${lapsLabel(ev.laps)} · ${tn(ev.rivals.length, '{n} rival', '{n} rivals')}${gridPosNote} ${best}</span>
         ${side ? `<span class="cc-objective-meta">${fmt.icon} ${esc(fmt.label)}: ${esc(fmt.blurb)}</span>` : ''}
       </div>
-      <div class="cc-track-desc">${esc(map?.description ?? '')}</div>
-      <div class="cc-tip"><strong>Mags' tip:</strong> ${esc(ev.tip)}</div>
+      <div class="cc-track-desc">${raw(mapText(ev.mapId, 'description', map?.description ?? ''))}</div>
+      <div class="cc-tip"><strong>${raw(t("Mags' tip:"))}</strong> ${esc(ev.tip)}</div>
       <div class="cc-block">
-        <div class="cc-block-title">${ev.rivals.length === 1 ? 'Your opponent' : 'On the grid'}</div>
+        <div class="cc-block-title">${raw(ev.rivals.length === 1 ? t('Your opponent') : t('On the grid'))}</div>
         <div class="cc-rival-grid">${this.rivalCards(ev.rivals, resolved.rivalBadges)}</div>
       </div>
       ${this.renderBriefingPaddockBar(ev, armed)}
       <div class="cc-block">
-        <div class="cc-block-title">Your pod</div>
+        <div class="cc-block-title">${raw(t('Your pod'))}</div>
         ${this.podPicker()}
       </div>
       <div class="cc-actions">
         ${skip}
-        <button type="button" class="btn btn-primary cc-race-btn" data-action="race-event" data-value="${ev.id}">${esc(raceBtnLabel)}</button>
+        <button type="button" class="btn btn-primary cc-race-btn" data-action="race-event" data-value="${ev.id}">${raw(raceBtnLabel)}</button>
       </div>`;
   }
 
@@ -780,8 +809,8 @@ export class CampaignUi {
         const m = getCampaignMap(id);
         if (!m) return '';
         return `<button type="button" class="cc-track${id === mapId ? ' is-active' : ''}" data-action="free-map" data-value="${id}">
-            <span class="cc-track-name">${esc(m.name)}</span>
-            <span class="cc-track-meta">${esc(BIOME_TILE_META[m.biome ?? 'desert'].label)} · ${esc(m.subtitle)}</span>
+            <span class="cc-track-name">${raw(m.name)}</span>
+            <span class="cc-track-meta">${esc(BIOME_TILE_META[m.biome ?? 'desert'].label)} · ${raw(mapText(id, 'subtitle', m.subtitle))}</span>
           </button>`;
       })
       .join('');
@@ -789,10 +818,10 @@ export class CampaignUi {
       const noun = label.toLowerCase();
       return `
       <div class="cc-stepper" data-stepper="${action}" data-min="${min}" data-max="${max}">
-        <span class="cc-stepper-label">${label}</span>
-        <button type="button" class="cc-step" data-action="${action}" data-value="-1" ${value <= min ? 'disabled' : ''} aria-label="Fewer ${noun}">−</button>
+        <span class="cc-stepper-label">${raw(t(label))}</span>
+        <button type="button" class="cc-step" data-action="${action}" data-value="-1" ${value <= min ? 'disabled' : ''} aria-label="${raw(t('Fewer ' + noun))}">−</button>
         <span class="cc-step-val">${value}</span>
-        <button type="button" class="cc-step" data-action="${action}" data-value="1" ${value >= max ? 'disabled' : ''} aria-label="More ${noun}">+</button>
+        <button type="button" class="cc-step" data-action="${action}" data-value="1" ${value >= max ? 'disabled' : ''} aria-label="${raw(t('More ' + noun))}">+</button>
       </div>`;
     };
     const locked = STORY_RACES.length - ids.length;
@@ -811,12 +840,12 @@ export class CampaignUi {
       const picked = this.duelRival(foes).id;
       field = `
       <div class="cc-block">
-        <div class="cc-block-title">Opponent</div>
-        <div class="cc-pod-grid" role="radiogroup" aria-label="Opponent">${foes
+        <div class="cc-block-title">${raw(t('Opponent'))}</div>
+        <div class="cc-pod-grid" role="radiogroup" aria-label="${raw(t('Opponent'))}">${foes
           .map((r) => {
             const def = RIVALS[r.id];
             const on = r.id === picked;
-            return `<button type="button" class="cc-pod${on ? ' is-active' : ''}" data-action="free-rival" data-value="${r.id}" style="--pod:${rivalUiColor(def)}" role="radio" aria-checked="${on}">${esc(def.name)}</button>`;
+            return `<button type="button" class="cc-pod${on ? ' is-active' : ''}" data-action="free-rival" data-value="${r.id}" style="--pod:${rivalUiColor(def)}" role="radio" aria-checked="${on}">${raw(def.name)}</button>`;
           })
           .join('')}</div>
       </div>
@@ -836,30 +865,30 @@ export class CampaignUi {
     }
     return `
       <div class="cc-header">
-        <button type="button" class="btn btn-secondary cc-back" data-action="hub">← Campaign</button>
+        <button type="button" class="btn btn-secondary cc-back" data-action="hub">← ${raw(t('Campaign'))}</button>
         <div class="cc-title-wrap">
-          <h2 class="cc-title" id="cc-title">Free Race</h2>
-          <div class="cc-subtitle">Any unlocked campaign track, full-speed rivals</div>
+          <h2 class="cc-title" id="cc-title">${raw(t('Free Race'))}</h2>
+          <div class="cc-subtitle">${raw(t('Any unlocked campaign track, full-speed rivals'))}</div>
         </div>
         <span class="cc-header-spacer"></span>
       </div>
       <div class="cc-block">
-        <div class="cc-block-title">Track</div>
+        <div class="cc-block-title">${raw(t('Track'))}</div>
         <div class="cc-track-grid">${tracks}</div>
-        ${locked > 0 ? `<div class="cc-hint">${locked} more track${locked === 1 ? '' : 's'} unlock as you progress through the campaign.</div>` : ''}
+        ${locked > 0 ? `<div class="cc-hint">${raw(tn(locked, '{n} more track unlocks as you progress through the campaign.', '{n} more tracks unlock as you progress through the campaign.'))}</div>` : ''}
       </div>
       <div class="cc-block">
-        <div class="cc-block-title">Race type</div>
-        <div class="cc-diff-tabs cc-type-tabs" role="radiogroup" aria-label="Race type">${types}</div>
+        <div class="cc-block-title">${raw(t('Race type'))}</div>
+        <div class="cc-diff-tabs cc-type-tabs" role="radiogroup" aria-label="${raw(t('Race type'))}">${types}</div>
         <div class="cc-diff-blurb">${esc(fmt.blurb)}</div>
       </div>
       ${field}
       <div class="cc-block">
-        <div class="cc-block-title">Your pod</div>
+        <div class="cc-block-title">${raw(t('Your pod'))}</div>
         ${this.podPicker()}
       </div>
       <div class="cc-actions">
-        <button type="button" class="btn btn-primary cc-race-btn" data-action="race-free" data-value="${mapId}">Race</button>
+        <button type="button" class="btn btn-primary cc-race-btn" data-action="race-free" data-value="${mapId}">${raw(t('Race'))}</button>
       </div>`;
   }
 
@@ -871,7 +900,7 @@ export class CampaignUi {
     let actions = '';
     if (ev) {
       const met = o.objectiveMet;
-      const opened = o.opened.map((e) => `${eventLabel(e)}, ${e.title}`).join(' · ');
+      const opened = o.opened.map((e) => `${eventLabel(e)}, ${tc(e.title)}`).join(' · ');
       const champion = met && ev.number === STORY_RACES.length;
       const paddockCfg = getEventPaddock(ev.id);
       const hasPaddock = Boolean(paddockCfg && paddockCfg.plays.length > 0 && this.progress.isPaddockVisible(ev));
@@ -880,23 +909,23 @@ export class CampaignUi {
 
       let runStyleHtml = '';
       if (met && usedPlays.length === 0) {
-        runStyleHtml = '<span class="cc-objective-meta"><span class="cc-clean-badge">✨ Clean Run</span> — Full-speed rivals, zero tricks.</span>';
+        runStyleHtml = `<span class="cc-objective-meta"><span class="cc-clean-badge">✨ ${raw(tc('Clean Run'))}</span> ${raw(t('— Full-speed rivals, zero tricks.'))}</span>`;
       } else if (usedPlays.length > 0) {
-        const names = usedPlays.map((p) => `${p.play.icon} ${p.play.title}`).join(' · ');
-        runStyleHtml = `<span class="cc-objective-meta"><span class="cc-schemer-badge">🔧 Paddock Plays</span> ${esc(names)}</span>`;
+        const names = usedPlays.map((p) => `${p.play.icon} ${tc(p.play.title)}`).join(' · ');
+        runStyleHtml = `<span class="cc-objective-meta"><span class="cc-schemer-badge">🔧 ${raw(t('Paddock Plays'))}</span> ${raw(names)}</span>`;
       }
       const unlockCallout = o.firstRacePaddockUnlocked
-        ? '<span class="cc-objective-meta cc-paddock-unlocked-note">🃏 Paddock Plays unlocked — talk to Mags before your next run!</span>'
+        ? `<span class="cc-objective-meta cc-paddock-unlocked-note">🃏 ${raw(t('Paddock Plays unlocked — talk to Mags before your next run!'))}</span>`
         : '';
 
       objectiveHtml = `
         <div class="cc-objective ${met ? 'is-met' : 'is-failed'}">
-          <span class="cc-objective-label">${met ? 'Objective complete' : 'Objective failed'}</span>
-          <span class="cc-objective-text">${esc(objectiveText(ev.objective, (id) => RIVALS[id].name))}</span>
-          ${champion ? '<span class="cc-objective-meta">You are the Canyon Crown champion!</span>' : ''}
+          <span class="cc-objective-label">${raw(met ? t('Objective complete') : t('Objective failed'))}</span>
+          <span class="cc-objective-text">${raw(objective(ev))}</span>
+          ${champion ? `<span class="cc-objective-meta">${raw(t('You are the Canyon Crown champion!'))}</span>` : ''}
           ${runStyleHtml}
           ${unlockCallout}
-          ${opened ? `<span class="cc-objective-meta">Unlocked: ${esc(opened)}</span>` : ''}
+          ${opened ? `<span class="cc-objective-meta">${raw(t('Unlocked:'))} ${raw(opened)}</span>` : ''}
         </div>`;
 
       const outroLines: (StoryLine | PaddockStoryLine)[] = [
@@ -907,19 +936,19 @@ export class CampaignUi {
 
       const paddockBtn =
         !met && hasPaddock
-          ? `<button type="button" class="btn ${o.firstRacePaddockUnlocked ? 'btn-primary' : 'btn-secondary'}" data-action="open-paddock" data-value="${ev.id}">${usedPlays.length > 0 ? 'Adjust Paddock Plays' : 'Visit Paddock →'}</button>`
+          ? `<button type="button" class="btn ${o.firstRacePaddockUnlocked ? 'btn-primary' : 'btn-secondary'}" data-action="open-paddock" data-value="${ev.id}">${raw(usedPlays.length > 0 ? t('Adjust Paddock Plays') : t('Visit Paddock →'))}</button>`
           : '';
       const retryClass = !met && o.firstRacePaddockUnlocked ? 'btn-secondary' : 'btn-secondary';
 
       actions = `
-        <button type="button" class="btn btn-secondary" data-action="hub">Campaign</button>
+        <button type="button" class="btn btn-secondary" data-action="hub">${raw(t('Campaign'))}</button>
         ${paddockBtn}
-        <button type="button" class="btn ${retryClass}" data-action="retry">Retry</button>
-        ${next ? `<button type="button" class="btn btn-primary" data-action="briefing" data-value="${next.id}">${next.number !== null ? 'Next race' : 'Side event'} →</button>` : ''}`;
+        <button type="button" class="btn ${retryClass}" data-action="retry">${raw(t('Retry'))}</button>
+        ${next ? `<button type="button" class="btn btn-primary" data-action="briefing" data-value="${next.id}">${raw(next.number !== null ? t('Next race') : t('Side event'))} →</button>` : ''}`;
     } else {
       actions = `
-        <button type="button" class="btn btn-secondary" data-action="free">Free Race</button>
-        <button type="button" class="btn btn-primary" data-action="retry">Race again</button>`;
+        <button type="button" class="btn btn-secondary" data-action="free">${raw(t('Free Race'))}</button>
+        <button type="button" class="btn btn-primary" data-action="retry">${raw(t('Race again'))}</button>`;
     }
     const rows = o.standings
       .map((s, i) => {
@@ -928,15 +957,15 @@ export class CampaignUi {
           s.finishedMs !== null
             ? formatTime(s.finishedMs)
             : s.outLap !== null
-              ? `Out, lap ${s.outLap}`
+              ? raw(t('Out, lap {n}', { n: s.outLap }))
               : s.estimatedMs !== null
                 ? `~${formatTime(s.estimatedMs)}`
-                : 'DNF';
+                : raw(t('DNF'));
         const best = s.bestLapMs !== null ? formatTime(s.bestLapMs) : '—';
-        const mod = MOD_LABEL[s.mod];
+        const mod = raw(t(MOD_LABEL[s.mod]));
         return `<tr class="${s.isPlayer ? 'is-player' : ''}${s.outLap !== null ? ' is-out' : ''}">
             <td class="cc-res-pos">${place <= 3 ? trophyFor(place) : place}</td>
-            <td><span class="cc-dot" style="background:${esc(s.color)}"></span>${esc(s.name)}</td>
+            <td><span class="cc-dot" style="background:${raw(s.color)}"></span>${raw(s.name)}</td>
             <td class="cc-res-mod cc-mod-${s.mod}">${mod}</td>
             <td class="cc-res-time">${time}</td>
             <td class="cc-res-lap">${best}</td>
@@ -948,27 +977,27 @@ export class CampaignUi {
     const map = getCampaignMap(o.request.mapId);
     const playSubtitle =
       usedPlays.length > 0
-        ? ` · ${usedPlays.length} paddock ${usedPlays.length === 1 ? 'play' : 'plays'}`
+        ? ` · ${tn(usedPlays.length, '{n} paddock play', '{n} paddock plays')}`
         : ev
-          ? ' · Clean'
+          ? ` · ${t('Clean')}`
           : '';
     return `
       <div class="cc-header cc-header-centered">
         <span class="cc-header-spacer"></span>
         <div class="cc-title-wrap">
-          <div class="cc-eyebrow">${ev ? `${eventLabel(ev)} · ${esc(ev.title)}` : 'Free Race'}${o.request.format !== 'race' ? ` · ${esc(fmt.label)}` : ''}</div>
-          <h2 class="cc-title" id="cc-title">${esc(title)}</h2>
-          <div class="cc-subtitle">${esc(map?.name ?? '')} · ${lapsLabel(o.request.laps)} · ${o.request.rivals.length} ${o.request.rivals.length === 1 ? 'rival' : 'rivals'}${playSubtitle}</div>
+          <div class="cc-eyebrow">${ev ? `${raw(eventLabel(ev))} · ${esc(ev.title)}` : raw(t('Free Race'))}${o.request.format !== 'race' ? ` · ${esc(fmt.label)}` : ''}</div>
+          <h2 class="cc-title" id="cc-title">${raw(title)}</h2>
+          <div class="cc-subtitle">${raw(map?.name ?? '')} · ${lapsLabel(o.request.laps)} · ${tn(o.request.rivals.length, '{n} rival', '{n} rivals')}${raw(playSubtitle)}</div>
         </div>
         <span class="cc-header-spacer"></span>
       </div>
       ${objectiveHtml}
       <div class="cc-results-wrap">
         <table class="cc-results">
-          <thead><tr><th>#</th><th>Pilot</th><th>Pod</th><th>Time</th><th>Best lap</th></tr></thead>
+          <thead><tr><th>#</th><th>${raw(t('Pilot'))}</th><th>${raw(t('Pod'))}</th><th>${raw(t('Time'))}</th><th>${raw(t('Best lap'))}</th></tr></thead>
           <tbody>${rows}</tbody>
         </table>
-        <div class="cc-hint">Races against rivals are not saved to time trial records. Unfinished rivals show a projected time.</div>
+        <div class="cc-hint">${raw(t('Races against rivals are not saved to time trial records. Unfinished rivals show a projected time.'))}</div>
       </div>
       ${story}
       <div class="cc-actions">${actions}</div>`;
@@ -976,10 +1005,11 @@ export class CampaignUi {
 
   private resultTitle(o: CampaignRaceOutcome): string {
     const me = o.standings.find((s) => s.isPlayer);
-    const place = `${ordinal(o.playerPlace)} of ${o.totalRacers}`;
-    if (me && me.outLap !== null) return o.request.format === 'nowreck' ? 'Wrecked out' : `Knocked out, ${place}`;
-    if (o.playerPlace === 1) return o.request.format === 'knockout' ? 'Last pod standing!' : 'Victory!';
-    if (o.request.format === 'duel') return `${o.standings[0]?.name ?? 'Your rival'} wins`;
+    const place = t('{place} of {total}', { place: ordinal(o.playerPlace), total: o.totalRacers });
+    if (me && me.outLap !== null)
+      return o.request.format === 'nowreck' ? t('Wrecked out') : t('Knocked out, {place}', { place });
+    if (o.playerPlace === 1) return o.request.format === 'knockout' ? t('Last pod standing!') : t('Victory!');
+    if (o.request.format === 'duel') return t('{name} wins', { name: o.standings[0]?.name ?? t('Your rival') });
     return place;
   }
 
@@ -1250,7 +1280,7 @@ export class CampaignUi {
   }
 
   private knockoutLapsText(rivals: number): string {
-    return `${lapsLabel(knockoutLaps(rivals + 1))}: one pod goes out on each but the last`;
+    return t('{laps}: one pod goes out on each but the last', { laps: lapsLabel(knockoutLaps(rivals + 1)) });
   }
 
   /** Free Race grid: rivals met in unlocked events first, only filling from locked rivals if needed. */
@@ -1343,7 +1373,7 @@ export class CampaignUi {
       const s = standings[i];
       let gap = '';
       if (s.outLap !== null) {
-        gap = 'OUT';
+        gap = t('OUT');
       } else if (i > 0) {
         if (s.finishedMs !== null && leader.finishedMs !== null) {
           gap = `+${(Math.max(0, s.finishedMs - leader.finishedMs) / 1000).toFixed(1)}s`;
@@ -1351,7 +1381,7 @@ export class CampaignUi {
           gap = `+${Math.max(0, Math.round(leader.progress - s.progress))} m`;
         }
       } else if (s.finishedMs !== null) {
-        gap = 'FIN';
+        gap = t('FIN');
       }
       const sep = k > 0 && i > idx[k - 1] + 1 ? '<div class="cc-tower-sep"></div>' : '';
       const state =
@@ -1359,12 +1389,12 @@ export class CampaignUi {
         (s.finishedMs !== null ? ' is-fin' : '') +
         (s.outLap !== null ? ' is-out' : '') +
         (lastOneOut && i === activeCount - 1 ? ' is-danger' : '');
-      return `${sep}<div class="cc-tower-row${state}"><span class="cc-tower-pos">${i + 1}</span><span class="cc-tower-bar" style="background:${esc(s.color)}"></span><span class="cc-tower-tag">${esc(s.tag)}</span><span class="cc-tower-gap">${gap}</span></div>`;
+      return `${sep}<div class="cc-tower-row${state}"><span class="cc-tower-pos">${i + 1}</span><span class="cc-tower-bar" style="background:${esc(s.color)}"></span><span class="cc-tower-tag">${raw(s.tag)}</span><span class="cc-tower-gap">${gap}</span></div>`;
     });
     if (format === 'knockout') {
-      rows.unshift(`<div class="cc-tower-note${lastOneOut ? ' is-danger' : ''}">${lastOneOut ? 'Last one out' : 'Final lap'}</div>`);
+      rows.unshift(`<div class="cc-tower-note${lastOneOut ? ' is-danger' : ''}">${raw(lastOneOut ? t('Last one out') : t('Final lap'))}</div>`);
     } else if (format === 'nowreck') {
-      rows.unshift('<div class="cc-tower-note">No wrecks</div>');
+      rows.unshift(`<div class="cc-tower-note">${raw(tc('No wrecks'))}</div>`);
     }
     const key = rows.join('');
     if (key === this.towerKey) return;
@@ -1376,7 +1406,7 @@ export class CampaignUi {
     const el = document.createElement('div');
     el.className = `cc-radio-msg cc-radio-${ev.kind}`;
     el.style.setProperty('--rival', rivalUiColor(ev.rival));
-    el.innerHTML = `<span class="cc-radio-who">${esc(ev.rival.name)}</span><span class="cc-radio-text">${esc(ev.text)}</span>`;
+    el.innerHTML = `<span class="cc-radio-who">${raw(ev.rival.name)}</span><span class="cc-radio-text">${esc(ev.text)}</span>`;
     this.radio.appendChild(el);
     while (this.radio.children.length > MAX_RADIO) this.radio.firstElementChild?.remove();
     const fadeId = window.setTimeout(() => {

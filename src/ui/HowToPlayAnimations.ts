@@ -1,3 +1,4 @@
+import { t as tr } from '../i18n';
 import { POD_CONFIG } from '../pod/PodConfig';
 
 export type HowToPlayTabId =
@@ -47,6 +48,28 @@ const COAST_OFF_SEC = POD_CONFIG.minEnginesOffSec;
 const FLARE_WINDOW_MS = Math.round(POD_CONFIG.thrustFlareWindowSec * 1000);
 const HIGH_AIR_CLEARANCE_M = POD_CONFIG.highAirDamageClearance;
 const TAKEOFF_GRACE_SEC = POD_CONFIG.takeoffThrustGraceSec;
+
+/** Values filled into the `{placeholders}` of the How to Play copy. */
+export const HOW_TO_PLAY_PARAMS: Record<string, number> = {
+  coast: COAST_OFF_SEC,
+  flare: FLARE_WINDOW_MS,
+  highAir: HIGH_AIR_CLEARANCE_M,
+  grace: TAKEOFF_GRACE_SEC,
+  nitroTank: POD_CONFIG.nitroTankSec,
+  nitroMult: POD_CONFIG.nitroPowerMult,
+  nitroWeight: Math.round((1 - POD_CONFIG.nitroWeightScale) * 100),
+  nitroHeat: POD_CONFIG.nitroOverheatRate,
+  nitroVector: Math.round(POD_CONFIG.nitroVectorBoostScale * 100),
+  nitroHull: POD_CONFIG.nitroHullDamageRate,
+  nitroHullFull: Math.round(POD_CONFIG.nitroHullDamageRate * POD_CONFIG.nitroTankSec),
+  coolHeat: Math.round((1 - POD_CONFIG.cooledPassiveHeatRateMult) * 100),
+  coolCool: Math.round((POD_CONFIG.cooledPassiveCoolRateMult - 1) * 100),
+  coolTank: POD_CONFIG.coolantTankSec,
+  coolantRate: POD_CONFIG.coolantCoolRate,
+  coolWeight: Math.round((1 - POD_CONFIG.cooledWeightScale) * 100),
+  coolVector: Math.round(POD_CONFIG.cooledVectorBoostScale * 100),
+  flyWeight: Math.round((1 - POD_CONFIG.flyingSpeedScale) * 100),
+};
 
 export const HOW_TO_PLAY_TOPICS: HowToPlayTopic[] = [
   {
@@ -127,8 +150,8 @@ export const HOW_TO_PLAY_TOPICS: HowToPlayTopic[] = [
     defaultScene: 'landings_boost',
     takeaways: {
       landings_boost: [
-        `<strong>1. Shut Off Mid-Air (${COAST_OFF_SEC}s Cooldown):</strong> Cut <strong>both</strong> boosters to <strong>0%</strong> for at least <strong>${COAST_OFF_SEC}s</strong> until <em>COAST READY</em>. Firing above ${HIGH_AIR_CLEARANCE_M}m (after ${TAKEOFF_GRACE_SEC}s grace) damages your hull and resets the timer.`,
-        `<strong>2. Ignite Within ${FLARE_WINDOW_MS} ms Before Touchdown:</strong> Turn <strong>both</strong> boosters back on in the final <strong>${FLARE_WINDOW_MS} ms</strong> before hitting the ground for <strong>0% damage</strong> and a <strong>Vector Boost</strong>.`,
+        '<strong>1. Shut Off Mid-Air ({coast}s Cooldown):</strong> Cut <strong>both</strong> boosters to <strong>0%</strong> for at least <strong>{coast}s</strong> until <em>COAST READY</em>. Firing above {highAir}m (after {grace}s grace) damages your hull and resets the timer.',
+        '<strong>2. Ignite Within {flare} ms Before Touchdown:</strong> Turn <strong>both</strong> boosters back on in the final <strong>{flare} ms</strong> before hitting the ground for <strong>0% damage</strong> and a <strong>Vector Boost</strong>.',
         '<strong>Any Forward % Works:</strong> You do <em>not</em> need 100% — any forward thrust on both engines (30%, 70%, 100%, or touch >0%) triggers a safe landing, with higher % giving a stronger speed boost.',
         '<strong>Flying Engines Mod:</strong> Prevents airborne booster damage and skips the cooldown (keep boosters on to land safely, without Vector Boost).',
       ],
@@ -141,8 +164,8 @@ export const HOW_TO_PLAY_TOPICS: HowToPlayTopic[] = [
     defaultScene: 'landings_avoid',
     takeaways: {
       landings_avoid: [
-        `<strong>Airborne Booster Damage:</strong> Using standard boosters mid-air above <strong>${HIGH_AIR_CLEARANCE_M}m</strong> (after ${TAKEOFF_GRACE_SEC}s takeoff grace) damages your hull continuously and resets the <strong>${COAST_OFF_SEC}s</strong> cooldown.`,
-        `<strong>Missed ${FLARE_WINDOW_MS} ms Flare:</strong> Landing without both boosters active (or before the ${COAST_OFF_SEC}s cooldown finishes) causes <strong>-6% to -55%</strong> hull damage and scrubs <strong>35%</strong> speed.`,
+        '<strong>Airborne Booster Damage:</strong> Using standard boosters mid-air above <strong>{highAir}m</strong> (after {grace}s takeoff grace) damages your hull continuously and resets the <strong>{coast}s</strong> cooldown.',
+        '<strong>Missed {flare} ms Flare:</strong> Landing without both boosters active (or before the {coast}s cooldown finishes) causes <strong>-6% to -55%</strong> hull damage and scrubs <strong>35%</strong> speed.',
       ],
     },
   },
@@ -161,23 +184,23 @@ export const HOW_TO_PLAY_TOPICS: HowToPlayTopic[] = [
       configs_stock: [
         '<strong class="htp-bonus">Zero Weight Penalty:</strong> <span class="htp-bonus">Full <strong>100%</strong> base acceleration &amp; top speed (~396 km/h) — fastest baseline of all pods.</span>',
         '<strong class="htp-bonus">Full Vector Boost:</strong> <span class="htp-bonus">Executing a clean 0.2s mid-air cut + pre-touchdown flare grants <strong>100% Vector Landing Boost</strong>.</span>',
-        `<strong class="htp-tradeoff">Trade-off:</strong> <span class="htp-tradeoff">No <kbd>Space</kbd> / <kbd>RB</kbd> mod tank, and standard engines take airborne overload damage above <strong>${HIGH_AIR_CLEARANCE_M}m</strong>.</span>`,
+        '<strong class="htp-tradeoff">Trade-off:</strong> <span class="htp-tradeoff">No <kbd>Space</kbd> / <kbd>RB</kbd> mod tank, and standard engines take airborne overload damage above <strong>{highAir}m</strong>.</span>',
       ],
       configs_nitro: [
-        `<strong class="htp-bonus">${POD_CONFIG.nitroTankSec}s Nitro Tank (Lap Refill):</strong> <span class="htp-bonus">Hold <kbd>Space</kbd> (or <kbd>RB</kbd> / center mod zone) for <strong>${POD_CONFIG.nitroPowerMult}x applied engine power</strong> (e.g. 200% at 100%, 140% at 70%). Refills on each new lap.</span>`,
-        `<strong class="htp-tradeoff">Trade-off — Weight, Heat &amp; Landings:</strong> <span class="htp-tradeoff"><strong>-${Math.round((1 - POD_CONFIG.nitroWeightScale) * 100)}%</strong> base accel &amp; top speed, <strong>+${POD_CONFIG.nitroOverheatRate}%/s</strong> heat while active, and <strong>${Math.round(POD_CONFIG.nitroVectorBoostScale * 100)}%</strong> Vector Landing Boost.</span>`,
-        `<strong class="htp-tradeoff">Trade-off — Hull Burn:</strong> <span class="htp-tradeoff">Deals <strong>-${POD_CONFIG.nitroHullDamageRate}%/s</strong> hull damage while firing nitro (up to <strong>-${Math.round(POD_CONFIG.nitroHullDamageRate * POD_CONFIG.nitroTankSec)}%</strong> for a full tank) — use in controlled bursts.</span>`,
+        '<strong class="htp-bonus">{nitroTank}s Nitro Tank (Lap Refill):</strong> <span class="htp-bonus">Hold <kbd>Space</kbd> (or <kbd>RB</kbd> / center mod zone) for <strong>{nitroMult}x applied engine power</strong> (e.g. 200% at 100%, 140% at 70%). Refills on each new lap.</span>',
+        '<strong class="htp-tradeoff">Trade-off — Weight, Heat &amp; Landings:</strong> <span class="htp-tradeoff"><strong>-{nitroWeight}%</strong> base accel &amp; top speed, <strong>+{nitroHeat}%/s</strong> heat while active, and <strong>{nitroVector}%</strong> Vector Landing Boost.</span>',
+        '<strong class="htp-tradeoff">Trade-off — Hull Burn:</strong> <span class="htp-tradeoff">Deals <strong>-{nitroHull}%/s</strong> hull damage while firing nitro (up to <strong>-{nitroHullFull}%</strong> for a full tank) — use in controlled bursts.</span>',
       ],
       configs_cooled: [
-        `<strong class="htp-bonus">Passive Thermal Shielding:</strong> <span class="htp-bonus"><strong>-${Math.round((1 - POD_CONFIG.cooledPassiveHeatRateMult) * 100)}%</strong> slower heat buildup and <strong>+${Math.round((POD_CONFIG.cooledPassiveCoolRateMult - 1) * 100)}%</strong> faster passive cooling at all times.</span>`,
-        `<strong class="htp-bonus">${POD_CONFIG.coolantTankSec}s Cryo-Coolant Tank (Lap Refill):</strong> <span class="htp-bonus">Hold <kbd>Space</kbd> (or <kbd>RB</kbd> / center mod zone) for <strong>-${POD_CONFIG.coolantCoolRate}%/s</strong> heat on both engines. Refills on each new lap.</span>`,
-        `<strong class="htp-tradeoff">Trade-off — Weight &amp; Landings:</strong> <span class="htp-tradeoff"><strong>-${Math.round((1 - POD_CONFIG.cooledWeightScale) * 100)}%</strong> base acceleration &amp; top speed and <strong>${Math.round(POD_CONFIG.cooledVectorBoostScale * 100)}%</strong> Vector Landing Boost.</span>`,
+        '<strong class="htp-bonus">Passive Thermal Shielding:</strong> <span class="htp-bonus"><strong>-{coolHeat}%</strong> slower heat buildup and <strong>+{coolCool}%</strong> faster passive cooling at all times.</span>',
+        '<strong class="htp-bonus">{coolTank}s Cryo-Coolant Tank (Lap Refill):</strong> <span class="htp-bonus">Hold <kbd>Space</kbd> (or <kbd>RB</kbd> / center mod zone) for <strong>-{coolantRate}%/s</strong> heat on both engines. Refills on each new lap.</span>',
+        '<strong class="htp-tradeoff">Trade-off — Weight &amp; Landings:</strong> <span class="htp-tradeoff"><strong>-{coolWeight}%</strong> base acceleration &amp; top speed and <strong>{coolVector}%</strong> Vector Landing Boost.</span>',
       ],
       configs_flying: [
         '<strong class="htp-bonus">Zero Mid-Air Damage:</strong> <span class="htp-bonus">Stabilized aero-turbines let you fire thrusters freely in mid-air to steer and accelerate with <strong>0%</strong> overload damage.</span>',
         '<strong class="htp-bonus">Airborne Speed Gains:</strong> <span class="htp-bonus">Allows you to utilize low-drag airborne acceleration to push well past grounded top speed through big air.</span>',
-        `<strong class="htp-bonus">No ${COAST_OFF_SEC}s Cooldown Needed:</strong> <span class="htp-bonus">Keep boosters on through jumps and land safely without cutting engines.</span>`,
-        `<strong class="htp-tradeoff">Trade-off — Speed &amp; Landings:</strong> <span class="htp-tradeoff"><strong>-${Math.round((1 - POD_CONFIG.flyingSpeedScale) * 100)}%</strong> base accel &amp; top speed (~376 km/h) and disables <strong>Vector Landing Boost</strong> on touchdown.</span>`,
+        '<strong class="htp-bonus">No {coast}s Cooldown Needed:</strong> <span class="htp-bonus">Keep boosters on through jumps and land safely without cutting engines.</span>',
+        '<strong class="htp-tradeoff">Trade-off — Speed &amp; Landings:</strong> <span class="htp-tradeoff"><strong>-{flyWeight}%</strong> base accel &amp; top speed (~376 km/h) and disables <strong>Vector Landing Boost</strong> on touchdown.</span>',
       ],
     },
   },
@@ -271,7 +294,7 @@ function drawGaugeBar(
   ctx.font = '700 11px "Segoe UI", system-ui, sans-serif';
   ctx.fillStyle = C.muted;
   ctx.textAlign = 'left';
-  ctx.fillText(label.toUpperCase(), x, y - 5);
+  ctx.fillText(tr(label).toUpperCase(), x, y - 5);
 
   ctx.fillStyle = C.text;
   ctx.textAlign = 'right';
@@ -607,9 +630,9 @@ function renderControlsKeyboard(
   ctx.font = `800 ${isCompact ? 9 : 10}px "Segoe UI", system-ui, sans-serif`;
   ctx.fillStyle = C.muted;
   ctx.textAlign = 'left';
-  ctx.fillText('LEFT ENGINE', leftStartX, yKeys - 7);
+  ctx.fillText(tr('LEFT ENGINE'), leftStartX, yKeys - 7);
   ctx.textAlign = 'right';
-  ctx.fillText('RIGHT ENGINE', rightStartX + clusterW, yKeys - 7);
+  ctx.fillText(tr('RIGHT ENGINE'), rightStartX + clusterW, yKeys - 7);
 
   const leftKeys = [
     { k: 'A', s: '-30%', rev: true },
@@ -661,7 +684,7 @@ function renderControlsKeyboard(
     spaceW,
     spaceH,
     'SPACE',
-    'Nitro / Coolant',
+    tr('Nitro / Coolant'),
     spaceOn ? 'mod' : 'idle'
   );
 
@@ -742,9 +765,9 @@ function renderControlsMobile(
   ctx.fillStyle = C.muted;
   ctx.textAlign = 'left';
   const lblX = railLX + (isCompact ? 7 : 10);
-  ctx.fillText(isCompact ? '100%' : '100% SNAP', lblX, railFull + 3);
-  ctx.fillText(isCompact ? '0%' : '0% NEUTRAL', lblX, railZero + 3);
-  ctx.fillText(isCompact ? '-30%' : '-30% REV', lblX, railBot + 3);
+  ctx.fillText(isCompact ? '100%' : tr('100% SNAP'), lblX, railFull + 3);
+  ctx.fillText(isCompact ? '0%' : tr('0% NEUTRAL'), lblX, railZero + 3);
+  ctx.fillText(isCompact ? '-30%' : tr('-30% REV'), lblX, railBot + 3);
 
   // Animate two fingers
   let fLX = px + phoneW * 0.15;
@@ -832,7 +855,7 @@ function renderControlsMobile(
     ctx.font = `800 ${isCompact ? 9 : 10}px "Segoe UI", system-ui, sans-serif`;
     ctx.fillStyle = C.orange;
     ctx.textAlign = 'center';
-    ctx.fillText(isCompact ? 'NITRO / COOL' : 'NITRO / COOL ACTIVE', w * 0.5, py + 16);
+    ctx.fillText(isCompact ? tr('NITRO / COOL') : tr('NITRO / COOL ACTIVE'), w * 0.5, py + 16);
   }
 
   // Finger rings
@@ -1012,7 +1035,7 @@ function renderControlsXbox(
   const utilR = isCompact ? 6.5 : 8;
   for (const item of [
     { x: midX - utilOffset, sym: '⧉', lbl: 'CP' },
-    { x: midX + utilOffset, sym: '☰', lbl: 'PAUSE' },
+    { x: midX + utilOffset, sym: '☰', lbl: tr('PAUSE') },
   ]) {
     ctx.beginPath();
     ctx.arc(item.x, utilY, utilR, 0, Math.PI * 2);
@@ -1102,7 +1125,7 @@ function renderControlsXbox(
     ctx.font = `800 ${isCompact ? 8.5 : 10}px "Segoe UI", system-ui, sans-serif`;
     ctx.fillStyle = C.muted;
     ctx.fillText(
-      side === 'left' ? (isCompact ? 'L ENG' : 'LEFT ENG') : (isCompact ? 'R ENG' : 'RIGHT ENG'),
+      tr(side === 'left' ? (isCompact ? 'L ENG' : 'LEFT ENG') : (isCompact ? 'R ENG' : 'RIGHT ENG')),
       textX,
       cy - 5
     );
@@ -1583,7 +1606,7 @@ function renderOverheating(
   ctx.font = '700 9.5px "Segoe UI", system-ui, sans-serif';
   ctx.fillStyle = C.green;
   ctx.textAlign = 'center';
-  ctx.fillText('70% UNLOCK', markerX, h * 0.34 + 27);
+  ctx.fillText(tr('70% UNLOCK'), markerX, h * 0.34 + 27);
 
   drawGaugeBar(
     ctx,
@@ -1594,7 +1617,7 @@ function renderOverheating(
     power,
     overheated ? C.red : C.cyan,
     'Applied Thrust',
-    overheated ? 'LOCKED (0%)' : `${Math.round(power * 100)}%`
+    overheated ? tr('LOCKED (0%)') : `${Math.round(power * 100)}%`
   );
 
   drawGaugeBar(
@@ -1748,7 +1771,7 @@ function renderHullIntegrity(
   ctx.textAlign = 'left';
   ctx.font = '700 11px "Segoe UI", system-ui, sans-serif';
   ctx.fillStyle = C.muted;
-  ctx.fillText('EFFECTIVE TOP SPEED', bx, h * 0.56);
+  ctx.fillText(tr('EFFECTIVE TOP SPEED'), bx, h * 0.56);
 
   ctx.font = '900 24px "Segoe UI", system-ui, sans-serif';
   ctx.fillStyle = color;
@@ -1877,7 +1900,7 @@ function renderLandingsBoost(
   ctx.font = '700 9.5px "Segoe UI", system-ui, sans-serif';
   ctx.fillStyle = 'rgba(248, 113, 113, 0.8)';
   ctx.textAlign = 'center';
-  ctx.fillText(`AIRBORNE THRUST >${HIGH_AIR_CLEARANCE_M}m = HULL DMG`, w * 0.46, highAirY - 6);
+  ctx.fillText(tr('AIRBORNE THRUST >{highAir}m = HULL DMG', { highAir: HIGH_AIR_CLEARANCE_M }), w * 0.46, highAirY - 6);
 
   // 150 ms pre-touchdown flare target zone
   const flareZoneX = landStartX + 6;
@@ -1892,7 +1915,7 @@ function renderLandingsBoost(
   ctx.font = '700 9px "Segoe UI", system-ui, sans-serif';
   ctx.fillStyle = C.green;
   ctx.textAlign = 'right';
-  ctx.fillText(`${FLARE_WINDOW_MS}ms WINDOW`, flareZoneX - 18, flareZoneY - 16);
+  ctx.fillText(tr('{flare}ms WINDOW', { flare: FLARE_WINDOW_MS }), flareZoneX - 18, flareZoneY - 16);
   ctx.restore();
 
   // Trajectory & pod state for Run 1 (with flare right before ground) and Run 2 (no power applied)
@@ -2001,7 +2024,7 @@ function renderLandingsBoost(
     ctx.font = '800 8.5px "Segoe UI", system-ui, sans-serif';
     ctx.fillStyle = coastFrac >= 1 ? C.green : C.text;
     ctx.textAlign = 'center';
-    ctx.fillText(coastFrac >= 1 ? 'READY' : `${COAST_OFF_SEC}s`, rx, ry + 3);
+    ctx.fillText(coastFrac >= 1 ? tr('READY') : `${COAST_OFF_SEC}s`, rx, ry + 3);
   }
 
   // Compact Hull bar top-right
@@ -2022,16 +2045,16 @@ function renderLandingsBoost(
   ctx.textAlign = 'left';
   ctx.fillStyle = thrust === 0 ? (isSecondRun && rt >= touchTime ? C.red : C.cyan) : C.green;
   ctx.fillText(
-    thrust === 0 ? 'BOOSTERS: 0% / 0% (OFF)' : 'BOOSTERS: ON (ANY >0% SAFE)',
+    thrust === 0 ? tr('BOOSTERS: 0% / 0% (OFF)') : tr('BOOSTERS: ON (ANY >0% SAFE)'),
     14,
     19
   );
 
   // Compact 3-step timeline indicator centered along bottom
   const steps = [
-    `1. CUT (${COAST_OFF_SEC}s)`,
-    '2. READY',
-    `3. FLARE (${FLARE_WINDOW_MS}ms)`,
+    tr('1. CUT ({coast}s)', { coast: COAST_OFF_SEC }),
+    tr('2. READY'),
+    tr('3. FLARE ({flare}ms)', { flare: FLARE_WINDOW_MS }),
   ];
   ctx.textAlign = 'center';
   const stepStr = steps
@@ -2123,7 +2146,7 @@ function renderLandingsAvoid(
   ctx.font = '700 9.5px "Segoe UI", system-ui, sans-serif';
   ctx.fillStyle = 'rgba(248, 113, 113, 0.85)';
   ctx.textAlign = 'center';
-  ctx.fillText(`HIGH AIR (>${HIGH_AIR_CLEARANCE_M}m)`, w * 0.43, highAirY - 6);
+  ctx.fillText(tr('HIGH AIR (>{highAir}m)', { highAir: HIGH_AIR_CLEARANCE_M }), w * 0.43, highAirY - 6);
 
   let hull = 100;
   if (isOverloadBeat) {
@@ -2167,7 +2190,7 @@ function renderLandingsAvoid(
       ctx.font = '800 8.5px "Segoe UI", system-ui, sans-serif';
       ctx.fillStyle = C.cyan;
       ctx.textAlign = 'center';
-      ctx.fillText('+SPEED · FURTHER', (shortLandX + farLandX) * 0.5, landSlopeY(farLandX) + 24);
+      ctx.fillText(tr('+SPEED · FURTHER'), (shortLandX + farLandX) * 0.5, landSlopeY(farLandX) + 24);
     }
   } else {
     hull = isImpact ? 64 : 100;
@@ -2177,9 +2200,9 @@ function renderLandingsAvoid(
   ctx.font = '800 10px "Segoe UI", system-ui, sans-serif';
   ctx.textAlign = 'left';
   ctx.fillStyle = isOverloadBeat ? C.red : C.red;
-  ctx.fillText(isOverloadBeat ? 'AIR THRUST:' : 'NO THRUST:', 14, 22);
+  ctx.fillText(isOverloadBeat ? tr('AIR THRUST:') : tr('NO THRUST:'), 14, 22);
   ctx.fillText(
-    isOverloadBeat ? 'IMPACT & THRUST DMG' : 'IMPACT DMG',
+    isOverloadBeat ? tr('IMPACT & THRUST DMG') : tr('IMPACT DMG'),
     14,
     35
   );
@@ -2244,11 +2267,11 @@ function renderConfigsStock(
   ctx.textAlign = 'left';
   ctx.font = '800 10.5px "Segoe UI", system-ui, sans-serif';
   ctx.fillStyle = C.lightGreen;
-  ctx.fillText('✓ 100% SPEED', bx, h * 0.51);
-  ctx.fillText('✓ VECTOR BOOST', bx, h * 0.61);
+  ctx.fillText(tr('✓ 100% SPEED'), bx, h * 0.51);
+  ctx.fillText(tr('✓ VECTOR BOOST'), bx, h * 0.61);
 
   ctx.fillStyle = C.lightRed;
-  ctx.fillText('✗ NO MOD TANK', bx, h * 0.72);
+  ctx.fillText(tr('✗ NO MOD TANK'), bx, h * 0.72);
 
   return {
     phaseText: '',
@@ -2331,10 +2354,10 @@ function renderConfigsNitro(
   ctx.textAlign = 'left';
   ctx.font = '800 9.5px "Segoe UI", system-ui, sans-serif';
   ctx.fillStyle = C.lightGreen;
-  ctx.fillText('✓ +50% POWER', bx, h * 0.65);
+  ctx.fillText(tr('✓ +50% POWER'), bx, h * 0.65);
   ctx.fillStyle = C.lightRed;
-  ctx.fillText('✗ -5% SPEED', bx, h * 0.73);
-  ctx.fillText('✗ 20%/s NITRO HULL BURN', bx, h * 0.81);
+  ctx.fillText(tr('✗ -5% SPEED'), bx, h * 0.73);
+  ctx.fillText(tr('✗ 20%/s NITRO HULL BURN'), bx, h * 0.81);
 
   return {
     phaseText: '',
@@ -2415,9 +2438,9 @@ function renderConfigsCooled(
   ctx.textAlign = 'left';
   ctx.font = '800 10px "Segoe UI", system-ui, sans-serif';
   ctx.fillStyle = C.lightGreen;
-  ctx.fillText('✓ -30%/s HEAT', bx, h * 0.66);
+  ctx.fillText(tr('✓ -30%/s HEAT'), bx, h * 0.66);
   ctx.fillStyle = C.lightRed;
-  ctx.fillText('✗ -5% SPEED', bx, h * 0.75);
+  ctx.fillText(tr('✗ -5% SPEED'), bx, h * 0.75);
 
   return {
     phaseText: '',
@@ -2466,7 +2489,7 @@ function renderConfigsFlying(
   ctx.font = '700 9.5px "Segoe UI", system-ui, sans-serif';
   ctx.fillStyle = C.green;
   ctx.textAlign = 'center';
-  ctx.fillText(`HIGH AIR (>${HIGH_AIR_CLEARANCE_M}m) · 0% DMG`, w * 0.45, highAirY - 6);
+  ctx.fillText(tr('HIGH AIR (>{highAir}m) · 0% DMG', { highAir: HIGH_AIR_CLEARANCE_M }), w * 0.45, highAirY - 6);
 
   const airEnd = 0.7;
   const isAir = progress < airEnd;
@@ -2500,9 +2523,9 @@ function renderConfigsFlying(
   ctx.textAlign = 'left';
   ctx.font = '800 10px "Segoe UI", system-ui, sans-serif';
   ctx.fillStyle = C.lightGreen;
-  ctx.fillText('✓ 0% AIR DMG', 14, 22);
+  ctx.fillText(tr('✓ 0% AIR DMG'), 14, 22);
   ctx.fillStyle = C.lightRed;
-  ctx.fillText('✗ NO VECTOR BOOST', 14, 36);
+  ctx.fillText(tr('✗ NO VECTOR BOOST'), 14, 36);
 
   return {
     phaseText: '',

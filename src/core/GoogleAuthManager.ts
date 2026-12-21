@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import {
   getRedirectResult,
   GoogleAuthProvider,
@@ -82,7 +83,7 @@ export class GoogleAuthManager {
         ok: false,
         reason: 'missing_config',
         message:
-          'Cloud leaderboards are not configured yet — set VITE_FIREBASE_* environment variables.',
+          t('Cloud leaderboards are not configured yet — set VITE_FIREBASE_* environment variables.'),
       };
     }
 
@@ -96,7 +97,7 @@ export class GoogleAuthManager {
         return {
           ok: false,
           reason: 'error',
-          message: 'Signed in, but failed to load Google profile.',
+          message: t('Signed in, but failed to load Google profile.'),
         };
       }
       this.applyUser(profile);
@@ -114,7 +115,7 @@ export class GoogleAuthManager {
         return {
           ok: false,
           reason: 'cancelled',
-          message: 'Google sign-in cancelled.',
+          message: t('Google sign-in cancelled.'),
         };
       }
 
@@ -124,13 +125,13 @@ export class GoogleAuthManager {
           return {
             ok: false,
             reason: 'redirecting',
-            message: 'Redirecting to Google Sign-In…',
+            message: t('Redirecting to Google Sign-In…'),
           };
         } catch {
           return {
             ok: false,
             reason: 'error',
-            message: 'Popup was blocked and redirect sign-in failed.',
+            message: t('Popup was blocked and redirect sign-in failed.'),
           };
         }
       }
@@ -138,7 +139,7 @@ export class GoogleAuthManager {
       const msg =
         typeof err === 'object' && err !== null && 'message' in err
           ? String((err as { message?: unknown }).message)
-          : 'Google sign-in failed.';
+          : t('Google sign-in failed.');
       return {
         ok: false,
         reason: 'error',

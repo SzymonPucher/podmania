@@ -2,6 +2,7 @@ import type { AiRaceEntry } from '../race/AiRaceManager';
 import { mergeRivalModifiers, type RivalModifiers } from '../race/RivalModifiers';
 import type { RivalId } from '../race/RivalRoster';
 import type { CampaignEvent, CampaignSpeaker } from './CampaignData';
+import { t } from '../i18n';
 
 export type PaddockPlayKind = 'morale' | 'sabotage' | 'paddock' | 'allies';
 
@@ -2435,20 +2436,20 @@ export function describePaddockTier(armedCount: number, totalPlays: number): Pad
   }
   if (armedCount === 1) {
     return {
-      label: `An Edge (${armedCount}/${totalPlays})`,
+      label: t('An Edge ({armed}/{total})', { armed: armedCount, total: totalPlays }),
       tone: 'edge',
       hint: 'Key threat rattled or weakened — still a real race.',
     };
   }
   if (armedCount === 2 && totalPlays >= 3) {
     return {
-      label: `Tilted Grid (${armedCount}/${totalPlays})`,
+      label: t('Tilted Grid ({armed}/{total})', { armed: armedCount, total: totalPlays }),
       tone: 'tilted',
       hint: 'Morale hit plus hardware sabotage — noticeable breathing room.',
     };
   }
   return {
-    label: `Stacked Deck (${armedCount}/${totalPlays})`,
+    label: t('Stacked Deck ({armed}/{total})', { armed: armedCount, total: totalPlays }),
     tone: 'stacked',
     hint: 'Maximum paddock chaos — whole grid tilted heavily in your favour.',
   };

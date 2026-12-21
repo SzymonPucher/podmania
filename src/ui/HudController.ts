@@ -28,6 +28,7 @@ import {
   POD_MODIFICATIONS,
 } from '../pod/PodConfig';
 import { RECENT_UPDATES } from './RecentUpdatesData';
+import { getLanguage, getLocale, LANGUAGES, setLanguage, t, t as tr, tMap } from '../i18n';
 import type {
   GlobalStandingEntry,
   GoogleUserProfile,
@@ -236,7 +237,9 @@ export class HudController {
     'btn-keybinds-reset'
   ) as HTMLButtonElement;
   private readonly keybindsStatusEl = document.getElementById('keybinds-status')!;
+  private readonly langSwitchEl = document.getElementById('menu-lang-switch');
   private readonly keybindButtons = new Map<KeyBindingAction, HTMLButtonElement>();
+  private readonly keybindLabels = new Map<KeyBindingAction, HTMLElement>();
 
   private keyBindings: KeyBindings = cloneDefaultKeyBindings();
   private listeningAction: KeyBindingAction | null = null;
@@ -397,6 +400,50 @@ export class HudController {
     this.initKeyBindingsUi();
     this.renderRecentUpdatesUi();
     this.applyMinimalHud();
+    this.renderLanguageSwitch();
+  }
+
+  private renderLanguageSwitch(): void {
+    const container = this.langSwitchEl;
+    if (!container) return;
+    const active = getLanguage();
+    container.textContent = '';
+    container.setAttribute('aria-label', t('Language'));
+    for (const lang of LANGUAGES) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `menu-lang-btn${lang.id === active ? ' active' : ''}`;
+      btn.textContent = lang.short;
+      btn.title = lang.label;
+      btn.lang = lang.id;
+      btn.setAttribute('role', 'radio');
+      btn.setAttribute('aria-checked', lang.id === active ? 'true' : 'false');
+      btn.setAttribute('aria-label', lang.label);
+      btn.addEventListener('click', () => setLanguage(lang.id));
+      container.appendChild(btn);
+    }
+  }
+
+  /** Re-renders every script-generated label after the UI language changes. */
+  public refreshLanguage(): void {
+    this.renderLanguageSwitch();
+    this.renderKeyBindingsUi();
+    this.syncDynamicKeyLabels();
+    this.setFullscreenState(this.isFullscreen, this.isFullscreenSupported);
+    if (this.lastStorage) {
+      this.renderMapMenu(this.lastStorage, this.currentMod);
+    }
+    const lbDiff = this.lbDiffSelectEl.value;
+    const lbMap = this.lbMapSelectEl.value;
+    this.initLeaderboardSelectors();
+    if (lbDiff) {
+      this.lbDiffSelectEl.value = lbDiff;
+      this.populateLeaderboardMapSelect();
+      if (lbMap) this.lbMapSelectEl.value = lbMap;
+    }
+    if (this.activeMenuScreen === 'leaderboard') {
+      void this.refreshActiveLeaderboard(false);
+    }
   }
 
   private renderRecentUpdatesUi(): void {
@@ -466,7 +513,8 @@ export class HudController {
 
       const label = document.createElement('span');
       label.className = 'keybind-label';
-      label.textContent = meta.label;
+      label.textContent = t(meta.label);
+      this.keybindLabels.set(meta.action, label);
 
       const btn = document.createElement('button');
       btn.type = 'button';
@@ -490,7 +538,7 @@ export class HudController {
     this.keybindsResetBtn.addEventListener('click', () => {
       this.cancelKeyListening();
       this.actions.onKeyBindingsReset();
-      this.showKeybindsStatus('Restored default keyboard controls.', false);
+      this.showKeybindsStatus(t('Restored default keyboard controls.'), false);
     });
 
     window.addEventListener(
@@ -508,7 +556,7 @@ export class HudController {
 
         if (!isRemappableKeyCode(e.code)) {
           this.showKeybindsStatus(
-            'That key cannot be bound. Press another key or Esc.',
+            t('That key cannot be bound. Press another key or Esc.'),
             true
           );
           return;
@@ -522,12 +570,15 @@ export class HudController {
         this.actions.onKeyBindingChange(action, e.code);
         if (conflicting) {
           this.showKeybindsStatus(
-            `Bound ${formatKeyCode(e.code)} (swapped with ${conflicting.label}).`,
+            t('Bound {key} (swapped with {other}).', {
+              key: formatKeyCode(e.code),
+              other: t(conflicting.label),
+            }),
             false
           );
         } else {
           this.showKeybindsStatus(
-            `Saved ${formatKeyCode(e.code)} to player cookie.`,
+            t('Saved {key} to player cookie.', { key: formatKeyCode(e.code) }),
             false
           );
         }
@@ -552,7 +603,7 @@ export class HudController {
       this.actions.onKeyBindCaptureChange(true);
     }
     this.renderKeyBindingsUi();
-    this.showKeybindsStatus('Press any key to bind, or Esc to cancel.', false);
+    this.showKeybindsStatus(t('Press any key to bind, or Esc to cancel.'), false);
   }
 
   public cancelKeyListening(): void {
@@ -601,10 +652,12 @@ export class HudController {
 
       btn.classList.toggle('is-listening', isListening);
       btn.classList.toggle('is-modified', !isListening && isModified);
-      btn.textContent = isListening ? 'Press key…' : formatKeyCode(code);
+      btn.textContent = isListening ? t('Press key…') : formatKeyCode(code);
       btn.title = isListening
-        ? 'Press any key to assign, or Esc to cancel'
-        : `${meta.label}: ${formatKeyCode(code)} (${code})`;
+        ? t('Press any key to assign, or Esc to cancel')
+        : `${t(meta.label)}: ${formatKeyCode(code)} (${code})`;
+      const labelEl = this.keybindLabels.get(meta.action);
+      if (labelEl) labelEl.textContent = t(meta.label);
     }
   }
 
@@ -638,13 +691,13 @@ export class HudController {
     const restartLabel = formatKeyCode(this.keyBindings.restart);
     const respawnLabel = formatKeyCode(this.keyBindings.respawn);
     const pauseRestartBtn = document.getElementById('btn-pause-restart');
-    if (pauseRestartBtn) pauseRestartBtn.textContent = `Restart (${restartLabel})`;
+    if (pauseRestartBtn) pauseRestartBtn.textContent = t('Restart ({key})', { key: restartLabel });
     const wreckRespawnBtn = document.getElementById('btn-wreck-respawn');
-    if (wreckRespawnBtn) wreckRespawnBtn.textContent = `Respawn CP (${respawnLabel})`;
+    if (wreckRespawnBtn) wreckRespawnBtn.textContent = t('Respawn CP ({key})', { key: respawnLabel });
     const wreckRestartBtn = document.getElementById('btn-wreck-restart');
-    if (wreckRestartBtn) wreckRestartBtn.textContent = `Restart Run (${restartLabel})`;
+    if (wreckRestartBtn) wreckRestartBtn.textContent = t('Restart Run ({key})', { key: restartLabel });
     const finishRetryBtn = document.getElementById('btn-finish-retry');
-    if (finishRetryBtn) finishRetryBtn.textContent = `Race Again (${restartLabel})`;
+    if (finishRetryBtn) finishRetryBtn.textContent = t('Race Again ({key})', { key: restartLabel });
   }
 
   private bindVolumeSliders(
@@ -713,10 +766,9 @@ export class HudController {
       document.body.removeChild(input);
     }
 
-    const originalLabel = btn.textContent ?? 'Copy Link';
-    btn.textContent = copied ? 'Copied!' : 'Copy Failed';
+    btn.textContent = copied ? t('Copied!') : t('Copy Failed');
     window.setTimeout(() => {
-      btn.textContent = originalLabel;
+      btn.textContent = t('Copy Link');
     }, 2000);
   }
 
@@ -758,16 +810,18 @@ export class HudController {
   ): void {
     const busy = options?.busy ?? false;
     this.authSignInBtn.disabled = busy;
-    this.authSignInLabelEl.textContent = busy ? 'Signing in…' : 'Login with Google';
+    this.authSignInLabelEl.textContent = busy ? t('Signing in…') : t('Login with Google');
     this.finishGoogleSignInBtn.disabled = busy;
-    this.finishGoogleSignInLabelEl.textContent = busy ? 'Signing in…' : 'Login with Google';
+    this.finishGoogleSignInLabelEl.textContent = busy ? t('Signing in…') : t('Login with Google');
 
     if (user) {
       this.authSignedOutEl.classList.add('hidden');
       this.authAccountCardEl.classList.remove('hidden');
       this.finishGuestBannerEl.classList.add('hidden');
       this.authNameEl.textContent = user.name;
-      this.authScoreEl.textContent = `Total Score: ${totalScore.toLocaleString()}`;
+      this.authScoreEl.textContent = t('Total Score: {score}', {
+        score: totalScore.toLocaleString(getLocale()),
+      });
       const safeAvatarUrl = this.sanitizePhotoUrl(user.picture);
       if (safeAvatarUrl) {
         this.authAvatarEl.src = safeAvatarUrl;
@@ -871,19 +925,19 @@ export class HudController {
       homeBtn.classList.toggle('hidden', !isSupported || isStandalone);
       homeBtn.setAttribute('aria-pressed', isFullscreen ? 'true' : 'false');
       homeBtn.classList.toggle('active-fs', isFullscreen);
-      homeBtn.textContent = isFullscreen ? '⛶ Exit Fullscreen' : '⛶ Enable Fullscreen';
+      homeBtn.textContent = isFullscreen ? t('⛶ Exit Fullscreen') : t('⛶ Enable Fullscreen');
     }
 
     if (hudBtn) {
       hudBtn.classList.toggle('active-fs', isFullscreen);
       hudBtn.classList.toggle('fs-available', !isFullscreen && isSupported && !isStandalone);
-      hudBtn.title = isFullscreen ? 'Exit Fullscreen' : 'Enter Fullscreen';
+      hudBtn.title = isFullscreen ? t('Exit Fullscreen') : t('Enter Fullscreen');
     }
     if (pauseBtn) {
-      pauseBtn.textContent = isFullscreen ? 'Exit Fullscreen' : 'Fullscreen';
+      pauseBtn.textContent = isFullscreen ? t('Exit Fullscreen') : t('Fullscreen');
     }
     if (menuBtn) {
-      menuBtn.textContent = isFullscreen ? 'Exit Fullscreen' : 'Fullscreen';
+      menuBtn.textContent = isFullscreen ? t('Exit Fullscreen') : t('Fullscreen');
     }
     if (isFullscreen || !isSupported) {
       this.hideMobileFullscreenPrompt();
@@ -906,8 +960,8 @@ export class HudController {
     const hudKey = formatKeyCode(this.keyBindings.toggleHud);
     if (pauseBtn) {
       pauseBtn.textContent = this.minimalHud
-        ? `HUD: Minimal (${hudKey})`
-        : `HUD: Full (${hudKey})`;
+        ? t('HUD: Minimal ({key})', { key: hudKey })
+        : t('HUD: Full ({key})', { key: hudKey });
     }
   }
 
@@ -944,7 +998,7 @@ export class HudController {
         idx = (idx + 1) % WRECKED_FUNNY_QUIPS.length;
       }
       this.lastWreckQuipIdx = idx;
-      this.wreckedFunnyTextEl.textContent = WRECKED_FUNNY_QUIPS[idx];
+      this.wreckedFunnyTextEl.textContent = t(WRECKED_FUNNY_QUIPS[idx]);
     }
   }
 
@@ -983,10 +1037,10 @@ export class HudController {
 
   private updatePodSpecSheet(mod: PodModificationDef): void {
     const bonusesHtml = mod.bonuses
-      .map((b) => `<div class="mod-effect-pro"><span class="spec-glyph">+</span><span>${b}</span></div>`)
+      .map((b) => `<div class="mod-effect-pro"><span class="spec-glyph">+</span><span>${t(b)}</span></div>`)
       .join('');
     const drawbacksHtml = mod.drawbacks
-      .map((d) => `<div class="mod-effect-con"><span class="spec-glyph">&minus;</span><span>${d}</span></div>`)
+      .map((d) => `<div class="mod-effect-con"><span class="spec-glyph">&minus;</span><span>${t(d)}</span></div>`)
       .join('');
     this.podSpecSheetEl.innerHTML = `
       <div class="pod-spec-col pod-spec-pros">${bonusesHtml}</div>
@@ -1013,9 +1067,9 @@ export class HudController {
       card.innerHTML = `
         <div class="mod-card-top">
           <span class="mod-card-dot" aria-hidden="true"></span>
-          <span class="mod-card-tag">${mod.tag}</span>
+          <span class="mod-card-tag">${t(mod.tag)}</span>
         </div>
-        <h3>${mod.name}</h3>
+        <h3>${t(mod.name)}</h3>
       `;
 
       card.addEventListener('click', () => {
@@ -1070,7 +1124,7 @@ export class HudController {
       tab.innerHTML = `
         <span class="diff-tab-head">
           <span class="diff-tab-dot" aria-hidden="true"></span>
-          <span class="diff-tab-label">${tier.label}</span>
+          <span class="diff-tab-label">${t(tier.label)}</span>
         </span>
         <span class="diff-tab-meta">
           <span class="diff-tab-stars">★ ${earnedStars}/${maxTierStars}</span>
@@ -1102,7 +1156,7 @@ export class HudController {
           <span class="diff-tab-label">Devmaps</span>
         </span>
         <span class="diff-tab-meta">
-          <span class="diff-tab-cleared">${DEV_MAP_CARDS.length} Showcases</span>
+          <span class="diff-tab-cleared">${t('{count} Showcases', { count: DEV_MAP_CARDS.length })}</span>
         </span>
       `;
 
@@ -1116,7 +1170,10 @@ export class HudController {
       this.diffTabsEl.appendChild(devTab);
     }
 
-    this.totalStarsPillEl.textContent = `★ ${totalEarnedStars} / ${totalMaxStars} Stars`;
+    this.totalStarsPillEl.textContent = t('★ {earned} / {max} Stars', {
+      earned: totalEarnedStars,
+      max: totalMaxStars,
+    });
   }
 
   public setDevTeleportOptions(
@@ -1129,7 +1186,7 @@ export class HudController {
 
     const startOpt = document.createElement('option');
     startOpt.value = '-1';
-    startOpt.textContent = 'Start';
+    startOpt.textContent = t('Start');
     this.pauseTeleportSelectEl.appendChild(startOpt);
 
     for (const cp of checkpoints) {
@@ -1196,7 +1253,7 @@ export class HudController {
     const tierMaps = MAP_REGISTRY.filter((m) => (m.difficulty ?? 'easy') === tier.id);
 
     this.diffTierSummaryEl.style.setProperty('--tier-color', tier.color);
-    this.diffTierSummaryEl.textContent = `${TIER_DESCRIPTIONS[tier.id]} · Tracks 1–${tierMaps.length}`;
+    this.diffTierSummaryEl.textContent = `${t(TIER_DESCRIPTIONS[tier.id])} · ${t('Tracks 1–{count}', { count: tierMaps.length })}`;
 
     const gridEl = document.createElement('div');
     gridEl.className = 'map-grid';
@@ -1220,14 +1277,14 @@ export class HudController {
       const isMarathon = (map.medalsMs?.gold ?? 0) >= 180000;
 
       const badges: string[] = [
-        `<span class="map-pill" style="border-color: ${tier.color}; color: ${tier.color};">${tier.label} ${trackNum}</span>`,
-        `<span class="map-pill map-pill-biome">${biomeMeta.label}</span>`,
+        `<span class="map-pill" style="border-color: ${tier.color}; color: ${tier.color};">${t(tier.label)} ${trackNum}</span>`,
+        `<span class="map-pill map-pill-biome">${t(biomeMeta.label)}</span>`,
       ];
       if (map.isLoop || laps > 1) {
-        badges.push(`<span class="map-pill map-pill-loop">${laps}-Lap Loop</span>`);
+        badges.push(`<span class="map-pill map-pill-loop">${t('{laps}-Lap Loop', { laps })}</span>`);
       }
       if (isMarathon) {
-        badges.push(`<span class="map-pill map-pill-marathon">3+ Min Epic</span>`);
+        badges.push(`<span class="map-pill map-pill-marathon">${t('3+ Min Epic')}</span>`);
       }
 
       const wrHtml = wr
@@ -1236,14 +1293,14 @@ export class HudController {
 
       let statusHtml = '';
       if (!map.playable) {
-        statusHtml = `<button class="btn btn-secondary btn-race" disabled>Coming Soon</button>`;
+        statusHtml = `<button class="btn btn-secondary btn-race" disabled>${t('Coming Soon')}</button>`;
       } else {
         // Stagger the idle glint so it ripples across the grid card by card.
         const raceDelay = ((idx % 12) * 0.3).toFixed(2);
         statusHtml = `<button class="btn btn-primary btn-race" data-map-id="${map.id}" style="--race-delay: ${raceDelay}s">
               <span class="btn-race-frame" aria-hidden="true"><span class="btn-race-rim"></span></span>
               <span class="btn-race-core" aria-hidden="true"><span class="btn-race-fill"></span><span class="btn-race-lines"></span><span class="btn-race-sheen"></span><span class="btn-race-flash"></span></span>
-              <span class="btn-race-label">Race</span>
+              <span class="btn-race-label">${t('Race')}</span>
               <span class="btn-race-chevrons" aria-hidden="true"><i></i><i></i><i></i></span>
             </button>`;
       }
@@ -1255,20 +1312,20 @@ export class HudController {
         </div>
         <div class="map-card-body">
           <div>
-            <div class="map-title-tag">${map.subtitle}</div>
+            <div class="map-title-tag">${tMap(map.id, 'subtitle', map.subtitle)}</div>
             <h3>${map.name}</h3>
-            <p>${map.description}</p>
+            <p>${tMap(map.id, 'description', map.description)}</p>
           </div>
           <div>
             <div class="map-stats">
               <span>★★★: <strong>${threeStarText}</strong></span>
-              <span>Best: <strong>${pbText}</strong></span>
-              <span>Mastery: ${starsHtml}</span>
+              <span>${t('Best:')} <strong>${pbText}</strong></span>
+              <span>${t('Mastery:')} ${starsHtml}</span>
             </div>
             ${wrHtml}
             <div class="map-card-actions">
               ${statusHtml}
-              <button type="button" class="btn btn-map-lb" data-lb-map-id="${map.id}" title="View Track Rankings">🏆 Ranks</button>
+              <button type="button" class="btn btn-map-lb" data-lb-map-id="${map.id}" title="${t('View Track Rankings')}">🏆 ${t('Ranks')}</button>
             </div>
           </div>
         </div>
@@ -1306,9 +1363,9 @@ export class HudController {
       ? 'RB'
       : formatKeyCode(this.keyBindings.ability);
     if (this.currentMod === 'nitro') {
-      this.modTankLabelEl.textContent = `Nitro [${keyHint}]`;
+      this.modTankLabelEl.textContent = `${t('Nitro')} [${keyHint}]`;
     } else if (this.currentMod === 'cooled') {
-      this.modTankLabelEl.textContent = `Coolant [${keyHint}]`;
+      this.modTankLabelEl.textContent = `${t('Coolant')} [${keyHint}]`;
     }
   }
 
@@ -1323,22 +1380,22 @@ export class HudController {
 
     if (selectedMod === 'nitro') {
       this.hudSpaceHintEl.classList.remove('hidden');
-      this.hudSpaceActionEl.textContent = 'Nitro Boost';
+      this.hudSpaceActionEl.textContent = t('Nitro Boost');
       this.modTankSectionEl.classList.remove('hidden');
       this.updateModTankLabel();
       this.modTankBarEl.style.background = '#f97316';
       this.touchMidCueEl.classList.remove('hidden');
       this.touchMidCueEl.style.color = '#f97316';
-      this.touchMidLabelEl.textContent = 'NITRO';
+      this.touchMidLabelEl.textContent = t('NITRO');
     } else if (selectedMod === 'cooled') {
       this.hudSpaceHintEl.classList.remove('hidden');
-      this.hudSpaceActionEl.textContent = 'Engine Coolant';
+      this.hudSpaceActionEl.textContent = t('Engine Coolant');
       this.modTankSectionEl.classList.remove('hidden');
       this.updateModTankLabel();
       this.modTankBarEl.style.background = '#38bdf8';
       this.touchMidCueEl.classList.remove('hidden');
       this.touchMidCueEl.style.color = '#38bdf8';
-      this.touchMidLabelEl.textContent = 'COOL';
+      this.touchMidLabelEl.textContent = t('COOL');
     } else {
       this.hudSpaceHintEl.classList.add('hidden');
       this.modTankSectionEl.classList.add('hidden');
@@ -1347,11 +1404,11 @@ export class HudController {
 
     if (totalLaps > 1) {
       this.lapProgressEl.classList.remove('hidden');
-      this.lapProgressEl.textContent = `LAP 1 / ${totalLaps}`;
+      this.lapProgressEl.textContent = t('LAP {lap} / {total}', { lap: 1, total: totalLaps });
     } else {
       this.lapProgressEl.classList.add('hidden');
     }
-    this.cpProgressEl.textContent = `CP 0 / ${totalCps}`;
+    this.cpProgressEl.textContent = t('CP {cp} / {total}', { cp: 0, total: totalCps });
     this.splitPillEl.classList.add('hidden');
     this.eventBadgeEl.classList.add('hidden');
 
@@ -1391,7 +1448,7 @@ export class HudController {
   public showGoFlash(): void {
     this.clearGoFlashTimer();
     this.countdownEl.classList.remove('hidden');
-    this.countdownEl.textContent = 'GO!';
+    this.countdownEl.textContent = t('GO!');
     this.countdownEl.style.color = '#34d399';
     this.goFlashTimeout = window.setTimeout(() => {
       this.goFlashTimeout = null;
@@ -1400,7 +1457,7 @@ export class HudController {
   }
 
   public showCheckpointSplit(cpNum: number, totalCps: number, deltaMs: number | null): void {
-    this.cpProgressEl.textContent = `CP ${cpNum} / ${totalCps}`;
+    this.cpProgressEl.textContent = t('CP {cp} / {total}', { cp: cpNum, total: totalCps });
     if (deltaMs === null) {
       this.splitPillEl.classList.add('hidden');
       return;
@@ -1454,10 +1511,10 @@ export class HudController {
     syncNotice?: string | null;
   }): void {
     const isSignedIn = Boolean(params.isSignedIn);
-    this.finishTitleEl.textContent = params.isNewPB ? 'NEW PERSONAL BEST!' : 'Run Complete';
+    this.finishTitleEl.textContent = params.isNewPB ? t('NEW PERSONAL BEST!') : t('Run Complete');
     this.finishTimeEl.textContent = formatTimeMs(params.timeMs);
     this.finishMasteryEl.innerHTML = this.renderMasteryStarsHtml(params.stars);
-    this.finishScoreEl.textContent = params.score.toLocaleString();
+    this.finishScoreEl.textContent = params.score.toLocaleString(getLocale());
 
     this.finishGuestBannerEl.classList.toggle('hidden', isSignedIn);
     if (!this.finishGoogleSignInBtn.disabled) {
@@ -1475,9 +1532,9 @@ export class HudController {
     }
 
     this.finishLbWrapEl.classList.remove('hidden');
-    if (this.finishLbHeadingEl) this.finishLbHeadingEl.textContent = 'Track Standings';
-    this.finishLbRankEl.textContent = 'Loading…';
-    this.finishLbTableEl.innerHTML = '<div class="lb-empty">Loading track standings…</div>';
+    if (this.finishLbHeadingEl) this.finishLbHeadingEl.textContent = t('Track Standings');
+    this.finishLbRankEl.textContent = t('Loading…');
+    this.finishLbTableEl.innerHTML = `<div class="lb-empty">${t('Loading track standings…')}</div>`;
   }
 
   /** Shows the race position pill (e.g. "P2 / 4") in AI races; `null` hides it. */
@@ -1498,13 +1555,13 @@ export class HudController {
   /** Replaces the finish screen's leaderboard with the AI race finishing order. */
   public showAiRaceResults(standings: AiRaceStanding[], position: number, total: number): void {
     this.finishTitleEl.textContent =
-      position === 1 ? 'VICTORY! P1' : `Finished P${position} of ${total}`;
+      position === 1 ? t('VICTORY! P1') : t('Finished P{position} of {total}', { position, total });
     this.finishGuestBannerEl.classList.add('hidden');
     this.finishSyncNoticeEl.textContent = '';
     this.finishSyncNoticeEl.classList.add('hidden');
     this.finishLbWrapEl.classList.remove('hidden');
-    if (this.finishLbHeadingEl) this.finishLbHeadingEl.textContent = 'Race Results';
-    this.finishLbRankEl.textContent = 'AI race · not saved to records';
+    if (this.finishLbHeadingEl) this.finishLbHeadingEl.textContent = t('Race Results');
+    this.finishLbRankEl.textContent = t('AI race · not saved to records');
     const rows = standings
       .map((s, i) => {
         const rank = i + 1;
@@ -1512,7 +1569,7 @@ export class HudController {
         const result =
           s.finishedMs !== null
             ? formatTimeMs(s.finishedMs)
-            : `${Math.round(s.gapM)} m to go`;
+            : t('{m} m to go', { m: Math.round(s.gapM) });
         return `
           <tr class="${s.isPlayer ? 'lb-row-me' : ''}">
             <td class="lb-rank ${rankCls}">${this.formatRankWithPodium(rank)}</td>
@@ -1524,7 +1581,7 @@ export class HudController {
       .join('');
     this.finishLbTableEl.innerHTML = `
       <table class="lb-table">
-        <thead><tr><th>#</th><th>Pilot</th><th>Time</th></tr></thead>
+        <thead><tr><th>#</th><th>${t('Pilot')}</th><th>${t('Time')}</th></tr></thead>
         <tbody>${rows}</tbody>
       </table>
     `;
@@ -1559,7 +1616,7 @@ export class HudController {
     for (const tier of DIFFICULTY_TIERS) {
       const opt = document.createElement('option');
       opt.value = tier.id;
-      opt.textContent = `${tier.label} Tracks`;
+      opt.textContent = t('{tier} Tracks', { tier: t(tier.label) });
       this.lbDiffSelectEl.appendChild(opt);
     }
     this.populateLeaderboardMapSelect();
@@ -1595,7 +1652,7 @@ export class HudController {
     this.lbTabTrackBtn.classList.toggle('active', isTrack);
     this.lbTabGlobalBtn.classList.toggle('active', !isTrack);
     this.updateLeaderboardDetailsVisibility();
-    this.lbContentEl.innerHTML = '<div class="lb-empty">Loading rankings…</div>';
+    this.lbContentEl.innerHTML = `<div class="lb-empty">${t('Loading rankings…')}</div>`;
 
     if (isTrack) {
       const mapId = this.lbMapSelectEl.value || MAP_REGISTRY[0].id;
@@ -1621,7 +1678,7 @@ export class HudController {
   private renderTrackLeaderboardTable(entries: TrackLeaderboardEntry[]): void {
     if (entries.length === 0) {
       this.lbContentEl.innerHTML =
-        '<div class="lb-empty">No cloud times recorded on this track yet. Sign in with Google and set the first record!</div>';
+        `<div class="lb-empty">${t('No cloud times recorded on this track yet. Sign in with Google and set the first record!')}</div>`;
       return;
     }
 
@@ -1635,13 +1692,13 @@ export class HudController {
         const starsHtml = this.renderMasteryStarsHtml(entry.stars);
         const rankLabel = this.formatRankWithPodium(entry.rank);
         const dateStr = this.formatShortDate(entry.achievedAt);
-        const fullDate = new Date(entry.achievedAt).toLocaleString();
+        const fullDate = new Date(entry.achievedAt).toLocaleString(getLocale());
 
         return `
           <tr class="${rowCls}">
             <td class="lb-rank ${rankCls}">${rankLabel}</td>
             <td>${this.renderPilotCell(entry.displayName, entry.photoURL)}</td>
-            <td><span class="lb-mod-pill" style="color:${modDef.accentColor};">${this.escapeHtml(modDef.shortName)}</span></td>
+            <td><span class="lb-mod-pill" style="color:${modDef.accentColor};">${this.escapeHtml(t(modDef.shortName))}</span></td>
             <td>${starsHtml}</td>
             <td class="lb-time">${formatTimeMs(entry.bestTimeMs)}</td>
             <td class="lb-gap">${gapText}</td>
@@ -1656,12 +1713,12 @@ export class HudController {
         <thead>
           <tr>
             <th>#</th>
-            <th>Pilot</th>
-            <th>Pod</th>
-            <th>Mastery</th>
-            <th>Time</th>
-            <th>Gap</th>
-            <th>Date</th>
+            <th>${t('Pilot')}</th>
+            <th>${t('Pod')}</th>
+            <th>${t('Mastery')}</th>
+            <th>${t('Time')}</th>
+            <th>${t('Gap')}</th>
+            <th>${t('Date')}</th>
           </tr>
         </thead>
         <tbody>${rowsHtml}</tbody>
@@ -1672,7 +1729,7 @@ export class HudController {
   private renderGlobalLeaderboardTable(entries: GlobalStandingEntry[]): void {
     if (entries.length === 0) {
       this.lbContentEl.innerHTML =
-        '<div class="lb-empty">No global standings yet. Sign in with Google and complete a track to appear here!</div>';
+        `<div class="lb-empty">${t('No global standings yet. Sign in with Google and complete a track to appear here!')}</div>`;
       return;
     }
 
@@ -1682,20 +1739,19 @@ export class HudController {
         const rowCls = entry.isCurrentUser ? 'lb-row-me' : '';
         const rankLabel = this.formatRankWithPodium(entry.rank);
         const safeUserId = this.escapeHtml(entry.userId);
-        const safeName = this.escapeHtml(entry.displayName);
         return `
-          <tr class="${rowCls} lb-row-clickable" data-user-id="${safeUserId}" tabindex="0" role="button" aria-label="View track details for ${safeName}">
+          <tr class="${rowCls} lb-row-clickable" data-user-id="${safeUserId}" tabindex="0" role="button" aria-label="${this.escapeHtml(t('View track details for {name}', { name: entry.displayName }))}">
             <td class="lb-rank ${rankCls}">${rankLabel}</td>
             <td>${this.renderPilotCell(entry.displayName, entry.photoURL, '<span class="lb-pilot-chevron" aria-hidden="true">›</span>')}</td>
-            <td style="white-space:nowrap;" title="Track Podiums: #1 Gold · #2 Silver · #3 Bronze">
+            <td style="white-space:nowrap;" title="${t('Track Podiums: #1 Gold · #2 Silver · #3 Bronze')}">
               <span style="color:var(--accent-gold);font-weight:700;">🥇${entry.goldCount}</span> ·
               <span style="color:var(--accent-silver);font-weight:700;">🥈${entry.silverCount}</span> ·
               <span style="color:var(--accent-bronze);font-weight:700;">🥉${entry.bronzeCount}</span>
             </td>
-            <td style="white-space:nowrap;" title="Track Mastery Stars earned across all tracks">
+            <td style="white-space:nowrap;" title="${t('Track Mastery Stars earned across all tracks')}">
               <span class="lb-stars-summary">★ ${entry.totalStars}<span class="lb-stars-max">/${entry.maxStars}</span></span>
             </td>
-            <td class="lb-time">${entry.totalScore.toLocaleString()}</td>
+            <td class="lb-time">${entry.totalScore.toLocaleString(getLocale())}</td>
           </tr>
         `;
       })
@@ -1706,10 +1762,10 @@ export class HudController {
         <thead>
           <tr>
             <th>#</th>
-            <th>Pilot</th>
-            <th title="Track Leaderboard Podiums (#1 / #2 / #3)">Podiums</th>
-            <th title="Track Mastery Stars">Stars</th>
-            <th>Total Score</th>
+            <th>${t('Pilot')}</th>
+            <th title="${t('Track Leaderboard Podiums (#1 / #2 / #3)')}">${t('Podiums')}</th>
+            <th title="${t('Track Mastery Stars')}">${t('Stars')}</th>
+            <th>${t('Total Score')}</th>
           </tr>
         </thead>
         <tbody>${rowsHtml}</tbody>
@@ -1750,7 +1806,7 @@ export class HudController {
       ${avatarHtml}
       <div style="min-width: 0;">
         <div class="lb-details-pilot-name">${this.escapeHtml(entry.displayName)}</div>
-        <div class="lb-details-meta">Global ${rankLabel} · ${entry.totalScore.toLocaleString()} pts · ★ ${entry.totalStars}/${entry.maxStars}</div>
+        <div class="lb-details-meta">${t('Global {rank} · {score} pts', { rank: rankLabel, score: entry.totalScore.toLocaleString(getLocale()) })} · ★ ${entry.totalStars}/${entry.maxStars}</div>
       </div>
     `;
 
@@ -1768,7 +1824,7 @@ export class HudController {
         return `
           <tr class="${rowCls}">
             <td><strong>${this.escapeHtml(detail.mapName)}</strong></td>
-            <td><span class="lb-diff-pill" style="color:${tier.color};">${this.escapeHtml(tier.label)}</span></td>
+            <td><span class="lb-diff-pill" style="color:${tier.color};">${this.escapeHtml(t(tier.label))}</span></td>
             <td class="lb-rank ${rankCls}">${rankText}</td>
             <td class="lb-time">${timeText}</td>
             <td>${starsHtml}</td>
@@ -1781,11 +1837,11 @@ export class HudController {
       <table class="lb-table">
         <thead>
           <tr>
-            <th>Track</th>
-            <th>Difficulty</th>
-            <th>Rank</th>
-            <th>Time</th>
-            <th>Mastery</th>
+            <th>${t('Track')}</th>
+            <th>${t('Difficulty')}</th>
+            <th>${t('Rank')}</th>
+            <th>${t('Time')}</th>
+            <th>${t('Mastery')}</th>
           </tr>
         </thead>
         <tbody>${rowsHtml}</tbody>
@@ -1810,21 +1866,24 @@ export class HudController {
     this.finishLbWrapEl.classList.remove('hidden');
 
     if (entries.length === 0) {
-      this.finishLbRankEl.textContent = isSignedIn ? '' : 'Guest Run';
+      this.finishLbRankEl.textContent = isSignedIn ? '' : t('Guest Run');
       this.finishLbTableEl.innerHTML = `<div class="lb-empty">${
         isSignedIn
-          ? 'No cloud times recorded on this track yet.'
-          : 'No cloud times recorded on this track yet. Log in above to set the first record!'
+          ? t('No cloud times recorded on this track yet.')
+          : t('No cloud times recorded on this track yet. Log in above to set the first record!')
       }</div>`;
       return;
     }
 
     const myEntry = entries.find((e) => e.isCurrentUser);
     this.finishLbRankEl.textContent = myEntry
-      ? `Your Rank: ${this.formatRankWithPodium(myEntry.rank)} / ${entries.length}`
+      ? t('Your Rank: {rank} / {total}', {
+          rank: this.formatRankWithPodium(myEntry.rank),
+          total: entries.length,
+        })
       : isSignedIn
-        ? `${entries.length} Pilots`
-        : 'Not ranked (Guest)';
+        ? t('{count} Pilots', { count: entries.length })
+        : t('Not ranked (Guest)');
 
     const topRows = entries.slice(0, 5);
     if (myEntry && myEntry.rank > 5) {
@@ -1842,7 +1901,7 @@ export class HudController {
           <tr class="${rowCls}">
             <td class="lb-rank ${rankCls}">${rankLabel}</td>
             <td>${this.renderPilotCell(entry.displayName, entry.photoURL)}</td>
-            <td><span class="lb-mod-pill" style="color:${modDef.accentColor};">${this.escapeHtml(modDef.shortName)}</span></td>
+            <td><span class="lb-mod-pill" style="color:${modDef.accentColor};">${this.escapeHtml(t(modDef.shortName))}</span></td>
             <td class="lb-time">${formatTimeMs(entry.bestTimeMs)}</td>
             <td class="lb-date">${this.escapeHtml(dateStr)}</td>
           </tr>
@@ -1855,10 +1914,10 @@ export class HudController {
         <thead>
           <tr>
             <th>#</th>
-            <th>Pilot</th>
-            <th>Pod</th>
-            <th>Time</th>
-            <th>Date</th>
+            <th>${t('Pilot')}</th>
+            <th>${t('Pod')}</th>
+            <th>${t('Time')}</th>
+            <th>${t('Date')}</th>
           </tr>
         </thead>
         <tbody>${rowsHtml}</tbody>
@@ -1899,14 +1958,14 @@ export class HudController {
   private renderMasteryStarsHtml(stars: MasteryStars): string {
     const filled = '★'.repeat(stars);
     const empty = '☆'.repeat(3 - stars);
-    const label = `${stars} / 3 Mastery Stars`;
+    const label = t('{stars} / 3 Mastery Stars', { stars });
     const cls = stars === 3 ? 'mastery-stars mastery-stars-3' : 'mastery-stars';
     return `<span class="${cls}" title="${label}" aria-label="${label}"><span class="star-filled">${filled}</span><span class="star-empty">${empty}</span></span>`;
   }
 
   private formatShortDate(epochMs: number): string {
     try {
-      return new Date(epochMs).toLocaleDateString(undefined, {
+      return new Date(epochMs).toLocaleDateString(getLocale(), {
         month: 'short',
         day: 'numeric',
       });
@@ -1953,9 +2012,9 @@ export class HudController {
   ): void {
     this.timerEl.textContent = formatTimeMs(raceTimeMs);
     if (totalLaps > 1) {
-      this.lapProgressEl.textContent = `LAP ${currentLap} / ${totalLaps}`;
+      this.lapProgressEl.textContent = tr('LAP {lap} / {total}', { lap: currentLap, total: totalLaps });
     }
-    this.cpProgressEl.textContent = `CP ${cpCount} / ${totalCps}`;
+    this.cpProgressEl.textContent = tr('CP {cp} / {total}', { cp: cpCount, total: totalCps });
     this.speedEl.textContent = String(Math.round(t.speedKmh));
 
     // Hull bar (aligned with <75% -5%, <50% -10%, <25% -20% slowdown tiers)
@@ -1986,7 +2045,7 @@ export class HudController {
     if (t.modTankMaxSec > 0) {
       const tankFrac = Math.max(0, Math.min(1, t.modTankSec / t.modTankMaxSec));
       this.modTankValEl.textContent =
-        t.modTankSec > 0.01 ? `${t.modTankSec.toFixed(1)}s` : 'EMPTY';
+        t.modTankSec > 0.01 ? `${t.modTankSec.toFixed(1)}s` : tr('EMPTY');
       this.modTankBarEl.style.width = `${Math.round(tankFrac * 100)}%`;
       const isActive = t.nitroActive || t.coolantActive;
       this.modTankSectionEl.classList.toggle('active-pulse', isActive);
@@ -2012,7 +2071,7 @@ export class HudController {
         if (t.modification === 'flying') {
           if (t.timeToImpact <= 0.45 && !bothEnginesActive) {
             this.eventBadgeEl.dataset.livePrompt = '1';
-            this.eventBadgeEl.textContent = 'ENGINES ON TO LAND!';
+            this.eventBadgeEl.textContent = tr('ENGINES ON TO LAND!');
             this.eventBadgeEl.className = 'event-badge badge-vector-prompt';
           } else if (this.eventBadgeEl.dataset.livePrompt === '1') {
             this.eventBadgeEl.dataset.livePrompt = '0';
@@ -2024,11 +2083,13 @@ export class HudController {
           !bothEnginesActive
         ) {
           this.eventBadgeEl.dataset.livePrompt = '1';
-          this.eventBadgeEl.textContent = 'ENGINES ON NOW — BOOST!';
+          this.eventBadgeEl.textContent = tr('ENGINES ON NOW — BOOST!');
           this.eventBadgeEl.className = 'event-badge badge-vector-prompt';
         } else if (!t.coastReady && (input.targetLeft > 0 || input.targetRight > 0)) {
           this.eventBadgeEl.dataset.livePrompt = '1';
-          this.eventBadgeEl.textContent = `CUT BOTH ENGINES (${POD_CONFIG.minEnginesOffSec}s)`;
+          this.eventBadgeEl.textContent = tr('CUT BOTH ENGINES ({sec}s)', {
+            sec: POD_CONFIG.minEnginesOffSec,
+          });
           this.eventBadgeEl.className = 'event-badge badge-damp-prompt';
         } else if (this.eventBadgeEl.dataset.livePrompt === '1') {
           this.eventBadgeEl.dataset.livePrompt = '0';
@@ -2036,7 +2097,7 @@ export class HudController {
         }
       } else if (this.inHotWash) {
         this.eventBadgeEl.dataset.livePrompt = '1';
-        this.eventBadgeEl.textContent = 'EXHAUST WASH! PULL OUT';
+        this.eventBadgeEl.textContent = tr('EXHAUST WASH! PULL OUT');
         this.eventBadgeEl.className = 'event-badge badge-wash-warn';
       } else if (this.eventBadgeEl.dataset.livePrompt === '1') {
         this.eventBadgeEl.dataset.livePrompt = '0';
@@ -2109,7 +2170,7 @@ export class HudController {
   ): void {
     const heatPct = Math.round(heat);
     widgetEl.classList.toggle('overheated', overheated);
-    pctEl.textContent = overheated ? `OVERHEAT ${heatPct}%` : `${heatPct}%`;
+    pctEl.textContent = overheated ? t('OVERHEAT {pct}%', { pct: heatPct }) : `${heatPct}%`;
     barEl.style.width = `${heatPct}%`;
     if (overheated || heatPct >= 85) {
       barEl.style.background = '#ef4444';
