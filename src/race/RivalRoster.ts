@@ -4,8 +4,11 @@ import type { PodModificationId } from '../types';
 export type RivalModelId =
   | 'dart'
   | 'hauler'
+  | 'hauler_dune'
   | 'lancer'
+  | 'lancer_scrap'
   | 'coldframe'
+  | 'coldframe_tour'
   | 'classic'
   | 'warden'
   | 'manta'
@@ -376,7 +379,7 @@ export const RIVALS: Record<RivalId, RivalDef> = {
     tag: 'TAM',
     title: 'Journeyman',
     bio: 'Races every event on the calendar, wins almost none and has the best-kept cooled pod in the paddock.',
-    model: 'coldframe',
+    model: 'coldframe_tour',
     mod: 'cooled',
     primary: 0x38bdf8,
     accent: 0xf8fafc,
@@ -408,7 +411,7 @@ export const RIVALS: Record<RivalId, RivalDef> = {
     tag: 'KDE',
     title: 'Wildcard',
     bio: 'Scrapyard kid with a borrowed Lancer and no brakes worth mentioning.',
-    model: 'lancer',
+    model: 'lancer_scrap',
     mod: 'nitro',
     primary: 0x84cc16,
     accent: 0x0f172a,
@@ -440,7 +443,7 @@ export const RIVALS: Record<RivalId, RivalDef> = {
     tag: 'OSA',
     title: 'Dune Hauler',
     bio: 'A desert courier who races on weekends. Slow, steady and very hard to shake off a landing.',
-    model: 'hauler',
+    model: 'hauler_dune',
     mod: 'none',
     primary: 0xd6b679,
     accent: 0x78350f,
