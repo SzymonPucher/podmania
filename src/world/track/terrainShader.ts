@@ -17,88 +17,88 @@ interface TerrainShaderProfile {
 
 const BIOME_SHADER_PROFILES: Record<MapBiome, TerrainShaderProfile> = {
   desert: {
-    strataFreq: 0.56,
-    strataStrength: 0.54,
-    ledgeLift: 0.16,
-    slopeTopTint: 0xdba46c,
-    slopeTopStrength: 0.18,
+    strataFreq: 0.62,
+    strataStrength: 0.85,
+    ledgeLift: 0.12,
+    slopeTopTint: 0xd9a066,
+    slopeTopStrength: 0.12,
     rimSheenColor: 0xffd7a8,
-    rimSheenStrength: 0.06,
-    wallRoughDelta: 0.04,
-    creviceRoughDelta: 0.14,
-    normalPerturb: 0.18,
+    rimSheenStrength: 0.0,
+    wallRoughDelta: 0.06,
+    creviceRoughDelta: 0.18,
+    normalPerturb: 0.42,
   },
   volcanic: {
-    strataFreq: 0.48,
-    strataStrength: 0.52,
-    ledgeLift: 0.12,
-    slopeTopTint: 0x45221b,
-    slopeTopStrength: 0.16,
+    strataFreq: 0.52,
+    strataStrength: 0.88,
+    ledgeLift: 0.08,
+    slopeTopTint: 0x3b1a14,
+    slopeTopStrength: 0.18,
     rimSheenColor: 0xff6229,
-    rimSheenStrength: 0.14,
-    wallRoughDelta: -0.05,
-    creviceRoughDelta: 0.18,
-    normalPerturb: 0.2,
+    rimSheenStrength: 0.05,
+    wallRoughDelta: -0.02,
+    creviceRoughDelta: 0.22,
+    normalPerturb: 0.46,
   },
   glacier: {
-    strataFreq: 0.42,
-    strataStrength: 0.42,
-    ledgeLift: 0.14,
-    slopeTopTint: 0xd8f3ff,
-    slopeTopStrength: 0.28,
+    strataFreq: 0.46,
+    strataStrength: 0.8,
+    ledgeLift: 0.1,
+    slopeTopTint: 0xd2eefc,
+    slopeTopStrength: 0.18,
     rimSheenColor: 0x7dd3fc,
-    rimSheenStrength: 0.2,
-    wallRoughDelta: -0.16,
-    creviceRoughDelta: 0.2,
-    normalPerturb: 0.14,
+    rimSheenStrength: 0.06,
+    wallRoughDelta: -0.1,
+    creviceRoughDelta: 0.22,
+    normalPerturb: 0.38,
   },
   skyway: {
-    strataFreq: 0.68,
-    strataStrength: 0.42,
-    ledgeLift: 0.14,
+    strataFreq: 0.72,
+    strataStrength: 0.72,
+    ledgeLift: 0.1,
     slopeTopTint: 0xc2b299,
-    slopeTopStrength: 0.18,
+    slopeTopStrength: 0.12,
     rimSheenColor: 0xbae6fd,
-    rimSheenStrength: 0.08,
-    wallRoughDelta: -0.04,
-    creviceRoughDelta: 0.14,
-    normalPerturb: 0.14,
+    rimSheenStrength: 0.0,
+    wallRoughDelta: -0.02,
+    creviceRoughDelta: 0.18,
+    normalPerturb: 0.34,
   },
   desert_geode: {
-    strataFreq: 0.6,
-    strataStrength: 0.54,
-    ledgeLift: 0.16,
+    strataFreq: 0.64,
+    strataStrength: 0.86,
+    ledgeLift: 0.12,
     slopeTopTint: 0xc9965c,
-    slopeTopStrength: 0.18,
+    slopeTopStrength: 0.12,
     rimSheenColor: 0xd8b4fe,
-    rimSheenStrength: 0.14,
-    wallRoughDelta: -0.04,
-    creviceRoughDelta: 0.16,
-    normalPerturb: 0.2,
+    rimSheenStrength: 0.04,
+    wallRoughDelta: 0.02,
+    creviceRoughDelta: 0.2,
+    normalPerturb: 0.44,
   },
   badlands: {
-    strataFreq: 0.54,
-    strataStrength: 0.54,
-    ledgeLift: 0.14,
-    slopeTopTint: 0x8d9960,
-    slopeTopStrength: 0.18,
+    strataFreq: 0.58,
+    strataStrength: 0.86,
+    ledgeLift: 0.1,
+    slopeTopTint: 0x808c55,
+    slopeTopStrength: 0.14,
     rimSheenColor: 0xbef264,
-    rimSheenStrength: 0.08,
-    wallRoughDelta: 0.03,
-    creviceRoughDelta: 0.16,
-    normalPerturb: 0.2,
+    rimSheenStrength: 0.0,
+    wallRoughDelta: 0.04,
+    creviceRoughDelta: 0.2,
+    normalPerturb: 0.44,
   },
   starlight: {
-    strataFreq: 0.46,
-    strataStrength: 0.46,
-    ledgeLift: 0.14,
-    slopeTopTint: 0x5c6896,
-    slopeTopStrength: 0.16,
+    strataFreq: 0.5,
+    strataStrength: 0.82,
+    ledgeLift: 0.1,
+    slopeTopTint: 0x4c5882,
+    slopeTopStrength: 0.14,
     rimSheenColor: 0xa5b4fc,
-    rimSheenStrength: 0.18,
-    wallRoughDelta: -0.08,
-    creviceRoughDelta: 0.16,
-    normalPerturb: 0.16,
+    rimSheenStrength: 0.06,
+    wallRoughDelta: -0.04,
+    creviceRoughDelta: 0.2,
+    normalPerturb: 0.4,
   },
 };
 
@@ -222,23 +222,28 @@ float tStrataSlope = 0.0;
 // Cheap vertex-interpolated macro world-space breakup eliminates UV tiling across floors & cliffs
 diffuseColor.rgb *= mix( 0.88, 1.12, tMacro );
 
-// Organic geological strata gated strictly to steep wall/cliff faces (zero cost on flat floor)
+// Deep, structural geological strata + vertical cliff flutes gated strictly to steep walls (zero cost on flat floor)
 if ( tWallMask > 0.01 && tDetailFade > 0.01 ) {
-  float tWarp = ( tMacro - 0.5 ) * 4.2 + sin( vTerrainWorldPos.x * 0.037 + vTerrainWorldPos.z * 0.041 ) * 1.15;
+  float tWarp = ( tMacro - 0.5 ) * 4.5 + sin( vTerrainWorldPos.x * 0.037 + vTerrainWorldPos.z * 0.041 ) * 1.15;
   float tStrataY = vTerrainWorldPos.y * uStrataParams.x + tWarp;
   float tW1 = sin( tStrataY * 1.85 );
   float tW2 = sin( tStrataY * 4.37 + tMacro * 4.2 );
   float tStrataWave = tW1 * 0.58 + tW2 * 0.42;
-  // Macro-modulated strata presence prevents repetitive contour zebra stripes on tall cliffs
-  float tPresence = smoothstep( 0.16, 0.72, tMacro );
-  tCrevice = ( 1.0 - smoothstep( -0.92, -0.44, tStrataWave ) ) * ( 0.45 + 0.55 * tPresence );
-  tLedge = smoothstep( 0.48, 0.90, tStrataWave ) * tPresence;
-  tStrataSlope = ( cos( tStrataY * 1.85 ) * 0.58 + cos( tStrataY * 4.37 + tMacro * 4.2 ) * 0.42 ) * ( 0.45 + 0.55 * tPresence );
+
+  // Vertical rock buttress / erosion flutes break up horizontal bands into rugged cliff blocks
+  float tFlute = sin( ( vTerrainWorldPos.x + vTerrainWorldPos.z ) * 0.16 + tMacro * 5.2 ) * 0.5 + 0.5;
+  float tFluteCrack = 1.0 - smoothstep( 0.0, 0.22, tFlute );
+
+  float tPresence = smoothstep( 0.1, 0.65, tMacro );
+  tCrevice = ( 1.0 - smoothstep( -0.88, -0.32, tStrataWave ) ) * ( 0.55 + 0.45 * tPresence );
+  tLedge = smoothstep( 0.42, 0.88, tStrataWave ) * tPresence;
+  tStrataSlope = ( cos( tStrataY * 1.85 ) * 0.58 + cos( tStrataY * 4.37 + tMacro * 4.2 ) * 0.42 ) * ( 0.55 + 0.45 * tPresence );
   float tStrataAmt = tWallMask * tDetailFade * uStrataParams.y;
 
-  // Multiplicative crevice darkening & subtle sunlit ledge lift preserves natural dark chasm tones
-  diffuseColor.rgb = mix( diffuseColor.rgb, uStrataTint * 0.74, tCrevice * tStrataAmt * 0.62 );
-  diffuseColor.rgb *= ( 1.0 - tCrevice * tStrataAmt * 0.28 ) * ( 1.0 + tLedge * tStrataAmt * uRoughDelta.z );
+  // Deepen overall wall saturation/contrast so cliffs anchor the scene instead of looking washed out
+  diffuseColor.rgb *= mix( 1.0, 0.84, tWallMask );
+  diffuseColor.rgb = mix( diffuseColor.rgb, uStrataTint * 0.55, tCrevice * tStrataAmt * 0.72 );
+  diffuseColor.rgb *= ( 1.0 - tCrevice * tStrataAmt * 0.34 ) * ( 1.0 - tFluteCrack * tWallMask * tDetailFade * 0.26 ) * ( 1.0 + tLedge * tStrataAmt * uRoughDelta.z );
 }
 
 // Upward-facing rim/ledge deposition (frost/snow on glacier rims, sand dust on desert ledges)

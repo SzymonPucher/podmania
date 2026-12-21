@@ -51,7 +51,7 @@ export const BIOME_PALETTES: Record<MapBiome, BiomePalette> = {
     roughness: 0.92,
     metalness: 0.04,
     bumpScale: 0.42,
-    normalScale: 1.05,
+    normalScale: 0.62,
     particleColor: 0xf6c989,
   },
   volcanic: {
@@ -69,7 +69,7 @@ export const BIOME_PALETTES: Record<MapBiome, BiomePalette> = {
     roughness: 0.84,
     metalness: 0.14,
     bumpScale: 0.55,
-    normalScale: 1.25,
+    normalScale: 0.78,
     particleColor: 0xff6b2b,
   },
   glacier: {
@@ -87,7 +87,7 @@ export const BIOME_PALETTES: Record<MapBiome, BiomePalette> = {
     roughness: 0.58,
     metalness: 0.12,
     bumpScale: 0.36,
-    normalScale: 0.95,
+    normalScale: 0.55,
     particleColor: 0xe0f7ff,
   },
   skyway: {
@@ -105,7 +105,7 @@ export const BIOME_PALETTES: Record<MapBiome, BiomePalette> = {
     roughness: 0.68,
     metalness: 0.22,
     bumpScale: 0.32,
-    normalScale: 0.85,
+    normalScale: 0.55,
     particleColor: 0xfde68a,
   },
   desert_geode: {
@@ -125,7 +125,7 @@ export const BIOME_PALETTES: Record<MapBiome, BiomePalette> = {
     roughness: 0.8,
     metalness: 0.1,
     bumpScale: 0.45,
-    normalScale: 1.15,
+    normalScale: 0.68,
     particleColor: 0xe9b8ff,
   },
   badlands: {
@@ -143,7 +143,7 @@ export const BIOME_PALETTES: Record<MapBiome, BiomePalette> = {
     roughness: 0.9,
     metalness: 0.06,
     bumpScale: 0.48,
-    normalScale: 1.2,
+    normalScale: 0.7,
     particleColor: 0xbef264,
   },
   starlight: {
@@ -162,7 +162,7 @@ export const BIOME_PALETTES: Record<MapBiome, BiomePalette> = {
     roughness: 0.72,
     metalness: 0.18,
     bumpScale: 0.4,
-    normalScale: 1.05,
+    normalScale: 0.62,
     particleColor: 0xa5b4fc,
   },
 };
@@ -949,7 +949,7 @@ export function getBiomeGroundTextures(biome: MapBiome): SurfaceTextures {
     const fineA = buildPeriodicValueField(size, 64, seedBase + 433);
     const fineB = buildPeriodicValueField(size, 128, seedBase + 619);
 
-    result = createPixelSurface(size, isGeode ? 7.8 : 7.0, (cData, rData, height) => {
+    result = createPixelSurface(size, isGeode ? 4.4 : 3.8, (cData, rData, height) => {
       const twoPi = Math.PI * 2;
       for (let y = 0; y < size; y++) {
         const vNorm = y / size;
@@ -961,51 +961,52 @@ export function getBiomeGroundTextures(biome: MapBiome): SurfaceTextures {
           const wx = sampleBilinearPow2(warpX, lowSize, size, x, y);
           const wy = sampleBilinearPow2(warpY, lowSize, size, x, y);
           const edge = sampleBilinearPow2(cracks.edge, lowSize, size, x, y);
-          const grain = fineA[idx] * 0.6 + fineB[idx] * 0.4;
+          const grain = fineA[idx] * 0.58 + fineB[idx] * 0.42;
 
-          // Asymmetric wind-blown sand ripples (periodic in Y, gently undulating in X)
+          // Clean wind-swept sand with subtle longitudinal racing striations (no busy floor cracks)
+          const streak = 0.5 + 0.5 * Math.sin(uNorm * 10 * twoPi + (wx - 0.5) * 1.4);
           const ripplePhase =
-            vNorm * 14 * twoPi +
-            Math.sin(uNorm * 2 * twoPi + wx * 3.2) * 1.45 +
-            (wy - 0.5) * 4.4;
-          const s1 = Math.sin(ripplePhase);
-          const ripple = 0.5 + 0.36 * s1 + 0.14 * Math.sin(ripplePhase * 2.0 - 0.7);
-          const rippleMask = smoothstep01(0.28, 0.72, macro);
+            vNorm * 12 * twoPi +
+            Math.sin(uNorm * 2 * twoPi + wx * 2.2) * 0.8 +
+            (wy - 0.5) * 2.2;
+          const ripple = 0.5 + 0.35 * Math.sin(ripplePhase) + 0.15 * Math.sin(ripplePhase * 2.0 - 0.5);
+          const rippleMask = smoothstep01(0.45, 0.85, macro) * 0.45;
+          const faintCrack = (1 - smoothstep01(0.0, 0.022, edge)) * 0.18 * (1 - rippleMask);
 
-          // Subtle wind-weathered sandstone fractures confined mostly to rocky patches (not sandy floor)
-          const rockPatch = 1 - rippleMask;
-          const crackLine = (1 - smoothstep01(0.01, isGeode ? 0.056 : 0.042, edge)) * (0.22 + 0.78 * rockPatch);
           const h =
-            macro * 0.36 +
-            ripple * 0.28 * (0.35 + 0.65 * rippleMask) +
-            grain * 0.16 +
-            rockPatch * (0.12 * fineA[idx] - crackLine * (isGeode ? 0.22 : 0.14));
+            macro * 0.28 +
+            ripple * 0.16 * rippleMask +
+            streak * 0.08 +
+            grain * 0.14 -
+            faintCrack * 0.1;
           height[idx] = h;
 
-          // Subtle tonal warmth & shadow in troughs and crevices (average ~226 for palette fidelity)
-          let lum = 226 + (macro - 0.5) * 28 + (ripple - 0.5) * 22 * (0.35 + 0.65 * rippleMask) + (grain - 0.5) * 22;
-          lum -= crackLine * (isGeode ? 30 : 18);
+          let lum =
+            230 +
+            (macro - 0.5) * 20 +
+            (ripple - 0.5) * 10 * rippleMask +
+            (streak - 0.5) * 8 +
+            (grain - 0.5) * 14 -
+            faintCrack * 16;
 
           let r = lum * 1.015;
           let g = lum * 0.992;
           let b = lum * 0.955;
 
-          // Quartz / geode mineral sparkle flecks
           const fleck = hashInt2(x, y, seedBase + 907);
-          let rough = (isGeode ? 206 : 222) + (0.5 - ripple) * 22 * rippleMask + (0.5 - grain) * 24;
-          if (crackLine > 0.25) rough += crackLine * 28;
-          if (fleck > 0.986) {
-            r += 24;
-            g += 22;
-            b += 20;
-            rough = 68;
+          let rough = (isGeode ? 204 : 222) + (0.5 - grain) * 20;
+          if (fleck > 0.988) {
+            r += 18;
+            g += 16;
+            b += 14;
+            rough = 80;
           }
-          if (isGeode && crackLine > 0.18 && fleck > 0.82) {
+          if (isGeode && fleck > 0.992) {
             const teal = hashInt2(x, y, seedBase + 1151) > 0.5;
-            r = teal ? r * 0.82 + 32 : r * 0.88 + 38;
-            g = teal ? g * 0.95 + 42 : g * 0.78 + 22;
-            b = teal ? b * 0.98 + 46 : b * 0.98 + 58;
-            rough = 48;
+            r = teal ? r * 0.85 + 28 : r * 0.9 + 34;
+            g = teal ? g * 0.95 + 38 : g * 0.8 + 20;
+            b = teal ? b * 0.98 + 42 : b * 0.98 + 52;
+            rough = 52;
           }
 
           const o = idx * 4;
@@ -1032,51 +1033,44 @@ export function getBiomeGroundTextures(biome: MapBiome): SurfaceTextures {
     const fineA = buildPeriodicValueField(size, 64, seedBase + 677);
     const fineB = buildPeriodicValueField(size, 128, seedBase + 823);
 
-    result = createPixelSurface(size, 9.2, (cData, rData, height) => {
+    result = createPixelSurface(size, 5.2, (cData, rData, height) => {
       for (let y = 0; y < size; y++) {
         const rowOff = y * size;
         for (let x = 0; x < size; x++) {
           const idx = rowOff + x;
           const macro = sampleBilinearPow2(fbmLow, lowSize, size, x, y);
           const e1 = sampleBilinearPow2(plates.edge, lowSize, size, x, y);
-          const f1 = sampleBilinearPow2(plates.f1, lowSize, size, x, y);
           const cid = sampleBilinearPow2(plates.cellId, lowSize, size, x, y);
           const e2 = sampleBilinearPow2(microPlates.edge, lowSize, size, x, y);
           const grain = fineA[idx] * 0.58 + fineB[idx] * 0.42;
 
-          // Cooled basalt plates with beveled crevices + ropy pahoehoe folds
-          const crackPrimary = 1 - smoothstep01(0.015, 0.085, e1);
-          const crackSecondary = (1 - smoothstep01(0.01, 0.06, e2)) * 0.45;
+          // Subtle natural volcanic basalt rock (no harsh tiled cobblestone grid)
+          const crackPrimary = (1 - smoothstep01(0.008, 0.048, e1)) * 0.48 * smoothstep01(0.25, 0.78, macro);
+          const crackSecondary = (1 - smoothstep01(0.006, 0.032, e2)) * 0.2 * smoothstep01(0.35, 0.85, macro);
           const crack = Math.min(1, crackPrimary + crackSecondary);
-          const plateDome = (1 - Math.min(1, f1 * 1.15)) * 0.22 + (cid - 0.5) * 0.16;
-          const ropy = 0.5 + 0.5 * Math.sin((macro * 9.5 + f1 * 5.0) * Math.PI * 2);
 
           const h =
             0.52 +
-            plateDome +
-            (macro - 0.5) * 0.24 +
-            (ropy - 0.5) * 0.08 +
-            (grain - 0.5) * 0.14 -
-            crack * 0.36;
+            (macro - 0.5) * 0.26 +
+            (cid - 0.5) * 0.06 +
+            (grain - 0.5) * 0.16 -
+            crack * 0.22;
           height[idx] = h;
 
-          // Scorched basalt plates with glassy obsidian sheen on smooth domes vs dusty crevices
-          const obsidianPlate = cid > 0.72 ? 1 : 0;
-          let lum = 198 + (cid - 0.5) * 16 + (macro - 0.5) * 24 + (grain - 0.5) * 20 - crack * 58;
-          if (obsidianPlate && crack < 0.2) lum += 8;
-
+          // Rich dark cinder basalt with subtle mineral variation
+          let lum = 196 + (macro - 0.5) * 34 + (cid - 0.5) * 10 + (grain - 0.5) * 20 - crack * 42;
           let r = lum * 1.02;
-          let g = lum * 0.975;
-          let b = lum * 0.965;
+          let g = lum * 0.96;
+          let b = lum * 0.95;
 
-          let rough = obsidianPlate ? 132 : 206;
-          rough += (0.5 - grain) * 28 + crack * 58;
+          const obsidianPatch = smoothstep01(0.66, 0.86, macro);
+          let rough = 208 - obsidianPatch * 68 + (0.5 - grain) * 26 + crack * 38;
           const fleck = hashInt2(x, y, seedBase + 1091);
-          if (fleck > 0.985 && crack < 0.25) {
-            r += 26;
-            g += 20;
-            b += 18;
-            rough = 58;
+          if (fleck > 0.988) {
+            r += 20;
+            g += 16;
+            b += 14;
+            rough = 64;
           }
 
           const o = idx * 4;
@@ -1099,11 +1093,10 @@ export function getBiomeGroundTextures(biome: MapBiome): SurfaceTextures {
     const warpX = buildPeriodicFbm(lowSize, 6, 3, seedBase + 103);
     const warpY = buildPeriodicFbm(lowSize, 6, 3, seedBase + 227);
     const facets = buildPeriodicWorley(lowSize, 7, seedBase + 353, warpX, warpY, 1.15);
-    const subCracks = buildPeriodicWorley(lowSize, 15, seedBase + 499, warpX, warpY, 0.85);
     const fineA = buildPeriodicValueField(size, 64, seedBase + 641);
     const fineB = buildPeriodicValueField(size, 128, seedBase + 787);
 
-    result = createPixelSurface(size, 7.2, (cData, rData, height) => {
+    result = createPixelSurface(size, 3.6, (cData, rData, height) => {
       const twoPi = Math.PI * 2;
       for (let y = 0; y < size; y++) {
         const vNorm = y / size;
@@ -1114,40 +1107,33 @@ export function getBiomeGroundTextures(biome: MapBiome): SurfaceTextures {
           const macro = sampleBilinearPow2(fbmLow, lowSize, size, x, y);
           const wx = sampleBilinearPow2(warpX, lowSize, size, x, y);
           const e1 = sampleBilinearPow2(facets.edge, lowSize, size, x, y);
-          const cid = sampleBilinearPow2(facets.cellId, lowSize, size, x, y);
-          const e2 = sampleBilinearPow2(subCracks.edge, lowSize, size, x, y);
           const grain = fineA[idx] * 0.55 + fineB[idx] * 0.45;
 
-          // Crystalline shear veins modulated by macro wind-drift so ice looks natural, not tiled
-          const veinMask = smoothstep01(0.28, 0.76, macro);
-          const mainVein = (1 - smoothstep01(0.006, 0.044, e1)) * (0.35 + 0.65 * veinMask);
-          const fineVein = (1 - smoothstep01(0.005, 0.032, e2)) * 0.42 * veinMask;
-          const vein = Math.min(1, mainVein + fineVein);
-          const sastrugi =
-            0.5 + 0.5 * Math.sin((uNorm * 8 + vNorm * 3) * twoPi + (wx - 0.5) * 4.2);
-          const snowDrift = smoothstep01(0.50, 0.80, macro * 0.68 + sastrugi * 0.32);
+          // Clean glacial ice & wind-packed snow with wispy longitudinal shear streaks (no tile grid)
+          const shearStreak = 0.5 + 0.5 * Math.sin((uNorm * 7 + vNorm * 2) * twoPi + (wx - 0.5) * 3.0);
+          const snowDrift = smoothstep01(0.46, 0.78, macro * 0.7 + shearStreak * 0.3);
+          const wispVein = (1 - smoothstep01(0.0, 0.02, e1)) * 0.25 * smoothstep01(0.5, 0.85, macro);
 
           const h =
             0.5 +
-            (cid - 0.5) * 0.12 +
-            (macro - 0.5) * 0.22 +
-            snowDrift * 0.18 +
-            (grain - 0.5) * 0.08 -
-            vein * 0.2;
+            (macro - 0.5) * 0.16 +
+            snowDrift * 0.1 +
+            (shearStreak - 0.5) * 0.06 +
+            (grain - 0.5) * 0.06 -
+            wispVein * 0.1;
           height[idx] = h;
 
-          // Glossy blue-tinted ice plates vs bright frosty white veins & wind-packed snow
-          let r = 222 + (cid - 0.5) * 18 + (macro - 0.5) * 20 + snowDrift * 22 + vein * 26;
-          let g = 232 + (cid - 0.5) * 16 + (macro - 0.5) * 18 + snowDrift * 18 + vein * 22;
-          let b = 242 + (cid - 0.5) * 12 + (macro - 0.5) * 14 + snowDrift * 12 + vein * 14;
+          let r = 224 + (macro - 0.5) * 18 + snowDrift * 18 + (shearStreak - 0.5) * 8 + wispVein * 14;
+          let g = 234 + (macro - 0.5) * 16 + snowDrift * 14 + (shearStreak - 0.5) * 8 + wispVein * 12;
+          let b = 244 + (macro - 0.5) * 12 + snowDrift * 8 + (shearStreak - 0.5) * 6 + wispVein * 8;
 
-          let rough = 68 + (1 - cid) * 34 + snowDrift * 118 + vein * 85 + (grain - 0.5) * 18;
+          let rough = 76 + snowDrift * 110 + (grain - 0.5) * 16;
           const sparkle = hashInt2(x, y, seedBase + 991);
-          if (sparkle > 0.985) {
+          if (sparkle > 0.99) {
             r = 255;
             g = 255;
             b = 255;
-            rough = 22;
+            rough = 26;
           }
 
           const o = idx * 4;
@@ -1239,48 +1225,29 @@ export function getBiomeGroundTextures(biome: MapBiome): SurfaceTextures {
     const warpX = buildPeriodicFbm(lowSize, 6, 3, seedBase + 89);
     const warpY = buildPeriodicFbm(lowSize, 6, 3, seedBase + 199);
     const mud = buildPeriodicWorley(lowSize, 10, seedBase + 337, warpX, warpY, 1.3);
-    const fineMud = buildPeriodicWorley(lowSize, 22, seedBase + 487, warpX, warpY, 0.85);
     const fineA = buildPeriodicValueField(size, 64, seedBase + 613);
     const fineB = buildPeriodicValueField(size, 128, seedBase + 751);
 
-    result = createPixelSurface(size, 8.8, (cData, rData, height) => {
+    result = createPixelSurface(size, 4.4, (cData, rData, height) => {
       for (let y = 0; y < size; y++) {
         const rowOff = y * size;
         for (let x = 0; x < size; x++) {
           const idx = rowOff + x;
           const macro = sampleBilinearPow2(fbmLow, lowSize, size, x, y);
           const e1 = sampleBilinearPow2(mud.edge, lowSize, size, x, y);
-          const cid = sampleBilinearPow2(mud.cellId, lowSize, size, x, y);
-          const e2 = sampleBilinearPow2(fineMud.edge, lowSize, size, x, y);
           const grain = fineA[idx] * 0.55 + fineB[idx] * 0.45;
 
-          // Polygonal sun-baked mud plates with slightly curled edges & pale sulfur-alkali crack rims
-          const crack1 = 1 - smoothstep01(0.015, 0.08, e1);
-          const crack2 = (1 - smoothstep01(0.01, 0.055, e2)) * 0.42;
-          const crack = Math.min(1, crack1 + crack2);
-          const curlRim = smoothstep01(0.055, 0.14, e1) * (1 - smoothstep01(0.14, 0.24, e1));
-
-          const h =
-            0.54 +
-            (cid - 0.5) * 0.12 +
-            (macro - 0.5) * 0.22 +
-            curlRim * 0.12 +
-            (grain - 0.5) * 0.14 -
-            crack * 0.36;
+          // Subtle dry-earth badlands mottling & faint hairline cracks (no heavy black mosaic tiles)
+          const faintCrack = (1 - smoothstep01(0.008, 0.036, e1)) * 0.34 * smoothstep01(0.32, 0.8, macro);
+          const h = 0.52 + (macro - 0.5) * 0.2 + (grain - 0.5) * 0.14 - faintCrack * 0.16;
           height[idx] = h;
 
-          let lum = 216 + (cid - 0.5) * 22 + (macro - 0.5) * 26 + (grain - 0.5) * 22 - crack * 62;
+          let lum = 216 + (macro - 0.5) * 24 + (grain - 0.5) * 18 - faintCrack * 26;
           let r = lum * 0.99;
           let g = lum * 1.015;
           let b = lum * 0.94;
-          // Pale alkaline-sulfur mineral efflorescence along dried mud rims
-          if (curlRim > 0.1) {
-            r += curlRim * 16;
-            g += curlRim * 26;
-            b += curlRim * 6;
-          }
 
-          const rough = 214 + (0.5 - grain) * 28 + crack * 38 - curlRim * 24;
+          const rough = 218 + (0.5 - grain) * 22 + faintCrack * 22;
           const o = idx * 4;
           cData[o] = clampByte(r);
           cData[o + 1] = clampByte(g);
@@ -1296,7 +1263,7 @@ export function getBiomeGroundTextures(biome: MapBiome): SurfaceTextures {
       }
     });
   } else {
-    // starlight: authentic lunar regolith with parabolic impact micro-craters + crystalline basalt veins
+    // starlight: smooth lunar regolith with gentle impact craters & fine mineral sparkle
     const seedBase = 7919;
     const fbmLow = buildPeriodicFbm(lowSize, 4, 4, seedBase);
     const warpX = buildPeriodicFbm(lowSize, 6, 3, seedBase + 109);
@@ -1305,16 +1272,16 @@ export function getBiomeGroundTextures(biome: MapBiome): SurfaceTextures {
     const fineA = buildPeriodicValueField(size, 64, seedBase + 503);
     const fineB = buildPeriodicValueField(size, 128, seedBase + 647);
 
-    // Pre-generate seamless periodic parabolic impact craters (multi-scale)
+    // Pre-generate subtle seamless periodic parabolic impact craters
     const rand = createSeededRand(seedBase + 17);
     const craters: Array<{ x: number; y: number; r: number; depth: number }> = [];
-    for (let i = 0; i < 42; i++) {
-      const big = i < 10;
+    for (let i = 0; i < 32; i++) {
+      const big = i < 8;
       craters.push({
         x: rand() * size,
         y: rand() * size,
-        r: big ? 18 + rand() * 24 : 6 + rand() * 13,
-        depth: big ? 0.34 : 0.22,
+        r: big ? 16 + rand() * 20 : 6 + rand() * 11,
+        depth: big ? 0.18 : 0.11,
       });
     }
     const craterH = new Float32Array(size * size);
@@ -1334,21 +1301,20 @@ export function getBiomeGroundTextures(biome: MapBiome): SurfaceTextures {
           const px = (cx0 + dx) & (size - 1);
           const idx = rowOff + px;
           if (u < 1.0) {
-            // Parabolic bowl + raised lip approaching u=1
             const bowl = -(1 - u * u) * c.depth;
-            const rim = Math.exp(-Math.pow((u - 1.0) * 4.5, 2)) * c.depth * 0.42;
+            const rim = Math.exp(-Math.pow((u - 1.0) * 4.5, 2)) * c.depth * 0.4;
             craterH[idx] += bowl + rim;
-            craterRim[idx] = Math.max(craterRim[idx], rim * 3.0);
+            craterRim[idx] = Math.max(craterRim[idx], rim * 2.5);
           } else {
-            const ejecta = Math.exp(-Math.pow((u - 1.0) * 3.8, 2)) * c.depth * 0.42;
+            const ejecta = Math.exp(-Math.pow((u - 1.0) * 3.8, 2)) * c.depth * 0.4;
             craterH[idx] += ejecta;
-            craterRim[idx] = Math.max(craterRim[idx], ejecta * 3.0);
+            craterRim[idx] = Math.max(craterRim[idx], ejecta * 2.5);
           }
         }
       }
     }
 
-    result = createPixelSurface(size, 8.2, (cData, rData, height) => {
+    result = createPixelSurface(size, 4.8, (cData, rData, height) => {
       for (let y = 0; y < size; y++) {
         const rowOff = y * size;
         for (let x = 0; x < size; x++) {
@@ -1358,24 +1324,24 @@ export function getBiomeGroundTextures(biome: MapBiome): SurfaceTextures {
           const grain = fineA[idx] * 0.55 + fineB[idx] * 0.45;
           const ch = craterH[idx];
           const rim = craterRim[idx];
-          const fissure = 1 - smoothstep01(0.01, 0.048, edge);
+          const faintFissure = (1 - smoothstep01(0.0, 0.025, edge)) * 0.16;
 
-          const h = 0.54 + (macro - 0.5) * 0.24 + ch + (grain - 0.5) * 0.14 - fissure * 0.18;
+          const h = 0.54 + (macro - 0.5) * 0.18 + ch + (grain - 0.5) * 0.12 - faintFissure * 0.08;
           height[idx] = h;
 
-          let lum = 216 + (macro - 0.5) * 28 + ch * 54 + rim * 24 + (grain - 0.5) * 22 - fissure * 34;
+          let lum = 216 + (macro - 0.5) * 22 + ch * 32 + rim * 16 + (grain - 0.5) * 16 - faintFissure * 14;
           let r = lum * 0.96;
           let g = lum * 0.98;
           let b = lum * 1.045;
 
-          let rough = 186 + (0.5 - grain) * 26 - rim * 35 + fissure * 36;
+          let rough = 188 + (0.5 - grain) * 22 - rim * 26;
           const fleck = hashInt2(x, y, seedBase + 1301);
-          if (fleck > 0.984) {
+          if (fleck > 0.988) {
             const cyan = hashInt2(x, y, seedBase + 1489) > 0.5;
-            r += cyan ? 14 : 26;
-            g += cyan ? 36 : 24;
-            b += 48;
-            rough = 42;
+            r += cyan ? 12 : 22;
+            g += cyan ? 30 : 20;
+            b += 40;
+            rough = 48;
           }
 
           const o = idx * 4;
