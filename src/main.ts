@@ -34,6 +34,7 @@ import { applyStaticTranslations, onLanguageChange, t, tMap } from './i18n';
 import { FIXED_DT, WRECK_ANIM_DURATION_SEC } from './pod/PodConfig';
 import { PodDisassembly } from './pod/PodDisassembly';
 import { PodMeshBuilder } from './pod/PodMeshBuilder';
+import { PlayerPodModel } from './pod/PlayerPodModel';
 import { PodPhysics } from './pod/PodPhysics';
 import { PodVFX } from './pod/PodVFX';
 import type {
@@ -204,6 +205,10 @@ class PodManiaApp {
 
     this.env = new EnvironmentSetup(this.scene, this.renderer);
     this.scene.add(this.podMesh.podRoot);
+    // The procedural pod stays in place if the sculpted model can't be loaded.
+    PlayerPodModel.load()
+      .then((model) => this.podMesh.applySculptedModel(model))
+      .catch((err) => console.warn('Player pod model unavailable, using the built-in pod', err));
     this.scene.add(this.disassembly.group);
     this.scene.add(this.podVfx.group);
 
