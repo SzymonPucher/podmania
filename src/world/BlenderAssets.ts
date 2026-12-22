@@ -9,25 +9,6 @@ import {
   type SurfaceTextures,
 } from './BiomeTextures';
 
-export interface BlenderPodracerGeometries {
-  engineMetalL: THREE.BufferGeometry;
-  engineMetalR: THREE.BufferGeometry;
-  engineArmorL: THREE.BufferGeometry;
-  engineArmorR: THREE.BufferGeometry;
-  engineBellyL: THREE.BufferGeometry;
-  engineBellyR: THREE.BufferGeometry;
-  engineNozzle: THREE.BufferGeometry;
-  engineTailSpike: THREE.BufferGeometry;
-  engineFlap: THREE.BufferGeometry;
-  cockpitHullSatin: THREE.BufferGeometry;
-  cockpitHullMetal: THREE.BufferGeometry;
-  cockpitCanopy: THREE.BufferGeometry;
-  cockpitCheekL: THREE.BufferGeometry;
-  cockpitCheekR: THREE.BufferGeometry;
-  cockpitArmL: THREE.BufferGeometry;
-  cockpitArmR: THREE.BufferGeometry;
-}
-
 const gltfLoader = new GLTFLoader();
 const textureLoader = new THREE.TextureLoader();
 
@@ -35,7 +16,6 @@ const worldPropCache = new Map<string, THREE.BufferGeometry>();
 const landmarkCache = new Map<string, THREE.BufferGeometry>();
 const canyonDressingCache = new Map<string, THREE.BufferGeometry>();
 const trackSetpieceCache = new Map<string, THREE.BufferGeometry>();
-let podracerGeos: BlenderPodracerGeometries | null = null;
 
 let coreLoadPromise: Promise<void> | null = null;
 const textureSetPromises = new Map<string, Promise<SurfaceTextures | null>>();
@@ -108,7 +88,7 @@ function loadBakedSurfaceSet(name: string): Promise<SurfaceTextures | null> {
 }
 
 /**
- * Preloads all shared Blender GLB model packs (world props, biome landmarks, hero podracer)
+ * Preloads all shared Blender GLB model packs (world props, biome landmarks, canyon dressing, set pieces)
  * and shared stone/bedrock PBR texture sets once per session.
  */
 export function preloadCoreBlenderAssets(): Promise<void> {
@@ -119,7 +99,6 @@ export function preloadCoreBlenderAssets(): Promise<void> {
         landmarksMap,
         canyonMap,
         setpiecesMap,
-        podMap,
         stoneGateTex,
         floatingRockTex,
       ] = await Promise.all([
@@ -127,7 +106,6 @@ export function preloadCoreBlenderAssets(): Promise<void> {
         loadGlbGeometryMap('assets/models/biome_landmarks.glb'),
         loadGlbGeometryMap('assets/models/canyon_dressing.glb'),
         loadGlbGeometryMap('assets/models/track_setpieces.glb'),
-        loadGlbGeometryMap('assets/models/podracer_parts.glb'),
         loadBakedSurfaceSet('stone_gate'),
         loadBakedSurfaceSet('floating_rock'),
       ]);
@@ -139,48 +117,6 @@ export function preloadCoreBlenderAssets(): Promise<void> {
 
       if (stoneGateTex) registerStoneGateTextures(stoneGateTex);
       if (floatingRockTex) registerFloatingRockTextures(floatingRockTex);
-
-      const get = (k: string) => podMap.get(k);
-      const emL = get('engine_metal_l');
-      const emR = get('engine_metal_r');
-      const eaL = get('engine_armor_l');
-      const eaR = get('engine_armor_r');
-      const ebL = get('engine_belly_l');
-      const ebR = get('engine_belly_r');
-      const enz = get('engine_nozzle');
-      const ets = get('engine_tail_spike');
-      const efl = get('engine_flap');
-      const chs = get('cockpit_hull_satin');
-      const chm = get('cockpit_hull_metal');
-      const ccn = get('cockpit_canopy');
-      const cckL = get('cockpit_cheek_l');
-      const cckR = get('cockpit_cheek_r');
-      const carL = get('cockpit_arm_l');
-      const carR = get('cockpit_arm_r');
-
-      if (
-        emL && emR && eaL && eaR && ebL && ebR && enz && ets && efl &&
-        chs && chm && ccn && cckL && cckR && carL && carR
-      ) {
-        podracerGeos = {
-          engineMetalL: emL,
-          engineMetalR: emR,
-          engineArmorL: eaL,
-          engineArmorR: eaR,
-          engineBellyL: ebL,
-          engineBellyR: ebR,
-          engineNozzle: enz,
-          engineTailSpike: ets,
-          engineFlap: efl,
-          cockpitHullSatin: chs,
-          cockpitHullMetal: chm,
-          cockpitCanopy: ccn,
-          cockpitCheekL: cckL,
-          cockpitCheekR: cckR,
-          cockpitArmL: carL,
-          cockpitArmR: carR,
-        };
-      }
     })();
   }
   return coreLoadPromise;
@@ -221,9 +157,4 @@ export function getBlenderCanyonDressing(name: string): THREE.BufferGeometry | n
 /** Returns cached immutable Blender track feature set-piece geometry (caves, bridge piers, forks, pylons). */
 export function getBlenderTrackSetpiece(name: string): THREE.BufferGeometry | null {
   return trackSetpieceCache.get(name) ?? null;
-}
-
-/** Returns cached Blender hero podracer geometries once preloaded. */
-export function getBlenderPodracerGeometries(): BlenderPodracerGeometries | null {
-  return podracerGeos;
 }

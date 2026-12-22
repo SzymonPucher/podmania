@@ -47,7 +47,6 @@ import { HowToPlayModal } from './ui/HowToPlayModal';
 import { HudController, MenuScreen } from './ui/HudController';
 import { ChaseCamera } from './world/ChaseCamera';
 import {
-  getBlenderPodracerGeometries,
   preloadBiomeBlenderTextures,
   preloadCoreBlenderAssets,
 } from './world/BlenderAssets';
@@ -525,13 +524,8 @@ class PodManiaApp {
         preloadCoreBlenderAssets(),
         preloadBiomeBlenderTextures(targetBiome),
       ]);
-      const podParts = getBlenderPodracerGeometries();
-      if (podParts) {
-        this.podMesh.applyBlenderHeroGeometry(podParts);
-      }
 
       // Let the overlay update before synchronous track mesh generation.
-      this.setRaceLoaderStatus('Building track');
       await waitForPaint();
       await loadRivalSculpts(this.rivalModelsFor(mapId), RIVAL_MODEL_TIMEOUT_MS);
       if (this.activeMap.id !== mapId || !this.track) this.loadMapScene(mapId);
