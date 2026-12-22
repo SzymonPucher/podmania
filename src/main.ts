@@ -46,6 +46,11 @@ import { GamepadMenuNavigator } from './ui/GamepadMenuNavigator';
 import { HowToPlayModal } from './ui/HowToPlayModal';
 import { HudController, MenuScreen } from './ui/HudController';
 import { ChaseCamera } from './world/ChaseCamera';
+import {
+  getBlenderPodracerGeometries,
+  preloadBiomeBlenderTextures,
+  preloadCoreBlenderAssets,
+} from './world/BlenderAssets';
 import { CheckpointSystem } from './world/CheckpointSystem';
 import { EnvironmentSetup } from './world/EnvironmentSetup';
 import { TrackBuilder } from './world/TrackBuilder';
@@ -416,6 +421,7 @@ class PodManiaApp {
         course: (mapId: string) => buildAiCourse(mapId, findMapById),
       };
     }
+    void preloadCoreBlenderAssets();
     requestAnimationFrame((t) => this.loop(t));
   }
 
@@ -511,9 +517,21 @@ class PodManiaApp {
     }
 
     try {
-      // Let the overlay fade in and paint before blocking the main thread.
+      // Preload Blender sculpted assets & baked biome PBR textures behind the loading overlay.
       this.setRaceLoaderStatus(t('Building track'));
       await waitForPaint();
+      const targetBiome = map.biome ?? 'desert';
+      await Promise.all([
+        preloadCoreBlenderAssets(),
+        preloadBiomeBlenderTextures(targetBiome),
+      ]);
+      const podParts = getBlenderPodracerGeometries();
+      if (podParts) {
+        this.podMesh.applyBlenderHeroGeometry(podParts);
+      }
+
+      // Let the overlay update before synchronous track mesh generation.
+      this.setRaceLoaderStatus('Building track');
       await waitForPaint();
       await loadRivalSculpts(this.rivalModelsFor(mapId), RIVAL_MODEL_TIMEOUT_MS);
       if (this.activeMap.id !== mapId || !this.track) this.loadMapScene(mapId);

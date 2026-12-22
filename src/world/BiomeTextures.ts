@@ -11,9 +11,9 @@ import {
 } from './track/surfaceLanes';
 
 export interface SurfaceTextures {
-  map: THREE.CanvasTexture;
-  roughnessMap: THREE.CanvasTexture;
-  normalMap: THREE.CanvasTexture;
+  map: THREE.Texture;
+  roughnessMap: THREE.Texture;
+  normalMap: THREE.Texture;
 }
 
 export interface BiomePalette {
@@ -490,6 +490,34 @@ let cachedGravelTrapTextures: SurfaceTextures | null = null;
 let cachedObsidianGlassTextures: SurfaceTextures | null = null;
 let cachedRacingRibbonTextures: SurfaceTextures | null = null;
 let cachedIonConduitTextures: SurfaceTextures | null = null;
+
+function disposeSurfaceTextures(tex: SurfaceTextures): void {
+  tex.map.dispose();
+  tex.roughnessMap.dispose();
+  tex.normalMap.dispose();
+}
+
+export function registerBiomeGroundTextures(biome: MapBiome, textures: SurfaceTextures): void {
+  const prev = groundTextureCache.get(biome);
+  if (prev && prev !== textures) {
+    disposeSurfaceTextures(prev);
+  }
+  groundTextureCache.set(biome, textures);
+}
+
+export function registerStoneGateTextures(textures: SurfaceTextures): void {
+  if (cachedStoneGateTextures && cachedStoneGateTextures !== textures) {
+    disposeSurfaceTextures(cachedStoneGateTextures);
+  }
+  cachedStoneGateTextures = textures;
+}
+
+export function registerFloatingRockTextures(textures: SurfaceTextures): void {
+  if (cachedFloatingRockTextures && cachedFloatingRockTextures !== textures) {
+    disposeSurfaceTextures(cachedFloatingRockTextures);
+  }
+  cachedFloatingRockTextures = textures;
+}
 
 function configureTileTexture(
   canvas: HTMLCanvasElement,

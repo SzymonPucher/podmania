@@ -1,6 +1,7 @@
 ﻿import * as THREE from 'three';
 import type { MapBiome, TrackFeature } from '../types';
 import { BIOME_PALETTES, getStoneGateTextures } from './BiomeTextures';
+import { getBlenderWorldProp } from './BlenderAssets';
 import type { TrackBuilder } from './TrackBuilder';
 import type { CheckpointMarkerData } from './track/trackTypes';
 
@@ -62,6 +63,9 @@ export class CheckpointSystem {
     const cpBandColor = new THREE.Color(pal.accentEmissive);
     const finishBandColor = new THREE.Color(0x38bdf8);
     const dummy = new THREE.Object3D();
+    const blenderGateStone = getBlenderWorldProp('cp_gate_stone');
+    const blenderGateAccent = getBlenderWorldProp('cp_gate_accent');
+    const useBlenderGate = Boolean(blenderGateStone && blenderGateAccent);
 
     // Start gate pillars (on open tracks; closed loops share the Start/Finish gate at u=0)
     if (!this.isLoop) {
@@ -75,7 +79,8 @@ export class CheckpointSystem {
         bandMatrices,
         bandColors,
         finishBandColor,
-        dummy
+        dummy,
+        useBlenderGate
       );
     }
 
@@ -92,19 +97,30 @@ export class CheckpointSystem {
         bandMatrices,
         bandColors,
         cp.isFinish ? finishBandColor : cpBandColor,
-        dummy
+        dummy,
+        useBlenderGate
       );
       this.gates.push(cp);
     }
 
     if (stoneMatrices.length > 0) {
-      const unitBox = new THREE.BoxGeometry(1, 1, 1);
-      unitBox.computeBoundingBox();
-      this.disposableGeos.push(unitBox);
+      let stoneGeo: THREE.BufferGeometry;
+      let bandGeo: THREE.BufferGeometry;
+      if (useBlenderGate && blenderGateStone && blenderGateAccent) {
+        stoneGeo = blenderGateStone;
+        bandGeo = blenderGateAccent;
+      } else {
+        const unitBox = new THREE.BoxGeometry(1, 1, 1);
+        unitBox.computeBoundingBox();
+        this.disposableGeos.push(unitBox);
+        stoneGeo = unitBox;
+        bandGeo = unitBox;
+      }
 
       const stoneTex = getStoneGateTextures();
       const stoneMat = new THREE.MeshStandardMaterial({
         color: 0xffffff,
+        vertexColors: Boolean(stoneGeo.getAttribute('color')),
         map: stoneTex.map,
         roughnessMap: stoneTex.roughnessMap,
         normalMap: stoneTex.normalMap,
@@ -114,7 +130,7 @@ export class CheckpointSystem {
       });
       this.disposableMats.push(stoneMat);
 
-      this.addBucketedInstanced(unitBox, stoneMat, stoneMatrices, stoneColors, true, true);
+      this.addBucketedInstanced(stoneGeo, stoneMat, stoneMatrices, stoneColors, true, true);
 
       if (bandMatrices.length > 0) {
         const bandMat = new THREE.MeshStandardMaterial({
@@ -133,7 +149,7 @@ export class CheckpointSystem {
         };
         bandMat.customProgramCacheKey = () => 'podmania-cp-band-v1';
         this.disposableMats.push(bandMat);
-        this.addBucketedInstanced(unitBox, bandMat, bandMatrices, bandColors, false, false);
+        this.addBucketedInstanced(bandGeo, bandMat, bandMatrices, bandColors, false, false);
       }
     }
   }
@@ -414,13 +430,31 @@ export class CheckpointSystem {
     bandMatricesOut: THREE.Matrix4[],
     bandColorsOut: THREE.Color[],
     bandColor: THREE.Color,
-    dummy: THREE.Object3D
+    dummy: THREE.Object3D,
+    useBlenderGate = false
   ): void {
     const yaw = Math.atan2(-tangent.x, -tangent.z);
     const parentMat = new THREE.Matrix4().makeRotationY(yaw).setPosition(pos);
     const localMat = new THREE.Matrix4();
 
     const hw = width * 0.48;
+    if (useBlenderGate) {
+      // Single sculpted beveled architectural obelisk pillar per side (14x fewer instances!)
+      for (const s of [-1, 1]) {
+        dummy.position.set(s * hw, 0, 0);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        localMat.copy(parentMat).multiply(dummy.matrix);
+        const m = localMat.clone();
+        matricesOut.push(m);
+        colorsOut.push(s > 0 ? stonePalette[0] : stonePalette[1]);
+        bandMatricesOut.push(m);
+        bandColorsOut.push(bandColor);
+      }
+      return;
+    }
+
     const pillarH = 12.4;
     const blockT = 1.5; // Keep exact column width of the original arches
     const depth = 2.0;

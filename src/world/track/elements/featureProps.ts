@@ -6,6 +6,7 @@ import {
   getStoneGateTextures,
   TRACK_FEATURE_COLORS,
 } from '../../BiomeTextures';
+import { getBlenderLandmark, getBlenderWorldProp } from '../../BlenderAssets';
 import { enhanceTerrainMaterial } from '../terrainShader';
 import type { TrackBuilder } from '../../TrackBuilder';
 import type { SampledSlice } from '../trackTypes';
@@ -284,12 +285,14 @@ export function buildFeatureProps(ctx: TrackBuilder): void {
   }
 
   if (archMatrices.length > 0) {
-    const archGeo = createSculptedArchGeometry(ctx, 14, 2.4);
+    const blenderArch = getBlenderWorldProp('rock_arch');
+    const archGeo = blenderArch ?? createSculptedArchGeometry(ctx, 14, 2.4);
     const archTex = getBiomeGroundTextures(ctx.biome);
     const archMat = ctx.trackMat(
       enhanceTerrainMaterial(
         new THREE.MeshStandardMaterial({
           color: pal.sandstone,
+          vertexColors: Boolean(archGeo.getAttribute('color')),
           map: archTex.map,
           roughnessMap: archTex.roughnessMap,
           normalMap: archTex.normalMap,
@@ -817,12 +820,20 @@ export function buildBarrierHurdles(ctx: TrackBuilder): void {
   }
 
   if (wallBodyMatrices.length > 0) {
-    const boxGeo = ctx.trackGeo(new THREE.BoxGeometry(1, 1, 1));
+    const bStone = getBlenderWorldProp('hurdle_stone');
+    const bSteel = getBlenderWorldProp('hurdle_steel');
+    const bCap = getBlenderWorldProp('hurdle_cap');
+    const fallbackBox = bStone && bSteel && bCap ? null : ctx.trackGeo(new THREE.BoxGeometry(1, 1, 1));
+    const stoneGeo = bStone ?? fallbackBox!;
+    const steelGeo = bSteel ?? fallbackBox!;
+    const capGeo = bCap ?? fallbackBox!;
+
     const stoneTex = getStoneGateTextures();
     const bodyColor = new THREE.Color(pal.sandstone).lerp(new THREE.Color(pal.terra), 0.45);
     const bodyMat = ctx.trackMat(
       new THREE.MeshStandardMaterial({
         color: bodyColor,
+        vertexColors: Boolean(stoneGeo.getAttribute('color')),
         map: stoneTex.map,
         roughnessMap: stoneTex.roughnessMap,
         normalMap: stoneTex.normalMap,
@@ -831,16 +842,17 @@ export function buildBarrierHurdles(ctx: TrackBuilder): void {
         metalness: 0.08,
       })
     );
-    ctx.createInstancedMesh(boxGeo, bodyMat, wallBodyMatrices, undefined, true, true);
+    ctx.createInstancedMesh(stoneGeo, bodyMat, wallBodyMatrices, undefined, true, true);
 
     const steelMat = ctx.trackMat(
       new THREE.MeshStandardMaterial({
         color: 0x334155,
+        vertexColors: Boolean(steelGeo.getAttribute('color')),
         roughness: 0.44,
         metalness: 0.65,
       })
     );
-    ctx.createInstancedMesh(boxGeo, steelMat, wallSteelMatrices, undefined, true, true);
+    ctx.createInstancedMesh(steelGeo, steelMat, wallSteelMatrices, undefined, true, true);
 
     const capMat = ctx.trackMat(
       new THREE.MeshStandardMaterial({
@@ -850,7 +862,7 @@ export function buildBarrierHurdles(ctx: TrackBuilder): void {
         roughness: 0.25,
       })
     );
-    ctx.createInstancedMesh(boxGeo, capMat, wallCapMatrices);
+    ctx.createInstancedMesh(capGeo, capMat, wallCapMatrices);
   }
 }
 
@@ -1416,6 +1428,7 @@ export function buildDecorativeProps(ctx: TrackBuilder): void {
     enhanceTerrainMaterial(
       new THREE.MeshStandardMaterial({
         color: 0xffffff,
+        vertexColors: Boolean(primaryGeo.getAttribute('color')),
         map: groundTex.map,
         roughnessMap: groundTex.roughnessMap,
         normalMap: groundTex.normalMap,
@@ -1433,7 +1446,27 @@ export function buildDecorativeProps(ctx: TrackBuilder): void {
 
   if (rimCragMatrices.length > 0) {
     const cragGeo = ctx.createRockVariants()[0];
-    ctx.createInstancedMesh(cragGeo, matBase, rimCragMatrices, rimCragColors);
+    const cragHasColor = Boolean(cragGeo.getAttribute('color'));
+    const cragMat =
+      cragHasColor === Boolean(primaryGeo.getAttribute('color'))
+        ? matBase
+        : ctx.trackMat(
+            enhanceTerrainMaterial(
+              new THREE.MeshStandardMaterial({
+                color: 0xffffff,
+                vertexColors: cragHasColor,
+                map: groundTex.map,
+                roughnessMap: groundTex.roughnessMap,
+                normalMap: groundTex.normalMap,
+                normalScale: new THREE.Vector2(pal.normalScale * 0.95, pal.normalScale * 0.95),
+                flatShading: true,
+                roughness: pal.roughness,
+                metalness: pal.metalness,
+              }),
+              ctx.biome
+            )
+          );
+    ctx.createInstancedMesh(cragGeo, cragMat, rimCragMatrices, rimCragColors);
   }
 
   if (accentGeo && accentMatrices.length > 0) {
@@ -1513,6 +1546,34 @@ export function createBiomeLandmarkGeometries(ctx: TrackBuilder): {
   primaryMetal: number;
   flatShaded: boolean;
 } {
+  // Prefer Blender-sculpted, vertex-AO-baked landmark meshes when preloaded
+  const bPrimary = getBlenderLandmark(`${ctx.biome}_primary`);
+  const bSecondary = getBlenderLandmark(`${ctx.biome}_secondary`);
+  if (bPrimary && bSecondary) {
+    const bAccent = getBlenderLandmark(`${ctx.biome}_accent`);
+    const styleByBiome: Record<
+      typeof ctx.biome,
+      { rough: number; metal: number; flat: boolean }
+    > = {
+      desert: { rough: 0.92, metal: 0.04, flat: true },
+      volcanic: { rough: 0.78, metal: 0.16, flat: true },
+      glacier: { rough: 0.3, metal: 0.14, flat: true },
+      skyway: { rough: 0.46, metal: 0.42, flat: true },
+      desert_geode: { rough: 0.72, metal: 0.14, flat: true },
+      badlands: { rough: 0.9, metal: 0.06, flat: true },
+      starlight: { rough: 0.52, metal: 0.34, flat: true },
+    };
+    const st = styleByBiome[ctx.biome] ?? styleByBiome.desert;
+    return {
+      primaryGeo: bPrimary,
+      secondaryGeo: bSecondary,
+      accentGeo: ctx.biome === 'desert' ? null : bAccent,
+      primaryRough: st.rough,
+      primaryMetal: st.metal,
+      flatShaded: st.flat,
+    };
+  }
+
   if (ctx.biome === 'desert') {
     // 3-tier Monument Valley stepped sandstone mesa with talus apron & caprock overhang
     const mesa = mergeLandmarkParts(ctx, [

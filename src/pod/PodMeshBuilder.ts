@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { PodModificationId, PodTelemetry } from '../types';
+import type { BlenderPodracerGeometries } from '../world/BlenderAssets';
 import { getHullMalfunctionTier } from './PodConfig';
 import type { PlayerPodModel } from './PlayerPodModel';
 
@@ -46,6 +47,8 @@ interface EngineVisualRefs {
     pivot: THREE.Group;
     axis: THREE.Vector3;
     sign: number;
+    angle: number;
+    width: number;
   }>;
   exhaustCore: THREE.Mesh;
   exhaustOuter: THREE.Mesh;
@@ -118,6 +121,8 @@ export class PodMeshBuilder {
   private cockpitRepulsorMat!: THREE.MeshStandardMaterial;
   private conduitEnergyMat!: THREE.MeshStandardMaterial;
   private couplerGlowMat!: THREE.MeshStandardMaterial;
+  private hudGlassMat!: THREE.MeshPhysicalMaterial;
+  private blenderApplied = false;
 
   private readonly plasmaGroup = new THREE.Group();
   private readonly plasmaCoreBuf: CableBuffer;
@@ -215,6 +220,168 @@ export class PodMeshBuilder {
     this.podRoot.add(this.leftCable.group, this.rightCable.group);
 
     this.optimizeStaticPodMeshes();
+  }
+
+  /**
+   * Swaps the static procedural podracer hull, nacelle, nozzle, belly, flap, cheek,
+   * and clevis geometry for the Blender-sculpted, beveled, vertex-AO-baked hero GLB parts
+   * while preserving 100% of animations, heat materials, plumes, cables, mod kits, and breakup.
+   */
+  public applyBlenderHeroGeometry(parts: BlenderPodracerGeometries): void {
+    if (this.blenderApplied) return;
+    this.blenderApplied = true;
+
+    const metalBrightMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      vertexColors: true,
+      metalness: 0.86,
+      roughness: 0.25,
+    });
+    const metalSatinMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      vertexColors: true,
+      metalness: 0.68,
+      roughness: 0.36,
+    });
+    const paintedSatinMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      vertexColors: true,
+      metalness: 0.38,
+      roughness: 0.44,
+    });
+
+    const clearStaticChildren = (group: THREE.Object3D, keepSet: Set<THREE.Object3D>): void => {
+      for (let i = group.children.length - 1; i >= 0; i--) {
+        const child = group.children[i];
+        if (keepSet.has(child) || child.userData?.podKeepDynamic) continue;
+        if ((child as THREE.Mesh).isMesh) {
+          (child as THREE.Mesh).geometry.dispose();
+          group.remove(child);
+        } else {
+          // Prune static sub-groups (e.g. emitterGroup) if they don't contain kept dynamic meshes
+          let hasDynamic = false;
+          child.traverse((n) => {
+            if (keepSet.has(n) || n.userData?.podKeepDynamic) hasDynamic = true;
+          });
+          if (!hasDynamic) {
+            child.traverse((n) => {
+              if ((n as THREE.Mesh).isMesh) (n as THREE.Mesh).geometry.dispose();
+            });
+            group.remove(child);
+          } else {
+            clearStaticChildren(child, keepSet);
+          }
+        }
+      }
+    };
+
+    const addHeroMesh = (
+      parent: THREE.Object3D,
+      geo: THREE.BufferGeometry,
+      mat: THREE.Material,
+      castShadow = true
+    ): THREE.Mesh => {
+      const m = new THREE.Mesh(geo, mat);
+      m.castShadow = castShadow;
+      m.receiveShadow = true;
+      parent.add(m);
+      return m;
+    };
+
+    // 1. Left & Right Engine Nacelles
+    const engineSpecs: Array<{
+      eng: EngineVisualRefs;
+      metalGeo: THREE.BufferGeometry;
+      armorGeo: THREE.BufferGeometry;
+      bellyGeo: THREE.BufferGeometry;
+    }> = [
+      {
+        eng: this.leftEngine,
+        metalGeo: parts.engineMetalL,
+        armorGeo: parts.engineArmorL,
+        bellyGeo: parts.engineBellyL,
+      },
+      {
+        eng: this.rightEngine,
+        metalGeo: parts.engineMetalR,
+        armorGeo: parts.engineArmorR,
+        bellyGeo: parts.engineBellyR,
+      },
+    ];
+
+    const emptyKeep = new Set<THREE.Object3D>();
+    for (const { eng, metalGeo, armorGeo, bellyGeo } of engineSpecs) {
+      const engKeep = new Set<THREE.Object3D>([
+        eng.bellyGroup,
+        eng.intakeGroup,
+        eng.fanGroup,
+        eng.exhaustCore,
+        eng.exhaustOuter,
+        eng.reversePuff,
+        eng.emitterWorldDummy,
+        eng.pylonDummy,
+        eng.modNitroGroup,
+        eng.modCoolantGroup,
+        eng.modFlyingGroup,
+      ]);
+      for (const f of eng.flaps) {
+        engKeep.add(f.hingeOffset);
+        engKeep.add(f.pivot);
+      }
+
+      clearStaticChildren(eng.root, engKeep);
+      addHeroMesh(eng.root, metalGeo, metalBrightMat, true);
+      addHeroMesh(eng.root, armorGeo, paintedSatinMat, true);
+
+      // Re-attach sculpted iris nozzle & tail spike with live thermal glow materials!
+      const nozzleMat = eng.heatMaterials[0].mat;
+      nozzleMat.vertexColors = Boolean(parts.engineNozzle.getAttribute('color'));
+      nozzleMat.needsUpdate = true;
+      addHeroMesh(eng.root, parts.engineNozzle, nozzleMat, true);
+
+      const tailMat = eng.heatMaterials[1].mat;
+      tailMat.vertexColors = Boolean(parts.engineTailSpike.getAttribute('color'));
+      tailMat.needsUpdate = true;
+      addHeroMesh(eng.root, parts.engineTailSpike, tailMat, true);
+
+      // Ventral fuel drum
+      clearStaticChildren(eng.bellyGroup, emptyKeep);
+      addHeroMesh(eng.bellyGroup, bellyGeo, metalSatinMat, true);
+
+      // 3 sculpted framed airbrake scoop blades sharing one GPU geometry
+      for (const f of eng.flaps) {
+        clearStaticChildren(f.pivot, emptyKeep);
+        const flapMesh = addHeroMesh(f.pivot, parts.engineFlap, metalSatinMat, true);
+        flapMesh.rotation.z = f.angle - Math.PI / 2;
+        flapMesh.scale.set(f.width / 0.48, 1, 1);
+      }
+    }
+
+    // 2. Stealth Interceptor Cockpit Pod + Detachable Side Cheeks & Tether Arms
+    const cockpitKeep = new Set<THREE.Object3D>([
+      this.cockpitPilotGroup,
+      this.cockpitLeftWingGroup,
+      this.cockpitRightWingGroup,
+      this.cockpitLeftArmGroup,
+      this.cockpitRightArmGroup,
+      this.cockpitLeftArmDummy,
+      this.cockpitRightArmDummy,
+    ]);
+    clearStaticChildren(this.cockpitGroup, cockpitKeep);
+    addHeroMesh(this.cockpitGroup, parts.cockpitHullSatin, paintedSatinMat, true);
+    addHeroMesh(this.cockpitGroup, parts.cockpitHullMetal, metalBrightMat, true);
+    addHeroMesh(this.cockpitGroup, parts.cockpitCanopy, this.hudGlassMat, true);
+
+    clearStaticChildren(this.cockpitLeftWingGroup, emptyKeep);
+    addHeroMesh(this.cockpitLeftWingGroup, parts.cockpitCheekL, paintedSatinMat, true);
+    clearStaticChildren(this.cockpitRightWingGroup, emptyKeep);
+    addHeroMesh(this.cockpitRightWingGroup, parts.cockpitCheekR, paintedSatinMat, true);
+
+    const armKeep = new Set<THREE.Object3D>([this.cockpitLeftArmDummy, this.cockpitRightArmDummy]);
+    clearStaticChildren(this.cockpitLeftArmGroup, armKeep);
+    addHeroMesh(this.cockpitLeftArmGroup, parts.cockpitArmL, metalBrightMat, true);
+    clearStaticChildren(this.cockpitRightArmGroup, armKeep);
+    addHeroMesh(this.cockpitRightArmGroup, parts.cockpitArmR, metalBrightMat, true);
   }
 
   private optimizeStaticPodMeshes(): void {
@@ -1605,7 +1772,7 @@ export class PodMeshBuilder {
         metalness: 0.14,
         roughness: 0.92,
       }),
-      hudGlass: new THREE.MeshPhysicalMaterial({
+      hudGlass: (this.hudGlassMat = new THREE.MeshPhysicalMaterial({
         color: 0x070d18,
         emissive: 0x040c18,
         emissiveIntensity: 0.18,
@@ -1613,7 +1780,7 @@ export class PodMeshBuilder {
         roughness: 0.05,
         clearcoat: 1.0,
         clearcoatRoughness: 0.04,
-      }),
+      })),
       spinner: new THREE.MeshStandardMaterial({
         color: 0xea580c,
         metalness: 0.70,
@@ -1834,6 +2001,7 @@ export class PodMeshBuilder {
     if (louverMerged) {
       const lm = new THREE.Mesh(louverMerged, louverMat);
       lm.castShadow = true;
+      lm.userData.podKeepDynamic = true;
       root.add(lm);
     }
 
@@ -1857,7 +2025,9 @@ export class PodMeshBuilder {
 
     const afterburnerRingGeo = new THREE.TorusGeometry(0.30, 0.036, 10, 26);
     afterburnerRingGeo.translate(0, 0, -0.02);
-    root.add(new THREE.Mesh(afterburnerRingGeo, afterburnerMat));
+    const afterburnerRingMesh = new THREE.Mesh(afterburnerRingGeo, afterburnerMat);
+    afterburnerRingMesh.userData.podKeepDynamic = true;
+    root.add(afterburnerRingMesh);
 
     // 6. Cradled Twin-Band Ventral Fuel Drum (isolated group for physics detachment)
     const bellyGroup = new THREE.Group();
@@ -1984,7 +2154,7 @@ export class PodMeshBuilder {
 
       // Pivot axis tangential to circumference so positive rotation flares outward
       const axis = new THREE.Vector3(-Math.sin(cfg.angle), Math.cos(cfg.angle), 0).normalize();
-      flaps.push({ hingeOffset, pivot, axis, sign: 1 });
+      flaps.push({ hingeOffset, pivot, axis, sign: 1, angle: cfg.angle, width: cfg.width });
     }
 
     // 3 compact titanium auxiliary guide vanes around lower cowling rim
@@ -2070,7 +2240,9 @@ export class PodMeshBuilder {
     const glowRingGeo = new THREE.TorusGeometry(0.14, 0.028, 8, 20);
     glowRingGeo.rotateY(Math.PI / 2);
     glowRingGeo.translate(-sideSign * 0.08, 0, 0);
-    emitterGroup.add(new THREE.Mesh(glowRingGeo, mats.plasmaRing));
+    const glowRingMesh = new THREE.Mesh(glowRingGeo, mats.plasmaRing);
+    glowRingMesh.userData.podKeepDynamic = true;
+    emitterGroup.add(glowRingMesh);
     root.add(emitterGroup);
 
     const emitterWorldDummy = new THREE.Object3D();
@@ -2705,7 +2877,9 @@ export class PodMeshBuilder {
     const damperTelemetryGeo = new THREE.CylinderGeometry(0.053, 0.053, 0.016, 20);
     damperTelemetryGeo.rotateZ(Math.PI / 2);
     damperTelemetryGeo.translate(0, 0.05, 1.455);
-    this.cockpitGroup.add(new THREE.Mesh(damperTelemetryGeo, mats.couplerGlow));
+    const damperTelemetryMesh = new THREE.Mesh(damperTelemetryGeo, mats.couplerGlow);
+    damperTelemetryMesh.userData.podKeepDynamic = true;
+    this.cockpitGroup.add(damperTelemetryMesh);
 
     for (const s of [-1, 1] as const) {
       const collarGeo = new THREE.CylinderGeometry(0.056, 0.056, 0.022, 16);
@@ -2734,7 +2908,9 @@ export class PodMeshBuilder {
     const repulsorPadGeo = new THREE.CylinderGeometry(0.17, 0.17, 0.025, 24);
     repulsorPadGeo.scale(0.85, 1.0, 1.15);
     repulsorPadGeo.translate(0, -0.262, 0.08);
-    this.cockpitGroup.add(new THREE.Mesh(repulsorPadGeo, this.cockpitRepulsorMat));
+    const repulsorPadMesh = new THREE.Mesh(repulsorPadGeo, this.cockpitRepulsorMat);
+    repulsorPadMesh.userData.podKeepDynamic = true;
+    this.cockpitGroup.add(repulsorPadMesh);
 
     // Keep empty pilot group attached for telemetry compatibility
     this.cockpitGroup.add(this.cockpitPilotGroup);

@@ -9,6 +9,7 @@ import type {
 } from '../types';
 import { getTerrainLabel } from '../maps/featureLabels';
 import { BIOME_PALETTES, getBiomeGroundTextures } from './BiomeTextures';
+import { getBlenderWorldProp } from './BlenderAssets';
 import { enhanceTerrainMaterial } from './track/terrainShader';
 import type {
   CheckpointMarkerData,
@@ -1367,6 +1368,12 @@ export class TrackBuilder {
 
   /** @internal Shared with the builders in ./track/. */
   createRockVariants(): THREE.BufferGeometry[] {
+    const b0 = getBlenderWorldProp('rock_0');
+    const b1 = getBlenderWorldProp('rock_1');
+    const b2 = getBlenderWorldProp('rock_2');
+    if (b0 && b1 && b2) {
+      return [b0, b1, b2];
+    }
     return [0, 1, 2].map((variant) => {
       const geo = this.trackGeo(new THREE.DodecahedronGeometry(1, 1));
       const posAttr = geo.getAttribute('position') as THREE.BufferAttribute;
@@ -1408,10 +1415,13 @@ export class TrackBuilder {
     if (!this.sharedRockCollector) return;
     const pal = BIOME_PALETTES[this.biome];
     const groundTex = getBiomeGroundTextures(this.biome);
+    const { rockGeos, batches, colors } = this.sharedRockCollector;
+    const hasVertexAO = Boolean(rockGeos[0]?.getAttribute('color'));
     const rockMat = this.trackMat(
       enhanceTerrainMaterial(
         new THREE.MeshStandardMaterial({
           color: 0xffffff,
+          vertexColors: hasVertexAO,
           map: groundTex.map,
           roughnessMap: groundTex.roughnessMap,
           normalMap: groundTex.normalMap,
@@ -1423,7 +1433,6 @@ export class TrackBuilder {
         this.biome
       )
     );
-    const { rockGeos, batches, colors } = this.sharedRockCollector;
     for (let v = 0; v < 3; v++) {
       if (batches[v].length > 0) {
         this.createInstancedMesh(rockGeos[v], rockMat, batches[v], colors[v], true, true);
