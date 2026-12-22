@@ -580,7 +580,7 @@ export class HudController {
       numInput.step = '1';
       numInput.value = String(this.thrustLevels[pair.slotIndex]);
       numInput.addEventListener('change', () => {
-        const parsed = Number(numInput.value);
+        const parsed = numInput.value.trim() === '' ? NaN : Number(numInput.value);
         if (Number.isFinite(parsed)) {
           this.actions.onThrustLevelChange(pair.slotIndex, parsed);
         }
