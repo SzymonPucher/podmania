@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { PodModificationId, PodTelemetry } from '../types';
+import { buildExhaustGeometry, RivalExhaust } from './RivalExhaust';
 import { jetStrength, WASH_INNER_M, washHalfWidth } from './ExhaustWash';
 import type { RivalModelId } from './RivalRoster';
 import { buildRivalPodParts } from './pods/index';
@@ -22,7 +23,7 @@ import {
  * with simpler versions for distance and shadows) when its file is loaded, and otherwise a set of
  * primitives merged into one mesh per material. Neither uses dynamic lights, so a full field of seven
  * rivals stays cheap. Supports custom engine/cockpit stances, asymmetric engines,
- * multi-nozzle merged plumes, styled energy binders, custom cable/mod anchors, and material
+ * multi-nozzle layered exhaust flames, styled energy binders, custom cable/mod anchors, and material
  * presets, while sharing static cable/jet buffers & textures across all instances.
  */
 
@@ -155,30 +156,6 @@ function merge(geos: Geo[]): Geo | null {
   return merged;
 }
 
-/** Builds 1 single merged BufferGeometry for all nozzles on an engine (0 extra draw calls). */
-function buildPlumeGeometry(nozzles: NozzleSpec[]): { geo: Geo; pos: [number, number, number] } {
-  if (nozzles.length === 1) {
-    const n = nozzles[0];
-    const g = new THREE.ConeGeometry(n.r * 0.92, 1, 12, 1, true);
-    g.rotateX(Math.PI / 2);
-    g.translate(0, 0, 0.5);
-    return { geo: g, pos: [n.x, n.y, n.z + 0.1] };
-  }
-  const baseZ = nozzles[0].z;
-  const cones = nozzles.map((n) => {
-    const g = new THREE.ConeGeometry(n.r * 0.92, 1, 10, 1, true);
-    g.rotateX(Math.PI / 2);
-    g.translate(n.x, n.y, n.z - baseZ + 0.5);
-    return g;
-  });
-  const merged = merge(cones);
-  if (merged) return { geo: merged, pos: [0, 0, baseZ + 0.1] };
-  const fallback = new THREE.ConeGeometry(0.3, 1, 10, 1, true);
-  fallback.rotateX(Math.PI / 2);
-  fallback.translate(0, 0, 0.5);
-  return { geo: fallback, pos: [0, 0, baseZ + 0.1] };
-}
-
 /** Builds 1 single merged BufferGeometry spanning 2 * engineX for the glowing energy binder. */
 function buildBinderGeometry(style: BinderStyle, engineX: number): Geo {
   const span = engineX * 2;
@@ -264,18 +241,14 @@ export class RivalPodModel {
   private readonly leftEngine = new THREE.Group();
   private readonly rightEngine = new THREE.Group();
   private readonly cockpit = new THREE.Group();
-  private readonly plumeL: THREE.Mesh;
-  private readonly plumeR: THREE.Mesh;
-  private readonly plumeMultiL: boolean;
-  private readonly plumeMultiR: boolean;
+  private readonly exhaustL: RivalExhaust;
+  private readonly exhaustR: RivalExhaust;
   private readonly jet: THREE.Mesh;
   private readonly jetMat: THREE.MeshBasicMaterial;
   private readonly jetTex: THREE.DataTexture;
   private readonly binder: THREE.Mesh;
   private readonly cableL: THREE.Mesh;
   private readonly cableR: THREE.Mesh;
-  private readonly plumeMatL: THREE.MeshBasicMaterial;
-  private readonly plumeMatR: THREE.MeshBasicMaterial;
   private readonly binderMat: THREE.MeshBasicMaterial;
   private readonly glowMat: THREE.MeshBasicMaterial;
   private readonly engineBodyMat: THREE.MeshStandardMaterial;
@@ -304,7 +277,6 @@ export class RivalPodModel {
   private readonly glowColor: THREE.Color;
   private readonly nitroColor = new THREE.Color(0xff4d6d);
   private readonly jetColor = new THREE.Color(0xff9d5c);
-  private readonly boostColor = new THREE.Color(0x7dd3fc);
   private readonly frostColor = new THREE.Color(0xbae6fd);
   private readonly tmpA = new THREE.Vector3();
   private readonly tmpB = new THREE.Vector3();
@@ -369,55 +341,32 @@ export class RivalPodModel {
     this.rightEngine.position.set(this.engineX, this.engineY, this.engineZ);
 
     const hasLeftEngine = Boolean(simple?.leftEngine);
-    // Exhaust plumes (1 merged BufferGeometry per engine -> 0 extra draw calls)
+    // Exhaust: every flame layer of an engine is one merged mesh (1 draw call per engine)
     const rightNozzles: NozzleSpec[] =
       spec.nozzles && spec.nozzles.length > 0
         ? spec.nozzles
         : [{ x: 0, y: 0, z: spec.nozzleZ, r: spec.nozzleR }];
-    const rightPlume = buildPlumeGeometry(rightNozzles);
-    this.geometries.push(rightPlume.geo);
-    this.plumeMultiR = rightNozzles.length > 1;
-
-    let leftPlumeGeo = rightPlume.geo;
-    let leftPlumePos = rightPlume.pos;
-    let leftPlumeMulti = this.plumeMultiR;
+    const mirror = (n: NozzleSpec): NozzleSpec => ({ x: -n.x, y: n.y, z: n.z, r: n.r });
+    let leftNozzles = rightNozzles;
     if (spec.leftNozzles && spec.leftNozzles.length > 0) {
       // Sculpted left engines are modelled as right-hand parts and mirrored, nozzles included.
-      const ln = hasLeftEngine || this.sculpt
-        ? spec.leftNozzles
-        : spec.leftNozzles.map((n) => ({ x: -n.x, y: n.y, z: n.z, r: n.r }));
-      const lp = buildPlumeGeometry(ln);
-      this.geometries.push(lp.geo);
-      leftPlumeGeo = lp.geo;
-      leftPlumePos = lp.pos;
-      leftPlumeMulti = ln.length > 1;
+      leftNozzles = hasLeftEngine || this.sculpt ? spec.leftNozzles : spec.leftNozzles.map(mirror);
     } else if (hasLeftEngine && rightNozzles.some((n) => n.x !== 0)) {
-      const mirrored = rightNozzles.map((n) => ({ x: -n.x, y: n.y, z: n.z, r: n.r }));
-      const lp = buildPlumeGeometry(mirrored);
-      this.geometries.push(lp.geo);
-      leftPlumeGeo = lp.geo;
-      leftPlumePos = lp.pos;
-      leftPlumeMulti = mirrored.length > 1;
+      leftNozzles = rightNozzles.map(mirror);
     }
-    this.plumeMultiL = leftPlumeMulti;
-
-    this.plumeMatL = this.mat(
-      new THREE.MeshBasicMaterial({
-        color: glow,
-        transparent: true,
-        opacity: 0.75,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-        side: THREE.DoubleSide,
-      })
-    );
-    this.plumeMatR = this.mat(this.plumeMatL.clone());
-    this.plumeL = new THREE.Mesh(leftPlumeGeo, this.plumeMatL);
-    this.plumeR = new THREE.Mesh(rightPlume.geo, this.plumeMatR);
-    this.plumeL.position.set(leftPlumePos[0], leftPlumePos[1], leftPlumePos[2]);
-    this.plumeR.position.set(rightPlume.pos[0], rightPlume.pos[1], rightPlume.pos[2]);
-    this.leftEngine.add(this.plumeL);
-    this.rightEngine.add(this.plumeR);
+    const frontZ = new THREE.Box3().setFromObject(this.rightEngine).min.z - this.engineZ;
+    const rightExhaustGeo = buildExhaustGeometry(rightNozzles, frontZ);
+    this.geometries.push(rightExhaustGeo);
+    let leftExhaustGeo = rightExhaustGeo;
+    if (leftNozzles !== rightNozzles) {
+      leftExhaustGeo = buildExhaustGeometry(leftNozzles, frontZ);
+      this.geometries.push(leftExhaustGeo);
+    }
+    this.exhaustL = new RivalExhaust(leftExhaustGeo, glow, 0);
+    this.exhaustR = new RivalExhaust(rightExhaustGeo, glow, 2.3);
+    this.materials.push(this.exhaustL.mesh.material, this.exhaustR.mesh.material);
+    this.leftEngine.add(this.exhaustL.mesh);
+    this.rightEngine.add(this.exhaustR.mesh);
 
     this.cockpit.scale.setScalar(spec.cockpitScale ?? DEFAULT_COCKPIT_SCALE);
     this.cockpit.position.set(0, this.cockpitY, this.cockpitZ);
@@ -630,9 +579,8 @@ export class RivalPodModel {
     );
     this.cockpit.rotation.set(t.cockpitPitchOffset, t.cockpitYawOffset, t.cockpitRollOffset, 'YXZ');
 
-    // Exhaust plumes follow engine power; nitro burns pink-hot, a vector boost flashes blue.
-    this.updatePlume(this.plumeL, this.plumeMatL, this.plumeMultiL, t.pLeft, t.nitroActive, t.landingBoost);
-    this.updatePlume(this.plumeR, this.plumeMatR, this.plumeMultiR, t.pRight, t.nitroActive, t.landingBoost);
+    this.exhaustL.update(t, t.pLeft, t.heatLeft, t.overheatedLeft, elapsed);
+    this.exhaustR.update(t, t.pRight, t.heatRight, t.overheatedRight, elapsed);
 
     const strength = hotJet ? jetStrength(t) : 0;
     this.jet.visible = strength > 0.05;
@@ -657,29 +605,6 @@ export class RivalPodModel {
       this.placeCable(this.cableL, this.leftEngine, -1);
       this.placeCable(this.cableR, this.rightEngine, 1);
     }
-  }
-
-  private updatePlume(
-    mesh: THREE.Mesh,
-    mat: THREE.MeshBasicMaterial,
-    multi: boolean,
-    p: number,
-    nitroActive: boolean,
-    landingBoost: number
-  ): void {
-    const pw = Math.max(0, p);
-    const len = 0.25 + pw * (nitroActive ? 3.4 : 1.7) + landingBoost * 1.2;
-    if (multi) {
-      mesh.scale.set(1, 1, len);
-    } else {
-      const rScale = 0.7 + pw * 0.35;
-      mesh.scale.set(rScale, rScale, len);
-    }
-    mesh.visible = pw > 0.02 || landingBoost > 0.05;
-    if (nitroActive) mat.color.copy(this.nitroColor);
-    else if (landingBoost > 0.05) mat.color.copy(this.boostColor);
-    else mat.color.copy(this.glowColor);
-    mat.opacity = 0.35 + pw * 0.5;
   }
 
   private placeCable(cable: THREE.Mesh, engine: THREE.Group, side: number): void {
