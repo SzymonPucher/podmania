@@ -240,11 +240,25 @@ export type KeyBindingAction =
 
 export type KeyBindings = Record<KeyBindingAction, string>;
 
+/**
+ * The 4 shared per-engine thrust levels in integer percent, strictly increasing
+ * from slot 0 (default -30) to slot 3 (default 100), with slot 3 > 80.
+ */
+export type EngineThrustLevels = [number, number, number, number];
+
+export interface KeyboardControlSettings {
+  bindings: KeyBindings;
+  thrustLevels: EngineThrustLevels;
+  averageThrust: boolean;
+}
+
 export interface InputSnapshot {
   targetLeft: number;
   targetRight: number;
   leftActiveCode: string | null;
   rightActiveCode: string | null;
+  leftActiveCodes?: readonly string[];
+  rightActiveCodes?: readonly string[];
   spaceHeld: boolean;
   gamepadConnected: boolean;
 }

@@ -1,12 +1,19 @@
 import type { StorageManager } from '../core/StorageManager';
 import {
-  areKeyBindingsDefault,
+  areKeyboardControlsDefault,
   cloneDefaultKeyBindings,
+  cloneDefaultThrustLevels,
+  DEFAULT_AVERAGE_THRUST,
   DEFAULT_KEY_BINDINGS,
+  DEFAULT_THRUST_LEVELS,
+  ENGINE_THRUST_SLOT_PAIRS,
   formatKeyCode,
+  getThrustSlotBounds,
+  getThrustSlotIndexForAction,
   isKeyBindingAction,
   isRemappableKeyCode,
   KEY_BINDING_META,
+  type ThrustSlotIndex,
 } from '../core/KeyBindings';
 import {
   TOUCH_SLIDER_REV_FRAC,
@@ -30,11 +37,13 @@ import {
 import { RECENT_UPDATES } from './RecentUpdatesData';
 import { getLanguage, getLocale, LANGUAGES, setLanguage, t, t as tr, tMap } from '../i18n';
 import type {
+  EngineThrustLevels,
   GlobalStandingEntry,
   GoogleUserProfile,
   InputSnapshot,
   KeyBindingAction,
   KeyBindings,
+  KeyboardControlSettings,
   MapDefinition,
   MapDifficulty,
   MasteryStars,
@@ -98,6 +107,8 @@ export interface HudActions {
   onSfxVolumeChange: (volume: number) => void;
   onMusicVolumeChange: (volume: number) => void;
   onKeyBindingChange: (action: KeyBindingAction, code: string) => void;
+  onThrustLevelChange: (slotIndex: ThrustSlotIndex, valuePct: number) => void;
+  onAverageThrustChange: (enabled: boolean) => void;
   onKeyBindingsReset: () => void;
   onKeyBindCaptureChange: (capturing: boolean) => void;
   onGoogleSignIn: () => void;
@@ -229,9 +240,11 @@ export class HudController {
   private readonly htpSuggestionEl = document.getElementById('htp-suggestion-overlay')!;
   private readonly newPilotTipEl = document.getElementById('new-pilot-tip-overlay')!;
   private readonly mobileFsPromptEl = document.getElementById('hud-mobile-fs-prompt');
-  private readonly keybindsLeftListEl = document.getElementById('keybinds-left-list')!;
-  private readonly keybindsRightListEl = document.getElementById('keybinds-right-list')!;
+  private readonly keybindsEnginesListEl = document.getElementById('keybinds-engines-list')!;
   private readonly keybindsUtilityListEl = document.getElementById('keybinds-utility-list')!;
+  private readonly avgThrustToggleBtn = document.getElementById(
+    'btn-avg-thrust-toggle'
+  ) as HTMLButtonElement;
   private readonly keybindsCustomPillEl = document.getElementById('keybinds-custom-pill')!;
   private readonly keybindsResetBtn = document.getElementById(
     'btn-keybinds-reset'
@@ -240,8 +253,13 @@ export class HudController {
   private readonly langSwitchEl = document.getElementById('menu-lang-switch');
   private readonly keybindButtons = new Map<KeyBindingAction, HTMLButtonElement>();
   private readonly keybindLabels = new Map<KeyBindingAction, HTMLElement>();
+  private readonly thrustSliders = new Map<ThrustSlotIndex, HTMLInputElement>();
+  private readonly thrustNumberInputs = new Map<ThrustSlotIndex, HTMLInputElement>();
+  private readonly thrustNumberWraps = new Map<ThrustSlotIndex, HTMLElement>();
 
   private keyBindings: KeyBindings = cloneDefaultKeyBindings();
+  private thrustLevels: EngineThrustLevels = cloneDefaultThrustLevels();
+  private averageThrust: boolean = DEFAULT_AVERAGE_THRUST;
   private listeningAction: KeyBindingAction | null = null;
   private keybindsStatusTimeout: number | null = null;
 
@@ -500,14 +518,102 @@ export class HudController {
     }
   }
 
-  private initKeyBindingsUi(): void {
-    const groupContainers: Record<'left' | 'right' | 'utility', HTMLElement> = {
-      left: this.keybindsLeftListEl,
-      right: this.keybindsRightListEl,
-      utility: this.keybindsUtilityListEl,
-    };
+  private createKeybindButton(action: KeyBindingAction): HTMLButtonElement {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'keybind-btn';
+    btn.dataset.action = action;
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (this.listeningAction === action) {
+        this.cancelKeyListening();
+      } else {
+        this.startListeningForKey(action);
+      }
+    });
+    this.keybindButtons.set(action, btn);
+    return btn;
+  }
 
+  private getActionDisplayLabel(action: KeyBindingAction): string {
+    const slotIdx = getThrustSlotIndexForAction(action);
+    const meta = KEY_BINDING_META.find((m) => m.action === action);
+    if (slotIdx !== null && meta) {
+      const pct = this.thrustLevels[slotIdx];
+      return t(meta.group === 'left' ? 'Left {pct}%' : 'Right {pct}%', { pct });
+    }
+    return meta ? t(meta.label) : action;
+  }
+
+  private initKeyBindingsUi(): void {
+    // Paired Left/Right engine thrust rows (ordered highest to lowest)
+    for (const pair of ENGINE_THRUST_SLOT_PAIRS) {
+      const row = document.createElement('div');
+      row.className = 'keybind-engine-row';
+
+      const leftBtn = this.createKeybindButton(pair.leftAction);
+      const rightBtn = this.createKeybindButton(pair.rightAction);
+
+      const thrustControl = document.createElement('div');
+      thrustControl.className = 'keybind-thrust-control';
+
+      const bounds = getThrustSlotBounds(pair.slotIndex);
+      const slider = document.createElement('input');
+      slider.type = 'range';
+      slider.className = 'audio-range keybind-thrust-range';
+      slider.min = String(bounds.min);
+      slider.max = String(bounds.max);
+      slider.step = '1';
+      slider.value = String(this.thrustLevels[pair.slotIndex]);
+      slider.addEventListener('input', () => {
+        this.actions.onThrustLevelChange(pair.slotIndex, Number(slider.value));
+      });
+
+      const numWrap = document.createElement('div');
+      numWrap.className = 'keybind-thrust-num-wrap';
+
+      const numInput = document.createElement('input');
+      numInput.type = 'number';
+      numInput.className = 'keybind-thrust-input';
+      numInput.min = String(bounds.min);
+      numInput.max = String(bounds.max);
+      numInput.step = '1';
+      numInput.value = String(this.thrustLevels[pair.slotIndex]);
+      numInput.addEventListener('change', () => {
+        const parsed = Number(numInput.value);
+        if (Number.isFinite(parsed)) {
+          this.actions.onThrustLevelChange(pair.slotIndex, parsed);
+        }
+        numInput.value = String(this.thrustLevels[pair.slotIndex]);
+      });
+      numInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          numInput.blur();
+        }
+      });
+
+      const unit = document.createElement('span');
+      unit.className = 'keybind-thrust-unit';
+      unit.textContent = '%';
+
+      numWrap.appendChild(numInput);
+      numWrap.appendChild(unit);
+      thrustControl.appendChild(slider);
+      thrustControl.appendChild(numWrap);
+
+      row.appendChild(leftBtn);
+      row.appendChild(thrustControl);
+      row.appendChild(rightBtn);
+      this.keybindsEnginesListEl.appendChild(row);
+
+      this.thrustSliders.set(pair.slotIndex, slider);
+      this.thrustNumberInputs.set(pair.slotIndex, numInput);
+      this.thrustNumberWraps.set(pair.slotIndex, numWrap);
+    }
+
+    // Mod & Utility bindings
     for (const meta of KEY_BINDING_META) {
+      if (meta.group !== 'utility') continue;
       const row = document.createElement('div');
       row.className = 'keybind-row';
 
@@ -516,24 +622,25 @@ export class HudController {
       label.textContent = t(meta.label);
       this.keybindLabels.set(meta.action, label);
 
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'keybind-btn';
-      btn.dataset.action = meta.action;
-      btn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        if (this.listeningAction === meta.action) {
-          this.cancelKeyListening();
-        } else {
-          this.startListeningForKey(meta.action);
-        }
-      });
-
+      const btn = this.createKeybindButton(meta.action);
       row.appendChild(label);
       row.appendChild(btn);
-      groupContainers[meta.group].appendChild(row);
-      this.keybindButtons.set(meta.action, btn);
+      this.keybindsUtilityListEl.appendChild(row);
     }
+
+    this.avgThrustToggleBtn.addEventListener('click', () => {
+      this.cancelKeyListening();
+      const next = !this.averageThrust;
+      this.actions.onAverageThrustChange(next);
+      this.showKeybindsStatus(
+        t(
+          next
+            ? 'Average thrust enabled (saved to player cookie).'
+            : 'Average thrust disabled.'
+        ),
+        false
+      );
+    });
 
     this.keybindsResetBtn.addEventListener('click', () => {
       this.cancelKeyListening();
@@ -572,7 +679,7 @@ export class HudController {
           this.showKeybindsStatus(
             t('Bound {key} (swapped with {other}).', {
               key: formatKeyCode(e.code),
-              other: t(conflicting.label),
+              other: this.getActionDisplayLabel(conflicting.action),
             }),
             false
           );
@@ -632,6 +739,14 @@ export class HudController {
     }, 3200);
   }
 
+  public setKeyboardControls(settings: KeyboardControlSettings): void {
+    this.keyBindings = { ...settings.bindings };
+    this.thrustLevels = [...settings.thrustLevels] as EngineThrustLevels;
+    this.averageThrust = Boolean(settings.averageThrust);
+    this.renderKeyBindingsUi();
+    this.syncDynamicKeyLabels();
+  }
+
   public setKeyBindings(bindings: KeyBindings): void {
     this.keyBindings = { ...bindings };
     this.renderKeyBindingsUi();
@@ -639,9 +754,39 @@ export class HudController {
   }
 
   private renderKeyBindingsUi(): void {
-    const isDefault = areKeyBindingsDefault(this.keyBindings);
+    const isDefault = areKeyboardControlsDefault({
+      bindings: this.keyBindings,
+      thrustLevels: this.thrustLevels,
+      averageThrust: this.averageThrust,
+    });
     this.keybindsCustomPillEl.classList.toggle('hidden', isDefault);
     this.keybindsResetBtn.disabled = isDefault;
+    this.avgThrustToggleBtn.setAttribute(
+      'aria-checked',
+      this.averageThrust ? 'true' : 'false'
+    );
+
+    for (const pair of ENGINE_THRUST_SLOT_PAIRS) {
+      const pct = this.thrustLevels[pair.slotIndex];
+      const isModified = pct !== DEFAULT_THRUST_LEVELS[pair.slotIndex];
+      const ariaLabel = t('Thrust level {slot}', { slot: pair.slotIndex + 1 });
+
+      const slider = this.thrustSliders.get(pair.slotIndex);
+      if (slider) {
+        slider.value = String(pct);
+        slider.setAttribute('aria-label', ariaLabel);
+      }
+      const numInput = this.thrustNumberInputs.get(pair.slotIndex);
+      if (numInput && document.activeElement !== numInput) {
+        numInput.value = String(pct);
+        numInput.setAttribute('aria-label', ariaLabel);
+      }
+      const numWrap = this.thrustNumberWraps.get(pair.slotIndex);
+      if (numWrap) {
+        numWrap.classList.toggle('is-modified', isModified);
+        numWrap.classList.toggle('is-rev', pct < 0);
+      }
+    }
 
     for (const meta of KEY_BINDING_META) {
       const btn = this.keybindButtons.get(meta.action);
@@ -655,7 +800,7 @@ export class HudController {
       btn.textContent = isListening ? t('Press key…') : formatKeyCode(code);
       btn.title = isListening
         ? t('Press any key to assign, or Esc to cancel')
-        : `${t(meta.label)}: ${formatKeyCode(code)} (${code})`;
+        : `${this.getActionDisplayLabel(meta.action)}: ${formatKeyCode(code)} (${code})`;
       const labelEl = this.keybindLabels.get(meta.action);
       if (labelEl) labelEl.textContent = t(meta.label);
     }
@@ -668,8 +813,8 @@ export class HudController {
       if (!actionAttr || !isKeyBindingAction(actionAttr)) continue;
       const code = this.keyBindings[actionAttr];
       el.dataset.code = code;
-      const pctSpan = el.querySelector('span');
-      const pctText = pctSpan ? pctSpan.textContent ?? '' : '';
+      const slotIdx = getThrustSlotIndexForAction(actionAttr);
+      const pctText = slotIdx !== null ? `${this.thrustLevels[slotIdx]}%` : '';
       el.textContent = formatKeyCode(code, true);
       const span = document.createElement('span');
       span.textContent = pctText;
@@ -2145,17 +2290,31 @@ export class HudController {
       t.overheatedRight
     );
 
+    const leftActiveCodes =
+      input.leftActiveCodes ?? (input.leftActiveCode ? [input.leftActiveCode] : []);
     for (const el of this.leftKeycaps) {
       const code = el.dataset.code;
-      const active = code === input.leftActiveCode;
-      const isRev = el.dataset.action === 'leftRev';
+      const active = Boolean(code && leftActiveCodes.includes(code));
+      const action = el.dataset.action;
+      const slotIdx =
+        action && isKeyBindingAction(action)
+          ? getThrustSlotIndexForAction(action)
+          : null;
+      const isRev = slotIdx !== null ? this.thrustLevels[slotIdx] < 0 : action === 'leftRev';
       el.classList.toggle('active-pos', active && !isRev);
       el.classList.toggle('active-rev', active && isRev);
     }
+    const rightActiveCodes =
+      input.rightActiveCodes ?? (input.rightActiveCode ? [input.rightActiveCode] : []);
     for (const el of this.rightKeycaps) {
       const code = el.dataset.code;
-      const active = code === input.rightActiveCode;
-      const isRev = el.dataset.action === 'rightRev';
+      const active = Boolean(code && rightActiveCodes.includes(code));
+      const action = el.dataset.action;
+      const slotIdx =
+        action && isKeyBindingAction(action)
+          ? getThrustSlotIndexForAction(action)
+          : null;
+      const isRev = slotIdx !== null ? this.thrustLevels[slotIdx] < 0 : action === 'rightRev';
       el.classList.toggle('active-pos', active && !isRev);
       el.classList.toggle('active-rev', active && isRev);
     }

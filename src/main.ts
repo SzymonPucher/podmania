@@ -10,8 +10,8 @@ import { isMessengerInAppBrowser } from './core/BrowserEnv';
 import {
   hasHowToPlaySuggestionCookie,
   hasNewPilotTipCookie,
-  loadKeyBindingsFromCookie,
-  saveKeyBindingsToCookie,
+  loadKeyboardControlsFromCookie,
+  saveKeyboardControlsToCookie,
   setHowToPlaySuggestionCookie,
   setNewPilotTipCookie,
 } from './core/CookieStorage';
@@ -19,8 +19,10 @@ import { FullscreenManager } from './core/FullscreenManager';
 import { GoogleAuthManager } from './core/GoogleAuthManager';
 import { InputManager } from './core/InputManager';
 import {
-  cloneDefaultKeyBindings,
+  cloneDefaultKeyboardControls,
   reassignKeyBinding,
+  updateThrustLevel,
+  type ThrustSlotIndex,
 } from './core/KeyBindings';
 import { LeaderboardService } from './core/LeaderboardService';
 import { computeStarsAndScore } from './core/Scoring';
@@ -40,7 +42,7 @@ import { PodVFX } from './pod/PodVFX';
 import type {
   GoogleUserProfile,
   KeyBindingAction,
-  KeyBindings,
+  KeyboardControlSettings,
   MapDefinition,
   PodModificationId,
   RaceState,
@@ -121,7 +123,7 @@ class PodManiaApp {
 
   private activeMap: MapDefinition = getMapById('map1_dustveil');
   private selectedMod: PodModificationId = 'none';
-  private keyBindings: KeyBindings = cloneDefaultKeyBindings();
+  private keyboardControls: KeyboardControlSettings = cloneDefaultKeyboardControls();
   private track: TrackBuilder | null = null;
   private checkpoints: CheckpointSystem | null = null;
   private isDevMap = false;
@@ -232,7 +234,7 @@ class PodManiaApp {
     this.setBloomQuarterRes(initW, initH, initDpr);
     this.composer.addPass(new OutputPass());
 
-    this.keyBindings = loadKeyBindingsFromCookie(this.auth.getUser()?.uid ?? null);
+    this.keyboardControls = loadKeyboardControlsFromCookie(this.auth.getUser()?.uid ?? null);
     this.input = new InputManager(
       {
         onAnyInteraction: () => this.audio.unlock(),
@@ -246,7 +248,7 @@ class PodManiaApp {
         onToggleMute: () => this.audio.toggleMute(),
         onToggleHud: () => this.hud.toggleMinimalHud(),
       },
-      this.keyBindings
+      this.keyboardControls
     );
     const touchEl = document.getElementById('touch-controls');
     if (touchEl) {
@@ -316,6 +318,9 @@ class PodManiaApp {
         this.storage.setMusicVolume(volume);
       },
       onKeyBindingChange: (action, code) => this.handleKeyBindingChange(action, code),
+      onThrustLevelChange: (slotIndex, valuePct) =>
+        this.handleThrustLevelChange(slotIndex, valuePct),
+      onAverageThrustChange: (enabled) => this.handleAverageThrustChange(enabled),
       onKeyBindingsReset: () => this.handleKeyBindingsReset(),
       onKeyBindCaptureChange: (capturing) => this.input.setKeyboardSuppressed(capturing),
       onGoogleSignIn: () => void this.handleGoogleSignIn(),
@@ -344,7 +349,7 @@ class PodManiaApp {
     this.audio.setSfxVolume(savedSfxVolume);
     this.audio.setMusicVolume(savedMusicVolume);
     this.hud.setAudioVolumes(savedSfxVolume, savedMusicVolume);
-    this.hud.setKeyBindings(this.keyBindings);
+    this.hud.setKeyboardControls(this.keyboardControls);
     this.hud.setFullscreenState(
       this.fullscreen.isFullscreen(),
       this.fullscreen.isSupported()
@@ -850,26 +855,49 @@ class PodManiaApp {
   }
 
   private applyPlayerKeyBindings(userId: string | null): void {
-    this.keyBindings = loadKeyBindingsFromCookie(userId);
-    this.input.setKeyBindings(this.keyBindings);
-    this.hud.setKeyBindings(this.keyBindings);
+    this.keyboardControls = loadKeyboardControlsFromCookie(userId);
+    this.input.setKeyboardControls(this.keyboardControls);
+    this.hud.setKeyboardControls(this.keyboardControls);
+  }
+
+  private commitKeyboardControls(next: KeyboardControlSettings): void {
+    this.keyboardControls = next;
+    this.input.setKeyboardControls(next);
+    this.hud.setKeyboardControls(next);
+    saveKeyboardControlsToCookie(this.auth.getUser()?.uid ?? null, next);
   }
 
   private handleKeyBindingChange(action: KeyBindingAction, code: string): void {
-    const next = reassignKeyBinding(this.keyBindings, action, code);
-    if (next[action] === this.keyBindings[action]) return;
-    this.keyBindings = next;
-    this.input.setKeyBindings(next);
-    this.hud.setKeyBindings(next);
-    saveKeyBindingsToCookie(this.auth.getUser()?.uid ?? null, next);
+    const nextBindings = reassignKeyBinding(this.keyboardControls.bindings, action, code);
+    if (nextBindings[action] === this.keyboardControls.bindings[action]) return;
+    this.commitKeyboardControls({
+      ...this.keyboardControls,
+      bindings: nextBindings,
+    });
+  }
+
+  private handleThrustLevelChange(slotIndex: ThrustSlotIndex, valuePct: number): void {
+    const nextLevels = updateThrustLevel(
+      this.keyboardControls.thrustLevels,
+      slotIndex,
+      valuePct
+    );
+    this.commitKeyboardControls({
+      ...this.keyboardControls,
+      thrustLevels: nextLevels,
+    });
+  }
+
+  private handleAverageThrustChange(enabled: boolean): void {
+    if (this.keyboardControls.averageThrust === enabled) return;
+    this.commitKeyboardControls({
+      ...this.keyboardControls,
+      averageThrust: enabled,
+    });
   }
 
   private handleKeyBindingsReset(): void {
-    const defaults = cloneDefaultKeyBindings();
-    this.keyBindings = defaults;
-    this.input.setKeyBindings(defaults);
-    this.hud.setKeyBindings(defaults);
-    saveKeyBindingsToCookie(this.auth.getUser()?.uid ?? null, defaults);
+    this.commitKeyboardControls(cloneDefaultKeyboardControls());
   }
 
   private async handleGoogleSignOut(): Promise<void> {
