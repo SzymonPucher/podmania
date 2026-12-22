@@ -1573,7 +1573,7 @@ export class HudController {
         return `
           <tr class="${s.isPlayer ? 'lb-row-me' : ''}">
             <td class="lb-rank ${rankCls}">${this.formatRankWithPodium(rank)}</td>
-            <td><span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${s.color};margin-right:7px;"></span>${this.escapeHtml(s.name)}</td>
+            <td><span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${s.color};margin-right:7px;"></span>${this.escapeHtml(s.isPlayer ? t('You') : s.name)}</td>
             <td class="lb-time">${result}</td>
           </tr>
         `;

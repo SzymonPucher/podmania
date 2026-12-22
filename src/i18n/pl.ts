@@ -587,6 +587,8 @@ export const PL: Record<string, string> = {
   "Victory!": "Zwycięstwo!",
   "{name} wins": "Wygrywa {name}",
   "Your rival": "Twój rywal",
+  "You": "Ty",
+  "YOU": "TY",
   "{laps}: one pod goes out on each but the last": "{laps}: na każdym oprócz ostatniego odpada jeden ścigacz",
   "OUT": "ODP",
   "FIN": "META",
@@ -637,7 +639,7 @@ export const PL_HTML: Record<string, string> = {
  */
 export const PL_PLURALS: Record<string, [string, string, string]> = {
   '{n} lap': ['{n} okrążenie', '{n} okrążenia', '{n} okrążeń'],
-  '{n} rival': ['{n} rywal', '{n} rywali', '{n} rywali'],
+  '{n} rival': ['{n} rywal', '{n} rywale', '{n} rywali'],
   'Race · {n} play': ['Ścigaj się · {n} zagranie', 'Ścigaj się · {n} zagrania', 'Ścigaj się · {n} zagrań'],
   '{n} paddock play': ['{n} zagranie w padoku', '{n} zagrania w padoku', '{n} zagrań w padoku'],
   '{n} more track unlocks as you progress through the campaign.': [

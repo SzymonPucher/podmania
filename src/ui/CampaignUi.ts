@@ -965,7 +965,7 @@ export class CampaignUi {
         const mod = raw(t(MOD_LABEL[s.mod]));
         return `<tr class="${s.isPlayer ? 'is-player' : ''}${s.outLap !== null ? ' is-out' : ''}">
             <td class="cc-res-pos">${place <= 3 ? trophyFor(place) : place}</td>
-            <td><span class="cc-dot" style="background:${raw(s.color)}"></span>${raw(s.name)}</td>
+            <td><span class="cc-dot" style="background:${raw(s.color)}"></span>${raw(s.isPlayer ? t('You') : s.name)}</td>
             <td class="cc-res-mod cc-mod-${s.mod}">${mod}</td>
             <td class="cc-res-time">${time}</td>
             <td class="cc-res-lap">${best}</td>
@@ -1389,7 +1389,7 @@ export class CampaignUi {
         (s.finishedMs !== null ? ' is-fin' : '') +
         (s.outLap !== null ? ' is-out' : '') +
         (lastOneOut && i === activeCount - 1 ? ' is-danger' : '');
-      return `${sep}<div class="cc-tower-row${state}"><span class="cc-tower-pos">${i + 1}</span><span class="cc-tower-bar" style="background:${esc(s.color)}"></span><span class="cc-tower-tag">${raw(s.tag)}</span><span class="cc-tower-gap">${gap}</span></div>`;
+      return `${sep}<div class="cc-tower-row${state}"><span class="cc-tower-pos">${i + 1}</span><span class="cc-tower-bar" style="background:${esc(s.color)}"></span><span class="cc-tower-tag">${raw(s.isPlayer ? t('YOU') : s.tag)}</span><span class="cc-tower-gap">${gap}</span></div>`;
     });
     if (format === 'knockout') {
       rows.unshift(`<div class="cc-tower-note${lastOneOut ? ' is-danger' : ''}">${raw(lastOneOut ? t('Last one out') : t('Final lap'))}</div>`);
