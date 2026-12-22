@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { PodModificationId, PodTelemetry } from '../types';
 import { getHullMalfunctionTier } from './PodConfig';
+import type { PlayerPodModel } from './PlayerPodModel';
 
 interface HeatMaterialEntry {
   mat: THREE.MeshStandardMaterial;
@@ -110,6 +111,7 @@ export class PodMeshBuilder {
   private cockpitLeftArmGroup!: THREE.Group;
   private cockpitRightArmGroup!: THREE.Group;
   private readonly damperLight: THREE.PointLight;
+  private tailRattle: THREE.Object3D | null = null;
 
   private readonly cockpitLeftArmDummy = new THREE.Object3D();
   private readonly cockpitRightArmDummy = new THREE.Object3D();
@@ -218,6 +220,113 @@ export class PodMeshBuilder {
       eng.modNitroGroup.visible = mod === 'nitro';
       eng.modCoolantGroup.visible = mod === 'cooled';
       eng.modFlyingGroup.visible = mod === 'flying';
+    }
+  }
+
+  /**
+   * Swaps the procedural bodywork for the Blender-built model. Groups, plumes, cables, mod kits and
+   * attachment points stay the same objects, so animation and crash breakup keep working.
+   */
+  public applySculptedModel(model: PlayerPodModel): void {
+    const plasma = new THREE.MeshBasicMaterial({ color: 0xe040fb });
+    const glass = new THREE.MeshPhysicalMaterial({
+      color: 0xa8641e,
+      metalness: 0.95,
+      roughness: 0.06,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.04,
+    });
+
+    for (const [eng, side] of [
+      [this.leftEngine, -1],
+      [this.rightEngine, 1],
+    ] as const) {
+      const mirrored = side < 0;
+      const nozzle = model.material('nozzle').clone();
+      // Occlusion in the red channel keeps the petals readable when they glow red-hot.
+      nozzle.emissiveMap = nozzle.aoMap;
+      const louver = model.material('louver').clone();
+      eng.louverMat = louver;
+      eng.heatMaterials = [
+        { mat: nozzle, baseColor: nozzle.color.clone(), baseEmissive: nozzle.emissive.clone() },
+      ];
+
+      this.clearBodywork(eng.root, [
+        eng.bellyGroup,
+        eng.intakeGroup,
+        ...eng.flaps.map((f) => f.hingeOffset),
+        eng.exhaustCore,
+        eng.exhaustOuter,
+        eng.reversePuff,
+        eng.emitterWorldDummy,
+        eng.pylonDummy,
+        eng.modNitroGroup,
+        eng.modCoolantGroup,
+        eng.modFlyingGroup,
+      ]);
+      eng.root.add(
+        model.instantiate('engine_body', mirrored, true, {
+          nozzle,
+          louver,
+          afterburner: eng.afterburnerMat,
+          plasma,
+        })
+      );
+
+      this.clearBodywork(eng.bellyGroup);
+      eng.bellyGroup.add(model.instantiate('belly_tank', mirrored, true));
+
+      this.clearBodywork(eng.intakeGroup, [eng.fanGroup]);
+      this.clearBodywork(eng.fanGroup);
+      eng.fanGroup.add(model.instantiate('fan', mirrored, false));
+
+      eng.flaps.forEach((flap, i) => {
+        this.clearBodywork(flap.pivot);
+        const blade = model.instantiate(`flap_${i}` as 'flap_0' | 'flap_1' | 'flap_2', mirrored, true);
+        // Blades are modelled at 12 o'clock; the hinge axis is tangential, so its angle is the flap's.
+        blade.rotation.z = Math.atan2(flap.axis.y, flap.axis.x) - Math.PI;
+        flap.pivot.add(blade);
+      });
+    }
+
+    this.clearBodywork(this.cockpitGroup, [
+      this.cockpitPilotGroup,
+      this.cockpitLeftWingGroup,
+      this.cockpitRightWingGroup,
+      this.cockpitLeftArmGroup,
+      this.cockpitRightArmGroup,
+      this.cockpitLeftArmDummy,
+      this.cockpitRightArmDummy,
+    ]);
+    this.tailRattle = model.instantiate('rattle', false, false);
+    this.tailRattle.position.set(0, 0.05, 1.36);
+    this.cockpitGroup.add(
+      model.instantiate('cockpit_body', false, true, {
+        glass,
+        glow: this.couplerGlowMat,
+        repulsor: this.cockpitRepulsorMat,
+      }),
+      this.tailRattle
+    );
+    for (const [part, left, right] of [
+      ['cheek', this.cockpitLeftWingGroup, this.cockpitRightWingGroup],
+      ['arm', this.cockpitLeftArmGroup, this.cockpitRightArmGroup],
+    ] as const) {
+      this.clearBodywork(left);
+      this.clearBodywork(right);
+      left.add(model.instantiate(part, true, true));
+      right.add(model.instantiate(part, false, true));
+    }
+  }
+
+  /** Removes and frees every child except `keep`. Materials are shared with cables and mod kits. */
+  private clearBodywork(group: THREE.Object3D, keep: readonly THREE.Object3D[] = []): void {
+    for (const child of [...group.children]) {
+      if (keep.includes(child)) continue;
+      group.remove(child);
+      child.traverse((obj) => {
+        if (obj instanceof THREE.Mesh) (obj.geometry as THREE.BufferGeometry).dispose();
+      });
     }
   }
 
@@ -352,6 +461,22 @@ export class PodMeshBuilder {
       'YXZ'
     );
     this.cockpitPilotGroup.rotation.z = t.roll * 0.3;
+
+    // The rattlesnake tail shakes harder with engine heat, nitro and hull damage
+    if (this.tailRattle) {
+      const agitation = THREE.MathUtils.clamp(
+        THREE.MathUtils.smoothstep(Math.max(t.heatLeft, t.heatRight), 35, 100) * 0.8 +
+          (t.nitroActive ? 0.5 : 0) +
+          malfSeverity * 0.4,
+        0,
+        1
+      );
+      this.tailRattle.rotation.set(
+        0.1 + Math.sin(elapsedTime * 1.7) * 0.05,
+        Math.sin(elapsedTime * 2.3) * 0.08 + Math.sin(elapsedTime * 88) * 0.16 * agitation,
+        0
+      );
+    }
 
     // Reactive under-belly repulsor pad glow & cable coupler / power conduit accents
     const repulsorPulse = 0.9 + Math.sin(elapsedTime * 7.5) * 0.12;

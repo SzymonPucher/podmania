@@ -1,4 +1,6 @@
+import { t } from '../i18n';
 import {
+  HOW_TO_PLAY_PARAMS,
   HOW_TO_PLAY_TOPICS,
   renderHowToPlayFrame,
   type HowToPlaySceneId,
@@ -115,6 +117,26 @@ export class HowToPlayModal {
     });
   }
 
+  /** Rebuilds the tab strip and topic feed in the active UI language. */
+  public refreshLanguage(): void {
+    const wasOpen = this.isOpen();
+    const activeIndex = this.activeIndex;
+    const scenes = new Map(this.cards.map((c) => [c.topic.id, c.sceneId]));
+    this.stopLoop();
+    this.buildTabs();
+    this.buildFeed();
+    for (const card of this.cards) {
+      const scene = scenes.get(card.topic.id);
+      if (scene) this.setCardScene(card, scene, false);
+    }
+    if (wasOpen) {
+      this.syncAllCanvasSizes();
+      this.setActiveIndex(activeIndex, true);
+      this.scrollToCard(activeIndex, false);
+      this.startLoop();
+    }
+  }
+
   public isOpen(): boolean {
     return !this.overlayEl.classList.contains('hidden');
   }
@@ -199,7 +221,7 @@ export class HowToPlayModal {
       btn.role = 'tab';
       btn.className = 'htp-tab';
       btn.setAttribute('aria-selected', idx === 0 ? 'true' : 'false');
-      btn.innerHTML = `<span class="htp-tab-num">${idx + 1}</span><span>${topic.tabLabel}</span>`;
+      btn.innerHTML = `<span class="htp-tab-num">${idx + 1}</span><span>${t(topic.tabLabel)}</span>`;
       btn.addEventListener('click', () => this.jumpToTopic(idx, true));
       this.tabsEl.appendChild(btn);
       this.tabButtons.push(btn);
@@ -226,7 +248,7 @@ export class HowToPlayModal {
       indexBadge.textContent = String(idx + 1).padStart(2, '0');
 
       const heading = document.createElement('h3');
-      heading.textContent = topic.title;
+      heading.textContent = t(topic.title);
 
       titleWrap.appendChild(indexBadge);
       titleWrap.appendChild(heading);
@@ -241,7 +263,7 @@ export class HowToPlayModal {
           const btn = document.createElement('button');
           btn.type = 'button';
           btn.className = 'htp-sub-btn';
-          btn.textContent = opt.label;
+          btn.textContent = t(opt.label);
           btn.addEventListener('click', () => {
             const card = this.cards[idx];
             if (!card) return;
@@ -317,10 +339,10 @@ export class HowToPlayModal {
     const endFooter = document.createElement('div');
     endFooter.className = 'htp-feed-end';
     endFooter.innerHTML = `
-      <span class="htp-feed-end-text">You've reached the end of all ${HOW_TO_PLAY_TOPICS.length} pilot mechanics.</span>
+      <span class="htp-feed-end-text">${t("You've reached the end of all {count} pilot mechanics.", { count: HOW_TO_PLAY_TOPICS.length })}</span>
       <div class="htp-feed-end-actions">
-        <button type="button" class="btn btn-secondary" id="btn-htp-top">↑ Back to Top</button>
-        <button type="button" class="btn btn-primary" id="btn-htp-done">Got It — Close</button>
+        <button type="button" class="btn btn-secondary" id="btn-htp-top">${t('↑ Back to Top')}</button>
+        <button type="button" class="btn btn-primary" id="btn-htp-done">${t('Got It — Close')}</button>
       </div>
     `;
     this.feedEl.appendChild(endFooter);
@@ -343,7 +365,7 @@ export class HowToPlayModal {
       btn.classList.toggle('active', id === sceneId);
     });
     const bullets = card.topic.takeaways[sceneId] ?? [];
-    card.takeawaysEl.innerHTML = bullets.map((b) => `<li>${b}</li>`).join('');
+    card.takeawaysEl.innerHTML = bullets.map((b) => `<li>${t(b, HOW_TO_PLAY_PARAMS)}</li>`).join('');
 
     if (renderIfOpen && this.isOpen()) {
       this.renderCardAt(card, PREVIEW_TIME_SEC[sceneId]);
@@ -474,7 +496,7 @@ export class HowToPlayModal {
       card.sceneId,
       elapsedSec
     );
-    card.phaseBadgeEl.textContent = res.phaseText;
+    card.phaseBadgeEl.textContent = res.phaseText ? t(res.phaseText) : '';
     card.phaseBadgeEl.dataset.tone = res.phaseTone;
     card.phaseBadgeEl.style.display = res.phaseText ? '' : 'none';
     card.progressFillEl.style.width = `${Math.round(res.progress * 100)}%`;

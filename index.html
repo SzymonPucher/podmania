@@ -179,6 +179,13 @@
         color: var(--text-muted);
       }
 
+      .lap-pill.race-pos-pill {
+        white-space: nowrap;
+        background: rgba(56, 189, 248, 0.2);
+        border-color: rgba(56, 189, 248, 0.6);
+        color: #7dd3fc;
+      }
+
       .lap-pill {
         padding: 2px 8px;
         border-radius: 999px;
@@ -320,6 +327,13 @@
         animation: pulseWarn 0.2s infinite alternate;
       }
 
+      .badge-wash-warn {
+        background: rgba(249, 115, 22, 0.32);
+        border: 2px solid #fb923c;
+        color: #fff7ed;
+        animation: pulseWarn 0.25s infinite alternate;
+      }
+
       .badge-vector-boost {
         background: linear-gradient(135deg, rgba(52, 211, 153, 0.36), rgba(251, 191, 36, 0.36));
         border: 2px solid var(--accent-gold);
@@ -378,6 +392,15 @@
         border-color: rgba(56, 189, 248, 0.85);
         background: rgba(56, 189, 248, 0.14);
         box-shadow: 0 0 16px rgba(56, 189, 248, 0.25);
+      }
+
+      .engine-widget.in-wash {
+        border-color: rgba(251, 146, 60, 0.9);
+        box-shadow: 0 0 18px rgba(249, 115, 22, 0.45);
+      }
+
+      .engine-widget.in-wash .heat-label-val {
+        color: #fb923c;
       }
 
       .mod-tank-section {
@@ -853,6 +876,18 @@
         font-size: 15px;
       }
 
+      .btn-menu-trials .btn-menu-main,
+      .btn-menu-trials .btn-menu-sub {
+        display: block;
+      }
+
+      .btn-menu-trials .btn-menu-sub {
+        margin-top: 2px;
+        font-size: 0.78em;
+        font-weight: 600;
+        opacity: 0.82;
+      }
+
       .btn-home-fullscreen {
         display: none;
         border-color: rgba(56, 189, 248, 0.55);
@@ -885,6 +920,41 @@
         width: 100%;
         padding: 12px 18px;
         font-size: 14px;
+      }
+
+      /* Language switch (top-right of the main menu home card) */
+      .menu-lang-switch {
+        display: flex;
+        width: fit-content;
+        margin: -8px -8px 4px auto;
+        gap: 2px;
+        padding: 3px;
+        border-radius: 999px;
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        background: rgba(15, 23, 42, 0.72);
+      }
+      .menu-lang-btn {
+        min-width: 38px;
+        padding: 5px 10px;
+        border: 0;
+        border-radius: 999px;
+        background: transparent;
+        color: var(--text-muted);
+        font: inherit;
+        font-size: 11px;
+        font-weight: 800;
+        letter-spacing: 0.08em;
+        cursor: pointer;
+        transition: background 0.15s ease, color 0.15s ease;
+      }
+      .menu-lang-btn:hover:not(.active) {
+        color: #f8fafc;
+        background: rgba(255, 255, 255, 0.08);
+      }
+      .menu-lang-btn.active {
+        color: #0f172a;
+        background: linear-gradient(90deg, #fbbf24, #f97316);
+        cursor: default;
       }
 
       .menu-auth-section {
@@ -4577,6 +4647,13 @@
           text-align: left;
           align-items: start;
         }
+        #menu-screen-home .menu-lang-switch {
+          grid-column: 1;
+          grid-row: 1;
+          justify-self: end;
+          align-self: start;
+          margin: 0;
+        }
         #menu-screen-home .brand-title {
           grid-column: 1;
           grid-row: 1;
@@ -5950,7 +6027,7 @@
           </g>
         </svg>
       </div>
-      <div class="race-loader-eyebrow">Time Trial</div>
+      <div class="race-loader-eyebrow" id="race-loader-eyebrow">Time Trial</div>
       <div class="race-loader-title" id="race-loader-title">Loading Track</div>
       <div class="race-loader-subtitle" id="race-loader-subtitle"></div>
       <div class="boot-bar-track" aria-hidden="true">
@@ -6032,6 +6109,7 @@
             <div class="panel hud-timer-box">
               <div class="timer-value" id="hud-timer">00:00.000</div>
               <div class="cp-row">
+                <span id="hud-race-pos" class="lap-pill race-pos-pill hidden">P1 / 4</span>
                 <span id="hud-lap-progress" class="lap-pill hidden">LAP 1 / 3</span>
                 <span id="hud-cp-progress">CP 0 / 5</span>
                 <span id="hud-split-pill" class="split-pill hidden">+0.000s</span>
@@ -6228,10 +6306,12 @@
         <div class="modal-card menu-modal-compact" id="menu-modal-card">
           <!-- Screen 1: Home -->
           <div id="menu-screen-home">
+            <div class="menu-lang-switch" id="menu-lang-switch" role="radiogroup" aria-label="Language"></div>
             <h1 class="brand-title">PodMania</h1>
             <p class="brand-sub">Twin-turbine podracer time trials across pure dirt canyons, caves &amp; chasm jumps.</p>
             <div class="menu-home-actions">
-              <button type="button" class="btn btn-primary btn-menu-home" id="btn-menu-start">Start Game</button>
+              <button type="button" class="btn btn-primary btn-menu-home btn-menu-trials" id="btn-menu-start"><span class="btn-menu-main">Start Time Trials</span> <span class="btn-menu-sub">Against other players</span></button>
+              <button type="button" class="btn btn-secondary btn-menu-home btn-menu-campaign" id="btn-menu-campaign">🏆 Canyon Crown Campaign</button>
               <button type="button" class="btn btn-secondary btn-menu-home btn-home-fullscreen" id="btn-home-fullscreen" aria-pressed="false">⛶ Enable Fullscreen</button>
               <button type="button" class="btn btn-secondary btn-menu-home" id="btn-menu-leaderboards">Leaderboards</button>
               <button type="button" class="btn btn-secondary btn-menu-home" id="btn-menu-htp">How to Play</button>
@@ -6299,7 +6379,7 @@
                 </div>
                 <button type="button" class="btn btn-secondary btn-keybinds-reset" id="btn-keybinds-reset" disabled>Reset Defaults</button>
               </div>
-              <p class="keybinds-hint">Click any binding to remap. Press <kbd>Esc</kbd> to cancel. Custom controls are saved in your player cookie only.</p>
+              <p class="keybinds-hint" data-i18n="keybindsHint">Click any binding to remap. Press <kbd>Esc</kbd> to cancel. Custom controls are saved in your player cookie only.</p>
               <div class="keybinds-status hidden" id="keybinds-status" role="status"></div>
               <div class="keybinds-engines-grid">
                 <div class="keybinds-group">
@@ -6486,7 +6566,7 @@
           <div id="finish-sync-notice" class="finish-sync-notice hidden"></div>
           <div id="finish-leaderboard-wrap" class="finish-lb-section hidden">
             <div class="finish-lb-header">
-              <span>Track Standings</span>
+              <span id="finish-lb-heading">Track Standings</span>
               <span id="finish-lb-rank"></span>
             </div>
             <div class="lb-table-wrap" style="max-height: 200px;" id="finish-lb-table"></div>
@@ -6502,7 +6582,7 @@
       <div id="htp-suggestion-overlay" class="overlay-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="htp-suggestion-heading">
         <div class="modal-card htp-suggestion-card">
           <h2 id="htp-suggestion-heading">First Time Racing?</h2>
-          <p>Check out the <strong>How to Play</strong> guide to learn twin-turbine controls, heat management, and landing tips before your first run.</p>
+          <p data-i18n="htpSuggestion">Check out the <strong>How to Play</strong> guide to learn twin-turbine controls, heat management, and landing tips before your first run.</p>
           <div class="htp-suggestion-actions">
             <button type="button" class="btn btn-primary" id="btn-htp-suggest-read">Read How to Play</button>
             <button type="button" class="btn btn-secondary" id="btn-htp-suggest-skip">Skip</button>
@@ -6514,7 +6594,7 @@
       <div id="new-pilot-tip-overlay" class="overlay-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="new-pilot-tip-heading">
         <div class="modal-card htp-suggestion-card">
           <h2 id="new-pilot-tip-heading">Hang in there, Pilot!</h2>
-          <p><strong>Podmania's controls have a real learning curve at first, and that's by design.</strong> Stick with it for a few minutes—once the thruster mechanics click, you'll be flying through canyons at full speed. You've got this!</p>
+          <p data-i18n="newPilotTip"><strong>Podmania's controls have a real learning curve at first, and that's by design.</strong> Stick with it for a few minutes—once the thruster mechanics click, you'll be flying through canyons at full speed. You've got this!</p>
           <div class="htp-suggestion-actions">
             <button type="button" class="btn btn-primary" id="btn-new-pilot-tip-fly">Let's Fly</button>
             <button type="button" class="btn btn-secondary" id="btn-new-pilot-tip-htp">Read How to Play</button>
@@ -6543,7 +6623,7 @@
 
       <!-- Cookie Consent Banner -->
       <div id="cookie-banner" class="cookie-banner hidden" role="region" aria-label="Cookie consent">
-        <div class="cookie-banner-text">
+        <div class="cookie-banner-text" data-i18n="cookieBanner">
           <strong>Save your scores &amp; times:</strong> PodMania uses browser cookies to store your best times, scores, and mastery stars for each map across sessions on this device. Your best times are also saved in the cloud if you are logged in.
         </div>
         <div class="cookie-banner-actions">
@@ -6559,7 +6639,7 @@
             <span>Open in External Browser</span>
             <span class="messenger-banner-dots" aria-hidden="true">••• ↗</span>
           </div>
-          <div class="messenger-banner-text">
+          <div class="messenger-banner-text" data-i18n="messengerBanner">
             Google login doesn't work inside Messenger's browser. Tap the three dots (<strong>•••</strong>) in the top-right corner and select <strong>Open in external browser</strong> (or <strong>Open in Safari / Chrome</strong>).
           </div>
         </div>

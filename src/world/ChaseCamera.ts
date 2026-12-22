@@ -33,6 +33,11 @@ export class ChaseCamera {
     this.trauma = Math.min(1.0, this.trauma + amount);
   }
 
+  /** Keeps the shake going at `level` or above (call every frame while the cause lasts). */
+  public holdTrauma(level: number): void {
+    this.trauma = Math.max(this.trauma, Math.min(1.0, level));
+  }
+
   public update(camera: THREE.PerspectiveCamera, t: PodTelemetry, dt: number): void {
     const fwdX = -Math.sin(t.yaw);
     const fwdZ = -Math.cos(t.yaw);

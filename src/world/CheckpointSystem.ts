@@ -14,8 +14,8 @@ export interface CheckpointSnapshot {
 export class CheckpointSystem {
   public readonly group = new THREE.Group();
   public readonly totalCheckpoints: number;
-  public readonly totalLaps: number;
   public readonly isLoop: boolean;
+  private lapCount: number;
 
   private readonly gates: CheckpointMarkerData[] = [];
   private readonly disposableGeos: THREE.BufferGeometry[] = [];
@@ -35,7 +35,7 @@ export class CheckpointSystem {
     biome: MapBiome = 'desert'
   ) {
     this.totalCheckpoints = track.checkpoints.filter((c) => !c.isFinish).length;
-    this.totalLaps = Math.max(1, totalLaps);
+    this.lapCount = Math.max(1, totalLaps);
     this.isLoop = isLoop;
 
     const start = track.startSlice;
@@ -118,6 +118,15 @@ export class CheckpointSystem {
       im.receiveShadow = true;
       this.group.add(im);
     }
+  }
+
+  public get totalLaps(): number {
+    return this.lapCount;
+  }
+
+  /** Overrides the map's lap count (AI races pick their own). Call before `reset`. */
+  public setTotalLaps(laps: number): void {
+    this.lapCount = this.isLoop ? Math.max(1, Math.round(laps)) : 1;
   }
 
   public reset(startPos: THREE.Vector3, startYaw: number, modTankSec = 0): void {

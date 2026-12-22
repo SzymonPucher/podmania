@@ -25,6 +25,7 @@ import {
   ION_CONDUIT_HALF_WIDTH,
   THERMAL_STREAM_HALF_WIDTH,
 } from '../world/track/surfaceLanes';
+import { clearWash, type ExhaustWash } from '../race/ExhaustWash';
 import { getHullPerformanceScale, getModificationById, POD_CONFIG } from './PodConfig';
 import { getFixedSurface } from './surfaceTable';
 
@@ -34,12 +35,40 @@ export interface PhysicsStateSnapshot {
   pitch: number;
 }
 
+/**
+ * Optional physical hardware tweaks on a pod (used by campaign Paddock Plays on rival pods).
+ * Every multiplier defaults to 1.0 so untouched pods and player pods behave identically.
+ */
+export interface PodCondition {
+  /** Multiplier on engine heat buildup (> 1 = clogged cooling louvers). */
+  heatRateMult?: number;
+  /** Multiplier on passive engine cooling (< 1 = restricted vents). */
+  coolRateMult?: number;
+  /** Multiplier on active cryo-coolant cooling rate (< 1 = warm/diluted coolant). */
+  coolantEffMult?: number;
+  /** Multiplier on max nitro/coolant tank duration (< 1 = leaky/crimped valve). */
+  tankCapFrac?: number;
+  /** Multiplier on acceleration & top speed (< 1 = hidden ballast / iced fins). */
+  weightScale?: number;
+}
+
+/** Exhaust wash: seconds for a pod to feel a jet it flies into or out of. */
+const WASH_RESPONSE_SEC = 0.12;
+/** Yaw acceleration of full buffeting (rad/s^2): the nose wanders about 1.5 degrees either way. */
+const WASH_YAW_ACCEL = 1.8;
+
 export class PodPhysics {
   public readonly state: PodTelemetry;
   public readonly renderState: PodTelemetry;
   public readonly lastWreckInfo: WreckImpactInfo;
+  /** Exhaust of a pod just ahead, as felt right now (AI races; always zero in time trials). */
+  public readonly wash: ExhaustWash = { buffet: 0, heatPerSec: 0, powerLoss: 0 };
+  /** What `wash` settles toward; set every tick by the race manager. */
+  public readonly washTarget: ExhaustWash = { buffet: 0, heatPerSec: 0, powerLoss: 0 };
+  private washPhase = 0;
 
   private modification: PodModificationId = 'none';
+  private condition: PodCondition = {};
   private rollVel = 0;
   private pitchVel = 0;
   private cockpitLatVel = 0;
@@ -190,11 +219,24 @@ export class PodPhysics {
   public setModification(mod: PodModificationId): void {
     this.modification = mod;
     const def = getModificationById(mod);
+    const cap = this.condition.tankCapFrac ?? 1;
     this.state.modification = mod;
-    this.state.modTankMaxSec = def.tankSeconds;
-    this.state.modTankSec = def.tankSeconds;
+    this.state.modTankMaxSec = def.tankSeconds * cap;
+    this.state.modTankSec = this.state.modTankMaxSec;
     this.state.nitroActive = false;
     this.state.coolantActive = false;
+  }
+
+  public setCondition(cond?: PodCondition): void {
+    this.condition = cond ? { ...cond } : {};
+    const def = getModificationById(this.modification);
+    const cap = this.condition.tankCapFrac ?? 1;
+    this.state.modTankMaxSec = def.tankSeconds * cap;
+    this.state.modTankSec = Math.min(this.state.modTankSec, this.state.modTankMaxSec);
+  }
+
+  public getCondition(): Readonly<PodCondition> {
+    return this.condition;
   }
 
   public getModification(): PodModificationId {
@@ -209,6 +251,7 @@ export class PodPhysics {
   ): void {
     const s = this.state;
     const modDef = getModificationById(this.modification);
+    const tankMax = modDef.tankSeconds * (this.condition.tankCapFrac ?? 1);
     s.pos.copy(pos);
     s.vel.set(0, 0, 0);
     s.yaw = yaw;
@@ -251,11 +294,11 @@ export class PodPhysics {
     s.lastOverheatDamage = 0;
     s.lastImpactPan = 0;
     s.modification = this.modification;
-    s.modTankMaxSec = modDef.tankSeconds;
+    s.modTankMaxSec = tankMax;
     s.modTankSec =
       tankRemaining !== undefined
-        ? THREE.MathUtils.clamp(tankRemaining, 0, modDef.tankSeconds)
-        : modDef.tankSeconds;
+        ? THREE.MathUtils.clamp(tankRemaining, 0, tankMax)
+        : tankMax;
     s.nitroActive = false;
     s.coolantActive = false;
 
@@ -283,8 +326,33 @@ export class PodPhysics {
     this.wallGripGraceTimer = 0;
     this.wallSlideFxCooldown = 0;
 
+    this.clearExhaustWash();
+    this.washPhase = 0;
+
     this.capturePrevRenderPose();
     this.updateRenderState(1);
+  }
+
+  public clearExhaustWash(): void {
+    clearWash(this.wash);
+    clearWash(this.washTarget);
+  }
+
+  /** Eases the felt wash toward its target; returns false (and stays exactly zero) in clean air. */
+  private updateExhaustWash(dt: number): boolean {
+    const w = this.wash;
+    const t = this.washTarget;
+    if (t.buffet === 0 && w.buffet === 0) return false;
+    const k = 1 - Math.exp(-dt / WASH_RESPONSE_SEC);
+    w.buffet += (t.buffet - w.buffet) * k;
+    w.heatPerSec += (t.heatPerSec - w.heatPerSec) * k;
+    w.powerLoss += (t.powerLoss - w.powerLoss) * k;
+    if (t.buffet === 0 && w.buffet < 0.002) {
+      clearWash(w);
+      return false;
+    }
+    this.washPhase += dt;
+    return true;
   }
 
   private capturePrevRenderPose(): void {
@@ -461,7 +529,8 @@ export class PodPhysics {
         : isFlyingMod
           ? POD_CONFIG.flyingSpeedScale
           : 1.0;
-    const perfMult = modSpeedScale * hullPerfScale;
+    const weightScale = this.condition.weightScale ?? 1.0;
+    const perfMult = modSpeedScale * hullPerfScale * weightScale;
     const minAirTime = isFlyingMod
       ? POD_CONFIG.flyingMinAirTimeForLandingCheck
       : POD_CONFIG.minAirTimeForLandingCheck;
@@ -509,16 +578,18 @@ export class PodPhysics {
       ? POD_CONFIG.nitroOverheatRate * nitroFrac
       : null;
     const extraCoolRate = s.coolantActive
-      ? POD_CONFIG.coolantCoolRate * coolantFrac
+      ? POD_CONFIG.coolantCoolRate * (this.condition.coolantEffMult ?? 1.0) * coolantFrac
       : 0;
 
     const isColdBiome = track.biome === 'glacier';
     const heatRateMult =
       (isColdBiome ? POD_CONFIG.glacierHeatRateMult : 1.0) *
-      (isCooledMod ? POD_CONFIG.cooledPassiveHeatRateMult : 1.0);
+      (isCooledMod ? POD_CONFIG.cooledPassiveHeatRateMult : 1.0) *
+      (this.condition.heatRateMult ?? 1.0);
     const coolRateMult =
       (isColdBiome ? POD_CONFIG.glacierCoolRateMult : 1.0) *
-      (isCooledMod ? POD_CONFIG.cooledPassiveCoolRateMult : 1.0);
+      (isCooledMod ? POD_CONFIG.cooledPassiveCoolRateMult : 1.0) *
+      (this.condition.coolRateMult ?? 1.0);
 
     // 1. Per-Engine Overheat & Spooling (overheated engine forced idle until cooled to 70%)
     const leftHeatState = this.updateEngineHeat(
@@ -574,6 +645,13 @@ export class PodPhysics {
         ? input.targetRight * nitroPowerMult
         : input.targetRight;
 
+    // Exhaust of a pod just ahead: hot gas goes straight through both engines
+    const inWash = this.updateExhaustWash(dt) && driveEnabled;
+    if (inWash && this.wash.heatPerSec > 0) {
+      const washHeat = this.wash.heatPerSec * heatRateMult * dt;
+      this.heatEngines(washHeat, washHeat);
+    }
+
     // Still rev visually during countdown when not overheated
     s.pLeft = this.spoolEngine(s.pLeft, effectiveTargetLeft, dt);
     s.pRight = this.spoolEngine(s.pRight, effectiveTargetRight, dt);
@@ -626,6 +704,15 @@ export class PodPhysics {
       const rawGust = getCrosswindAccel(nearestSlice);
       // Blowing right (+rawGust) turns the pod right (-yaw); blowing left (-rawGust) turns left (+yaw)
       windYawAccel = -(rawGust / 72.0) * 1.25 * windSpeedRamp;
+    }
+    if (inWash) {
+      // Turbulent exhaust: the nose wanders slowly, the whole pod shudders fast
+      const ph = this.washPhase;
+      const b = this.wash.buffet;
+      windYawAccel += b * WASH_YAW_ACCEL * (0.7 * Math.cos(ph * 5.7) + 0.5 * Math.cos(ph * 14.3));
+      this.rollVel += b * 5.5 * Math.sin(ph * 23.0 + 0.6) * dt;
+      this.cockpitVertVel += b * 7.0 * Math.sin(ph * 31.0) * dt;
+      this.cockpitLatVel += b * 5.0 * Math.sin(ph * 26.0 + 2.0) * dt;
     }
 
     const yawAccel =
@@ -728,6 +815,7 @@ export class PodPhysics {
       0.5 *
       (POD_CONFIG.maxForwardAccel * perfMult) *
       (s.isGrounded ? 1.0 : POD_CONFIG.airborneDriveScale);
+    if (inWash) driveAccel *= 1 - this.wash.powerLoss;
 
     if (s.landingBoost > 0 && s.isGrounded && driveEnabled) {
       driveAccel += s.landingBoost * POD_CONFIG.vectorBoostExtraAccel * hullPerfScale;

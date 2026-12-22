@@ -1,3 +1,5 @@
+import { RivalEngineAudio, type RivalEngineSound } from './RivalEngineAudio';
+
 export type CollisionSoundKind = 'ground' | 'wall' | 'object' | 'generic';
 
 type AudioAssetKey =
@@ -113,6 +115,7 @@ export class AudioEngine {
   private leftVoice: ThrusterVoice | null = null;
   private rightVoice: ThrusterVoice | null = null;
   private wasEngineActive = false;
+  private rivalAudio: RivalEngineAudio | null = null;
 
   private damperGain: GainNode | null = null;
   private damperFilter: BiquadFilterNode | null = null;
@@ -200,6 +203,7 @@ export class AudioEngine {
     this.sfxGain = this.ctx.createGain();
     this.sfxGain.gain.value = this.sfxVolume;
     this.sfxGain.connect(this.masterGain);
+    this.rivalAudio = new RivalEngineAudio(this.ctx, this.sfxGain);
 
     this.initMusicGraph();
 
@@ -283,6 +287,7 @@ export class AudioEngine {
       this.buffersReady = LOOP_KEYS.every((k) => Boolean(this.decodedBuffers[k]));
       if (this.leftVoice) this.startVoiceLoops(this.leftVoice);
       if (this.rightVoice) this.startVoiceLoops(this.rightVoice);
+      this.rivalAudio?.setBuffers(this.decodedBuffers);
     } catch {
       /* ignore asset loading errors */
     }
@@ -570,7 +575,8 @@ export class AudioEngine {
     airborneOverload: boolean,
     active: boolean,
     nitroActive = false,
-    coolantActive = false
+    coolantActive = false,
+    washLevel = 0
   ): void {
     if (!this.initialized || !this.ctx) return;
     const now = this.ctx.currentTime;
@@ -625,7 +631,7 @@ export class AudioEngine {
       );
     }
 
-    // Auxiliary cryo-coolant hiss & subtle boost/overload air accent
+    // Auxiliary cryo-coolant hiss, subtle boost/overload air accent & the roar of exhaust wash
     if (this.damperGain && this.damperFilter) {
       let jetGain = 0;
       let jetFreq = 520;
@@ -642,9 +648,18 @@ export class AudioEngine {
         jetGain = 0.05;
         jetFreq = 960;
       }
+      if (washLevel > 0.05 && jetGain < 0.06) {
+        jetGain = 0.05 + 0.2 * washLevel;
+        jetFreq = 210 + 130 * washLevel;
+      }
       this.damperGain.gain.setTargetAtTime(jetGain, now, 0.035);
       this.damperFilter.frequency.setTargetAtTime(jetFreq, now, 0.045);
     }
+  }
+
+  /** Engine sound of the rivals around the player, nearest first. Call every frame (empty = none). */
+  public updateRivals(sounds: readonly RivalEngineSound[]): void {
+    this.rivalAudio?.update(sounds);
   }
 
   public playCountdownBeep(isGo: boolean): void {
