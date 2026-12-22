@@ -750,7 +750,7 @@
       }
 
       .menu-modal-options {
-        max-width: 600px;
+        max-width: 640px;
         text-align: center;
       }
 
@@ -2019,12 +2019,6 @@
         color: var(--accent-amber);
       }
 
-      .keybinds-engines-grid {
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 12px;
-      }
-
       .keybinds-group {
         background: rgba(255, 255, 255, 0.025);
         border: 1px solid rgba(255, 255, 255, 0.08);
@@ -2032,6 +2026,7 @@
         padding: 10px 12px;
       }
 
+      .keybinds-group-average,
       .keybinds-group-utility {
         margin-top: 12px;
       }
@@ -2043,6 +2038,176 @@
         text-transform: uppercase;
         color: var(--text-muted);
         margin-bottom: 8px;
+      }
+
+      .keybinds-engines-header {
+        display: grid;
+        grid-template-columns: 74px minmax(0, 1fr) 74px;
+        align-items: center;
+        gap: 10px;
+        margin-bottom: 8px;
+      }
+
+      .keybinds-engines-header .keybinds-group-title {
+        margin-bottom: 0;
+      }
+
+      .keybinds-thrust-col-title {
+        text-align: center;
+      }
+
+      .keybinds-right-col-title {
+        text-align: right;
+      }
+
+      .keybinds-engines-list {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+
+      .keybind-engine-row {
+        display: grid;
+        grid-template-columns: 74px minmax(0, 1fr) 74px;
+        align-items: center;
+        gap: 10px;
+      }
+
+      .keybind-engine-row .keybind-btn {
+        width: 100%;
+        min-width: 0;
+      }
+
+      .keybind-thrust-control {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-width: 0;
+      }
+
+      .keybind-thrust-range {
+        flex: 1;
+        min-width: 0;
+      }
+
+      .keybind-thrust-num-wrap {
+        display: inline-flex;
+        align-items: center;
+        gap: 2px;
+        padding: 3px 6px;
+        border-radius: 7px;
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        background: rgba(255, 255, 255, 0.06);
+        transition: border-color 0.12s ease, background-color 0.12s ease;
+      }
+
+      .keybind-thrust-num-wrap.is-modified {
+        border-color: rgba(56, 189, 248, 0.55);
+        background: rgba(56, 189, 248, 0.1);
+      }
+
+      .keybind-thrust-num-wrap.is-rev {
+        border-color: rgba(248, 113, 113, 0.4);
+      }
+
+      .keybind-thrust-input {
+        width: 44px;
+        border: none;
+        background: transparent;
+        color: var(--text-main);
+        font-family: 'Segoe UI', system-ui, monospace;
+        font-size: 12px;
+        font-weight: 800;
+        font-variant-numeric: tabular-nums;
+        text-align: right;
+        outline: none;
+        user-select: text;
+        -webkit-user-select: text;
+      }
+
+      .keybind-thrust-num-wrap.is-modified .keybind-thrust-input {
+        color: #bae6fd;
+      }
+
+      .keybind-thrust-num-wrap.is-rev .keybind-thrust-input {
+        color: #fecaca;
+      }
+
+      .keybind-thrust-unit {
+        font-size: 11px;
+        font-weight: 700;
+        color: var(--text-muted);
+      }
+
+      .keybinds-thrust-note {
+        margin: 8px 0 0;
+        font-size: 10.5px;
+        color: var(--text-muted);
+        line-height: 1.35;
+        text-align: center;
+      }
+
+      .keybinds-toggle-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 14px;
+        text-align: left;
+      }
+
+      .keybinds-toggle-copy {
+        min-width: 0;
+      }
+
+      .keybinds-toggle-title {
+        font-size: 12px;
+        font-weight: 700;
+        color: var(--text-main);
+      }
+
+      .keybinds-toggle-desc {
+        margin-top: 2px;
+        font-size: 11px;
+        color: var(--text-muted);
+        line-height: 1.35;
+      }
+
+      .keybinds-switch {
+        position: relative;
+        width: 44px;
+        height: 24px;
+        padding: 0;
+        flex-shrink: 0;
+        border-radius: 999px;
+        border: 1px solid rgba(255, 255, 255, 0.22);
+        background: rgba(255, 255, 255, 0.08);
+        cursor: pointer;
+        transition: background-color 0.16s ease, border-color 0.16s ease;
+      }
+
+      .keybinds-switch:hover {
+        border-color: rgba(56, 189, 248, 0.6);
+      }
+
+      .keybinds-switch[aria-checked='true'] {
+        background: rgba(56, 189, 248, 0.34);
+        border-color: rgba(56, 189, 248, 0.85);
+      }
+
+      .keybinds-switch-thumb {
+        position: absolute;
+        top: 2px;
+        left: 2px;
+        width: 18px;
+        height: 18px;
+        border-radius: 50%;
+        background: #cbd5e1;
+        transition: transform 0.16s ease, background-color 0.16s ease;
+      }
+
+      .keybinds-switch[aria-checked='true'] .keybinds-switch-thumb {
+        transform: translateX(20px);
+        background: #38bdf8;
       }
 
       .keybinds-list {
@@ -2107,7 +2272,17 @@
       }
 
       @media (max-width: 560px) {
-        .keybinds-engines-grid,
+        .keybinds-engines-header,
+        .keybind-engine-row {
+          grid-template-columns: 58px minmax(0, 1fr) 58px;
+          gap: 6px;
+        }
+
+        .keybind-btn {
+          padding: 5px 6px;
+          font-size: 11px;
+        }
+
         .keybinds-list-utility {
           grid-template-columns: 1fr;
         }
@@ -6381,14 +6556,31 @@
               </div>
               <p class="keybinds-hint" data-i18n="keybindsHint">Click any binding to remap. Press <kbd>Esc</kbd> to cancel. Custom controls are saved in your player cookie only.</p>
               <div class="keybinds-status hidden" id="keybinds-status" role="status"></div>
-              <div class="keybinds-engines-grid">
-                <div class="keybinds-group">
-                  <div class="keybinds-group-title">Left Engine</div>
-                  <div class="keybinds-list" id="keybinds-left-list"></div>
+              <div class="keybinds-group keybinds-group-engines">
+                <div class="keybinds-engines-header">
+                  <span class="keybinds-group-title">Left Engine</span>
+                  <span class="keybinds-group-title keybinds-thrust-col-title">Thrust Level</span>
+                  <span class="keybinds-group-title keybinds-right-col-title">Right Engine</span>
                 </div>
-                <div class="keybinds-group">
-                  <div class="keybinds-group-title">Right Engine</div>
-                  <div class="keybinds-list" id="keybinds-right-list"></div>
+                <div class="keybinds-engines-list" id="keybinds-engines-list"></div>
+                <p class="keybinds-thrust-note">Shared across both engines (-30% to 100%, strictly increasing, top level above 80%).</p>
+              </div>
+              <div class="keybinds-group keybinds-group-average">
+                <div class="keybinds-toggle-row">
+                  <div class="keybinds-toggle-copy">
+                    <div class="keybinds-toggle-title">Average Thrust (Multi-Key)</div>
+                    <div class="keybinds-toggle-desc">Hold 2+ thrust keys on an engine to apply their average thrust (e.g. 100% + 70% = 85%).</div>
+                  </div>
+                  <button
+                    type="button"
+                    class="keybinds-switch"
+                    id="btn-avg-thrust-toggle"
+                    role="switch"
+                    aria-checked="false"
+                    aria-label="Average Thrust (Multi-Key)"
+                  >
+                    <span class="keybinds-switch-thumb" aria-hidden="true"></span>
+                  </button>
                 </div>
               </div>
               <div class="keybinds-group keybinds-group-utility">

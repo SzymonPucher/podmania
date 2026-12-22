@@ -120,6 +120,18 @@ export const PL: Record<string, string> = {
   'Press key…': 'Naciśnij klawisz…',
   'Press any key to assign, or Esc to cancel':
     'Naciśnij dowolny klawisz, aby go przypisać, lub Esc, aby anulować',
+  'Thrust Level': 'Poziom ciągu',
+  'Shared across both engines (-30% to 100%, strictly increasing, top level above 80%).':
+    'Wspólne dla obu silników (od -30% do 100%, ściśle rosnące, najwyższy poziom powyżej 80%).',
+  'Average Thrust (Multi-Key)': 'Uśredniony ciąg (wiele klawiszy)',
+  'Hold 2+ thrust keys on an engine to apply their average thrust (e.g. 100% + 70% = 85%).':
+    'Przytrzymaj 2+ klawisze ciągu jednego silnika, aby zastosować ich średnią wartość (np. 100% + 70% = 85%).',
+  'Thrust level {slot}': 'Poziom ciągu {slot}',
+  'Left {pct}%': 'Lewy {pct}%',
+  'Right {pct}%': 'Prawy {pct}%',
+  'Average thrust enabled (saved to player cookie).':
+    'Włączono uśredniony ciąg (zapisano w ciasteczku gracza).',
+  'Average thrust disabled.': 'Wyłączono uśredniony ciąg.',
 
   // --- Race setup ----------------------------------------------------------
   'Race Setup': 'Przygotowanie wyścigu',

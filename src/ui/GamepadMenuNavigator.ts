@@ -641,10 +641,11 @@ export class GamepadMenuNavigator {
     }
 
     if (el instanceof HTMLInputElement && el.type === 'range') {
-      // Pressing A on a range slider nudges it forward by 10% (wraps at 100 -> 0) for convenience
+      // Pressing A on a range slider nudges it forward by 10% (wraps at max -> min) for convenience
+      const min = Number(el.min || '0');
       const max = Number(el.max || '100');
       const cur = Number(el.value || '0');
-      const next = cur >= max ? 0 : Math.min(max, cur + 10);
+      const next = cur >= max ? min : Math.min(max, cur + 10);
       el.value = String(next);
       el.dispatchEvent(new Event('input', { bubbles: true }));
       el.dispatchEvent(new Event('change', { bubbles: true }));

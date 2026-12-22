@@ -1,11 +1,18 @@
 import type {
+  EngineThrustLevels,
   GamepadControlsState,
   InputSnapshot,
   KeyBindings,
+  KeyboardControlSettings,
   TouchControlsState,
   TouchFingerState,
 } from '../types';
-import { cloneDefaultKeyBindings } from './KeyBindings';
+import {
+  cloneDefaultKeyBindings,
+  cloneDefaultThrustLevels,
+  DEFAULT_AVERAGE_THRUST,
+  normalizeThrustLevels,
+} from './KeyBindings';
 
 /** Vertical slider calibration in normalized viewport Y (0 = top, 1 = bottom) */
 export const TOUCH_SLIDER_TOP_FRAC = 0.18;
@@ -73,6 +80,8 @@ function createEmptyFinger(): TouchFingerState {
 
 export class InputManager {
   private bindings: KeyBindings = cloneDefaultKeyBindings();
+  private thrustLevels: EngineThrustLevels = cloneDefaultThrustLevels();
+  private averageThrust: boolean = DEFAULT_AVERAGE_THRUST;
   private leftPowerMap: Record<string, number> = {};
   private rightPowerMap: Record<string, number> = {};
   private boundCodes = new Set<string>();
@@ -114,9 +123,20 @@ export class InputManager {
   private readonly handleGamepadConnectedBound: (e: GamepadEvent) => void;
   private readonly handleGamepadDisconnectedBound: (e: GamepadEvent) => void;
 
-  constructor(callbacks: InputCallbacks = {}, initialBindings?: KeyBindings) {
+  constructor(
+    callbacks: InputCallbacks = {},
+    initialControls?: KeyboardControlSettings | KeyBindings
+  ) {
     this.callbacks = callbacks;
-    this.rebuildBindingMaps(initialBindings ?? cloneDefaultKeyBindings());
+    if (initialControls && 'bindings' in initialControls) {
+      this.thrustLevels = normalizeThrustLevels(initialControls.thrustLevels);
+      this.averageThrust = Boolean(initialControls.averageThrust);
+      this.rebuildBindingMaps(initialControls.bindings);
+    } else {
+      this.rebuildBindingMaps(
+        (initialControls as KeyBindings | undefined) ?? cloneDefaultKeyBindings()
+      );
+    }
     this.handleKeyDownBound = this.handleKeyDown.bind(this);
     this.handleKeyUpBound = this.handleKeyUp.bind(this);
     this.handleBlurBound = this.clearAll.bind(this);
@@ -162,6 +182,23 @@ export class InputManager {
     this.callbacks = callbacks;
   }
 
+  public setKeyboardControls(settings: KeyboardControlSettings): void {
+    this.thrustLevels = normalizeThrustLevels(settings.thrustLevels);
+    this.averageThrust = Boolean(settings.averageThrust);
+    this.rebuildBindingMaps(settings.bindings);
+    this.leftStack.length = 0;
+    this.rightStack.length = 0;
+    this.spaceHeld = false;
+  }
+
+  public getKeyboardControls(): KeyboardControlSettings {
+    return {
+      bindings: { ...this.bindings },
+      thrustLevels: [...this.thrustLevels] as EngineThrustLevels,
+      averageThrust: this.averageThrust,
+    };
+  }
+
   public setKeyBindings(bindings: KeyBindings): void {
     this.rebuildBindingMaps(bindings);
     this.leftStack.length = 0;
@@ -184,17 +221,18 @@ export class InputManager {
 
   private rebuildBindingMaps(bindings: KeyBindings): void {
     this.bindings = { ...bindings };
+    const [t0, t1, t2, t3] = this.thrustLevels;
     this.leftPowerMap = {
-      [this.bindings.leftRev]: -0.3,
-      [this.bindings.left30]: 0.3,
-      [this.bindings.left70]: 0.7,
-      [this.bindings.left100]: 1.0,
+      [this.bindings.leftRev]: t0 / 100,
+      [this.bindings.left30]: t1 / 100,
+      [this.bindings.left70]: t2 / 100,
+      [this.bindings.left100]: t3 / 100,
     };
     this.rightPowerMap = {
-      [this.bindings.rightRev]: -0.3,
-      [this.bindings.right30]: 0.3,
-      [this.bindings.right70]: 0.7,
-      [this.bindings.right100]: 1.0,
+      [this.bindings.rightRev]: t0 / 100,
+      [this.bindings.right30]: t1 / 100,
+      [this.bindings.right70]: t2 / 100,
+      [this.bindings.right100]: t3 / 100,
     };
     this.boundCodes = new Set<string>([
       ...Object.keys(this.leftPowerMap),
@@ -238,6 +276,22 @@ export class InputManager {
     return this.findActiveGamepad();
   }
 
+  private computeKeyboardThrottle(
+    stack: readonly string[],
+    powerMap: Record<string, number>
+  ): number | null {
+    if (stack.length === 0) return null;
+    if (!this.averageThrust || stack.length === 1) {
+      const top = stack[stack.length - 1];
+      return powerMap[top] ?? 0;
+    }
+    let sum = 0;
+    for (let i = 0; i < stack.length; i++) {
+      sum += powerMap[stack[i]] ?? 0;
+    }
+    return sum / stack.length;
+  }
+
   public getSnapshot(): InputSnapshot {
     this.pollGamepad();
 
@@ -246,17 +300,37 @@ export class InputManager {
     const rightActiveCode =
       this.rightStack.length > 0 ? this.rightStack[this.rightStack.length - 1] : null;
 
+    const leftActiveCodes = this.averageThrust
+      ? [...this.leftStack]
+      : leftActiveCode !== null
+        ? [leftActiveCode]
+        : [];
+    const rightActiveCodes = this.averageThrust
+      ? [...this.rightStack]
+      : rightActiveCode !== null
+        ? [rightActiveCode]
+        : [];
+
+    const leftKeyboardThrottle = this.computeKeyboardThrottle(
+      this.leftStack,
+      this.leftPowerMap
+    );
+    const rightKeyboardThrottle = this.computeKeyboardThrottle(
+      this.rightStack,
+      this.rightPowerMap
+    );
+
     const targetLeft = this.touchState.left.active
       ? this.touchState.left.throttle
-      : leftActiveCode !== null
-        ? (this.leftPowerMap[leftActiveCode] ?? 0)
+      : leftKeyboardThrottle !== null
+        ? leftKeyboardThrottle
         : this.gamepadState.connected
           ? this.gamepadState.leftThrottle
           : 0;
     const targetRight = this.touchState.right.active
       ? this.touchState.right.throttle
-      : rightActiveCode !== null
-        ? (this.rightPowerMap[rightActiveCode] ?? 0)
+      : rightKeyboardThrottle !== null
+        ? rightKeyboardThrottle
         : this.gamepadState.connected
           ? this.gamepadState.rightThrottle
           : 0;
@@ -270,6 +344,8 @@ export class InputManager {
       targetRight,
       leftActiveCode,
       rightActiveCode,
+      leftActiveCodes,
+      rightActiveCodes,
       spaceHeld: this.spaceHeld || touchModHeld || this.gamepadState.abilityHeld,
       gamepadConnected: this.gamepadState.connected,
     };
