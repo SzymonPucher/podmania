@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { getForkRouteColor } from '../../pod/PodConfig';
 import { BIOME_PALETTES, getFloatingRockTextures } from '../BiomeTextures';
+import { getBlenderTrackSetpiece } from '../BlenderAssets';
 import type { TrackBuilder } from '../TrackBuilder';
 import { smooth01 } from './trackMath';
 import { FORK_MAX_GAP_M, FORK_WALL_REACH_M } from './featureShapes';
@@ -633,10 +634,17 @@ export function buildForkPylons(ctx: TrackBuilder): void {
   }
 
   if (groups.size > 0) {
-    const baseGeo = ctx.trackGeo(new THREE.CylinderGeometry(0.28, 0.44, 1, 6));
-    const capGeo = ctx.trackGeo(new THREE.BoxGeometry(0.85, 0.85, 0.85));
+    const bPylonBase = getBlenderTrackSetpiece('track_pylon_base');
+    const bPylonCap = getBlenderTrackSetpiece('track_pylon_cap');
+    const baseGeo = bPylonBase ?? ctx.trackGeo(new THREE.CylinderGeometry(0.28, 0.44, 1, 6));
+    const capGeo = bPylonCap ?? ctx.trackGeo(new THREE.BoxGeometry(0.85, 0.85, 0.85));
     const baseMat = ctx.trackMat(
-      new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.4, metalness: 0.65 })
+      new THREE.MeshStandardMaterial({
+        color: 0x334155,
+        vertexColors: Boolean(baseGeo.getAttribute('color')),
+        roughness: 0.4,
+        metalness: 0.65,
+      })
     );
     for (const [color, mats] of groups) {
       ctx.createInstancedMesh(baseGeo, baseMat, mats);
@@ -653,13 +661,20 @@ export function buildForkPylons(ctx: TrackBuilder): void {
   }
 
   if (splitterBaseMats.length > 0) {
-    const totemGeo = ctx.trackGeo(new THREE.CylinderGeometry(0.42, 0.72, 1, 6));
+    const bTotem = getBlenderTrackSetpiece('fork_prow_monument');
+    const bChev = getBlenderTrackSetpiece('fork_prow_chevron');
+    const totemGeo = bTotem ?? ctx.trackGeo(new THREE.CylinderGeometry(0.42, 0.72, 1, 6));
     const totemMat = ctx.trackMat(
-      new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.35, metalness: 0.72 })
+      new THREE.MeshStandardMaterial({
+        color: 0x1e293b,
+        vertexColors: Boolean(totemGeo.getAttribute('color')),
+        roughness: 0.35,
+        metalness: 0.72,
+      })
     );
     ctx.createInstancedMesh(totemGeo, totemMat, splitterBaseMats);
 
-    const chevGeo = ctx.trackGeo(new THREE.BoxGeometry(1, 1, 1));
+    const chevGeo = bChev ?? ctx.trackGeo(new THREE.BoxGeometry(1, 1, 1));
     for (const [color, mats] of splitterChevronGroups) {
       const chevMat = ctx.trackMat(
         new THREE.MeshStandardMaterial({

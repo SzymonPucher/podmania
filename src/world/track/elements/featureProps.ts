@@ -6,7 +6,11 @@ import {
   getStoneGateTextures,
   TRACK_FEATURE_COLORS,
 } from '../../BiomeTextures';
-import { getBlenderLandmark, getBlenderWorldProp } from '../../BlenderAssets';
+import {
+  getBlenderLandmark,
+  getBlenderTrackSetpiece,
+  getBlenderWorldProp,
+} from '../../BlenderAssets';
 import { enhanceTerrainMaterial } from '../terrainShader';
 import type { TrackBuilder } from '../../TrackBuilder';
 import type { SampledSlice } from '../trackTypes';
@@ -262,17 +266,20 @@ export function buildFeatureProps(ctx: TrackBuilder): void {
   }
 
   if (pylonBaseMatrices.length > 0) {
-    const baseGeo = ctx.trackGeo(new THREE.CylinderGeometry(0.24, 0.38, 1, 6));
+    const bPylonBase = getBlenderTrackSetpiece('track_pylon_base');
+    const bPylonCap = getBlenderTrackSetpiece('track_pylon_cap');
+    const baseGeo = bPylonBase ?? ctx.trackGeo(new THREE.CylinderGeometry(0.24, 0.38, 1, 6));
     const baseMat = ctx.trackMat(
       new THREE.MeshStandardMaterial({
         color: 0x334155,
+        vertexColors: Boolean(baseGeo.getAttribute('color')),
         roughness: 0.4,
         metalness: 0.65,
       })
     );
     ctx.createInstancedMesh(baseGeo, baseMat, pylonBaseMatrices);
 
-    const capGeo = ctx.trackGeo(new THREE.BoxGeometry(0.46, 0.55, 0.46));
+    const capGeo = bPylonCap ?? ctx.trackGeo(new THREE.BoxGeometry(0.46, 0.55, 0.46));
     const capMat = ctx.trackMat(
       new THREE.MeshStandardMaterial({
         color: pal.accentEmissive,

@@ -51,6 +51,7 @@ import {
 import { computeFeatureProfiles } from './track/featureProfiles';
 import { buildTerrainMesh } from './track/terrainMesh';
 import { buildCaveCeilings } from './track/elements/caves';
+import { buildCanyonDressing } from './track/elements/canyonDressing';
 import { buildDecorativeProps, buildFeatureProps } from './track/elements/featureProps';
 
 /** Station properties interpolated at one point along the spline. */
@@ -277,6 +278,7 @@ export class TrackBuilder {
     this.initCaveLightPool();
     buildFeatureProps(this);
     buildDecorativeProps(this);
+    buildCanyonDressing(this);
   }
 
   /** Split-route forks: builds the second route of each fork and marks where the routes meet. */

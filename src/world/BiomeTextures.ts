@@ -482,6 +482,7 @@ export function computeSurfaceBaseColor(
 }
 
 const groundTextureCache = new Map<MapBiome, SurfaceTextures>();
+const wallTextureCache = new Map<MapBiome, SurfaceTextures>();
 let cachedRampTextures: SurfaceTextures | null = null;
 let cachedStoneGateTextures: SurfaceTextures | null = null;
 let cachedFloatingRockTextures: SurfaceTextures | null = null;
@@ -503,6 +504,18 @@ export function registerBiomeGroundTextures(biome: MapBiome, textures: SurfaceTe
     disposeSurfaceTextures(prev);
   }
   groundTextureCache.set(biome, textures);
+}
+
+export function registerBiomeWallTextures(biome: MapBiome, textures: SurfaceTextures): void {
+  const prev = wallTextureCache.get(biome);
+  if (prev && prev !== textures) {
+    disposeSurfaceTextures(prev);
+  }
+  wallTextureCache.set(biome, textures);
+}
+
+export function getBiomeWallTextures(biome: MapBiome): SurfaceTextures | null {
+  return wallTextureCache.get(biome) ?? null;
 }
 
 export function registerStoneGateTextures(textures: SurfaceTextures): void {

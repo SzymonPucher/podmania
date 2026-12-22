@@ -1,5 +1,11 @@
 import * as THREE from 'three';
-import { BIOME_PALETTES, getBiomeGroundTextures, TRACK_FEATURE_COLORS } from '../../BiomeTextures';
+import {
+  BIOME_PALETTES,
+  getBiomeGroundTextures,
+  getBiomeWallTextures,
+  TRACK_FEATURE_COLORS,
+} from '../../BiomeTextures';
+import { getBlenderTrackSetpiece } from '../../BlenderAssets';
 import type { TrackBuilder } from '../../TrackBuilder';
 import type { SampledSlice } from '../trackTypes';
 import { fbm2D, hash2D, lerp, smooth01 } from '../trackMath';
@@ -18,6 +24,7 @@ export function buildCaveCeilings(ctx: TrackBuilder): void {
   const crystalMatrices0: THREE.Matrix4[] = [];
   const crystalMatrices1: THREE.Matrix4[] = [];
   const portalMatrices: THREE.Matrix4[] = [];
+  const portalArchMatrices: THREE.Matrix4[] = [];
 
   let start = -1;
   let currentKind: 'cave' | 'stalactite_corridor' | null = null;
@@ -36,7 +43,8 @@ export function buildCaveCeilings(ctx: TrackBuilder): void {
         stalactiteMatrices,
         crystalMatrices0,
         crystalMatrices1,
-        portalMatrices
+        portalMatrices,
+        portalArchMatrices
       );
       start = kind ? i : -1;
       currentKind = kind;
@@ -45,10 +53,12 @@ export function buildCaveCeilings(ctx: TrackBuilder): void {
 
   const pal = BIOME_PALETTES[ctx.biome];
   if (stalactiteMatrices.length > 0) {
-    const coneGeo = ctx.trackGeo(new THREE.ConeGeometry(1, 1, 6));
+    const bStal = getBlenderTrackSetpiece('cave_stalactite');
+    const coneGeo = bStal ?? ctx.trackGeo(new THREE.ConeGeometry(1, 1, 6));
     const coneMat = ctx.trackMat(
       new THREE.MeshStandardMaterial({
         color: pal.caveInner,
+        vertexColors: Boolean(coneGeo.getAttribute('color')),
         flatShading: true,
         roughness: 0.9,
       })
@@ -57,8 +67,14 @@ export function buildCaveCeilings(ctx: TrackBuilder): void {
   }
 
   if (crystalMatrices0.length > 0 || crystalMatrices1.length > 0) {
-    const crystalGeo = ctx.trackGeo(new THREE.OctahedronGeometry(1.1, 0));
-    crystalGeo.scale(0.6, 1.8, 0.6);
+    const bCrys = getBlenderTrackSetpiece('cave_crystal');
+    let crystalGeo: THREE.BufferGeometry;
+    if (bCrys) {
+      crystalGeo = bCrys;
+    } else {
+      crystalGeo = ctx.trackGeo(new THREE.OctahedronGeometry(1.1, 0));
+      crystalGeo.scale(0.6, 1.8, 0.6);
+    }
 
     if (crystalMatrices0.length > 0) {
       const c0 = pal.crystalColors[0];
@@ -86,11 +102,35 @@ export function buildCaveCeilings(ctx: TrackBuilder): void {
     }
   }
 
-  if (portalMatrices.length > 0) {
+  const bPortalFrame = getBlenderTrackSetpiece('cave_portal_frame');
+  if (bPortalFrame && portalArchMatrices.length > 0) {
+    const wallTex = getBiomeWallTextures(ctx.biome) ?? getBiomeGroundTextures(ctx.biome);
+    const portalArchMat = ctx.trackMat(
+      enhanceTerrainMaterial(
+        new THREE.MeshStandardMaterial({
+          color: new THREE.Color(pal.terra).lerp(new THREE.Color(pal.caveDark), 0.35),
+          vertexColors: Boolean(bPortalFrame.getAttribute('color')),
+          map: wallTex.map,
+          roughnessMap: wallTex.roughnessMap,
+          normalMap: wallTex.normalMap,
+          normalScale: new THREE.Vector2(pal.normalScale * 1.1, pal.normalScale * 1.1),
+          flatShading: true,
+          roughness: pal.roughness,
+          metalness: pal.metalness,
+        }),
+        ctx.biome,
+        { disableWallPbr: true }
+      )
+    );
+    ctx.createInstancedMesh(bPortalFrame, portalArchMat, portalArchMatrices, undefined, true, true);
+  }
+
+  if (!bPortalFrame && portalMatrices.length > 0) {
     const portalGeo = ctx.createRockVariants()[0];
     const portalMat = ctx.trackMat(
       new THREE.MeshStandardMaterial({
         color: pal.caveDark,
+        vertexColors: Boolean(portalGeo.getAttribute('color')),
         flatShading: true,
         roughness: 0.95,
       })
@@ -385,8 +425,14 @@ export function buildCaveMouthJumps(ctx: TrackBuilder): void {
   }
 
   if (crystalMatrices0.length > 0 || crystalMatrices1.length > 0) {
-    const crystalGeo = ctx.trackGeo(new THREE.OctahedronGeometry(1.1, 0));
-    crystalGeo.scale(0.6, 1.8, 0.6);
+    const bCrys = getBlenderTrackSetpiece('cave_crystal');
+    let crystalGeo: THREE.BufferGeometry;
+    if (bCrys) {
+      crystalGeo = bCrys;
+    } else {
+      crystalGeo = ctx.trackGeo(new THREE.OctahedronGeometry(1.1, 0));
+      crystalGeo.scale(0.6, 1.8, 0.6);
+    }
     if (crystalMatrices0.length > 0) {
       const c0 = pal.crystalColors[0];
       ctx.createInstancedMesh(
@@ -718,7 +764,8 @@ export function buildSingleCaveSpan(
   stalactiteMatrices: THREE.Matrix4[],
   crystalMatrices0: THREE.Matrix4[],
   crystalMatrices1: THREE.Matrix4[],
-  portalMatrices: THREE.Matrix4[]
+  portalMatrices: THREE.Matrix4[],
+  portalArchMatrices: THREE.Matrix4[]
 ): void {
   const archSteps = 10;
   const cols = archSteps + 1;
@@ -807,10 +854,19 @@ export function buildSingleCaveSpan(
     }
   }
 
-  // Cave portal framing boulders at entry & exit (placed outside rideable width)
+  // Cave portal framing arches & boulders at entry & exit (placed strictly outside rideable width)
   for (const edgeIdx of [startIdx, endIdx]) {
     const es = ctx.slices[edgeIdx];
     const yaw = Math.atan2(-es.tangent.x, -es.tangent.z);
+    // Sculpted overhanging rock portal archway framing the cave entrance/exit cleanly above ceiling
+    const archScaleX = (es.canyonWidth * 0.5 + 5.8) / 12.8;
+    const archScaleY = (peakHeight + 2.4) / 12.8;
+    ctx.dummyObj.position.set(es.center.x, es.center.y - 0.8, es.center.z);
+    ctx.dummyObj.rotation.set(0, yaw, 0);
+    ctx.dummyObj.scale.set(archScaleX, archScaleY, 1.0);
+    ctx.dummyObj.updateMatrix();
+    portalArchMatrices.push(ctx.dummyObj.matrix.clone());
+
     for (const side of [-1, 1]) {
       const d = side * (es.canyonWidth * 0.5 + 5.2);
       ctx.dummyObj.position.set(

@@ -3,6 +3,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { MapBiome } from '../types';
 import {
   registerBiomeGroundTextures,
+  registerBiomeWallTextures,
   registerFloatingRockTextures,
   registerStoneGateTextures,
   type SurfaceTextures,
@@ -32,6 +33,8 @@ const textureLoader = new THREE.TextureLoader();
 
 const worldPropCache = new Map<string, THREE.BufferGeometry>();
 const landmarkCache = new Map<string, THREE.BufferGeometry>();
+const canyonDressingCache = new Map<string, THREE.BufferGeometry>();
+const trackSetpieceCache = new Map<string, THREE.BufferGeometry>();
 let podracerGeos: BlenderPodracerGeometries | null = null;
 
 let coreLoadPromise: Promise<void> | null = null;
@@ -111,9 +114,19 @@ function loadBakedSurfaceSet(name: string): Promise<SurfaceTextures | null> {
 export function preloadCoreBlenderAssets(): Promise<void> {
   if (!coreLoadPromise) {
     coreLoadPromise = (async () => {
-      const [propsMap, landmarksMap, podMap, stoneGateTex, floatingRockTex] = await Promise.all([
+      const [
+        propsMap,
+        landmarksMap,
+        canyonMap,
+        setpiecesMap,
+        podMap,
+        stoneGateTex,
+        floatingRockTex,
+      ] = await Promise.all([
         loadGlbGeometryMap('assets/models/world_props.glb'),
         loadGlbGeometryMap('assets/models/biome_landmarks.glb'),
+        loadGlbGeometryMap('assets/models/canyon_dressing.glb'),
+        loadGlbGeometryMap('assets/models/track_setpieces.glb'),
         loadGlbGeometryMap('assets/models/podracer_parts.glb'),
         loadBakedSurfaceSet('stone_gate'),
         loadBakedSurfaceSet('floating_rock'),
@@ -121,6 +134,8 @@ export function preloadCoreBlenderAssets(): Promise<void> {
 
       for (const [k, g] of propsMap) worldPropCache.set(k, g);
       for (const [k, g] of landmarksMap) landmarkCache.set(k, g);
+      for (const [k, g] of canyonMap) canyonDressingCache.set(k, g);
+      for (const [k, g] of setpiecesMap) trackSetpieceCache.set(k, g);
 
       if (stoneGateTex) registerStoneGateTextures(stoneGateTex);
       if (floatingRockTex) registerFloatingRockTextures(floatingRockTex);
@@ -176,9 +191,15 @@ export function preloadCoreBlenderAssets(): Promise<void> {
  * and registers it in BiomeTextures before TrackBuilder runs.
  */
 export async function preloadBiomeBlenderTextures(biome: MapBiome): Promise<void> {
-  const tex = await loadBakedSurfaceSet(biome);
-  if (tex) {
-    registerBiomeGroundTextures(biome, tex);
+  const [floorTex, wallTex] = await Promise.all([
+    loadBakedSurfaceSet(biome),
+    loadBakedSurfaceSet(`${biome}_wall`),
+  ]);
+  if (floorTex) {
+    registerBiomeGroundTextures(biome, floorTex);
+  }
+  if (wallTex) {
+    registerBiomeWallTextures(biome, wallTex);
   }
 }
 
@@ -190,6 +211,16 @@ export function getBlenderWorldProp(name: string): THREE.BufferGeometry | null {
 /** Returns cached immutable Blender biome landmark geometry (do NOT dispose in map cleanup). */
 export function getBlenderLandmark(name: string): THREE.BufferGeometry | null {
   return landmarkCache.get(name) ?? null;
+}
+
+/** Returns cached immutable Blender canyon dressing geometry (cliff buttresses & road trims). */
+export function getBlenderCanyonDressing(name: string): THREE.BufferGeometry | null {
+  return canyonDressingCache.get(name) ?? null;
+}
+
+/** Returns cached immutable Blender track feature set-piece geometry (caves, bridge piers, forks, pylons). */
+export function getBlenderTrackSetpiece(name: string): THREE.BufferGeometry | null {
+  return trackSetpieceCache.get(name) ?? null;
 }
 
 /** Returns cached Blender hero podracer geometries once preloaded. */

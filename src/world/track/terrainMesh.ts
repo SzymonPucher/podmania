@@ -979,7 +979,8 @@ export function buildTerrainMesh(ctx: TrackBuilder): void {
         roughness: pal.roughness,
         metalness: pal.metalness,
       }),
-      ctx.biome
+      ctx.biome,
+      { isTrackRibbon: true }
     )
   );
 
