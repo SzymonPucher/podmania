@@ -55,6 +55,9 @@ export interface ModelParts {
   materials?: MaterialPreset;
 }
 
+/** Where a pod's parts sit and where its exhaust and cables attach, without the bodywork itself. */
+export type PodStance = Omit<ModelParts, 'engine' | 'leftEngine' | 'cockpit' | 'canopy' | 'materials'>;
+
 const STRUT_UP = new THREE.Vector3(0, 1, 0);
 const STRUT_FLIP_AXIS = new THREE.Vector3(1, 0, 0);
 

@@ -7,3 +7,5 @@ audio/*.wav
 .env.*.local
 
 public/maps/_incoming/
+
+__pycache__/

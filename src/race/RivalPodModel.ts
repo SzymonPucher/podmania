@@ -4,6 +4,7 @@ import type { PodModificationId, PodTelemetry } from '../types';
 import { jetStrength, WASH_INNER_M, washHalfWidth } from './ExhaustWash';
 import type { RivalModelId } from './RivalRoster';
 import { buildRivalPodParts } from './pods/index';
+import { getRivalSculpt, type RivalSculpt, type SculptBody } from './pods/RivalSculpt';
 import {
   box,
   cyl,
@@ -11,14 +12,16 @@ import {
   type BinderStyle,
   type Geo,
   type MaterialPreset,
+  type ModelParts,
   type NozzleSpec,
   type PartSet,
 } from './pods/podPrimitives';
 
 /**
- * Lightweight opponent pods. Every body style is built from a handful of primitives merged into
- * one mesh per material (same or fewer draw calls than baseline, no dynamic lights), so a full
- * field of seven rivals stays cheap. Supports custom engine/cockpit stances, asymmetric engines,
+ * Opponent pods. The bodywork is a Blender-built sculpt (one textured mesh per engine and cockpit,
+ * with simpler versions for distance and shadows) when its file is loaded, and otherwise a set of
+ * primitives merged into one mesh per material. Neither uses dynamic lights, so a full field of seven
+ * rivals stays cheap. Supports custom engine/cockpit stances, asymmetric engines,
  * multi-nozzle merged plumes, styled energy binders, custom cable/mod anchors, and material
  * presets, while sharing static cable/jet buffers & textures across all instances.
  */
@@ -32,6 +35,9 @@ const DEFAULT_COCKPIT_SCALE = 0.72;
 const DEFAULT_BINDER_Y = 0.05;
 const DEFAULT_BINDER_Z = -2.3;
 const DEFAULT_MOD_ANCHOR: readonly [number, number, number] = [0, 0, 0];
+/** Up to here a sculpted pod shows its full surface, then a simpler one, then the simplest. */
+const NEAR_DETAIL_M = 24;
+const MID_DETAIL_M = 75;
 
 let sharedCableGeo: Geo | null = null;
 let sharedJetGeo: Geo | null = null;
@@ -273,6 +279,11 @@ export class RivalPodModel {
   private readonly binderMat: THREE.MeshBasicMaterial;
   private readonly glowMat: THREE.MeshBasicMaterial;
   private readonly engineBodyMat: THREE.MeshStandardMaterial;
+  /** Red and green share of the engine heat glow at full heat. */
+  private readonly heatGlow: readonly [number, number];
+  private readonly sculpt: RivalSculpt | undefined;
+  /** Level of detail: 0 full, 1 mid distance, 2 far. */
+  private detail = 0;
   private readonly shadowMeshes: THREE.Mesh[] = [];
   private shadowsEnabled = true;
   private readonly geometries: Geo[] = [];
@@ -308,7 +319,9 @@ export class RivalPodModel {
     this.rightEngine.rotation.order = 'YXZ';
     this.glowColor = new THREE.Color(glow);
 
-    const spec = buildRivalPodParts(model);
+    this.sculpt = getRivalSculpt(model);
+    const simple = this.sculpt ? null : buildRivalPodParts(model);
+    const spec = this.sculpt?.stance ?? simple!;
     this.engineX = spec.engineX ?? DEFAULT_ENGINE_X;
     this.engineY = spec.engineY ?? DEFAULT_ENGINE_Y;
     this.engineZ = spec.engineZ ?? DEFAULT_ENGINE_Z;
@@ -327,44 +340,6 @@ export class RivalPodModel {
     this.cableCockpitY = cockpitAnchor ? cockpitAnchor[1] : -0.05;
     this.cableCockpitZ = cockpitAnchor ? cockpitAnchor[2] : -0.9;
 
-    const modAnchor = spec.modAnchor ?? DEFAULT_MOD_ANCHOR;
-    addModHardware(spec.engine, mod, modAnchor, false);
-    if (spec.leftEngine) {
-      addModHardware(spec.leftEngine, mod, modAnchor, true);
-    }
-
-    const mp: MaterialPreset = spec.materials ?? {};
-    const bodyMetalness = mp.bodyMetalness ?? 0.55;
-    const bodyRoughness = mp.bodyRoughness ?? 0.36;
-    this.engineBodyMat = this.mat(
-      new THREE.MeshStandardMaterial({ color: primary, metalness: bodyMetalness, roughness: bodyRoughness })
-    );
-    const cockpitBodyMat = this.mat(
-      new THREE.MeshStandardMaterial({ color: primary, metalness: bodyMetalness, roughness: bodyRoughness })
-    );
-    const accentMat = this.mat(
-      new THREE.MeshStandardMaterial({
-        color: accent,
-        metalness: mp.accentMetalness ?? 0.5,
-        roughness: mp.accentRoughness ?? 0.42,
-      })
-    );
-    const metalMat = this.mat(
-      new THREE.MeshStandardMaterial({
-        color: mp.metalColor ?? 0x2b3038,
-        metalness: mp.metalMetalness ?? 0.82,
-        roughness: mp.metalRoughness ?? 0.32,
-      })
-    );
-    const canopyMat = this.mat(
-      new THREE.MeshStandardMaterial({
-        color: mp.canopyColor ?? 0x0b1622,
-        metalness: 0.9,
-        roughness: mp.canopyRoughness ?? 0.08,
-        emissive: glow,
-        emissiveIntensity: mp.canopyEmissiveIntensity ?? 0.12,
-      })
-    );
     this.glowMat = this.mat(
       new THREE.MeshBasicMaterial({
         color: glow,
@@ -374,49 +349,26 @@ export class RivalPodModel {
         depthWrite: false,
       })
     );
-
-    const buildPartMeshes = (set: PartSet, bodyMat: THREE.Material, shadow: boolean): THREE.Mesh[] => {
-      const pairs: [Geo[], THREE.Material, boolean][] = [
-        [set.body, bodyMat, shadow],
-        [set.accent, accentMat, false],
-        [set.metal, metalMat, false],
-        [set.glow, this.glowMat, false],
-      ];
-      const meshes: THREE.Mesh[] = [];
-      for (const [geos, m, sh] of pairs) {
-        const g = merge(geos);
-        if (!g) continue;
-        this.geometries.push(g);
-        const mesh = new THREE.Mesh(g, m);
-        mesh.castShadow = sh;
-        if (sh) this.shadowMeshes.push(mesh);
-        meshes.push(mesh);
-      }
-      return meshes;
-    };
-
-    // Engines: symmetric models share one merged set (left mirrored via scale.x = -1);
-    // asymmetric models build a separate merged leftEngine with scale.x = +1.
-    const hasLeftEngine = Boolean(spec.leftEngine);
-    const rightMeshes = buildPartMeshes(spec.engine, this.engineBodyMat, true);
-    for (const m of rightMeshes) this.rightEngine.add(m);
-    if (spec.leftEngine) {
-      for (const m of buildPartMeshes(spec.leftEngine, this.engineBodyMat, true)) {
-        this.leftEngine.add(m);
-      }
-      this.leftEngine.scale.x = 1;
+    const metalMat = this.mat(
+      new THREE.MeshStandardMaterial({
+        color: simple?.materials?.metalColor ?? 0x2b3038,
+        metalness: simple?.materials?.metalMetalness ?? 0.82,
+        roughness: simple?.materials?.metalRoughness ?? 0.32,
+      })
+    );
+    if (this.sculpt) {
+      this.engineBodyMat = this.mat(this.sculpt.createMaterial());
+      this.heatGlow = [1.3, 0.26];
+      this.buildSculptedBody(this.sculpt, mod);
     } else {
-      for (const m of rightMeshes) {
-        const l = new THREE.Mesh(m.geometry, m.material);
-        l.castShadow = m.castShadow;
-        if (l.castShadow) this.shadowMeshes.push(l);
-        this.leftEngine.add(l);
-      }
-      this.leftEngine.scale.x = -1;
+      this.engineBodyMat = this.mat(new THREE.MeshStandardMaterial({ color: primary }));
+      this.heatGlow = [0.45, 0.06];
+      this.buildSimpleBody(simple!, primary, accent, glow, metalMat, mod);
     }
     this.leftEngine.position.set(-this.engineX, this.engineY, this.engineZ);
     this.rightEngine.position.set(this.engineX, this.engineY, this.engineZ);
 
+    const hasLeftEngine = Boolean(simple?.leftEngine);
     // Exhaust plumes (1 merged BufferGeometry per engine -> 0 extra draw calls)
     const rightNozzles: NozzleSpec[] =
       spec.nozzles && spec.nozzles.length > 0
@@ -430,7 +382,8 @@ export class RivalPodModel {
     let leftPlumePos = rightPlume.pos;
     let leftPlumeMulti = this.plumeMultiR;
     if (spec.leftNozzles && spec.leftNozzles.length > 0) {
-      const ln = hasLeftEngine
+      // Sculpted left engines are modelled as right-hand parts and mirrored, nozzles included.
+      const ln = hasLeftEngine || this.sculpt
         ? spec.leftNozzles
         : spec.leftNozzles.map((n) => ({ x: -n.x, y: n.y, z: n.z, r: n.r }));
       const lp = buildPlumeGeometry(ln);
@@ -466,15 +419,6 @@ export class RivalPodModel {
     this.leftEngine.add(this.plumeL);
     this.rightEngine.add(this.plumeR);
 
-    // Cockpit
-    for (const m of buildPartMeshes(spec.cockpit, cockpitBodyMat, true)) {
-      this.cockpit.add(m);
-    }
-    const canopyGeo = merge(spec.canopy);
-    if (canopyGeo) {
-      this.geometries.push(canopyGeo);
-      this.cockpit.add(new THREE.Mesh(canopyGeo, canopyMat));
-    }
     this.cockpit.scale.setScalar(spec.cockpitScale ?? DEFAULT_COCKPIT_SCALE);
     this.cockpit.position.set(0, this.cockpitY, this.cockpitZ);
 
@@ -519,6 +463,114 @@ export class RivalPodModel {
     this.root.add(this.leftEngine, this.rightEngine, this.cockpit, this.binder, this.cableL, this.cableR, this.jet);
   }
 
+  /** Fallback bodywork from merged primitives. */
+  private buildSimpleBody(
+    spec: ModelParts,
+    primary: number,
+    accent: number,
+    glow: number,
+    metalMat: THREE.Material,
+    mod: PodModificationId
+  ): void {
+    const modAnchor = spec.modAnchor ?? DEFAULT_MOD_ANCHOR;
+    addModHardware(spec.engine, mod, modAnchor, false);
+    if (spec.leftEngine) {
+      addModHardware(spec.leftEngine, mod, modAnchor, true);
+    }
+
+    const mp: MaterialPreset = spec.materials ?? {};
+    const bodyMetalness = mp.bodyMetalness ?? 0.55;
+    const bodyRoughness = mp.bodyRoughness ?? 0.36;
+    this.engineBodyMat.metalness = bodyMetalness;
+    this.engineBodyMat.roughness = bodyRoughness;
+    const cockpitBodyMat = this.mat(
+      new THREE.MeshStandardMaterial({ color: primary, metalness: bodyMetalness, roughness: bodyRoughness })
+    );
+    const accentMat = this.mat(
+      new THREE.MeshStandardMaterial({
+        color: accent,
+        metalness: mp.accentMetalness ?? 0.5,
+        roughness: mp.accentRoughness ?? 0.42,
+      })
+    );
+    const canopyMat = this.mat(
+      new THREE.MeshStandardMaterial({
+        color: mp.canopyColor ?? 0x0b1622,
+        metalness: 0.9,
+        roughness: mp.canopyRoughness ?? 0.08,
+        emissive: glow,
+        emissiveIntensity: mp.canopyEmissiveIntensity ?? 0.12,
+      })
+    );
+
+    const buildPartMeshes = (set: PartSet, bodyMat: THREE.Material, shadow: boolean): THREE.Mesh[] => {
+      const pairs: [Geo[], THREE.Material, boolean][] = [
+        [set.body, bodyMat, shadow],
+        [set.accent, accentMat, false],
+        [set.metal, metalMat, false],
+        [set.glow, this.glowMat, false],
+      ];
+      const meshes: THREE.Mesh[] = [];
+      for (const [geos, m, sh] of pairs) {
+        const g = merge(geos);
+        if (!g) continue;
+        this.geometries.push(g);
+        const mesh = new THREE.Mesh(g, m);
+        mesh.castShadow = sh;
+        if (sh) this.shadowMeshes.push(mesh);
+        meshes.push(mesh);
+      }
+      return meshes;
+    };
+
+    // Engines: symmetric models share one merged set (left mirrored via scale.x = -1);
+    // asymmetric models build a separate merged leftEngine with scale.x = +1.
+    const rightMeshes = buildPartMeshes(spec.engine, this.engineBodyMat, true);
+    for (const m of rightMeshes) this.rightEngine.add(m);
+    if (spec.leftEngine) {
+      for (const m of buildPartMeshes(spec.leftEngine, this.engineBodyMat, true)) {
+        this.leftEngine.add(m);
+      }
+      this.leftEngine.scale.x = 1;
+    } else {
+      for (const m of rightMeshes) {
+        const l = new THREE.Mesh(m.geometry, m.material);
+        l.castShadow = m.castShadow;
+        if (l.castShadow) this.shadowMeshes.push(l);
+        this.leftEngine.add(l);
+      }
+      this.leftEngine.scale.x = -1;
+    }
+
+    // Cockpit
+    for (const m of buildPartMeshes(spec.cockpit, cockpitBodyMat, true)) {
+      this.cockpit.add(m);
+    }
+    const canopyGeo = merge(spec.canopy);
+    if (canopyGeo) {
+      this.geometries.push(canopyGeo);
+      this.cockpit.add(new THREE.Mesh(canopyGeo, canopyMat));
+    }
+  }
+
+  /** Textured bodywork: one hull and one lamp mesh per engine and for the cockpit. */
+  private buildSculptedBody(sculpt: RivalSculpt, mod: PodModificationId): void {
+    const attach = (group: THREE.Group, body: SculptBody): void => {
+      const hull = new THREE.Mesh(body.hull, this.engineBodyMat);
+      hull.castShadow = true;
+      const coarsest = body.levels.length - 1;
+      hull.onBeforeRender = () => body.hull.setDrawRange(...body.levels[Math.min(this.detail, coarsest)]);
+      hull.onBeforeShadow = () => body.hull.setDrawRange(...body.levels[Math.min(this.detail + 1, coarsest)]);
+      this.shadowMeshes.push(hull);
+      group.add(hull);
+      if (body.glow) group.add(new THREE.Mesh(body.glow, this.glowMat));
+    };
+    attach(this.rightEngine, sculpt.engine('right', mod));
+    attach(this.leftEngine, sculpt.engine('left', mod));
+    this.leftEngine.scale.x = -1;
+    attach(this.cockpit, sculpt.cockpit());
+  }
+
   private mat<T extends THREE.Material>(m: T): T {
     this.materials.push(m);
     return m;
@@ -543,6 +595,11 @@ export class RivalPodModel {
       this.placeCable(this.cableL, this.leftEngine, -1);
       this.placeCable(this.cableR, this.rightEngine, 1);
     }
+  }
+
+  /** Distant pods draw a simpler surface. No effect on the fallback bodywork, which has only one. */
+  public setViewDistanceSq(distSq: number): void {
+    this.detail = distSq < NEAR_DETAIL_M * NEAR_DETAIL_M ? 0 : distSq < MID_DETAIL_M * MID_DETAIL_M ? 1 : 2;
   }
 
   /** Poses the pod from (interpolated) physics telemetry. `hotJet`: its exhaust can reach other pods. */
@@ -586,7 +643,7 @@ export class RivalPodModel {
     }
 
     const heat = Math.max(t.heatLeft, t.heatRight) / 100;
-    this.engineBodyMat.emissive.setRGB(heat * heat * 0.45, heat * heat * 0.06, 0);
+    this.engineBodyMat.emissive.setRGB(heat * heat * this.heatGlow[0], heat * heat * this.heatGlow[1], 0);
     if (t.coolantActive) this.glowMat.color.copy(this.frostColor);
     else this.glowMat.color.copy(this.glowColor);
     this.binderMat.opacity = 0.45 + Math.sin(elapsed * 23 + t.pos.x) * 0.15 + Math.max(0, t.pLeft + t.pRight) * 0.12;
@@ -656,5 +713,6 @@ export class RivalPodModel {
     for (const m of this.materials) m.dispose();
     this.geometries.length = 0;
     this.materials.length = 0;
+    this.sculpt?.releaseGpu();
   }
 }

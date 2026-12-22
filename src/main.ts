@@ -63,6 +63,9 @@ import {
   type AiHarnessOptions,
 } from './race/AiHarness';
 import { findMapById } from './maps/mapLookup';
+import { getRival, type RivalModelId } from './race/RivalRoster';
+import { getRivalSculpt } from './race/pods/RivalSculpt';
+import { loadRivalSculpts, rivalSculptsSettled } from './race/pods/rivalSculptLoader';
 
 /** Engine lock after a jump start in an AI race (rivals share the race clock, so no time penalty). */
 const AI_FALSE_START_LOCK_SEC = 1.5;
@@ -72,6 +75,8 @@ const AI_PLAYER_RESPAWN_GHOST_SEC = 2.0;
 const AI_TOWER_REFRESH_SEC = 0.2;
 /** A knocked-out player rolls on this long before the results show. */
 const AI_OUT_ROLL_SEC = 1.8;
+/** Longest the loading screen waits for rival pod models before racing with the simple ones. */
+const RIVAL_MODEL_TIMEOUT_MS = 8000;
 
 /** Resolves after the browser has had a chance to render a frame (with a fallback for hidden tabs). */
 function waitForPaint(): Promise<void> {
@@ -479,12 +484,18 @@ class PodManiaApp {
   private loadAndStartMap(mapId: string): void {
     if (this.isLoadingMap) return;
     this.audio.unlock();
-    if (this.activeMap.id !== mapId || !this.track) {
+    if (this.activeMap.id !== mapId || !this.track || !rivalSculptsSettled(this.rivalModelsFor(mapId))) {
       void this.loadMapWithLoadingScreen(mapId);
       return;
     }
     this.audio.startRaceMusic();
     this.startCountdown();
+  }
+
+  /** Pod models of the opponents in the race about to start on this map; empty for a time trial. */
+  private rivalModelsFor(mapId: string): RivalModelId[] {
+    if (!this.aiRaceSetup || this.aiRaceMapId !== mapId) return [];
+    return this.aiRaceSetup.rivals.map((r) => getRival(r.id).model);
   }
 
   /**
@@ -515,7 +526,9 @@ class PodManiaApp {
       this.setRaceLoaderStatus(t('Building track'));
       await waitForPaint();
       await waitForPaint();
-      this.loadMapScene(mapId);
+      await loadRivalSculpts(this.rivalModelsFor(mapId), RIVAL_MODEL_TIMEOUT_MS);
+      if (this.activeMap.id !== mapId || !this.track) this.loadMapScene(mapId);
+      else this.syncAiRace();
 
       this.setRaceLoaderStatus(t('Warming up turbines'));
       this.chaseCam.update(this.camera, this.physics.state, 0.016);
@@ -664,6 +677,10 @@ class PodManiaApp {
       this.aiRace = new AiRaceManager(this.scene, this.track, this.aiRaceSetup, course);
       this.aiCourseCache = { track: this.track, course: this.aiRace.course };
       this.aiRaceBuiltFrom = this.aiRaceSetup;
+      // Upload every rival's textures now: pods outside the first frame would stutter in later.
+      for (const model of this.rivalModelsFor(this.activeMap.id)) {
+        for (const tex of getRivalSculpt(model)?.textures ?? []) this.renderer.initTexture(tex);
+      }
       this.aiRace.bindPlayer(this.physics);
     }
     // AI races pick their own lap count; time trials use the map's

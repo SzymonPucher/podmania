@@ -797,6 +797,7 @@ export class AiRaceManager {
       r.model.update(rs, elapsed, this.started && r.ghostTimer <= 0);
       const distSq = cameraPos ? cameraPos.distanceToSquared(rs.pos) : 0;
       r.model.setShadowsEnabled(distSq < 130 * 130);
+      r.model.setViewDistanceSq(distSq);
       // Ghosting rivals (just respawned / finished) show a faded name tag
       const ghost = r.ghostTimer > 0;
       if (r.tag) {
