@@ -11,6 +11,9 @@ Coordinate orientation:
   U (horizontal axis) = along canyon wall length
   V (vertical axis)   = elevation (horizontal geological strata run horizontally along U!)
 
+The wall sets in the game now come from bake_terrain_textures.py; running this script again would
+overwrite them.
+
 Usage:
   blender --background --python scripts/blender/bake_wall_textures.py
 """

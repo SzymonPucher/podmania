@@ -4,6 +4,9 @@ Bakes 100% seamless 512x512 WebP (albedo, roughness, tangent-space normal) sets
 using Blender Shader Node trees (4D torus-mapped Noise/Voronoi + Brick + Wave)
 baked through Cycles EMIT into public/assets/textures/.
 
+Only stone_gate still comes from this script. The biome sets and floating_rock now come from
+bake_terrain_textures.py, and running this script again would overwrite them.
+
 Usage:
   blender --background --python scripts/blender/bake_textures.py
 """

@@ -1257,15 +1257,16 @@ export function buildUndersideTerrain(
       map: rockTex.map,
       roughnessMap: rockTex.roughnessMap,
       normalMap: rockTex.normalMap,
-      normalScale: new THREE.Vector2(1.1, 1.1),
+      normalScale: new THREE.Vector2(0.8, 0.8),
       flatShading: false,
       roughness: 0.94,
       metalness: 0.06,
-      side: THREE.FrontSide,
+      // Seen from above wherever the road has gaps (split terraces, chasms), so both sides are drawn
+      side: THREE.DoubleSide,
     })
   );
 
-  // Split underside into wider frustum-culled chunks (FrontSide skips hidden underside fill-rate)
+  // Split underside into wider frustum-culled chunks
   const underChunkSlices = CHUNK_SLICES * 2;
   for (let startR = 0; startR < rows - 1; startR += underChunkSlices) {
     const endR = Math.min(rows - 1, startR + underChunkSlices);
@@ -1317,9 +1318,6 @@ export function buildUndersideTerrain(
     ctx.group.add(mesh);
   }
 
-  const capMat = ctx.trackMat(underMat.clone());
-  capMat.side = THREE.DoubleSide;
-
   buildUndersideEndCaps(
     ctx,
     topPositions,
@@ -1328,7 +1326,7 @@ export function buildUndersideTerrain(
     underCols,
     colEdge,
     colKeel,
-    capMat
+    underMat
   );
 }
 

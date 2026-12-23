@@ -222,7 +222,7 @@ export function buildForkChasmFloor(ctx: TrackBuilder): void {
       map: rockTex.map,
       roughnessMap: rockTex.roughnessMap,
       normalMap: rockTex.normalMap,
-      normalScale: new THREE.Vector2(1.0, 1.0),
+      normalScale: new THREE.Vector2(0.8, 0.8),
       roughness: 0.95,
       metalness: 0.05,
       side: THREE.DoubleSide,

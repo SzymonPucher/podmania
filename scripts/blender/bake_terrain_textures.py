@@ -348,6 +348,21 @@ def wall_skyway(name, seed):
     pack(name, lum, seam * 40 + grain * 6 + (tone - 0.5) * 24, h, 0.9, (1.03, 1.0, 0.96), (222, 224, 227), 9.6, 166)
 
 
+def bedrock(name, seed):
+    """Dark rock below the road: broad uneven layers, blocks of slightly different tone, a few cracks."""
+    w = (noise(seed + 1, 2.6, hi=30) * 0.30, noise(seed + 2, 2.6, hi=30) * 0.30)
+    _, e1, c1 = cells(seed + 3, 7, 7, w)
+    beds = layers(seed + 5, 1.6, 2, 22, noise(seed + 4, 3.0, hi=8) * 40)
+    grain = noise(seed + 6, 0.8, lo=60)
+    macro = noise(seed + 7, 3.0, hi=9)
+    lumps = noise(seed + 8, 1.7, lo=4, hi=90)
+    crack = (1 - smooth(0.014, 0.046, e1)) * smooth(-0.3, 0.8, noise(seed + 9, 3.0, hi=12))
+    pit_h, pit_m, _ = stones(seed + 10, 70, 0.02, 0.07, 0.3)
+    lum = macro * 1.1 + beds * 0.8 + (c1 - 0.5) * 1.6 + lumps * 0.9 + grain * 0.9 - crack * 3.6 - pit_m * 1.6
+    h = (c1 - 0.5) * 0.05 + beds * 0.02 + lumps * 0.010 + grain * 0.0012 - crack * 0.035 - pit_h * pit_m * 0.015
+    pack(name, lum, grain * 6 + crack * 20, h, 0.9, (1.0, 1.0, 1.0), (189, 188, 189), 17.0, 226)
+
+
 def detail(name, seed):
     """Shared close-range tile: rg = surface slope, b = brightness (128 = neutral)."""
     warp = (noise(seed + 1, 2.2, hi=120) * 0.10, noise(seed + 2, 2.2, hi=120) * 0.10)
@@ -381,6 +396,7 @@ SETS = {
     "volcanic_wall": lambda n: wall_volcanic(n, 13091),
     "glacier_wall": lambda n: wall_glacier(n, 14411),
     "skyway_wall": lambda n: wall_skyway(n, 15507),
+    "floating_rock": lambda n: bedrock(n, 18917),
     "terrain_detail": lambda n: detail(n, 9001),
 }
 
