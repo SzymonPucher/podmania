@@ -42,45 +42,22 @@ import { getPartnerFloorClearance } from './forkBuilder';
 import { buildRockTwinSpans } from './elements/rockBridges';
 import { enhanceTerrainMaterial } from './terrainShader';
 
-// Non-linear wall profile steps: exact floor-wall crease (0.0), crisp viaduct curb (0.45),
-// full visible cliff face top (0.59 -> ~23.7m), and broad rim plateau out to 1.0 (68m).
-const WALL_FRACS = [0.0, 0.08, 0.2, 0.33, 0.45, 0.59, 0.74, 0.88, 1.0] as const;
-
-function buildLateralGrid(isWideOrFine: boolean): {
-  colLatNorms: Float32Array;
-  cMid: number;
-  floorSteps: number;
-  wallSteps: number;
-} {
-  const floorSteps = isWideOrFine ? 44 : 20;
-  const wallSteps = WALL_FRACS.length - 1;
-  const cols = floorSteps + wallSteps * 2 + 1;
-  const colLatNorms = new Float32Array(cols);
-  for (let i = 0; i < wallSteps; i++) {
-    const wf = WALL_FRACS[wallSteps - i];
-    colLatNorms[i] = -(0.55 + wf * 0.45);
-  }
-  for (let i = 0; i <= floorSteps; i++) {
-    colLatNorms[wallSteps + i] = -0.55 + (i / floorSteps) * 1.1;
-  }
-  for (let i = 1; i <= wallSteps; i++) {
-    const wf = WALL_FRACS[i];
-    colLatNorms[wallSteps + floorSteps + i] = 0.55 + wf * 0.45;
-  }
-  return {
-    colLatNorms,
-    cMid: wallSteps + floorSteps / 2,
-    floorSteps,
-    wallSteps,
-  };
+/**
+ * Evenly spaced lateral columns of the terrain ribbon, from -1 to 1 across walls and floor.
+ * The pods drive on this mesh, so moving a column changes how every map drives.
+ */
+function buildLateralGrid(isWideOrFine: boolean): { colLatNorms: Float64Array; cMid: number } {
+  const steps = isWideOrFine ? 96 : 32;
+  const colLatNorms = new Float64Array(steps + 1);
+  for (let c = 0; c <= steps; c++) colLatNorms[c] = (c / steps) * 2 - 1;
+  return { colLatNorms, cMid: steps / 2 };
 }
 
 /**
  * Builds the canyon terrain mesh (floor, walls, rim and underside) and its collision triangles.
  */
 export function buildTerrainMesh(ctx: TrackBuilder): void {
-  // Exact-crease non-linear lateral grid: lands precisely on +/-0.55 (floor-wall boundary)
-  // and cuts wide/starlight terrain vertex & collision counts by ~37% vs the old 96-step grid.
+  // Wide-open and fine-detail starlight elements need a finer lateral grid; every other map keeps 32 steps
   const isWideOrFine = ctx.slices.some(
     (sl) =>
       isWideOpenFeature(sl.feature) ||
@@ -89,6 +66,7 @@ export function buildTerrainMesh(ctx: TrackBuilder): void {
   );
   const { colLatNorms, cMid } = buildLateralGrid(isWideOrFine);
   const cols = colLatNorms.length;
+  for (const lat of colLatNorms) if (lat > 0 && lat <= 0.55) ctx.floorEdgeFrac = lat / 0.55;
   const rows = ctx.slices.length;
 
   const positions = new Float32Array(rows * cols * 3);
@@ -257,7 +235,6 @@ export function buildTerrainMesh(ctx: TrackBuilder): void {
       const absD = Math.abs(d);
       const noise = (hash2D(wx * 0.08, wz * 0.08) - 0.5) * 2;
       const macroFbm = fbm2D(wx * 0.022, wz * 0.022);
-      const midFbm = absN > 0.55 + 1e-5 ? fbm2D(wx * 0.065 + 13.7, wz * 0.065 - 9.1) : 0;
 
       let wy = s.center.y;
       let aoFactor = 1.0;
@@ -680,8 +657,8 @@ export function buildTerrainMesh(ctx: TrackBuilder): void {
             aoFactor *= 0.82;
           } else if (q <= 31) {
             const wFrac = (q - 7) / 24;
-            const wallProfile = Math.floor(wFrac * 4.5) * 0.12 + wFrac * 0.88;
-            const cliffSculpt = macroFbm * (5.2 * wFrac) + midFbm * (2.8 * wFrac) + noise * 1.35;
+            const wallProfile = Math.floor(wFrac * 4.5) * 0.11 + wFrac * 0.89;
+            const cliffSculpt = macroFbm * (3.8 * wFrac) + noise * 1.6;
             wy += bank - 5 + wallProfile * (6.4 + s.wallHeight) + cliffSculpt;
             const band = 0.5 + 0.5 * Math.sin(wy * 0.42 + macroFbm * 2.6);
             tmpCol
@@ -690,7 +667,7 @@ export function buildTerrainMesh(ctx: TrackBuilder): void {
               .lerp(colSandstone, Math.min(1, wFrac * 1.35));
           } else {
             const rimFrac = Math.min(1, (q - 31) / 44);
-            const rimSculpt = macroFbm * 8.6 + midFbm * 3.8 + noise * 1.9;
+            const rimSculpt = macroFbm * 7.5 + noise * 2.6;
             wy += 1.4 + bank + s.wallHeight + rimFrac * 6.5 + rimSculpt;
             const band = 0.5 + 0.5 * Math.sin(wy * 0.35 + macroFbm * 2.1);
             tmpCol.copy(colSandstone).lerp(colWallStrata, band * 0.25).lerp(colRim, rimFrac);
@@ -732,13 +709,13 @@ export function buildTerrainMesh(ctx: TrackBuilder): void {
                   ? Math.min(1, Math.pow(wFrac, 0.28))
                   : isMagmaWallSide
                     ? wFrac
-                    : Math.floor(wFrac * 4.5) * 0.12 + wFrac * 0.88;
+                    : Math.floor(wFrac * 4.5) * 0.11 + wFrac * 0.89;
           const cliffSculpt =
             s.feature === 'pinch_chicane' || s.feature === 'chicane_apron'
               ? noise * 0.45
               : isMagmaWallSide
                 ? macroFbm * (1.8 * wFrac) + noise * 0.45
-                : macroFbm * (5.2 * wFrac) + midFbm * (2.8 * wFrac) + noise * 1.35;
+                : macroFbm * (3.8 * wFrac) + noise * 1.6;
           const canyonY = 1.4 + bank + wallProfile * s.wallHeight + cliffSculpt;
           const curbY =
             bank +
@@ -758,7 +735,7 @@ export function buildTerrainMesh(ctx: TrackBuilder): void {
           aoFactor *= lerp(0.76, 1.0, Math.min(1, wFrac * 3.2)) * lerp(1.0, 0.84, vBlend);
         } else {
           const rimFrac = Math.min(1, (wallD - 24) / 44);
-          const rimSculpt = macroFbm * 8.6 + midFbm * 3.8 + noise * 1.9;
+          const rimSculpt = macroFbm * 7.5 + noise * 2.6;
           const canyonY = 1.4 + bank + s.wallHeight + rimFrac * 6.5 + rimSculpt;
           const curbY =
             bank +
@@ -1046,7 +1023,7 @@ export function computeWallTops(
   ctx: TrackBuilder,
   positions: Float32Array,
   cols: number,
-  colLatNorms: Float32Array
+  colLatNorms: Float64Array
 ): void {
   const rows = ctx.slices.length;
   const rawL = new Float32Array(rows);

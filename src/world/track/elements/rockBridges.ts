@@ -43,7 +43,7 @@ export function buildRockTwinSpans(
   ctx: TrackBuilder,
   terrainPos: Float32Array,
   cols: number,
-  colLatNorms: Float32Array
+  colLatNorms: Float64Array
 ): void {
   const spans = collectFeatureSpans(ctx, (s) => s.variant === 'rock_bridge_pair');
   if (spans.length === 0) return;
@@ -142,7 +142,7 @@ export function buildRockTwinSpans(
   const cWallL = lateralSteps - cWallR;
   const topN = cWallR - cMid + 1;
   const topU: number[] = [];
-  for (let k = 0; k < topN; k++) topU.push(topN > 1 ? k / (topN - 1) : 1);
+  for (let k = 0; k < topN; k++) topU.push(k === topN - 1 ? 1 : colLatNorms[cMid + k] / 0.55);
 
   const keelDepth = (layout: RockSpanLayout, x: number): number => {
     const run = rockSpanRunAt(layout, x);

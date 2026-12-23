@@ -412,6 +412,8 @@ export function buildCanyonDressing(ctx: TrackBuilder): void {
   for (let i = 4; i < nSlices - 4; i++) {
     const s = slices[i];
     const halfW = s.canyonWidth * 0.5;
+    // The visible foot of the wall: kerbs and scree line up with it
+    const edgeD = halfW * ctx.floorEdgeFrac;
     const isViaduct = s.feature === 'bridge_deck' || isHelixDeck(s.feature);
 
     // A) Elevated Viaduct Guard-Curbs + Monumental Underside Bridge Piers
@@ -484,7 +486,7 @@ export function buildCanyonDressing(ctx: TrackBuilder): void {
     ) {
       const side: -1 | 1 = s.bankingRad > 0 ? -1 : 1;
       if (!(s.forkInnerSign === side && (s.forkGap ?? 0) < 16)) {
-        const d = side * (halfW + 0.12);
+        const d = side * (edgeD + 0.12);
         const wx = s.center.x + s.right.x * d;
         const wz = s.center.z + s.right.z * d;
         if (!isPointInsidePartnerFloor(ctx, wx, s.center.y, wz, 2.5)) {
@@ -515,14 +517,13 @@ export function buildCanyonDressing(ctx: TrackBuilder): void {
         !isTalusBlockedFeature(slices[i - 1]) &&
         !isTalusBlockedFeature(slices[i + 1])
       ) {
-        // Seated at halfW + 0.45m so rocky scree bolsters hug the exact road-to-wall floor crease
-        // while staying cleanly outside the pod's physics driving corridor!
-        const d = side * (halfW + 0.45);
+        // The scree lies against the foot of the wall and reaches no more than a few centimetres onto the road
+        const d = side * (edgeD + 0.9);
         const wx = s.center.x + s.right.x * d;
         const wz = s.center.z + s.right.z * d;
         if (!isPointInsidePartnerFloor(ctx, wx, s.center.y, wz, 6.0)) {
-          const edgeX = s.center.x + s.right.x * side * (halfW - 0.25);
-          const edgeZ = s.center.z + s.right.z * side * (halfW - 0.25);
+          const edgeX = s.center.x + s.right.x * side * (edgeD - 0.1);
+          const edgeZ = s.center.z + s.right.z * side * (edgeD - 0.1);
           const g = ctx.sampleGround(edgeX, s.center.y + 10, edgeZ);
           const wy = g.found ? g.groundY : s.center.y + side * halfW * Math.tan(s.bankingRad);
           const sx = 0.72 + hash2D(i, 71) * 0.42;

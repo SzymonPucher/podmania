@@ -126,6 +126,9 @@ export class TrackBuilder {
   /** Material of the canyon ribbon, shared with the rock ribs that grow out of its walls. */
   /** @internal Shared with the builders in ./track/. */
   terrainMaterial: THREE.MeshStandardMaterial | null = null;
+  /** Where the flat floor ends and the wall starts to rise, as a fraction of the half canyon width. */
+  /** @internal Shared with the builders in ./track/. */
+  floorEdgeFrac = 1;
 
   /** @internal Shared with the builders in ./track/. */
   readonly groundGrid = new Map<number, Tri2D[]>();
