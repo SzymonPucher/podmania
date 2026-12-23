@@ -1325,6 +1325,19 @@ export function addLaunchRamp(
   ctx.group.add(rampMesh);
 }
 
+/** Horizontal run of the canyon wall from its foot to the rim edge (see terrainMesh.ts). */
+const RIM_EDGE_M = 24;
+/** Widest landmark foot that still fits on the rim plateau. */
+const MAX_LANDMARK_FOOT_M = 22;
+
+/** Widest horizontal reach of a landmark from its own axis. */
+function footRadius(geo: THREE.BufferGeometry): number {
+  const pos = geo.getAttribute('position');
+  let r = 1;
+  for (let v = 0; v < pos.count; v++) r = Math.max(r, Math.hypot(pos.getX(v), pos.getZ(v)));
+  return r;
+}
+
 export function buildDecorativeProps(ctx: TrackBuilder): void {
   const pal = BIOME_PALETTES[ctx.biome];
   const primaryMatrices: THREE.Matrix4[] = [];
@@ -1338,6 +1351,10 @@ export function buildDecorativeProps(ctx: TrackBuilder): void {
   const rimRock = new THREE.Color(pal.sandstone)
     .lerp(new THREE.Color(pal.wallStrataTint), 0.12)
     .lerp(new THREE.Color(pal.rim), 0.22);
+  const { primaryGeo, secondaryGeo, accentGeo, primaryRough, primaryMetal, flatShaded } =
+    createBiomeLandmarkGeometries(ctx);
+  const primaryFootR = footRadius(primaryGeo);
+  const secondaryFootR = footRadius(secondaryGeo);
 
   for (let i = 10; i < ctx.slices.length - 8; i += 12) {
     const s = ctx.slices[i];
@@ -1346,7 +1363,13 @@ export function buildDecorativeProps(ctx: TrackBuilder): void {
 
     const side = Math.floor(i / 12) % 2 === 0 ? 1 : -1;
     if (oneSideOpenSign(s) !== 0 && side === oneSideOpenSign(s)) continue;
-    const offset = s.canyonWidth * 0.5 + 24 + hash2D(i, 3) * 26;
+    const isPrimary = hash2D(i, 29) > 0.42;
+    const footR = isPrimary ? primaryFootR : secondaryFootR;
+    const scaleXZ = Math.min(0.95 + hash2D(i, 7) * 0.85, MAX_LANDMARK_FOOT_M / footR);
+    const reach = footR * scaleXZ;
+    // The whole foot stands behind the rim edge, so no landmark hangs over the canyon wall
+    const offset =
+      s.canyonWidth * 0.5 + Math.max(24 + hash2D(i, 3) * 26, RIM_EDGE_M - 1 + reach * 0.9);
     // Split-route fork: keep landmarks off the island unless it is wide enough
     if (s.forkInnerSign === side && (s.forkGap ?? 0) < (offset - s.canyonWidth * 0.5) * 2 + 32) {
       continue;
@@ -1356,12 +1379,18 @@ export function buildDecorativeProps(ctx: TrackBuilder): void {
     if (isPointInsidePartnerFloor(ctx, px, s.center.y, pz, 24)) continue;
     const gLand = ctx.sampleGround(px, s.center.y + 120, pz);
     if (!gLand.found || gLand.groundY < s.center.y + s.wallHeight * 0.45) continue;
-    const py = gLand.groundY - 2.4;
+    // Sink the foot to the lowest ground under it (landmark meshes reach ~8 m below their origin)
+    let lowest = gLand.groundY;
+    for (let k = 0; k < 4; k++) {
+      const ox = (k === 0 ? 1 : k === 1 ? -1 : 0) * reach * 0.75;
+      const oz = (k === 2 ? 1 : k === 3 ? -1 : 0) * reach * 0.75;
+      const g = ctx.sampleGround(px + ox, s.center.y + 120, pz + oz);
+      if (g.found) lowest = Math.min(lowest, g.groundY);
+    }
+    const py = Math.max(gLand.groundY - 12, Math.min(gLand.groundY - 2.4, lowest + 4.5));
     const yaw = hash2D(i, 19) * Math.PI * 2;
-    const scaleXZ = 0.95 + hash2D(i, 7) * 0.85;
     const scaleY = 0.95 + hash2D(i, 11) * 0.9;
 
-    const isPrimary = hash2D(i, 29) > 0.42;
     ctx.dummyObj.position.set(px, py, pz);
     ctx.dummyObj.rotation.set(
       (hash2D(i, 31) - 0.5) * 0.06,
@@ -1371,7 +1400,7 @@ export function buildDecorativeProps(ctx: TrackBuilder): void {
     ctx.dummyObj.scale.set(scaleXZ, scaleY, scaleXZ);
     ctx.dummyObj.updateMatrix();
 
-    ctx.tmpCol.setHex(isPrimary ? pal.propColor : pal.sandstone).lerp(rimRock, 0.3);
+    ctx.tmpCol.setHex(isPrimary ? pal.propColor : pal.sandstone).lerp(rimRock, 0.5);
     ctx.tmpCol.offsetHSL(0, 0, (hash2D(i, 43) - 0.5) * 0.06);
 
     if (isPrimary) {
@@ -1406,15 +1435,16 @@ export function buildDecorativeProps(ctx: TrackBuilder): void {
       (oneSideOpenSign(s) === 0 || cragSide !== oneSideOpenSign(s)) &&
       !(s.forkInnerSign === cragSide && (s.forkGap ?? 0) < 54)
     ) {
-      const cragOff = s.canyonWidth * 0.5 + 22 + hash2D(i, 61) * 16;
+      const sx = 4.4 + hash2D(i, 67) * 5.0;
+      const sy = 3.2 + hash2D(i, 71) * 4.8;
+      const sz = 4.2 + hash2D(i, 73) * 4.8;
+      const cragOff =
+        s.canyonWidth * 0.5 + Math.max(22 + hash2D(i, 61) * 16, RIM_EDGE_M - 2 + Math.max(sx, sz) * 0.9);
       const cx = s.center.x + s.right.x * cragSide * cragOff;
       const cz = s.center.z + s.right.z * cragSide * cragOff;
       if (!isPointInsidePartnerFloor(ctx, cx, s.center.y, cz, 18)) {
         const gCrag = ctx.sampleGround(cx, s.center.y + 120, cz);
         if (gCrag.found && gCrag.groundY > s.center.y + s.wallHeight * 0.65 && gCrag.normal.y > 0.45) {
-          const sx = 4.4 + hash2D(i, 67) * 5.0;
-          const sy = 3.2 + hash2D(i, 71) * 4.8;
-          const sz = 4.2 + hash2D(i, 73) * 4.8;
           ctx.dummyObj.position.set(cx, gCrag.groundY - sy * 0.18, cz);
           ctx.dummyObj.rotation.set(
             (hash2D(i, 79) - 0.5) * 0.22,
@@ -1431,8 +1461,6 @@ export function buildDecorativeProps(ctx: TrackBuilder): void {
     }
   }
 
-  const { primaryGeo, secondaryGeo, accentGeo, primaryRough, primaryMetal, flatShaded } =
-    createBiomeLandmarkGeometries(ctx);
   const groundTex = getBiomeGroundTextures(ctx.biome);
 
   const matBase = ctx.trackMat(
@@ -1450,7 +1478,7 @@ export function buildDecorativeProps(ctx: TrackBuilder): void {
       }),
       ctx.biome,
       // The lower slopes take the rim's colour, so landmarks rise out of the ground they stand on
-      { blend: { low: rimRock, mid: rimRock, top: rimRock, y0: -1, y1: 15, foot: 0.95, crown: 0.12 } }
+      { blend: { low: rimRock, mid: rimRock, top: rimRock, y0: -1, y1: 15, foot: 0.95, crown: 0.2 } }
     )
   );
 

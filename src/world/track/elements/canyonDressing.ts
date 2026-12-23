@@ -136,6 +136,10 @@ function buildWallAlignedMatrix(
 
 /** Horizontal run of the canyon wall face from its foot to the rim (see terrainMesh.ts). */
 const WALL_FACE_RUN_M = 24;
+/** Kerbs and scree are at most a pixel or two tall beyond this distance. */
+const SMALL_DETAIL_RANGE_M = 480;
+/** Wall ribs melt into the canyon wall beyond this distance. */
+const RIB_RANGE_M = 800;
 /** Slices per merged rib mesh, so ribs are frustum-culled like the terrain chunks. */
 const RIB_CHUNK_SLICES = 72;
 
@@ -556,8 +560,7 @@ export function buildCanyonDressing(ctx: TrackBuilder): void {
       geo.computeBoundingSphere();
       const mesh = new THREE.Mesh(geo, ctx.terrainMaterial);
       mesh.receiveShadow = true;
-      mesh.matrixAutoUpdate = false;
-      ctx.group.add(mesh);
+      ctx.addNearDetail(mesh, geo.boundingSphere!, RIB_RANGE_M);
     }
   }
 
@@ -584,10 +587,10 @@ export function buildCanyonDressing(ctx: TrackBuilder): void {
       )
     );
     if (talusMats0.length > 0) {
-      ctx.createInstancedMesh(talusGeo0, talusMat, talusMats0, talusCols0, false, true);
+      ctx.createInstancedMesh(talusGeo0, talusMat, talusMats0, talusCols0, false, true, SMALL_DETAIL_RANGE_M);
     }
     if (talusMats1.length > 0) {
-      ctx.createInstancedMesh(talusGeo1, talusMat, talusMats1, talusCols1, false, true);
+      ctx.createInstancedMesh(talusGeo1, talusMat, talusMats1, talusCols1, false, true, SMALL_DETAIL_RANGE_M);
     }
   }
 
@@ -605,7 +608,7 @@ export function buildCanyonDressing(ctx: TrackBuilder): void {
         metalness: 0.16,
       })
     );
-    ctx.createInstancedMesh(kerbGeo, kerbMat, kerbMats, kerbCols, false, true);
+    ctx.createInstancedMesh(kerbGeo, kerbMat, kerbMats, kerbCols, false, true, SMALL_DETAIL_RANGE_M);
   }
 
   if (viaductCurbMats.length > 0 && viaductCurbGeo) {

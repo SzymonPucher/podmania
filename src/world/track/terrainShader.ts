@@ -204,7 +204,7 @@ export function enhanceTerrainMaterial(
     shader.uniforms.uStrataParams = {
       value: new THREE.Vector4(
         prof.strataFreq,
-        prof.strataStrength * 0.16,
+        prof.strataStrength * 0.05,
         prof.slopeTopStrength * 0.5,
         prof.normalPerturb * 0.2
       ),
@@ -479,7 +479,7 @@ if ( tWallMask > 0.01 && tDetailFade > 0.01 ) {
   float tStrataAmt = tWallMask * tDetailFade * uStrataParams.y;
 
   diffuseColor.rgb = mix( diffuseColor.rgb, uStrataTint * 0.68, tCrevice * tStrataAmt * 0.36 );
-  diffuseColor.rgb *= ( 1.0 - tCrevice * tStrataAmt * 0.14 ) * ( 1.0 - tFluteCrack * tWallMask * tDetailFade * 0.07 ) * ( 1.0 + tLedge * tStrataAmt * uRoughDelta.z );
+  diffuseColor.rgb *= ( 1.0 - tCrevice * tStrataAmt * 0.14 ) * ( 1.0 - tFluteCrack * tWallMask * tDetailFade * 0.03 ) * ( 1.0 + tLedge * tStrataAmt * uRoughDelta.z );
 }
 
 // Upward-facing rim/ledge deposition ONLY on angled ledges/rims (never washing out flat roads)

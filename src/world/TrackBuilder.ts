@@ -1164,6 +1164,23 @@ export class TrackBuilder {
     }
   }
 
+  /**
+   * @internal Adds small dressing that is drawn only near the camera. Farther away it would cover a pixel
+   * or two, while its draw calls would still cost frame time.
+   */
+  addNearDetail(mesh: THREE.Mesh, bounds: THREE.Sphere, maxDistanceM: number): void {
+    const lod = new THREE.LOD();
+    lod.position.copy(bounds.center);
+    lod.matrixAutoUpdate = false;
+    lod.updateMatrix();
+    mesh.position.copy(bounds.center).negate();
+    mesh.matrixAutoUpdate = false;
+    mesh.updateMatrix();
+    lod.addLevel(mesh, 0);
+    lod.addLevel(new THREE.Object3D(), maxDistanceM + bounds.radius);
+    this.group.add(lod);
+  }
+
   /** @internal Shared with the builders in ./track/. */
   createInstancedMesh(
     geo: THREE.BufferGeometry,
@@ -1171,7 +1188,8 @@ export class TrackBuilder {
     matrices: THREE.Matrix4[],
     colors?: THREE.Color[],
     castShadow = false,
-    receiveShadow = false
+    receiveShadow = false,
+    maxDistanceM = 0
   ): THREE.InstancedMesh | null {
     if (matrices.length === 0) return null;
     if (!geo.boundingBox) geo.computeBoundingBox();
@@ -1201,7 +1219,11 @@ export class TrackBuilder {
       im.matrixAutoUpdate = false;
       im.castShadow = castShadow;
       im.receiveShadow = receiveShadow;
-      this.group.add(im);
+      if (maxDistanceM > 0 && im.boundingSphere) {
+        this.addNearDetail(im, im.boundingSphere, maxDistanceM);
+      } else {
+        this.group.add(im);
+      }
       return im;
     };
 
@@ -1211,7 +1233,8 @@ export class TrackBuilder {
       return buildBucketMesh(matrices, colors);
     }
 
-    const cellSize = castShadow ? 220 : 420;
+    // Large scenery uses big cells to save draw calls; near-only detail uses small ones to drop out early.
+    const cellSize = castShadow ? 220 : maxDistanceM > 0 ? 320 : 900;
     const buckets = new Map<number, { mats: THREE.Matrix4[]; cols?: THREE.Color[] }>();
     for (let i = 0; i < matrices.length; i++) {
       const m = matrices[i];

@@ -246,12 +246,15 @@ def road_badlands(name, seed):
 def road_starlight(name, seed):
     macro, grain, _, warp, lum, rough, h = road_base(seed, 0.42, 0.22)
     f1, _, ident = cells(seed + 10, 15, 15, warp, 0.7)
-    rad = np.where(ident < 0.5, 0.10 + 0.34 * np.modf(ident * 17.7)[0] ** 1.6, 0.0)
+    rad = np.where(ident < 0.26, 0.10 + 0.30 * np.modf(ident * 17.7)[0] ** 1.6, 0.0)
     q = f1 / np.maximum(rad, 1e-6)
     rim = np.exp(-((q - 1.0) / 0.14) ** 2) * (rad > 0)
     bowl = (1 - smooth(0.55, 1.0, q)) * (rad > 0)
-    lum += rim * 2.6 - bowl * 1.7
-    h += rim * rad * 0.10 - bowl * rad * 0.16
+    lum += rim * 1.3 - bowl * 0.9
+    h += rim * rad * 0.045 - bowl * rad * 0.07
+    f2, _, id2 = cells(seed + 40, 6, 6, warp, 0.8)
+    r2 = np.where(id2 < 0.6, 0.55 + 1.0 * np.modf(id2 * 23.3)[0], 0.0)
+    lum += (1 - smooth(0.72, 1.0, f2 / np.maximum(r2, 1e-6))) * (r2 > 0) * 1.7
     crack = lines(noise(seed + 21, 2.6, hi=24), 0.1, 0.018) * smooth(0.3, 1.0, noise(seed + 22, 3.0, hi=12))
     lum -= crack * 3.6
     h -= crack * 0.008
@@ -320,8 +323,8 @@ def wall_glacier(name, seed):
     crack = (1 - smooth(0.012, 0.040, e1)) * smooth(-0.2, 0.8, noise(seed + 10, 3.0, hi=12))
     frost = smooth(0.0, 1.3, macro + noise(seed + 11, 1.5, lo=8, hi=180) * 0.4)
     rills = noise(seed + 12, 1.8, lo=5, hi=110, ax=1.0, ay=8.0)
-    lum = macro * 0.8 + beds * 0.8 + (c1 - 0.5) * 1.4 + grain * 0.75 + rills * 0.6 + veins * 3.0 + frost * 1.4 - crack * 4.2
-    h = beds * 0.016 + (c1 - 0.5) * 0.035 + rills * 0.006 + veins * 0.010 + frost * 0.006 + grain * 0.0008 - crack * 0.030
+    lum = macro * 0.8 + beds * 0.8 + (c1 - 0.5) * 1.4 + grain * 0.75 + rills * 0.25 + veins * 2.3 + frost * 1.4 - crack * 4.2
+    h = beds * 0.016 + (c1 - 0.5) * 0.035 + rills * 0.0025 + veins * 0.007 + frost * 0.006 + grain * 0.0008 - crack * 0.030
     pack(name, lum, frost * 60 - veins * 30 + grain * 6, h, 0.9, (1.14, 1.0, 0.86), (224, 229, 234), 10.5, 140)
 
 
@@ -370,9 +373,9 @@ SETS = {
     "badlands": lambda n: road_badlands(n, 6637),
     "starlight": lambda n: road_starlight(n, 7919),
     "desert_wall": lambda n: wall_sediment(n, 11337, (222, 220, 217), 11.5, 220, (0.98, 1.02, 1.08)),
-    "desert_geode_wall": lambda n: wall_sediment(n, 12117, (223, 220, 221), 11.5, 204, (0.98, 1.03, 1.0), 0.4, 0.8, 0.9,
+    "desert_geode_wall": lambda n: wall_sediment(n, 12117, (223, 220, 221), 11.5, 204, (0.98, 1.03, 1.0), 0.25, 0.8, 0.65,
                                                  ((14, -18, 28), (-22, 14, 10))),
-    "badlands_wall": lambda n: wall_sediment(n, 16637, (217, 220, 211), 12.5, 214, (1.0, 0.98, 1.05), 0.8, 0.6, 1.0),
+    "badlands_wall": lambda n: wall_sediment(n, 16637, (217, 220, 211), 12.5, 214, (1.0, 0.98, 1.05), 0.35, 0.6, 0.7),
     "starlight_wall": lambda n: wall_sediment(n, 17919, (215, 218, 228), 11.0, 178, (1.04, 1.0, 0.94), 0.3, 0.9, 0.85,
                                               ((-14, 6, 24), (-10, 2, 18))),
     "volcanic_wall": lambda n: wall_volcanic(n, 13091),
