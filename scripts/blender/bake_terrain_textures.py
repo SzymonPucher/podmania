@@ -307,7 +307,7 @@ def wall_volcanic(name, seed):
     lum = macro * 0.9 + (c1 - 0.5) * 2.2 + (c2 - 0.5) * 1.2 + grain * 1.1 + rills * 0.9
     lum = lum - crack * 5.6 - fine * 3.6 - ves_m * 2.4
     h = (c1 - 0.5) * 0.05 + (c2 - 0.5) * 0.02 + grain * 0.0012 + rills * 0.008 - crack * 0.045 - fine * 0.018 - ves_h * ves_m * 0.012
-    pack(name, lum, grain * 6 + crack * 34 - smooth(0.6, 1.6, macro) * 40, h, 0.85, (1.0, 0.98, 0.97), (208, 206, 205), 14.5, 196)
+    pack(name, lum, grain * 6 + crack * 34 - smooth(0.6, 1.6, macro) * 8, h, 0.85, (1.0, 0.98, 0.97), (208, 206, 205), 14.5, 196)
 
 
 def wall_glacier(name, seed):
