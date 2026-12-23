@@ -142,7 +142,7 @@ export function enhanceTerrainMaterial(
   const blend = opts?.blend;
   const bend = blend?.bend ?? 0;
 
-  const cacheKey = `podmania-terrain-v6-${useWallPbr ? (isTrackRibbon ? 'ribbon' : 'dual') : 'single'}${
+  const cacheKey = `podmania-terrain-v7-${useWallPbr ? (isTrackRibbon ? 'ribbon' : 'dual') : 'single'}${
     useDetail ? '-d' : ''
   }${blend ? (blend.multiply ? '-bm' : '-br') : ''}${bend > 0 ? '-n' : ''}`;
 
@@ -185,9 +185,14 @@ export function enhanceTerrainMaterial(
     const wallUvVertDecl = useWallPbr ? 'varying vec2 vTerrainWallUv;\n' : '';
     const wallUvVertAssign = useWallPbr
       ? isTrackRibbon
-        ? 'vTerrainWallUv = vec2( uv.y, abs( uv.x ) );\n'
+        ? // Rock layers follow the height, so they stay level where the wall or the floor changes shape
+          'vTerrainWallUv = vec2( uv.y, tWp.y * 0.075 );\n'
         : 'vTerrainWallUv = uv;\n'
       : '';
+
+    // The rock ribs share the ribbon's material and carry the slope of the wall behind them in the length
+    // of their normals (canyonDressing.ts), so a rib never counts as flatter ground than that wall
+    const ribSlopeAssign = isTrackRibbon ? 'tUpN = min( tUpN, 2.0 - length( objectNormal ) );\n' : '';
 
     const blendVertDecl = blend
       ? `uniform vec3 uBlendLow;
@@ -251,7 +256,7 @@ vec3 tWn = objectNormal;
 tWp = modelMatrix * tWp;
 vec3 tWorldN = normalize( mat3( modelMatrix ) * tWn );
 float tUpN = clamp( tWorldN.y, 0.0, 1.0 );
-// Roads & banked curves stay <= ~30 deg (0% wall, 0 extra texture lookups),
+${ribSlopeAssign}// Roads & banked curves stay <= ~30 deg (0% wall, 0 extra texture lookups),
 // while steep canyon walls blend smoothly into softened Wall PBR without harsh banding.
 float tWallM = smoothstep( 0.16, 0.56, 1.0 - tUpN );
 float tMacA = tVNoise2( tWp.xz * 0.021 );

@@ -199,6 +199,7 @@ function addWallRib(
   const uv = new Float32Array(n * 2);
   const col = new Float32Array(n * 3);
   const relief = new Float32Array(n);
+  const wallUp = new Float32Array(n);
   const tmp = new THREE.Color();
   let nx = 0;
   let ny = 0;
@@ -229,11 +230,11 @@ function addWallRib(
     const wx = lerp(s0.center.x, s1.center.x, f) + rx * lat;
     const wz = lerp(s0.center.z, s1.center.z, f) + rz * lat;
     const expected = cy + bank + 1.4 + wFrac * wallHeight;
-    const hit = ctx.sampleGroundY(wx, expected + 16, wz);
+    const hit = ctx.sampleGround(wx, expected + 16, wz);
     // The sculpted wall wanders several metres around its average slope; more than that is another surface
-    const onWall = hit !== null && Math.abs(hit - expected) < 15;
+    const onWall = hit.found && Math.abs(hit.groundY - expected) < 15;
     if (!onWall && ++misses > n * 0.04) return false;
-    const gy = onWall ? hit : expected;
+    const gy = onWall ? hit.groundY : expected;
 
     const fade =
       smoothstep(y, 1.2, 8.5) *
@@ -254,6 +255,7 @@ function addWallRib(
     px[v * 3] = wx + inX * r;
     px[v * 3 + 1] = gy + up * r;
     px[v * 3 + 2] = wz + inZ * r;
+    wallUp[v] = onWall ? Math.min(up, hit.normal.y) : up;
 
     uv[v * 2] = (halfW + (wallD * len) / WALL_FACE_RUN_M) / 16;
     uv[v * 2 + 1] = lerp(s0.distance, s1.distance, f) / 16;
@@ -292,16 +294,20 @@ function addWallRib(
     fx /= fl;
     fy /= fl;
     fz /= fl;
-    if (fx * nx + fy * ny + fz * nz < -0.15) continue;
+    const facing = fx * nx + fy * ny + fz * nz;
+    if (facing < -0.15) continue;
+    // Narrow undersides of ledges take the wall's shading, or they show up as thin black lines
+    const edgeOn = 1 - THREE.MathUtils.clamp(facing / 0.5, 0, 1);
     for (const v of [a, b, d]) {
       // Facets stay readable, but lean towards the wall's own shading where the relief dies out
-      const k = 0.35 + 0.65 * (1 - THREE.MathUtils.clamp(relief[v] / 1.6, 0, 1));
+      const k = Math.max(edgeOn, 0.35 + 0.65 * (1 - THREE.MathUtils.clamp(relief[v] / 1.6, 0, 1)));
       chunk.pos.push(px[v * 3], px[v * 3 + 1], px[v * 3 + 2]);
       const mx = lerp(fx, nx, k);
       const my = lerp(fy, ny, k);
       const mz = lerp(fz, nz, k);
-      const ml = Math.hypot(mx, my, mz) || 1;
-      chunk.nrm.push(mx / ml, my / ml, mz / ml);
+      // The length carries the slope of the wall behind, which picks the rock texture (terrainShader.ts)
+      const ml = (2 - wallUp[v]) / (Math.hypot(mx, my, mz) || 1);
+      chunk.nrm.push(mx * ml, my * ml, mz * ml);
       chunk.col.push(col[v * 3], col[v * 3 + 1], col[v * 3 + 2]);
       chunk.uv.push(uv[v * 2], uv[v * 2 + 1]);
     }
