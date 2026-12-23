@@ -686,14 +686,14 @@ export function buildTerrainMesh(ctx: TrackBuilder): void {
             const band = 0.5 + 0.5 * Math.sin(wy * 0.42 + macroFbm * 2.6);
             tmpCol
               .copy(colTerra)
-              .lerp(colWallStrata, band * 0.68)
-              .lerp(colSandstone, Math.min(1, wFrac * 1.25));
+              .lerp(colWallStrata, band * 0.55)
+              .lerp(colSandstone, Math.min(1, wFrac * 1.35));
           } else {
             const rimFrac = Math.min(1, (q - 31) / 44);
             const rimSculpt = macroFbm * 8.6 + midFbm * 3.8 + noise * 1.9;
             wy += 1.4 + bank + s.wallHeight + rimFrac * 6.5 + rimSculpt;
             const band = 0.5 + 0.5 * Math.sin(wy * 0.35 + macroFbm * 2.1);
-            tmpCol.copy(colSandstone).lerp(colWallStrata, band * 0.32).lerp(colRim, rimFrac);
+            tmpCol.copy(colSandstone).lerp(colWallStrata, band * 0.25).lerp(colRim, rimFrac);
           }
         } else if (openEdge) {
           if (isVoidSlice(s)) {
@@ -747,15 +747,15 @@ export function buildTerrainMesh(ctx: TrackBuilder): void {
               : 1.4 - ((wallFrac - 0.45) / 0.55) * 3.8);
           wy += lerp(canyonY, curbY, vBlend);
 
-          // Deeper geological strata banding along wall height for crisp structural contrast
+          // Geological strata banding along wall height
           const band = 0.5 + 0.5 * Math.sin(wy * 0.42 + macroFbm * 2.6);
           tmpCol
             .copy(colTerra)
-            .lerp(colWallStrata, band * 0.68)
-            .lerp(colSandstone, Math.min(1, wFrac * 1.25));
+            .lerp(colWallStrata, band * 0.55)
+            .lerp(colSandstone, Math.min(1, wFrac * 1.35));
 
           // Crease AO near wall base
-          aoFactor *= lerp(0.70, 1.0, Math.min(1, wFrac * 3.0)) * lerp(1.0, 0.84, vBlend);
+          aoFactor *= lerp(0.76, 1.0, Math.min(1, wFrac * 3.2)) * lerp(1.0, 0.84, vBlend);
         } else {
           const rimFrac = Math.min(1, (wallD - 24) / 44);
           const rimSculpt = macroFbm * 8.6 + midFbm * 3.8 + noise * 1.9;
@@ -767,7 +767,7 @@ export function buildTerrainMesh(ctx: TrackBuilder): void {
               : 1.4 - ((wallFrac - 0.45) / 0.55) * 3.8);
           wy += lerp(canyonY, curbY, vBlend);
           const band = 0.5 + 0.5 * Math.sin(wy * 0.35 + macroFbm * 2.1);
-          tmpCol.copy(colSandstone).lerp(colWallStrata, band * 0.32).lerp(colRim, rimFrac);
+          tmpCol.copy(colSandstone).lerp(colWallStrata, band * 0.25).lerp(colRim, rimFrac);
         }
         if (s.feature === 'magma_wall_bend' && Math.sign(d) === (s.featSign ?? 1) && wallD <= 18) {
           // Dark scorched basalt lower cliff face (animated molten fissure overlay drapes over this face)
@@ -983,6 +983,7 @@ export function buildTerrainMesh(ctx: TrackBuilder): void {
       { isTrackRibbon: true }
     )
   );
+  ctx.terrainMaterial = mat;
 
   // Split terrain into spatial chunks of CHUNK_SLICES for frustum culling & Uint16 indices
   for (let startR = 0; startR < rows - 1; startR += CHUNK_SLICES) {

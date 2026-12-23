@@ -19,7 +19,7 @@ import {
 } from '../featureShapes';
 import { isPointInsidePartnerFloor } from '../forkBuilder';
 import { enhanceTerrainMaterial } from '../terrainShader';
-import { hash2D } from '../trackMath';
+import { fbm2D, hash2D, lerp } from '../trackMath';
 import type { SampledSlice } from '../trackTypes';
 
 /** Features whose wall geometry must stay completely unobstructed by cliff buttresses or talus skirts. */
@@ -134,6 +134,177 @@ function buildWallAlignedMatrix(
   );
 }
 
+/** Horizontal run of the canyon wall face from its foot to the rim (see terrainMesh.ts). */
+const WALL_FACE_RUN_M = 24;
+/** Slices per merged rib mesh, so ribs are frustum-culled like the terrain chunks. */
+const RIB_CHUNK_SLICES = 72;
+
+interface RibChunk {
+  pos: number[];
+  nrm: number[];
+  col: number[];
+  uv: number[];
+}
+
+/**
+ * Same colour as the canyon wall vertex at this height and place (see terrainMesh.ts), so rock that
+ * sits on or against a wall never stands out by its tint.
+ */
+function wallColorAt(
+  out: THREE.Color,
+  pal: { terra: THREE.Color; strata: THREE.Color; sandstone: THREE.Color },
+  wx: number,
+  wy: number,
+  wz: number,
+  wFrac: number
+): THREE.Color {
+  const band = 0.5 + 0.5 * Math.sin(wy * 0.42 + fbm2D(wx * 0.022, wz * 0.022) * 2.6);
+  return out
+    .copy(pal.terra)
+    .lerp(pal.strata, band * 0.55)
+    .lerp(pal.sandstone, Math.min(1, Math.max(0, wFrac) * 1.35))
+    .multiplyScalar(lerp(0.76, 1.0, Math.min(1, Math.max(0, wFrac) * 3.2)));
+}
+
+const smoothstep = THREE.MathUtils.smoothstep;
+
+/**
+ * Lays one sculpted cliff mesh onto the canyon wall as a rock rib. Every vertex is placed on the real
+ * wall surface and only the sculpted relief stands out from it, fading to nothing at the foot, the
+ * crown and both ends. The rib takes over the wall's own colour and texture mapping, so it reads as
+ * part of the cliff instead of a separate object in front of it.
+ * Returns false (adding nothing) when the wall there is not a regular cliff face.
+ */
+function addWallRib(
+  ctx: TrackBuilder,
+  chunk: RibChunk,
+  geo: THREE.BufferGeometry,
+  i: number,
+  side: -1 | 1,
+  lengthScale: number,
+  reliefM: number,
+  pal: { terra: THREE.Color; strata: THREE.Color; sandstone: THREE.Color }
+): boolean {
+  const slices = ctx.slices;
+  const src = geo.getAttribute('position') as THREE.BufferAttribute;
+  const index = geo.index;
+  const box = geo.boundingBox ?? new THREE.Box3().setFromBufferAttribute(src);
+  const halfLen = Math.max(1, Math.max(-box.min.x, box.max.x));
+  const n = src.count;
+  const px = new Float32Array(n * 3);
+  const uv = new Float32Array(n * 2);
+  const col = new Float32Array(n * 3);
+  const relief = new Float32Array(n);
+  const tmp = new THREE.Color();
+  let nx = 0;
+  let ny = 0;
+  let nz = 0;
+  let misses = 0;
+
+  for (let v = 0; v < n; v++) {
+    const x = src.getX(v);
+    const y = src.getY(v);
+    const z = src.getZ(v);
+    // Local +X runs against the track on the right-hand wall and along it on the left-hand wall
+    const along = -side * x * lengthScale;
+    const fi = THREE.MathUtils.clamp(i + along / ctx.sliceStepM, 0, slices.length - 1.001);
+    const i0 = Math.floor(fi);
+    const f = fi - i0;
+    const s0 = slices[i0];
+    const s1 = slices[i0 + 1];
+    const wallHeight = lerp(s0.wallHeight, s1.wallHeight, f);
+    const halfW = lerp(s0.canyonWidth, s1.canyonWidth, f) * 0.5;
+    const rx = lerp(s0.right.x, s1.right.x, f);
+    const rz = lerp(s0.right.z, s1.right.z, f);
+    const cy = lerp(s0.center.y, s1.center.y, f);
+    const bank = side * halfW * Math.tan(lerp(s0.bankingRad, s1.bankingRad, f));
+
+    const wFrac = THREE.MathUtils.clamp(y / 25, 0, 1);
+    const wallD = wFrac * (WALL_FACE_RUN_M - 0.6) + 0.15;
+    const lat = side * (halfW + wallD);
+    const wx = lerp(s0.center.x, s1.center.x, f) + rx * lat;
+    const wz = lerp(s0.center.z, s1.center.z, f) + rz * lat;
+    const expected = cy + bank + 1.4 + wFrac * wallHeight;
+    const hit = ctx.sampleGroundY(wx, expected + 16, wz);
+    // The sculpted wall wanders several metres around its average slope; more than that is another surface
+    const onWall = hit !== null && Math.abs(hit - expected) < 15;
+    if (!onWall && ++misses > n * 0.04) return false;
+    const gy = onWall ? hit : expected;
+
+    const fade =
+      smoothstep(y, 1.2, 8.5) *
+      (1 - 0.85 * smoothstep(y, 18.5, 25)) *
+      (1 - smoothstep(Math.abs(x) / halfLen, 0.5, 0.98));
+    const front = THREE.MathUtils.clamp((z + 2) / 5.6, 0, 1);
+    const r = lerp(-0.9, -0.35 + front * reliefM, fade);
+    relief[v] = r;
+
+    // Out of the wall: towards the canyon and up, square to the average wall face
+    const len = Math.hypot(wallHeight, WALL_FACE_RUN_M);
+    const inX = (-side * rx * wallHeight) / len;
+    const inZ = (-side * rz * wallHeight) / len;
+    const up = WALL_FACE_RUN_M / len;
+    nx += inX;
+    ny += up;
+    nz += inZ;
+    px[v * 3] = wx + inX * r;
+    px[v * 3 + 1] = gy + up * r;
+    px[v * 3 + 2] = wz + inZ * r;
+
+    uv[v * 2] = (halfW + (wallD * len) / WALL_FACE_RUN_M) / 16;
+    uv[v * 2 + 1] = lerp(s0.distance, s1.distance, f) / 16;
+
+    // Recessed parts a touch darker, edges a touch lighter: soft contact shading without dark blobs
+    wallColorAt(tmp, pal, wx, gy, wz, wallD / WALL_FACE_RUN_M).multiplyScalar(
+      lerp(1, 0.88 + front * 0.18, fade)
+    );
+    col[v * 3] = tmp.r;
+    col[v * 3 + 1] = tmp.g;
+    col[v * 3 + 2] = tmp.b;
+  }
+  const nLen = Math.hypot(nx, ny, nz) || 1;
+  nx /= nLen;
+  ny /= nLen;
+  nz /= nLen;
+
+  const triCount = (index ? index.count : n) / 3;
+  for (let t = 0; t < triCount; t++) {
+    const a = index ? index.getX(t * 3) : t * 3;
+    const b = index ? index.getX(t * 3 + 1) : t * 3 + 1;
+    const d = index ? index.getX(t * 3 + 2) : t * 3 + 2;
+    // Faces buried in the wall are never seen
+    if (relief[a] < -0.25 && relief[b] < -0.25 && relief[d] < -0.25) continue;
+    const e1x = px[b * 3] - px[a * 3];
+    const e1y = px[b * 3 + 1] - px[a * 3 + 1];
+    const e1z = px[b * 3 + 2] - px[a * 3 + 2];
+    const e2x = px[d * 3] - px[a * 3];
+    const e2y = px[d * 3 + 1] - px[a * 3 + 1];
+    const e2z = px[d * 3 + 2] - px[a * 3 + 2];
+    let fx = e1y * e2z - e1z * e2y;
+    let fy = e1z * e2x - e1x * e2z;
+    let fz = e1x * e2y - e1y * e2x;
+    const fl = Math.hypot(fx, fy, fz);
+    if (fl < 1e-5) continue;
+    fx /= fl;
+    fy /= fl;
+    fz /= fl;
+    if (fx * nx + fy * ny + fz * nz < -0.15) continue;
+    for (const v of [a, b, d]) {
+      // Facets stay readable, but lean towards the wall's own shading where the relief dies out
+      const k = 0.35 + 0.65 * (1 - THREE.MathUtils.clamp(relief[v] / 1.6, 0, 1));
+      chunk.pos.push(px[v * 3], px[v * 3 + 1], px[v * 3 + 2]);
+      const mx = lerp(fx, nx, k);
+      const my = lerp(fy, ny, k);
+      const mz = lerp(fz, nz, k);
+      const ml = Math.hypot(mx, my, mz) || 1;
+      chunk.nrm.push(mx / ml, my / ml, mz / ml);
+      chunk.col.push(col[v * 3], col[v * 3 + 1], col[v * 3 + 2]);
+      chunk.uv.push(uv[v * 2], uv[v * 2 + 1]);
+    }
+  }
+  return true;
+}
+
 /**
  * Builds all Blender-sculpted canyon wall dressing, floor-to-wall seam trims,
  * banked apex kerbs, viaduct guard-curbs, and elevated bridge underside truss piers.
@@ -159,11 +330,7 @@ export function buildCanyonDressing(ctx: TrackBuilder): void {
     return;
   }
 
-  const cliffMats0: THREE.Matrix4[] = [];
-  const cliffCols0: THREE.Color[] = [];
-  const cliffMats1: THREE.Matrix4[] = [];
-  const cliffCols1: THREE.Color[] = [];
-
+  const ribChunks = new Map<number, RibChunk>();
   const talusMats0: THREE.Matrix4[] = [];
   const talusCols0: THREE.Color[] = [];
   const talusMats1: THREE.Matrix4[] = [];
@@ -179,8 +346,11 @@ export function buildCanyonDressing(ctx: TrackBuilder): void {
   const colTerra = new THREE.Color(pal.terra);
   const colSand = new THREE.Color(pal.sandstone);
   const colRim = new THREE.Color(pal.rim);
-  const colKerbA = new THREE.Color(TRACK_FEATURE_COLORS.cliffRim);
-  const colKerbB = new THREE.Color(pal.sandstone).lerp(colRim, 0.45);
+  const wallPal = { terra: colTerra, strata: new THREE.Color(pal.wallStrataTint), sandstone: colSand };
+  // Kerb stones are cut from the local rock with only a hint of the painted corner edge
+  const colDirtEdge = new THREE.Color(pal.dirtEdge);
+  const colKerbA = colDirtEdge.clone().lerp(new THREE.Color(TRACK_FEATURE_COLORS.cliffRim), 0.24);
+  const colKerbB = colDirtEdge.clone().lerp(colTerra, 0.3).lerp(colRim, 0.2);
   const bankThreshold = THREE.MathUtils.degToRad(10);
 
   const slices = ctx.slices;
@@ -201,44 +371,36 @@ export function buildCanyonDressing(ctx: TrackBuilder): void {
     return true;
   };
 
-  // 1. Sculpted 3D Overhanging Cliff-Face Buttresses along canyon walls (~44m spacing, alternating sides)
-  if (cliffGeo0 && cliffGeo1) {
+  // 1. Sculpted rock ribs growing out of the canyon walls (~44m spacing, alternating sides)
+  if (cliffGeo0 && cliffGeo1 && ctx.terrainMaterial) {
     const stride = ctx.sliceStepM > 4.4 ? 9 : 11;
     for (let i = 6; i < nSlices - 6; i += stride) {
       const s = slices[i];
       if (s.wallHeight < 12) continue;
       const side: -1 | 1 = Math.floor(i / stride) % 2 === 0 ? 1 : -1;
-      if (!isNeighborhoodWalled(i, side, 3)) continue;
+      if (!isNeighborhoodWalled(i, side, 4)) continue;
 
-      const halfW = s.canyonWidth * 0.5;
-      // Seat strictly outside the physics wall edge (+3.4m) so lower base sits flush in wall slope
-      // while sculpted upper overhangs cantilever dramatically overhead at Y=12..24m!
-      const latD = side * (halfW + 3.4);
+      const latD = side * (s.canyonWidth * 0.5 + 3.4);
       const wx = s.center.x + s.right.x * latD;
       const wz = s.center.z + s.right.z * latD;
       if (isPointInsidePartnerFloor(ctx, wx, s.center.y, wz, 16)) continue;
 
-      const bankY = side * halfW * Math.tan(s.bankingRad);
-      const wy = s.center.y + bankY + 0.8;
-
-      const sx = 0.92 + hash2D(i, 11) * 0.42;
-      const sy = THREE.MathUtils.clamp((s.wallHeight / 23.0) * (0.90 + hash2D(i, 17) * 0.24), 0.72, 1.45);
-      const sz = 0.88 + hash2D(i, 23) * 0.26;
-      const yawJit = (hash2D(i, 31) - 0.5) * 0.14;
-
-      buildWallAlignedMatrix(tmpMat, wx, wy, wz, s, side, sx, sy, sz, false, yawJit);
-
-      const tone = hash2D(i, 43);
-      ctx.tmpCol.copy(colTerra).lerp(colSand, 0.28 + tone * 0.48);
-      ctx.tmpCol.offsetHSL(0, 0, (hash2D(i, 53) - 0.5) * 0.08);
-
-      if (hash2D(i, 61) > 0.5) {
-        cliffMats0.push(tmpMat.clone());
-        cliffCols0.push(ctx.tmpCol.clone());
-      } else {
-        cliffMats1.push(tmpMat.clone());
-        cliffCols1.push(ctx.tmpCol.clone());
+      const chunkKey = Math.floor(i / RIB_CHUNK_SLICES);
+      let chunk = ribChunks.get(chunkKey);
+      if (!chunk) {
+        chunk = { pos: [], nrm: [], col: [], uv: [] };
+        ribChunks.set(chunkKey, chunk);
       }
+      addWallRib(
+        ctx,
+        chunk,
+        hash2D(i, 61) > 0.5 ? cliffGeo0 : cliffGeo1,
+        i,
+        side,
+        1.05 + hash2D(i, 11) * 0.55,
+        (2.7 + hash2D(i, 23) * 1.5) * THREE.MathUtils.clamp(s.wallHeight / 23, 0.7, 1.25),
+        wallPal
+      );
     }
   }
 
@@ -325,7 +487,7 @@ export function buildCanyonDressing(ctx: TrackBuilder): void {
           const g = ctx.sampleGround(wx, s.center.y + 8, wz);
           const wy = g.found ? g.groundY : s.center.y + side * halfW * Math.tan(s.bankingRad);
           const segScale = (ctx.sliceStepM * 2.02) / 7.9;
-          buildWallAlignedMatrix(tmpMat, wx, wy - 0.04, wz, s, side, segScale, 1.0, 1.0, true);
+          buildWallAlignedMatrix(tmpMat, wx, wy - 0.16, wz, s, side, segScale, 1.0, 1.0, true);
           kerbMats.push(tmpMat.clone());
           kerbCols.push((Math.floor(i / 2) % 2 === 0 ? colKerbA : colKerbB).clone());
         }
@@ -359,13 +521,14 @@ export function buildCanyonDressing(ctx: TrackBuilder): void {
           const edgeZ = s.center.z + s.right.z * side * (halfW - 0.25);
           const g = ctx.sampleGround(edgeX, s.center.y + 10, edgeZ);
           const wy = g.found ? g.groundY : s.center.y + side * halfW * Math.tan(s.bankingRad);
-          const sx = 0.90 + hash2D(i, 71) * 0.45;
-          const sy = 0.95 + hash2D(i, 73) * 0.50;
-          const sz = 0.92 + hash2D(i, 79) * 0.26;
-          buildWallAlignedMatrix(tmpMat, wx, wy - 0.08, wz, s, side, sx, sy, sz, true, (hash2D(i, 83) - 0.5) * 0.08);
+          const sx = 0.72 + hash2D(i, 71) * 0.42;
+          const sy = 0.80 + hash2D(i, 73) * 0.45;
+          const sz = 0.86 + hash2D(i, 79) * 0.26;
+          // Half buried, so the scree looks settled into the crease instead of laid on top of it
+          buildWallAlignedMatrix(tmpMat, wx, wy - 0.42 * sy, wz, s, side, sx, sy, sz, true, (hash2D(i, 83) - 0.5) * 0.08);
 
-          ctx.tmpCol.copy(colTerra).lerp(colSand, 0.30 + hash2D(i, 89) * 0.42);
-          ctx.tmpCol.offsetHSL(0, 0, (hash2D(i, 97) - 0.5) * 0.08);
+          wallColorAt(ctx.tmpCol, wallPal, wx, wy + 1.2, wz, 0.12);
+          ctx.tmpCol.lerp(colDirtEdge, 0.12 + hash2D(i, 89) * 0.16);
 
           if (hash2D(i, 101) > 0.5) {
             talusMats0.push(tmpMat.clone());
@@ -382,29 +545,19 @@ export function buildCanyonDressing(ctx: TrackBuilder): void {
   // Emit frustum-culled InstancedMeshes with dedicated Wall PBR + baked BVH vertex AO!
   const wallTex = getBiomeWallTextures(ctx.biome) ?? getBiomeGroundTextures(ctx.biome);
 
-  if ((cliffMats0.length > 0 || cliffMats1.length > 0) && cliffGeo0 && cliffGeo1) {
-    const cliffMat = ctx.trackMat(
-      enhanceTerrainMaterial(
-        new THREE.MeshStandardMaterial({
-          color: 0xffffff,
-          vertexColors: Boolean(cliffGeo0.getAttribute('color')),
-          map: wallTex.map,
-          roughnessMap: wallTex.roughnessMap,
-          normalMap: wallTex.normalMap,
-          normalScale: new THREE.Vector2(pal.normalScale * 0.55, pal.normalScale * 0.55),
-          flatShading: true,
-          roughness: ctx.biome === 'glacier' ? 0.36 : ctx.biome === 'skyway' ? 0.52 : pal.roughness,
-          metalness: ctx.biome === 'skyway' ? 0.34 : pal.metalness,
-        }),
-        ctx.biome,
-        { disableWallPbr: true }
-      )
-    );
-    if (cliffMats0.length > 0) {
-      ctx.createInstancedMesh(cliffGeo0, cliffMat, cliffMats0, cliffCols0, false, true);
-    }
-    if (cliffMats1.length > 0) {
-      ctx.createInstancedMesh(cliffGeo1, cliffMat, cliffMats1, cliffCols1, false, true);
+  if (ctx.terrainMaterial) {
+    for (const chunk of ribChunks.values()) {
+      if (chunk.pos.length === 0) continue;
+      const geo = ctx.trackGeo(new THREE.BufferGeometry());
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(chunk.pos, 3));
+      geo.setAttribute('normal', new THREE.Float32BufferAttribute(chunk.nrm, 3));
+      geo.setAttribute('color', new THREE.Float32BufferAttribute(chunk.col, 3));
+      geo.setAttribute('uv', new THREE.Float32BufferAttribute(chunk.uv, 2));
+      geo.computeBoundingSphere();
+      const mesh = new THREE.Mesh(geo, ctx.terrainMaterial);
+      mesh.receiveShadow = true;
+      mesh.matrixAutoUpdate = false;
+      ctx.group.add(mesh);
     }
   }
 
@@ -417,13 +570,17 @@ export function buildCanyonDressing(ctx: TrackBuilder): void {
           map: wallTex.map,
           roughnessMap: wallTex.roughnessMap,
           normalMap: wallTex.normalMap,
-          normalScale: new THREE.Vector2(pal.normalScale * 0.5, pal.normalScale * 0.5),
+          normalScale: new THREE.Vector2(0.7, 0.7),
           flatShading: true,
           roughness: pal.roughness,
           metalness: pal.metalness,
         }),
         ctx.biome,
-        { disableWallPbr: true }
+        {
+          disableWallPbr: true,
+          // Foot of each boulder picks up the road's edge colour, like dust banked against it
+          blend: { low: pal.dirtEdge, mid: pal.dirtEdge, top: pal.terra, y0: -0.2, y1: 1.3, foot: 0.8, crown: 0, bend: 0.42 },
+        }
       )
     );
     if (talusMats0.length > 0) {

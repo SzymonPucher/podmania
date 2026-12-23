@@ -6,6 +6,7 @@ import {
   registerBiomeWallTextures,
   registerFloatingRockTextures,
   registerStoneGateTextures,
+  registerTerrainDetailTexture,
   type SurfaceTextures,
 } from './BiomeTextures';
 
@@ -66,15 +67,15 @@ function loadTextureAsync(relPath: string, isSRGB: boolean, anisotropy: number):
   });
 }
 
-function loadBakedSurfaceSet(name: string): Promise<SurfaceTextures | null> {
+function loadBakedSurfaceSet(name: string, anisotropy = 4): Promise<SurfaceTextures | null> {
   let pending = textureSetPromises.get(name);
   if (!pending) {
     pending = (async () => {
       try {
         const [map, roughnessMap, normalMap] = await Promise.all([
-          loadTextureAsync(`assets/textures/${name}_albedo.webp`, true, 4),
+          loadTextureAsync(`assets/textures/${name}_albedo.webp`, true, anisotropy),
           loadTextureAsync(`assets/textures/${name}_rough.webp`, false, 1),
-          loadTextureAsync(`assets/textures/${name}_normal.webp`, false, 4),
+          loadTextureAsync(`assets/textures/${name}_normal.webp`, false, anisotropy),
         ]);
         return { map, roughnessMap, normalMap };
       } catch (err) {
@@ -101,6 +102,7 @@ export function preloadCoreBlenderAssets(): Promise<void> {
         setpiecesMap,
         stoneGateTex,
         floatingRockTex,
+        detailTex,
       ] = await Promise.all([
         loadGlbGeometryMap('assets/models/world_props.glb'),
         loadGlbGeometryMap('assets/models/biome_landmarks.glb'),
@@ -108,6 +110,10 @@ export function preloadCoreBlenderAssets(): Promise<void> {
         loadGlbGeometryMap('assets/models/track_setpieces.glb'),
         loadBakedSurfaceSet('stone_gate'),
         loadBakedSurfaceSet('floating_rock'),
+        loadTextureAsync('assets/textures/terrain_detail.webp', false, 4).catch((err) => {
+          console.warn('[BlenderAssets] Close-range terrain detail unavailable:', err);
+          return null;
+        }),
       ]);
 
       for (const [k, g] of propsMap) worldPropCache.set(k, g);
@@ -117,6 +123,7 @@ export function preloadCoreBlenderAssets(): Promise<void> {
 
       if (stoneGateTex) registerStoneGateTextures(stoneGateTex);
       if (floatingRockTex) registerFloatingRockTextures(floatingRockTex);
+      if (detailTex) registerTerrainDetailTexture(detailTex);
     })();
   }
   return coreLoadPromise;
@@ -128,7 +135,8 @@ export function preloadCoreBlenderAssets(): Promise<void> {
  */
 export async function preloadBiomeBlenderTextures(biome: MapBiome): Promise<void> {
   const [floorTex, wallTex] = await Promise.all([
-    loadBakedSurfaceSet(biome),
+    // The road is seen at grazing angles, so it needs stronger anisotropic filtering to stay sharp
+    loadBakedSurfaceSet(biome, 8),
     loadBakedSurfaceSet(`${biome}_wall`),
   ]);
   if (floorTex) {

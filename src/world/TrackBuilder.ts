@@ -123,6 +123,9 @@ export class TrackBuilder {
   /** Temporary reference to built terrain vertex positions for fork prow height queries. */
   /** @internal Shared with the builders in ./track/. */
   terrainMeshPositions: Float32Array | null = null;
+  /** Material of the canyon ribbon, shared with the rock ribs that grow out of its walls. */
+  /** @internal Shared with the builders in ./track/. */
+  terrainMaterial: THREE.MeshStandardMaterial | null = null;
 
   /** @internal Shared with the builders in ./track/. */
   readonly groundGrid = new Map<number, Tri2D[]>();

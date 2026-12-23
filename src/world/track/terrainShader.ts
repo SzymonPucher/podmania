@@ -3,6 +3,7 @@ import type { MapBiome } from '../../types';
 import {
   BIOME_PALETTES,
   getBiomeWallTextures,
+  getTerrainDetailTexture,
   type SurfaceTextures,
 } from '../BiomeTextures';
 
@@ -18,9 +19,8 @@ interface TerrainShaderProfile {
   creviceRoughDelta: number;
   normalPerturb: number;
   wallNormalScale: number;
-  roadValueMult: number;
-  roadSaturation: number;
-  roadRoughLift: number;
+  /** Strength of the shared close-range detail tile (0 = off). */
+  detail: number;
 }
 
 const BIOME_SHADER_PROFILES: Record<MapBiome, TerrainShaderProfile> = {
@@ -35,10 +35,8 @@ const BIOME_SHADER_PROFILES: Record<MapBiome, TerrainShaderProfile> = {
     wallRoughDelta: 0.08,
     creviceRoughDelta: 0.14,
     normalPerturb: 0.24,
-    wallNormalScale: 0.42,
-    roadValueMult: 0.72,
-    roadSaturation: 1.24,
-    roadRoughLift: 0.06,
+    wallNormalScale: 0.85,
+    detail: 0.9,
   },
   volcanic: {
     strataFreq: 0.38,
@@ -51,10 +49,8 @@ const BIOME_SHADER_PROFILES: Record<MapBiome, TerrainShaderProfile> = {
     wallRoughDelta: 0.02,
     creviceRoughDelta: 0.16,
     normalPerturb: 0.26,
-    wallNormalScale: 0.48,
-    roadValueMult: 0.90,
-    roadSaturation: 1.15,
-    roadRoughLift: 0.02,
+    wallNormalScale: 0.95,
+    detail: 1.0,
   },
   glacier: {
     strataFreq: 0.36,
@@ -67,10 +63,8 @@ const BIOME_SHADER_PROFILES: Record<MapBiome, TerrainShaderProfile> = {
     wallRoughDelta: -0.04,
     creviceRoughDelta: 0.16,
     normalPerturb: 0.20,
-    wallNormalScale: 0.38,
-    roadValueMult: 0.76,
-    roadSaturation: 1.26,
-    roadRoughLift: 0.08,
+    wallNormalScale: 0.8,
+    detail: 0.55,
   },
   skyway: {
     strataFreq: 0.48,
@@ -83,10 +77,8 @@ const BIOME_SHADER_PROFILES: Record<MapBiome, TerrainShaderProfile> = {
     wallRoughDelta: 0.02,
     creviceRoughDelta: 0.14,
     normalPerturb: 0.18,
-    wallNormalScale: 0.40,
-    roadValueMult: 0.76,
-    roadSaturation: 1.18,
-    roadRoughLift: 0.06,
+    wallNormalScale: 0.8,
+    detail: 0.45,
   },
   desert_geode: {
     strataFreq: 0.44,
@@ -99,10 +91,8 @@ const BIOME_SHADER_PROFILES: Record<MapBiome, TerrainShaderProfile> = {
     wallRoughDelta: 0.05,
     creviceRoughDelta: 0.15,
     normalPerturb: 0.24,
-    wallNormalScale: 0.44,
-    roadValueMult: 0.75,
-    roadSaturation: 1.22,
-    roadRoughLift: 0.05,
+    wallNormalScale: 0.85,
+    detail: 0.9,
   },
   badlands: {
     strataFreq: 0.40,
@@ -115,10 +105,8 @@ const BIOME_SHADER_PROFILES: Record<MapBiome, TerrainShaderProfile> = {
     wallRoughDelta: 0.06,
     creviceRoughDelta: 0.15,
     normalPerturb: 0.24,
-    wallNormalScale: 0.44,
-    roadValueMult: 0.80,
-    roadSaturation: 1.18,
-    roadRoughLift: 0.04,
+    wallNormalScale: 0.8,
+    detail: 0.95,
   },
   starlight: {
     strataFreq: 0.36,
@@ -131,10 +119,8 @@ const BIOME_SHADER_PROFILES: Record<MapBiome, TerrainShaderProfile> = {
     wallRoughDelta: 0.0,
     creviceRoughDelta: 0.15,
     normalPerturb: 0.22,
-    wallNormalScale: 0.42,
-    roadValueMult: 0.88,
-    roadSaturation: 1.16,
-    roadRoughLift: 0.03,
+    wallNormalScale: 0.8,
+    detail: 0.8,
   },
 };
 
@@ -145,19 +131,36 @@ export interface TerrainShaderOptions {
   disableWallPbr?: boolean;
   /**
    * True for the main spline terrain ribbon where `uv.y` is track distance and `worldPos.y`
-   * gives gravity-aligned elevation, enabling crisp level wall strata + subtle road centerline sheen.
+   * gives gravity-aligned elevation. Walls then reuse the ribbon's metric arc-length UVs.
    */
   isTrackRibbon?: boolean;
+  /** Ties an instanced structure (cliff rib, landmark, gate...) to the terrain it stands on. */
+  blend?: TerrainBlendOptions;
+}
+
+export interface TerrainBlendOptions {
+  /** Terrain colours at the foot, middle and top of the structure. */
+  low: THREE.ColorRepresentation;
+  mid: THREE.ColorRepresentation;
+  top: THREE.ColorRepresentation;
+  /** Local heights of the foot and the top. */
+  y0: number;
+  y1: number;
+  /** How much of the terrain colour replaces the structure's own colour at the foot / at the top. */
+  foot: number;
+  crown: number;
+  /** Multiply the terrain colour over near-white instance colours instead of replacing them. */
+  multiply?: boolean;
+  /** 0..1: shade the structure like the wall behind it (instances whose local +Z points into the canyon). */
+  bend?: number;
 }
 
 /**
  * Enhances a Three.js MeshStandardMaterial with:
- * - Vertex-evaluated macro world-space anti-tiling breakup
- * - Slope-gated Dual PBR blending: clean high-speed Road PBR on flat floors vs. dedicated
- *   Blender-sculpted 3D Wall PBR (albedo, roughness, tangent-space normal) on steep canyon walls
- *   (zero extra texture samples on flat road pixels!)
- * - Subtle hover-scoured centerline racing groove specular polish on the driving surface
- * - World-space geological strata, upward-ledge deposition, and fast cubic Fresnel rim sheen
+ * - Slope-gated road / wall texture sets at the same metric scale (64 px per metre)
+ * - A shared close-range detail tile, so road and walls stay crisp right in front of the camera
+ * - Very light world-space tone variation and strata (the vertex colours carry the biome's look)
+ * - Optional blending of instanced structures into the terrain around them (see TerrainBlendOptions)
  */
 export function enhanceTerrainMaterial(
   mat: THREE.MeshStandardMaterial,
@@ -177,11 +180,14 @@ export function enhanceTerrainMaterial(
   const slopeTopTint = new THREE.Color(prof.slopeTopTint);
   const rimSheenCol = new THREE.Color(prof.rimSheenColor);
 
-  const cacheKey = useWallPbr
-    ? isTrackRibbon
-      ? 'podmania-terrain-dual-ribbon-v4'
-      : 'podmania-terrain-dual-uv-v4'
-    : 'podmania-terrain-strata-v4';
+  const detailTex = mat.map ? getTerrainDetailTexture() : null;
+  const useDetail = Boolean(detailTex && prof.detail > 0);
+  const blend = opts?.blend;
+  const bend = blend?.bend ?? 0;
+
+  const cacheKey = `podmania-terrain-v5-${useWallPbr ? (isTrackRibbon ? 'ribbon' : 'dual') : 'single'}${
+    useDetail ? '-d' : ''
+  }${blend ? (blend.multiply ? '-bm' : '-br') : ''}${bend > 0 ? '-n' : ''}`;
 
   mat.customProgramCacheKey = () => cacheKey;
   mat.onBeforeCompile = (shader) => {
@@ -198,17 +204,27 @@ export function enhanceTerrainMaterial(
     shader.uniforms.uStrataParams = {
       value: new THREE.Vector4(
         prof.strataFreq,
-        useWallPbr ? prof.strataStrength * 0.26 : prof.strataStrength * 0.55,
-        prof.slopeTopStrength,
-        useWallPbr ? prof.normalPerturb * 0.28 : prof.normalPerturb * 0.55
+        prof.strataStrength * 0.16,
+        prof.slopeTopStrength * 0.5,
+        prof.normalPerturb * 0.2
       ),
     };
     shader.uniforms.uRoughDelta = {
       value: new THREE.Vector3(prof.wallRoughDelta, prof.creviceRoughDelta, prof.ledgeLift),
     };
-    shader.uniforms.uRoadTune = {
-      value: new THREE.Vector3(prof.roadValueMult, prof.roadSaturation, prof.roadRoughLift),
-    };
+    if (useDetail) {
+      shader.uniforms.uDetailMap = { value: detailTex };
+      shader.uniforms.uDetailAmt = { value: prof.detail };
+    }
+    if (blend) {
+      shader.uniforms.uBlendLow = { value: new THREE.Color(blend.low) };
+      shader.uniforms.uBlendMid = { value: new THREE.Color(blend.mid) };
+      shader.uniforms.uBlendTop = { value: new THREE.Color(blend.top) };
+      shader.uniforms.uBlendY = {
+        value: new THREE.Vector4(blend.y0, blend.y1, blend.foot, blend.crown),
+      };
+      shader.uniforms.uBlendBend = { value: bend };
+    }
 
     if (useWallPbr && wallTex) {
       shader.uniforms.uWallMap = { value: wallTex.map };
@@ -222,8 +238,33 @@ export function enhanceTerrainMaterial(
     const wallUvVertDecl = useWallPbr ? 'varying vec2 vTerrainWallUv;\n' : '';
     const wallUvVertAssign = useWallPbr
       ? isTrackRibbon
-        ? 'vTerrainWallUv = vec2( uv.y * 0.55, tWp.y * 0.038 );\n'
-        : 'vTerrainWallUv = uv * 0.62;\n'
+        ? 'vTerrainWallUv = vec2( uv.y, abs( uv.x ) );\n'
+        : 'vTerrainWallUv = uv;\n'
+      : '';
+
+    const blendVertDecl = blend
+      ? `uniform vec3 uBlendLow;
+uniform vec3 uBlendMid;
+uniform vec3 uBlendTop;
+uniform vec4 uBlendY;
+varying vec4 vTerrainBlend;
+${bend > 0 ? 'varying vec3 vTerrainBendN;\n' : ''}`
+      : '';
+    const blendVertAssign = blend
+      ? `float tBh = clamp( ( position.y - uBlendY.x ) / ( uBlendY.y - uBlendY.x ), 0.0, 1.0 );
+vTerrainBlend = vec4(
+  mix( mix( uBlendLow, uBlendMid, min( 1.0, tBh * 2.0 ) ), uBlendTop, max( 0.0, tBh * 2.0 - 1.0 ) ),
+  mix( uBlendY.z, uBlendY.w, smoothstep( 0.0, 1.0, tBh ) )
+);
+${
+  bend > 0
+    ? `vec3 tInward = vec3( 0.0, 0.0, 1.0 );
+#ifdef USE_INSTANCING
+  tInward = normalize( instanceMatrix[ 2 ].xyz );
+#endif
+vTerrainBendN = normalize( mat3( viewMatrix ) * normalize( tInward * 0.74 + vec3( 0.0, 0.67, 0.0 ) ) );\n`
+    : ''
+}`
       : '';
 
     shader.vertexShader = shader.vertexShader
@@ -233,7 +274,7 @@ export function enhanceTerrainMaterial(
 varying vec3 vTerrainWorldPos;
 varying vec4 vTerrainMeta;
 varying vec3 vTerrainViewUp;
-${wallUvVertDecl}
+${wallUvVertDecl}${blendVertDecl}
 float tVHash2( vec2 p ) {
   vec3 p3 = fract( vec3( p.xyx ) * 0.1031 );
   p3 += dot( p3, p3.yzx + 33.33 );
@@ -274,7 +315,7 @@ float tFade = 1.0 - smoothstep( 130.0, 420.0, length( mvPosition.xyz ) );
 vTerrainWorldPos = tWp.xyz;
 vTerrainMeta = vec4( tMac, tWallM, tUpN, tFade );
 vTerrainViewUp = normalize( mat3( viewMatrix ) * vec3( 0.0, 1.0, 0.0 ) );
-${wallUvVertAssign}`
+${wallUvVertAssign}${blendVertAssign}`
       );
 
     const wallFragUniforms = useWallPbr
@@ -286,27 +327,49 @@ varying vec2 vTerrainWallUv;
 `
       : '';
 
-    const mapFragmentReplacement = useWallPbr
-      ? `#ifdef USE_MAP
-  vec4 sampledDiffuseColor = texture2D( map, vMapUv );
-  if ( vTerrainMeta.y > 0.01 ) {
-    vec3 tWallAlb = texture2D( uWallMap, vTerrainWallUv ).rgb;
-    // Soften wall texture contrast by keeping a generous share of the smooth base rock tone
-    sampledDiffuseColor.rgb = mix( sampledDiffuseColor.rgb, mix( vec3( 0.80 ), tWallAlb, 0.52 ), vTerrainMeta.y * 0.72 );
-  }
-  diffuseColor *= sampledDiffuseColor;
-#endif`
-      : '#include <map_fragment>';
+    const detailFragUniforms = useDetail
+      ? 'uniform sampler2D uDetailMap;\nuniform float uDetailAmt;\n'
+      : '';
+    const blendFragDecl = blend
+      ? `varying vec4 vTerrainBlend;\n${bend > 0 ? 'varying vec3 vTerrainBendN;\nuniform float uBlendBend;\n' : ''}`
+      : '';
 
-    const roadGroovePolish = isTrackRibbon
-      ? `#ifdef USE_MAP
-if ( tWallMask < 0.35 ) {
-  float tGrooveU = abs( vMapUv.x );
-  float tOuterDust = smoothstep( 0.52, 0.95, tGrooveU );
-  roughnessFactor += ( uRoadTune.z + 0.055 * tOuterDust ) * ( 1.0 - tWallMask );
-}
+    const mapFragmentReplacement = `vec3 tDetail = vec3( 0.0 );
+#ifdef USE_MAP
+  vec4 sampledDiffuseColor = texture2D( map, vMapUv );
+${
+  useWallPbr
+    ? `  if ( vTerrainMeta.y > 0.01 ) {
+    sampledDiffuseColor.rgb = mix( sampledDiffuseColor.rgb, texture2D( uWallMap, vTerrainWallUv ).rgb, vTerrainMeta.y );
+  }\n`
+    : ''
+}${
+      useDetail
+        ? `  // Close-range grain: ~200 px per metre, gone (and not sampled) beyond 64 m
+  float tNear = 1.0 - smoothstep( 20.0, 64.0, vViewPosition.z );
+  if ( tNear > 0.004 ) {
+    tDetail = ( texture2D( uDetailMap, vMapUv * 6.1 ).rgb - 0.5 ) * ( tNear * uDetailAmt );
+    sampledDiffuseColor.rgb *= 1.0 + tDetail.b * 0.8;
+  }\n`
+        : ''
+    }  diffuseColor *= sampledDiffuseColor;
+#endif`;
+
+    const blendFragment = blend
+      ? blend.multiply
+        ? 'diffuseColor.rgb *= mix( vec3( 1.0 ), vTerrainBlend.rgb, vTerrainBlend.a );'
+        : `#ifdef USE_MAP
+  diffuseColor.rgb = mix( diffuseColor.rgb, sampledDiffuseColor.rgb * vTerrainBlend.rgb, vTerrainBlend.a );
 #endif`
       : '';
+
+    const detailNormal = useDetail
+      ? `#ifdef USE_NORMALMAP_TANGENTSPACE
+  normal = normalize( normal + ( tbn[ 0 ] * tDetail.x + tbn[ 1 ] * tDetail.y ) * 1.35 );
+#endif`
+      : '';
+    const bendNormal =
+      bend > 0 ? 'normal = normalize( mix( normal, vTerrainBendN, uBlendBend ) );' : '';
 
     const roughnessReplacement = useWallPbr
       ? `float roughnessFactor = roughness;
@@ -318,14 +381,12 @@ if ( tWallMask < 0.35 ) {
   }
   roughnessFactor *= tBaseRoughTex;
 #endif
-${roadGroovePolish}
 roughnessFactor = clamp(
   roughnessFactor + tWallMask * uRoughDelta.x + tCrevice * tWallMask * tDetailFade * uRoughDelta.y + ( 0.5 - tMacro ) * 0.06,
   0.14,
   0.98
 );`
       : `#include <roughnessmap_fragment>
-${roadGroovePolish}
 roughnessFactor = clamp(
   roughnessFactor + tWallMask * uRoughDelta.x + tCrevice * tWallMask * tDetailFade * uRoughDelta.y + ( 0.5 - tMacro ) * 0.06,
   0.14,
@@ -358,12 +419,16 @@ if ( tWallMask > 0.01 && tDetailFade > 0.01 ) {
   }
   float tNudge = tStrataSlope * tWallMask * tDetailFade * uStrataParams.w;
   normal = normalize( normal + vTerrainViewUp * tNudge );
-}`
+}
+${detailNormal}
+${bendNormal}`
       : `#include <normal_fragment_maps>
 if ( tWallMask > 0.01 && tDetailFade > 0.01 ) {
   float tNudge = tStrataSlope * tWallMask * tDetailFade * uStrataParams.w;
   normal = normalize( normal + vTerrainViewUp * tNudge );
-}`;
+}
+${detailNormal}
+${bendNormal}`;
 
     shader.fragmentShader = shader.fragmentShader
       .replace(
@@ -374,11 +439,10 @@ uniform vec3 uSlopeTopTint;
 uniform vec4 uRimSheen;
 uniform vec4 uStrataParams;
 uniform vec3 uRoughDelta;
-uniform vec3 uRoadTune;
 varying vec3 vTerrainWorldPos;
 varying vec4 vTerrainMeta;
 varying vec3 vTerrainViewUp;
-${wallFragUniforms}`
+${wallFragUniforms}${detailFragUniforms}${blendFragDecl}`
       )
       .replace('#include <map_fragment>', mapFragmentReplacement)
       .replace(
@@ -392,26 +456,12 @@ float tCrevice = 0.0;
 float tLedge = 0.0;
 float tStrataSlope = 0.0;
 
-// Cheap vertex-interpolated macro world-space breakup eliminates UV tiling across floors & cliffs
-diffuseColor.rgb *= mix( 0.88, 1.12, tMacro );
+${blendFragment}
 
-// Ground washed-out driving roads with richer saturation, deeper value, and subtle longitudinal tire/hover tracks
-${isTrackRibbon ? `if ( tWallMask < 0.99 ) {
-  float tRoadMask = 1.0 - tWallMask;
-  float tLuma = dot( diffuseColor.rgb, vec3( 0.2126, 0.7152, 0.0722 ) );
-  vec3 tRichRoad = mix( vec3( tLuma ), diffuseColor.rgb, uRoadTune.y ) * uRoadTune.x;
-  #ifdef USE_MAP
-    float tU = abs( vMapUv.x );
-    float tCenterLine = 1.0 - smoothstep( 0.0, 0.22, tU );
-    float tTrackPair = exp( -pow( ( tU - 0.32 ) / 0.11, 2.0 ) );
-    float tShoulder = smoothstep( 0.56, 0.96, tU );
-    float tWear = 1.0 - tCenterLine * 0.06 - tTrackPair * 0.10 + tShoulder * 0.05;
-    tRichRoad *= tWear;
-  #endif
-  diffuseColor.rgb = mix( diffuseColor.rgb, max( tRichRoad, vec3( 0.0 ) ), tRoadMask );
-}` : ''}
+// Barely visible world-space tone variation hides texture tiling over long straights
+diffuseColor.rgb *= mix( 0.95, 1.05, tMacro );
 
-// Restrained macro geological strata layered over softened wall PBR (prevents busy/noisy wall striping)
+// Faint geological strata over the wall texture; the vertex colours already carry the banding
 if ( tWallMask > 0.01 && tDetailFade > 0.01 ) {
   float tWarp = ( tMacro - 0.5 ) * 4.5 + sin( vTerrainWorldPos.x * 0.037 + vTerrainWorldPos.z * 0.041 ) * 1.15;
   float tStrataY = vTerrainWorldPos.y * uStrataParams.x + tWarp;
@@ -428,7 +478,6 @@ if ( tWallMask > 0.01 && tDetailFade > 0.01 ) {
   tStrataSlope = ( cos( tStrataY * 1.65 ) * 0.65 + cos( tStrataY * 3.45 + tMacro * 3.8 ) * 0.35 ) * ( 0.45 + 0.55 * tPresence );
   float tStrataAmt = tWallMask * tDetailFade * uStrataParams.y;
 
-  diffuseColor.rgb *= mix( 1.0, ${useWallPbr ? '0.94' : '0.88'}, tWallMask );
   diffuseColor.rgb = mix( diffuseColor.rgb, uStrataTint * 0.68, tCrevice * tStrataAmt * 0.36 );
   diffuseColor.rgb *= ( 1.0 - tCrevice * tStrataAmt * 0.14 ) * ( 1.0 - tFluteCrack * tWallMask * tDetailFade * 0.07 ) * ( 1.0 + tLedge * tStrataAmt * uRoughDelta.z );
 }

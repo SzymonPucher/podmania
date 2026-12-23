@@ -1334,6 +1334,10 @@ export function buildDecorativeProps(ctx: TrackBuilder): void {
   const accentMatrices: THREE.Matrix4[] = [];
   const rimCragMatrices: THREE.Matrix4[] = [];
   const rimCragColors: THREE.Color[] = [];
+  // Average tone of the rim terrain these props stand on
+  const rimRock = new THREE.Color(pal.sandstone)
+    .lerp(new THREE.Color(pal.wallStrataTint), 0.12)
+    .lerp(new THREE.Color(pal.rim), 0.22);
 
   for (let i = 10; i < ctx.slices.length - 8; i += 12) {
     const s = ctx.slices[i];
@@ -1367,8 +1371,8 @@ export function buildDecorativeProps(ctx: TrackBuilder): void {
     ctx.dummyObj.scale.set(scaleXZ, scaleY, scaleXZ);
     ctx.dummyObj.updateMatrix();
 
-    ctx.tmpCol.setHex(isPrimary ? pal.propColor : pal.sandstone);
-    ctx.tmpCol.offsetHSL(0, 0, (hash2D(i, 43) - 0.5) * 0.1);
+    ctx.tmpCol.setHex(isPrimary ? pal.propColor : pal.sandstone).lerp(rimRock, 0.3);
+    ctx.tmpCol.offsetHSL(0, 0, (hash2D(i, 43) - 0.5) * 0.06);
 
     if (isPrimary) {
       primaryMatrices.push(ctx.dummyObj.matrix.clone());
@@ -1420,7 +1424,7 @@ export function buildDecorativeProps(ctx: TrackBuilder): void {
           ctx.dummyObj.scale.set(sx, sy, sz);
           ctx.dummyObj.updateMatrix();
           rimCragMatrices.push(ctx.dummyObj.matrix.clone());
-          ctx.tmpCol.setHex(pal.terra).lerp(new THREE.Color(pal.rim), 0.32 + hash2D(i, 97) * 0.35);
+          ctx.tmpCol.copy(rimRock).lerp(new THREE.Color(pal.terra), hash2D(i, 97) * 0.18);
           rimCragColors.push(ctx.tmpCol.clone());
         }
       }
@@ -1444,7 +1448,9 @@ export function buildDecorativeProps(ctx: TrackBuilder): void {
         roughness: primaryRough,
         metalness: primaryMetal,
       }),
-      ctx.biome
+      ctx.biome,
+      // The lower slopes take the rim's colour, so landmarks rise out of the ground they stand on
+      { blend: { low: rimRock, mid: rimRock, top: rimRock, y0: -1, y1: 15, foot: 0.95, crown: 0.12 } }
     )
   );
 
@@ -1454,25 +1460,23 @@ export function buildDecorativeProps(ctx: TrackBuilder): void {
   if (rimCragMatrices.length > 0) {
     const cragGeo = ctx.createRockVariants()[0];
     const cragHasColor = Boolean(cragGeo.getAttribute('color'));
-    const cragMat =
-      cragHasColor === Boolean(primaryGeo.getAttribute('color'))
-        ? matBase
-        : ctx.trackMat(
-            enhanceTerrainMaterial(
-              new THREE.MeshStandardMaterial({
-                color: 0xffffff,
-                vertexColors: cragHasColor,
-                map: groundTex.map,
-                roughnessMap: groundTex.roughnessMap,
-                normalMap: groundTex.normalMap,
-                normalScale: new THREE.Vector2(pal.normalScale * 0.95, pal.normalScale * 0.95),
-                flatShading: true,
-                roughness: pal.roughness,
-                metalness: pal.metalness,
-              }),
-              ctx.biome
-            )
-          );
+    const cragMat = ctx.trackMat(
+      enhanceTerrainMaterial(
+        new THREE.MeshStandardMaterial({
+          color: 0xffffff,
+          vertexColors: cragHasColor,
+          map: groundTex.map,
+          roughnessMap: groundTex.roughnessMap,
+          normalMap: groundTex.normalMap,
+          normalScale: new THREE.Vector2(pal.normalScale * 0.95, pal.normalScale * 0.95),
+          flatShading: true,
+          roughness: pal.roughness,
+          metalness: pal.metalness,
+        }),
+        ctx.biome,
+        { blend: { low: rimRock, mid: rimRock, top: rimRock, y0: -0.4, y1: 0.7, foot: 1, crown: 0.3 } }
+      )
+    );
     ctx.createInstancedMesh(cragGeo, cragMat, rimCragMatrices, rimCragColors);
   }
 

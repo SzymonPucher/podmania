@@ -486,6 +486,7 @@ const wallTextureCache = new Map<MapBiome, SurfaceTextures>();
 let cachedRampTextures: SurfaceTextures | null = null;
 let cachedStoneGateTextures: SurfaceTextures | null = null;
 let cachedFloatingRockTextures: SurfaceTextures | null = null;
+let terrainDetailTexture: THREE.Texture | null = null;
 let cachedBlackIceTextures: SurfaceTextures | null = null;
 let cachedGravelTrapTextures: SurfaceTextures | null = null;
 let cachedObsidianGlassTextures: SurfaceTextures | null = null;
@@ -516,6 +517,16 @@ export function registerBiomeWallTextures(biome: MapBiome, textures: SurfaceText
 
 export function getBiomeWallTextures(biome: MapBiome): SurfaceTextures | null {
   return wallTextureCache.get(biome) ?? null;
+}
+
+/** Shared close-range surface detail (rg = slope, b = brightness) used by the terrain shader. */
+export function registerTerrainDetailTexture(texture: THREE.Texture): void {
+  if (terrainDetailTexture && terrainDetailTexture !== texture) terrainDetailTexture.dispose();
+  terrainDetailTexture = texture;
+}
+
+export function getTerrainDetailTexture(): THREE.Texture | null {
+  return terrainDetailTexture;
 }
 
 export function registerStoneGateTextures(textures: SurfaceTextures): void {
