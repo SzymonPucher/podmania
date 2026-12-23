@@ -1327,8 +1327,22 @@ export function addLaunchRamp(
 
 /** Horizontal run of the canyon wall from its foot to the rim edge (see terrainMesh.ts). */
 const RIM_EDGE_M = 24;
+/** Horizontal run from the foot of the wall to the outer edge of the terrain (see terrainMesh.ts). */
+const RIM_OUTER_M = 68;
 /** Widest landmark foot that still fits on the rim plateau. */
-const MAX_LANDMARK_FOOT_M = 22;
+const MAX_LANDMARK_FOOT_M = 20;
+/** How far a landmark reaches below its origin. The rock is thin near the outer edge of the rim. */
+const LANDMARK_ROOT_M = 5;
+
+/** Copy of a landmark mesh with its base cut off at LANDMARK_ROOT_M, so it can't show behind the canyon. */
+function withShortRoot(ctx: TrackBuilder, geo: THREE.BufferGeometry): THREE.BufferGeometry {
+  const out = ctx.trackGeo(geo.clone());
+  const pos = out.getAttribute('position');
+  for (let v = 0; v < pos.count; v++) pos.setY(v, Math.max(pos.getY(v), -LANDMARK_ROOT_M));
+  out.computeBoundingBox();
+  out.computeBoundingSphere();
+  return out;
+}
 
 /** Widest horizontal reach of a landmark from its own axis. */
 function footRadius(geo: THREE.BufferGeometry): number {
@@ -1351,8 +1365,10 @@ export function buildDecorativeProps(ctx: TrackBuilder): void {
   const rimRock = new THREE.Color(pal.sandstone)
     .lerp(new THREE.Color(pal.wallStrataTint), 0.12)
     .lerp(new THREE.Color(pal.rim), 0.22);
-  const { primaryGeo, secondaryGeo, accentGeo, primaryRough, primaryMetal, flatShaded } =
-    createBiomeLandmarkGeometries(ctx);
+  const landmarks = createBiomeLandmarkGeometries(ctx);
+  const { accentGeo, primaryRough, primaryMetal, flatShaded } = landmarks;
+  const primaryGeo = withShortRoot(ctx, landmarks.primaryGeo);
+  const secondaryGeo = withShortRoot(ctx, landmarks.secondaryGeo);
   const primaryFootR = footRadius(primaryGeo);
   const secondaryFootR = footRadius(secondaryGeo);
 
@@ -1367,9 +1383,15 @@ export function buildDecorativeProps(ctx: TrackBuilder): void {
     const footR = isPrimary ? primaryFootR : secondaryFootR;
     const scaleXZ = Math.min(0.95 + hash2D(i, 7) * 0.85, MAX_LANDMARK_FOOT_M / footR);
     const reach = footR * scaleXZ;
-    // The whole foot stands behind the rim edge, so no landmark hangs over the canyon wall
+    const scaleY = 0.95 + hash2D(i, 11) * 0.9;
+    // The whole foot stands between the rim edge and the outer edge, so no landmark hangs over the
+    // canyon wall or sticks out behind it
     const offset =
-      s.canyonWidth * 0.5 + Math.max(24 + hash2D(i, 3) * 26, RIM_EDGE_M - 1 + reach * 0.9);
+      s.canyonWidth * 0.5 +
+      Math.max(
+        Math.min(24 + hash2D(i, 3) * 26, RIM_OUTER_M - 7 - reach),
+        RIM_EDGE_M - 1 + reach * 0.9
+      );
     // Split-route fork: keep landmarks off the island unless it is wide enough
     if (s.forkInnerSign === side && (s.forkGap ?? 0) < (offset - s.canyonWidth * 0.5) * 2 + 32) {
       continue;
@@ -1379,17 +1401,23 @@ export function buildDecorativeProps(ctx: TrackBuilder): void {
     if (isPointInsidePartnerFloor(ctx, px, s.center.y, pz, 24)) continue;
     const gLand = ctx.sampleGround(px, s.center.y + 120, pz);
     if (!gLand.found || gLand.groundY < s.center.y + s.wallHeight * 0.45) continue;
-    // Sink the foot to the lowest ground under it (landmark meshes reach ~8 m below their origin)
+    // Sink the foot to the lowest ground under it
     let lowest = gLand.groundY;
+    let overEdge = false;
     for (let k = 0; k < 4; k++) {
       const ox = (k === 0 ? 1 : k === 1 ? -1 : 0) * reach * 0.75;
       const oz = (k === 2 ? 1 : k === 3 ? -1 : 0) * reach * 0.75;
       const g = ctx.sampleGround(px + ox, s.center.y + 120, pz + oz);
       if (g.found) lowest = Math.min(lowest, g.groundY);
+      else overEdge = true;
     }
-    const py = Math.max(gLand.groundY - 12, Math.min(gLand.groundY - 2.4, lowest + 4.5));
+    // No landmark on the brink of a gap or a drop, where part of it would hang in the air
+    if (overEdge || lowest < gLand.groundY - 14) continue;
+    const py = Math.max(
+      gLand.groundY - 12,
+      Math.min(gLand.groundY - 2.4, lowest + LANDMARK_ROOT_M * scaleY - 0.6)
+    );
     const yaw = hash2D(i, 19) * Math.PI * 2;
-    const scaleY = 0.95 + hash2D(i, 11) * 0.9;
 
     ctx.dummyObj.position.set(px, py, pz);
     ctx.dummyObj.rotation.set(
