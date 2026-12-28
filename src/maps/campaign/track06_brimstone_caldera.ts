@@ -12,42 +12,42 @@ const built = new CourseBuilder({
   bankingDeg: 0,
   feature: 'finish_basin',
 })
-  .straight(330, 3, 0, { canyonWidth: 34, wallHeight: 22, feature: 'normal' })
-  .straight(600, 6, 0, { canyonWidth: 36, wallHeight: 30, feature: 'thermal_stream', checkpointAtEnd: true })
-  .arc(90, 420, 4, 0, {
+  .straight(446, 3, 0, { canyonWidth: 34, wallHeight: 22, feature: 'normal' })
+  .straight(810, 6, 0, { canyonWidth: 36, wallHeight: 30, feature: 'thermal_stream', checkpointAtEnd: true })
+  .arc(90, 567, 4, 0, {
     canyonWidth: 30,
     wallHeight: 26,
     bankingDeg: -10,
     endBankingDeg: -2,
     feature: 'normal',
   })
-  .fork('fork_thermal_glide', { mirror: true })
-  .arc(90, 420, 5, 0, {
+  .fork('fork_thermal_glide', { scaleFwd: 1, scaleLat: 1.35, mirror: true })
+  .arc(90, 567, 5, 0, {
     canyonWidth: 34,
     wallHeight: 22,
     bankingDeg: -26,
     endBankingDeg: -20,
     feature: 'wallride_bowl',
   })
-  .straight(95, 1, 0, { canyonWidth: 48, wallHeight: 24, feature: 'normal', checkpointAtEnd: true })
-  .straight(170, 2, 0, { canyonWidth: 72, wallHeight: 24, feature: 'crater_crossing' })
-  .straight(95, 1, 0, { canyonWidth: 32, wallHeight: 26, feature: 'normal', checkpointAtEnd: true })
-  .arc(-30, 220, 3, 0, {
+  .straight(128, 1, 0, { canyonWidth: 48, wallHeight: 24, feature: 'normal', checkpointAtEnd: true })
+  .straight(230, 2, 0, { canyonWidth: 72, wallHeight: 24, feature: 'crater_crossing' })
+  .straight(128, 1, 0, { canyonWidth: 32, wallHeight: 26, feature: 'normal', checkpointAtEnd: true })
+  .arc(-30, 297, 3, 0, {
     canyonWidth: 28,
     wallHeight: 30,
     bankingDeg: 6,
     endBankingDeg: 0,
     feature: 'magma_wall_bend',
   })
-  .arc(30, 220, 3, 0, {
+  .arc(30, 297, 3, 0, {
     canyonWidth: 28,
     wallHeight: 30,
     bankingDeg: -6,
     endBankingDeg: 0,
     feature: 'magma_wall_bend',
   })
-  .straight(510, 5, 8, { canyonWidth: 30, wallHeight: 26, feature: 'normal' })
-  .arc(90, 420, 4, 0, {
+  .straight(689, 5, 8, { canyonWidth: 30, wallHeight: 26, feature: 'normal' })
+  .arc(90, 567, 4, 0, {
     canyonWidth: 30,
     wallHeight: 26,
     bankingDeg: -10,
@@ -55,11 +55,11 @@ const built = new CourseBuilder({
     feature: 'normal',
     checkpointAtEnd: true,
   })
-  .straight(200, 2, 0, { canyonWidth: 32, wallHeight: 34, feature: 'hazard_pit' })
-  .straight(110, 1, 0, { canyonWidth: 30, wallHeight: 28, feature: 'normal', checkpointAtEnd: true })
-  .straight(400, 4, 0, { canyonWidth: 36, wallHeight: 30, feature: 'thermal_stream' })
-  .straight(370, 3, 16, { canyonWidth: 30, wallHeight: 26, feature: 'normal' })
-  .arc(90, 420, 4, 0, {
+  .straight(270, 2, 0, { canyonWidth: 32, wallHeight: 34, feature: 'hazard_pit' })
+  .straight(149, 1, 0, { canyonWidth: 30, wallHeight: 28, feature: 'normal', checkpointAtEnd: true })
+  .straight(540, 4, 0, { canyonWidth: 36, wallHeight: 30, feature: 'thermal_stream' })
+  .straight(500, 3, 16, { canyonWidth: 30, wallHeight: 26, feature: 'normal' })
+  .arc(90, 567, 4, 0, {
     canyonWidth: 30,
     wallHeight: 26,
     bankingDeg: -10,

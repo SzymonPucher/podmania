@@ -11,7 +11,7 @@ const built = new CourseBuilder({
   bankingDeg: 0,
   feature: 'normal',
 })
-  .arc(-45, 360, 4, -12, {
+  .arc(-45, 414, 4, -12, {
     canyonWidth: 28,
     wallHeight: 28,
     bankingDeg: 10,
@@ -20,27 +20,27 @@ const built = new CourseBuilder({
     checkpointAtEnd: true,
   })
   // Dune Sea widening 120 -> 155 -> 115m smoothly into wide canyon taper
-  .arc(30, 300, 3, -6, {
+  .arc(30, 345, 3, -6, {
     canyonWidth: 120,
     endWidth: 155,
     wallHeight: 14,
     feature: 'dune_sea',
     extra: { entryOffsetFrac: -0.35, exitOffsetFrac: 0.3 },
   })
-  .arc(25, 240, 2, -4, {
+  .arc(25, 276, 2, -4, {
     canyonWidth: 155,
     endWidth: 115,
     wallHeight: 16,
     feature: 'dune_sea',
     extra: { entryOffsetFrac: -0.35, exitOffsetFrac: 0.3 },
   })
-  .straight(160, 2, -2, {
+  .straight(184, 2, -2, {
     canyonWidth: 115,
     endWidth: 38,
     wallHeight: 24,
     feature: 'normal',
   })
-  .arc(-30, 220, 2, -2, {
+  .arc(-30, 253, 2, -2, {
     canyonWidth: 36,
     endWidth: 28,
     wallHeight: 26,
@@ -49,8 +49,8 @@ const built = new CourseBuilder({
     feature: 'normal',
     checkpointAtEnd: true,
   })
-  .fork('fork_switchback_kickers')
-  .arc(55, 250, 2, -12, {
+  .fork('fork_switchback_kickers', { scaleFwd: 0.85, scaleLat: 1.15 })
+  .arc(55, 288, 2, -12, {
     canyonWidth: 32,
     wallHeight: 26,
     bankingDeg: -14,
@@ -59,12 +59,12 @@ const built = new CourseBuilder({
     checkpointAtEnd: true,
   })
   // Level-rim 12m V-gully Compression Dip before sweeping finish
-  .straight(155, 2, 0, {
+  .straight(178, 2, 0, {
     canyonWidth: 32,
     wallHeight: 26,
     feature: 'compression_dip',
   })
-  .arc(-50, 280, 3, -10, {
+  .arc(-50, 322, 3, -10, {
     canyonWidth: 32,
     wallHeight: 24,
     bankingDeg: 12,
@@ -72,7 +72,7 @@ const built = new CourseBuilder({
     feature: 'normal',
     checkpointAtEnd: true,
   })
-  .straight(270, 3, -4, {
+  .straight(311, 3, -4, {
     canyonWidth: 36,
     wallHeight: 22,
     feature: 'finish_basin',

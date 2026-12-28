@@ -11,8 +11,8 @@ const built = new CourseBuilder({
   bankingDeg: 0,
   feature: 'finish_basin',
 })
-  .straight(85, 1, 2, { canyonWidth: 32, wallHeight: 28, feature: 'normal' })
-  .arc(45, 200, 2, 18, {
+  .straight(97, 1, 2, { canyonWidth: 32, wallHeight: 28, feature: 'normal' })
+  .arc(45, 228, 2, 18, {
     canyonWidth: 34,
     wallHeight: 30,
     bankingDeg: -22,
@@ -20,14 +20,14 @@ const built = new CourseBuilder({
     feature: 'wallride_bowl',
     checkpointAtEnd: true,
   })
-  .arc(15, 320, 3, 4, {
+  .arc(15, 365, 3, 4, {
     canyonWidth: 36,
     wallHeight: 26,
     bankingDeg: -4,
     feature: 'thermal_stream',
   })
   // 120 deg Magma Wall Bend turning onto +Z backstretch (total 180 deg)
-  .arc(120, 310, 4, -12, {
+  .arc(120, 353, 4, -12, {
     canyonWidth: 28,
     wallHeight: 28,
     bankingDeg: -8,
@@ -36,8 +36,8 @@ const built = new CourseBuilder({
     checkpointAtEnd: true,
   })
   // Loop Fork #2: Nitro Climbing Switchbacks vs Cooled Vent Furnace (mirrored outward to +X)
-  .fork('fork_climb_furnace', { scaleFwd: 0.82, mirror: true })
-  .arc(90, 205, 2, -6, {
+  .fork('fork_climb_furnace', { scaleFwd: 0.84, scaleLat: 1.14, mirror: true })
+  .arc(90, 234, 2, -6, {
     canyonWidth: 30,
     wallHeight: 26,
     bankingDeg: -14,

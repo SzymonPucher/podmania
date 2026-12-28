@@ -12,7 +12,7 @@ const built = new CourseBuilder({
   feature: 'normal',
 })
   // Curved Starlight viaduct opener
-  .arc(45, 320, 3, -10, {
+  .arc(45, 400, 3, -10, {
     canyonWidth: 30,
     wallHeight: 16,
     bankingDeg: -8,
@@ -21,58 +21,58 @@ const built = new CourseBuilder({
     checkpointAtEnd: true,
   })
   // 800m 500 km/h Ion Conduit Rail (0%/s heat) straightening into ski jump
-  .arc(-30, 300, 3, -2, {
+  .arc(-30, 375, 3, -2, {
     canyonWidth: 34,
     wallHeight: 28,
     bankingDeg: 5,
     feature: 'ion_conduit',
   })
-  .arc(30, 300, 3, -2, {
+  .arc(30, 375, 3, -2, {
     canyonWidth: 34,
     wallHeight: 28,
     bankingDeg: -5,
     endBankingDeg: 0,
     feature: 'ion_conduit',
   })
-  .straight(200, 2, -2, {
+  .straight(250, 2, -2, {
     canyonWidth: 36,
     endWidth: 42,
     wallHeight: 30,
     feature: 'ion_conduit',
   })
   // Orbital Ski-Jump Kicker plunging -48m into sweeping Wallride Bowl
-  .straight(120, 1, -16, { canyonWidth: 44, wallHeight: 34, feature: 'kicker_ramp' })
-  .straight(120, 1, -24, { canyonWidth: 44, wallHeight: 34, feature: 'kicker_ramp' })
-  .straight(120, 1, -8, { canyonWidth: 44, wallHeight: 34, feature: 'kicker_ramp' })
+  .straight(150, 1, -16, { canyonWidth: 44, wallHeight: 34, feature: 'kicker_ramp' })
+  .straight(150, 1, -24, { canyonWidth: 44, wallHeight: 34, feature: 'kicker_ramp' })
+  .straight(150, 1, -8, { canyonWidth: 44, wallHeight: 34, feature: 'kicker_ramp' })
   // Carry 620+ km/h flare boost flat-out high along Starlight Wallride Bowl
-  .arc(-75, 340, 3, -4, {
+  .arc(-75, 425, 3, -4, {
     canyonWidth: 38,
     wallHeight: 32,
     bankingDeg: 24,
     endBankingDeg: 10,
     feature: 'wallride_bowl',
   })
-  .straight(120, 1, -2, {
+  .straight(150, 1, -2, {
     canyonWidth: 32,
     wallHeight: 30,
     feature: 'normal',
     checkpointAtEnd: true,
   })
   // Lead-in canyon bend into pitch-dark Obsidian Trench
-  .arc(40, 200, 2, -4, {
+  .arc(40, 250, 2, -4, {
     canyonWidth: 30,
     endWidth: 28,
     wallHeight: 36,
     bankingDeg: -10,
     feature: 'normal',
   })
-  .arc(-35, 220, 2, -2, {
+  .arc(-35, 275, 2, -2, {
     canyonWidth: 28,
     wallHeight: 38,
     bankingDeg: 8,
     feature: 'obsidian_trench',
   })
-  .arc(35, 220, 2, -2, {
+  .arc(35, 275, 2, -2, {
     canyonWidth: 28,
     wallHeight: 38,
     bankingDeg: -8,
@@ -80,7 +80,7 @@ const built = new CourseBuilder({
     checkpointAtEnd: true,
   })
   // Fast midnight sweeper into finish
-  .arc(-55, 290, 3, -4, {
+  .arc(-55, 363, 3, -4, {
     canyonWidth: 32,
     wallHeight: 28,
     bankingDeg: 12,
@@ -88,7 +88,7 @@ const built = new CourseBuilder({
     feature: 'normal',
     checkpointAtEnd: true,
   })
-  .straight(260, 3, 0, {
+  .straight(325, 3, 0, {
     canyonWidth: 34,
     wallHeight: 26,
     feature: 'finish_basin',

@@ -12,7 +12,7 @@ const built = new CourseBuilder({
   feature: 'normal',
 })
   // Volcanic launch into direct Cooled-vs-Flying split
-  .arc(-40, 250, 3, -10, {
+  .arc(-40, 388, 3, -10, {
     canyonWidth: 30,
     wallHeight: 28,
     bankingDeg: 10,
@@ -21,9 +21,9 @@ const built = new CourseBuilder({
     checkpointAtEnd: true,
   })
   // Direct Mod-vs-Mod Fork: Cooled Vent Floor Descent vs Flying Glide Valley
-  .fork('fork_thermal_glide')
+  .fork('fork_thermal_glide', { scaleFwd: 1.15, scaleLat: 1.55 })
   // Post-fork tightening curve onto volcanic Rim Road (CP at 250m past merge)
-  .arc(45, 250, 2, -6, {
+  .arc(45, 388, 2, -6, {
     canyonWidth: 28,
     endWidth: 24,
     wallHeight: 38,
@@ -33,7 +33,7 @@ const built = new CourseBuilder({
     checkpointAtEnd: true,
   })
   // 115 deg Volcanic Caldera Rim Road (rock wall outside, open lava abyss inside bend!)
-  .arc(-115, 440, 4, -8, {
+  .arc(-115, 682, 4, -8, {
     canyonWidth: 24,
     wallHeight: 44,
     bankingDeg: 7,
@@ -41,7 +41,7 @@ const built = new CourseBuilder({
     checkpointAtEnd: true,
   })
   // Lead-in kink feeding off-axis into Funnel Narrows
-  .arc(35, 180, 2, -4, {
+  .arc(35, 279, 2, -4, {
     canyonWidth: 28,
     endWidth: 75,
     wallHeight: 26,
@@ -50,7 +50,7 @@ const built = new CourseBuilder({
     feature: 'normal',
   })
   // Off-axis boulder Funnel Narrows (+0.50 -> -0.55) into 22m stone gate
-  .straight(460, 4, -10, {
+  .straight(713, 4, -10, {
     canyonWidth: 165,
     wallHeight: 18,
     endWallHeight: 22,
@@ -58,13 +58,13 @@ const built = new CourseBuilder({
     extra: { entryOffsetFrac: 0.5, exitOffsetFrac: -0.55 },
   })
   // Gate hold -> banked volcanic sprint to finish
-  .straight(110, 1, -4, {
+  .straight(171, 1, -4, {
     canyonWidth: 24,
     wallHeight: 26,
     feature: 'normal',
     checkpointAtEnd: true,
   })
-  .arc(-45, 200, 2, -6, {
+  .arc(-45, 310, 2, -6, {
     canyonWidth: 30,
     endWidth: 34,
     wallHeight: 26,
@@ -72,7 +72,7 @@ const built = new CourseBuilder({
     endBankingDeg: 0,
     feature: 'normal',
   })
-  .straight(240, 2, -4, {
+  .straight(372, 2, -4, {
     canyonWidth: 34,
     wallHeight: 24,
     feature: 'finish_basin',

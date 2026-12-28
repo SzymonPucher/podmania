@@ -11,7 +11,7 @@ const built = new CourseBuilder({
   bankingDeg: 0,
   feature: 'normal',
 })
-  .arc(40, 340, 4, -14, {
+  .arc(40, 428, 4, -14, {
     canyonWidth: 32,
     wallHeight: 24,
     bankingDeg: -10,
@@ -20,21 +20,21 @@ const built = new CourseBuilder({
     checkpointAtEnd: true,
   })
   // Delta Fan tapering smoothly from 85 -> 165 -> 105m on last station (matches terrainCatalog!)
-  .arc(-30, 360, 3, -5, {
+  .arc(-30, 454, 3, -5, {
     canyonWidth: 85,
     endWidth: 165,
     wallHeight: 16,
     feature: 'delta_fan',
     extra: { entryOffsetFrac: -0.35, exitOffsetFrac: 0.35 },
   })
-  .arc(-15, 220, 2, -3, {
+  .arc(-15, 277, 2, -3, {
     canyonWidth: 165,
     endWidth: 105,
     wallHeight: 18,
     feature: 'delta_fan',
     extra: { entryOffsetFrac: -0.35, exitOffsetFrac: 0.35 },
   })
-  .arc(35, 190, 2, -4, {
+  .arc(35, 239, 2, -4, {
     canyonWidth: 85,
     endWidth: 38,
     wallHeight: 22,
@@ -43,28 +43,28 @@ const built = new CourseBuilder({
     feature: 'normal',
     checkpointAtEnd: true,
   })
-  .arc(-40, 240, 3, -4, {
+  .arc(-40, 302, 3, -4, {
     canyonWidth: 36,
     wallHeight: 22,
     bankingDeg: 8,
     endBankingDeg: 2,
     feature: 'water_ford',
   })
-  .arc(30, 280, 3, -6, {
+  .arc(30, 353, 3, -6, {
     canyonWidth: 125,
     endWidth: 155,
     wallHeight: 14,
     feature: 'dune_sea',
     extra: { entryOffsetFrac: -0.3, exitOffsetFrac: 0.3 },
   })
-  .arc(-30, 280, 2, -6, {
+  .arc(-30, 353, 2, -6, {
     canyonWidth: 155,
     endWidth: 110,
     wallHeight: 16,
     feature: 'dune_sea',
     extra: { entryOffsetFrac: -0.3, exitOffsetFrac: 0.3 },
   })
-  .arc(45, 190, 2, -6, {
+  .arc(45, 239, 2, -6, {
     canyonWidth: 80,
     endWidth: 36,
     wallHeight: 24,
@@ -73,7 +73,7 @@ const built = new CourseBuilder({
     feature: 'normal',
     checkpointAtEnd: true,
   })
-  .arc(-50, 340, 3, -8, {
+  .arc(-50, 428, 3, -8, {
     canyonWidth: 34,
     wallHeight: 24,
     bankingDeg: 12,
@@ -81,7 +81,7 @@ const built = new CourseBuilder({
     feature: 'normal',
     checkpointAtEnd: true,
   })
-  .arc(15, 280, 3, 0, {
+  .arc(15, 353, 3, 0, {
     canyonWidth: 36,
     wallHeight: 22,
     feature: 'finish_basin',

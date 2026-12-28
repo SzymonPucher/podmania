@@ -12,7 +12,7 @@ const built = new CourseBuilder({
   feature: 'normal',
 })
   // Fast canyon U-trough opener straightening into Wreckage Slalom
-  .arc(-50, 360, 4, -12, {
+  .arc(-50, 421, 4, -12, {
     canyonWidth: 34,
     wallHeight: 28,
     bankingDeg: 12,
@@ -21,7 +21,7 @@ const built = new CourseBuilder({
     checkpointAtEnd: true,
   })
   // 500m Wreckage Debris Field V2 (6 staggered barriers forcing 5 weaves)
-  .arc(20, 500, 5, -10, {
+  .arc(20, 585, 5, -10, {
     canyonWidth: 36,
     wallHeight: 26,
     bankingDeg: 0,
@@ -29,13 +29,13 @@ const built = new CourseBuilder({
     checkpointAtEnd: true,
   })
   // Flowing banked S-bend rhythm breather
-  .arc(65, 240, 2, -6, {
+  .arc(65, 281, 2, -6, {
     canyonWidth: 34,
     wallHeight: 26,
     bankingDeg: -14,
     feature: 'normal',
   })
-  .arc(-45, 220, 2, -6, {
+  .arc(-45, 257, 2, -6, {
     canyonWidth: 36,
     wallHeight: 26,
     bankingDeg: 10,
@@ -44,21 +44,21 @@ const built = new CourseBuilder({
     checkpointAtEnd: true,
   })
   // Medium-tuned 600m Barrier Hurdle corridor (generous 38m width)
-  .arc(-15, 600, 6, -10, {
+  .arc(-15, 702, 6, -10, {
     canyonWidth: 38,
     wallHeight: 26,
     bankingDeg: 0,
     feature: 'barrier_hurdle',
   })
   // Crisp badlands agility S-exit (Nitro exit punch!)
-  .arc(70, 290, 3, -6, {
+  .arc(70, 339, 3, -6, {
     canyonWidth: 32,
     wallHeight: 26,
     bankingDeg: -14,
     feature: 'normal',
     checkpointAtStep: 1,
   })
-  .arc(-45, 240, 2, -4, {
+  .arc(-45, 281, 2, -4, {
     canyonWidth: 34,
     wallHeight: 26,
     bankingDeg: 12,
@@ -66,7 +66,7 @@ const built = new CourseBuilder({
     feature: 'normal',
     checkpointAtEnd: true,
   })
-  .arc(20, 330, 3, -4, {
+  .arc(20, 386, 3, -4, {
     canyonWidth: 36,
     wallHeight: 24,
     feature: 'finish_basin',

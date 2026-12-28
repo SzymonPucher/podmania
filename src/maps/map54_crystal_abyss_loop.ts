@@ -11,9 +11,9 @@ const built = new CourseBuilder({
   bankingDeg: 0,
   feature: 'finish_basin',
 })
-  .straight(85, 1, -2, { canyonWidth: 32, wallHeight: 24, feature: 'normal' })
-  .straight(280, 3, -6, { canyonWidth: 32, wallHeight: 20, feature: 'chicane_apron' })
-  .arc(-180, 360, 4, 18, {
+  .straight(97, 1, -2, { canyonWidth: 32, wallHeight: 24, feature: 'normal' })
+  .straight(319, 3, -6, { canyonWidth: 32, wallHeight: 20, feature: 'chicane_apron' })
+  .arc(-180, 410, 4, 18, {
     canyonWidth: 30,
     wallHeight: 26,
     bankingDeg: 14,
@@ -23,8 +23,8 @@ const built = new CourseBuilder({
   })
   // Not mirrored: on this counter-clockwise loop the wide safe arc must swing to the outside
   // (driver's right), while the straight razor bridge cuts along the inside of the loop.
-  .fork('fork_abyss_shortcut', { scaleFwd: 0.86 })
-  .arc(-90, 215, 2, -16, {
+  .fork('fork_abyss_shortcut', { scaleFwd: 0.84, scaleLat: 1.14 })
+  .arc(-90, 245, 2, -16, {
     canyonWidth: 30,
     wallHeight: 26,
     bankingDeg: 16,
@@ -32,7 +32,7 @@ const built = new CourseBuilder({
     feature: 'normal',
     checkpointAtEnd: true,
   })
-  .straight(160, 2, 4, {
+  .straight(182, 2, 4, {
     canyonWidth: 32,
     wallHeight: 24,
     feature: 'tabletop_jump',

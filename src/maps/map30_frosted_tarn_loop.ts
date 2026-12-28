@@ -11,14 +11,14 @@ const built = new CourseBuilder({
   bankingDeg: 0,
   feature: 'finish_basin',
 })
-  .arc(20, 95, 1, -4, { canyonWidth: 40, wallHeight: 22, bankingDeg: -4, feature: 'normal' })
-  .arc(115, 340, 4, -8, {
+  .arc(20, 124, 1, -4, { canyonWidth: 40, wallHeight: 22, bankingDeg: -4, feature: 'normal' })
+  .arc(115, 442, 4, -8, {
     canyonWidth: 48,
     wallHeight: 22,
     bankingDeg: -6,
     feature: 'ice_sheet',
   })
-  .arc(-20, 185, 2, 16, {
+  .arc(-20, 240, 2, 16, {
     canyonWidth: 38,
     wallHeight: 24,
     bankingDeg: 6,
@@ -26,24 +26,24 @@ const built = new CourseBuilder({
     feature: 'water_ford',
     checkpointAtStart: true,
   })
-  .straight(155, 2, 4, {
+  .straight(201, 2, 4, {
     canyonWidth: 38,
     wallHeight: 24,
     feature: 'humpback_crest',
   })
-  .straight(165, 2, -14, {
+  .straight(215, 2, -14, {
     canyonWidth: 42,
     wallHeight: 24,
     feature: 'normal',
     checkpointAtEnd: true,
   })
-  .arc(140, 350, 4, 4, {
+  .arc(140, 455, 4, 4, {
     canyonWidth: 50,
     wallHeight: 22,
     bankingDeg: -8,
     feature: 'ice_sheet',
   })
-  .arc(15, 90, 1, 2, {
+  .arc(15, 117, 1, 2, {
     canyonWidth: 40,
     wallHeight: 22,
     bankingDeg: -6,

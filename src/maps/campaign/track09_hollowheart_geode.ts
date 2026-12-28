@@ -12,30 +12,18 @@ const built = new CourseBuilder({
   bankingDeg: 0,
   feature: 'finish_basin',
 })
-  .straight(450, 4, 0, { canyonWidth: 34, wallHeight: 22, feature: 'normal' })
-  .straight(340, 4, -6, { canyonWidth: 26, wallHeight: 22, feature: 'cave', checkpointAtEnd: true })
-  .arc(90, 430, 5, 0, {
+  .straight(608, 4, 0, { canyonWidth: 34, wallHeight: 22, feature: 'normal' })
+  .straight(459, 4, -6, { canyonWidth: 26, wallHeight: 22, feature: 'cave', checkpointAtEnd: true })
+  .arc(90, 581, 5, 0, {
     canyonWidth: 30,
     wallHeight: 26,
     bankingDeg: -10,
     endBankingDeg: -2,
     feature: 'normal',
   })
-  .fork('fork_abyss_shortcut', { mirror: true })
-  .straight(300, 3, 0, { canyonWidth: 30, wallHeight: 24, feature: 'normal' })
-  .arc(90, 430, 5, 0, {
-    canyonWidth: 30,
-    wallHeight: 26,
-    bankingDeg: -10,
-    endBankingDeg: -2,
-    feature: 'normal',
-    checkpointAtEnd: true,
-  })
-  .straight(380, 4, -4, { canyonWidth: 26, wallHeight: 22, feature: 'stalactite_corridor' })
-  .straight(160, 2, 0, { canyonWidth: 30, wallHeight: 24, feature: 'compression_dip' })
-  .straight(300, 3, 0, { canyonWidth: 26, wallHeight: 22, feature: 'cave' })
-  .straight(310, 3, 0, { canyonWidth: 30, wallHeight: 24, feature: 'normal' })
-  .arc(90, 430, 5, 0, {
+  .fork('fork_abyss_shortcut', { scaleFwd: 1, scaleLat: 1.35, mirror: true })
+  .straight(405, 3, 0, { canyonWidth: 30, wallHeight: 24, feature: 'normal' })
+  .arc(90, 581, 5, 0, {
     canyonWidth: 30,
     wallHeight: 26,
     bankingDeg: -10,
@@ -43,18 +31,30 @@ const built = new CourseBuilder({
     feature: 'normal',
     checkpointAtEnd: true,
   })
-  .straight(110, 1, 0, { canyonWidth: 70, wallHeight: 30, feature: 'normal' })
-  .straight(460, 4, 0, { canyonWidth: 170, wallHeight: 34, feature: 'pillar_slalom' })
-  .straight(110, 1, 0, { canyonWidth: 70, wallHeight: 30, feature: 'normal' })
-  .straight(110, 1, 0, { canyonWidth: 30, wallHeight: 26, feature: 'normal', checkpointAtEnd: true })
-  .straight(300, 3, 0, {
+  .straight(513, 4, -4, { canyonWidth: 26, wallHeight: 22, feature: 'stalactite_corridor' })
+  .straight(216, 2, 0, { canyonWidth: 30, wallHeight: 24, feature: 'compression_dip' })
+  .straight(405, 3, 0, { canyonWidth: 26, wallHeight: 22, feature: 'cave' })
+  .straight(419, 3, 0, { canyonWidth: 30, wallHeight: 24, feature: 'normal' })
+  .arc(90, 581, 5, 0, {
+    canyonWidth: 30,
+    wallHeight: 26,
+    bankingDeg: -10,
+    endBankingDeg: -2,
+    feature: 'normal',
+    checkpointAtEnd: true,
+  })
+  .straight(149, 1, 0, { canyonWidth: 70, wallHeight: 30, feature: 'normal' })
+  .straight(621, 4, 0, { canyonWidth: 170, wallHeight: 34, feature: 'pillar_slalom' })
+  .straight(149, 1, 0, { canyonWidth: 70, wallHeight: 30, feature: 'normal' })
+  .straight(149, 1, 0, { canyonWidth: 30, wallHeight: 26, feature: 'normal', checkpointAtEnd: true })
+  .straight(405, 3, 0, {
     canyonWidth: 24,
     wallHeight: 44,
     feature: 'cliff_shelf',
     extra: { shelfOpenSide: 'left' },
   })
-  .straight(100, 1, 6, { canyonWidth: 30, wallHeight: 26, feature: 'normal' })
-  .arc(90, 430, 5, 4, {
+  .straight(135, 1, 6, { canyonWidth: 30, wallHeight: 26, feature: 'normal' })
+  .arc(90, 581, 5, 4, {
     canyonWidth: 30,
     wallHeight: 26,
     bankingDeg: -10,

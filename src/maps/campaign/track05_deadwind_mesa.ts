@@ -12,17 +12,17 @@ const built = new CourseBuilder({
   bankingDeg: 0,
   feature: 'finish_basin',
 })
-  .straight(480, 4, 0, { canyonWidth: 34, wallHeight: 22, feature: 'normal', checkpointAtEnd: true })
-  .straight(560, 5, 6, { canyonWidth: 28, wallHeight: 14, feature: 'crosswind_zone' })
-  .arc(90, 230, 5, 0, {
+  .straight(648, 4, 0, { canyonWidth: 34, wallHeight: 22, feature: 'normal', checkpointAtEnd: true })
+  .straight(756, 5, 6, { canyonWidth: 28, wallHeight: 14, feature: 'crosswind_zone' })
+  .arc(90, 311, 5, 0, {
     canyonWidth: 24,
     wallHeight: 44,
     bankingDeg: 7,
     feature: 'rim_road',
   })
-  .fork('fork_cavern_shelf', { mirror: true })
-  .straight(250, 2, 0, { canyonWidth: 30, wallHeight: 26, feature: 'normal', checkpointAtEnd: true })
-  .arc(90, 420, 4, 0, {
+  .fork('fork_cavern_shelf', { scaleFwd: 1, scaleLat: 1.35, mirror: true })
+  .straight(338, 2, 0, { canyonWidth: 30, wallHeight: 26, feature: 'normal', checkpointAtEnd: true })
+  .arc(90, 567, 4, 0, {
     canyonWidth: 30,
     wallHeight: 26,
     bankingDeg: -10,
@@ -30,11 +30,11 @@ const built = new CourseBuilder({
     feature: 'normal',
     checkpointAtEnd: true,
   })
-  .straight(120, 1, -16, { canyonWidth: 40, wallHeight: 30, feature: 'kicker_ramp' })
-  .straight(120, 1, -20, { canyonWidth: 40, wallHeight: 30, feature: 'kicker_ramp' })
-  .straight(400, 4, 6, { canyonWidth: 28, wallHeight: 14, feature: 'crosswind_zone', extra: { windDir: -1 } })
-  .straight(640, 6, 6, { canyonWidth: 30, wallHeight: 26, feature: 'normal' })
-  .arc(90, 420, 4, 0, {
+  .straight(162, 1, -16, { canyonWidth: 40, wallHeight: 30, feature: 'kicker_ramp' })
+  .straight(162, 1, -20, { canyonWidth: 40, wallHeight: 30, feature: 'kicker_ramp' })
+  .straight(540, 4, 6, { canyonWidth: 28, wallHeight: 14, feature: 'crosswind_zone', extra: { windDir: -1 } })
+  .straight(864, 6, 6, { canyonWidth: 30, wallHeight: 26, feature: 'normal' })
+  .arc(90, 567, 4, 0, {
     canyonWidth: 30,
     wallHeight: 26,
     bankingDeg: -10,
@@ -42,15 +42,15 @@ const built = new CourseBuilder({
     feature: 'normal',
     checkpointAtEnd: true,
   })
-  .straight(360, 4, 0, {
+  .straight(486, 4, 0, {
     canyonWidth: 24,
     wallHeight: 44,
     feature: 'cliff_shelf',
     extra: { shelfOpenSide: 'left' },
   })
-  .straight(170, 2, 0, { canyonWidth: 32, wallHeight: 24, feature: 'humpback_crest' })
-  .straight(560, 5, 12, { canyonWidth: 30, wallHeight: 26, feature: 'normal' })
-  .arc(90, 420, 4, 0, {
+  .straight(230, 2, 0, { canyonWidth: 32, wallHeight: 24, feature: 'humpback_crest' })
+  .straight(756, 5, 12, { canyonWidth: 30, wallHeight: 26, feature: 'normal' })
+  .arc(90, 567, 4, 0, {
     canyonWidth: 30,
     wallHeight: 26,
     bankingDeg: -10,

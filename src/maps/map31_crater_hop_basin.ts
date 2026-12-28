@@ -12,26 +12,26 @@ const built = new CourseBuilder({
   feature: 'normal',
 })
   // Quick left entry straightening onto blind crest
-  .arc(-35, 220, 2, -6, {
+  .arc(-35, 271, 2, -6, {
     canyonWidth: 34,
     wallHeight: 24,
     bankingDeg: 8,
     endBankingDeg: 0,
     feature: 'normal',
   })
-  .straight(165, 2, -4, {
+  .straight(203, 2, -4, {
     canyonWidth: 36,
     wallHeight: 24,
     feature: 'humpback_crest',
   })
   // 170m visible catch runout into banked right berm
-  .straight(170, 2, -6, {
+  .straight(209, 2, -6, {
     canyonWidth: 36,
     wallHeight: 24,
     feature: 'normal',
     checkpointAtEnd: true,
   })
-  .arc(55, 190, 2, -4, {
+  .arc(55, 234, 2, -4, {
     canyonWidth: 34,
     wallHeight: 26,
     bankingDeg: -12,
@@ -39,12 +39,12 @@ const built = new CourseBuilder({
     feature: 'normal',
   })
   // Level-rim 12m V-gully Compression Dip
-  .straight(155, 2, 0, {
+  .straight(191, 2, 0, {
     canyonWidth: 34,
     wallHeight: 26,
     feature: 'compression_dip',
   })
-  .arc(-50, 200, 2, -4, {
+  .arc(-50, 246, 2, -4, {
     canyonWidth: 34,
     wallHeight: 26,
     bankingDeg: 10,
@@ -53,12 +53,12 @@ const built = new CourseBuilder({
     checkpointAtEnd: true,
   })
   // Tabletop plateau hop into bent approach for Crater Crossing
-  .straight(220, 2, -4, {
+  .straight(271, 2, -4, {
     canyonWidth: 34,
     wallHeight: 24,
     feature: 'tabletop_jump',
   })
-  .arc(40, 210, 2, -6, {
+  .arc(40, 258, 2, -6, {
     canyonWidth: 36,
     endWidth: 58,
     wallHeight: 24,
@@ -68,13 +68,13 @@ const built = new CourseBuilder({
     checkpointAtEnd: true,
   })
   // Bent-entry Meteoric Crater Crossing (smooth slate bypasses vs rough spire bowl)
-  .straight(195, 2, -4, {
+  .straight(240, 2, -4, {
     canyonWidth: 72,
     wallHeight: 22,
     feature: 'crater_crossing',
   })
   // Flowing badlands dunes sprint to finish
-  .arc(-65, 360, 4, -8, {
+  .arc(-65, 443, 4, -8, {
     canyonWidth: 42,
     endWidth: 36,
     wallHeight: 24,
@@ -82,7 +82,7 @@ const built = new CourseBuilder({
     feature: 'sand_dunes',
     checkpointAtStep: 2,
   })
-  .arc(15, 300, 3, -6, {
+  .arc(15, 369, 3, -6, {
     canyonWidth: 36,
     wallHeight: 22,
     bankingDeg: 0,

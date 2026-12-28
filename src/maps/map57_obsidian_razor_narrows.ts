@@ -12,27 +12,27 @@ const built = new CourseBuilder({
   feature: 'normal',
 })
   // Well-lit 200m straight sighting approach into Sector 1 Precision Narrows (~1.8s read!)
-  .arc(-10, 90, 1, -2, { canyonWidth: 32, wallHeight: 26, feature: 'normal' })
-  .straight(200, 2, -4, {
+  .arc(-10, 125, 1, -2, { canyonWidth: 32, wallHeight: 26, feature: 'normal' })
+  .straight(278, 2, -4, {
     canyonWidth: 32,
     wallHeight: 26,
     feature: 'normal',
     checkpointAtStep: 1,
   })
   // Sector 1 Gate: Precision Narrows (opposite diagonal +0.45 -> -0.50, NO CP inside)
-  .straight(400, 4, -8, {
+  .straight(556, 4, -8, {
     canyonWidth: 140,
     wallHeight: 26,
     feature: 'precision_gate',
     extra: { entryOffsetFrac: 0.45, exitOffsetFrac: -0.5 },
   })
   // 150m clean exhale -> banked right bend into Fork
-  .straight(150, 2, -4, {
+  .straight(208, 2, -4, {
     canyonWidth: 28,
     wallHeight: 28,
     feature: 'normal',
   })
-  .arc(55, 160, 2, -4, {
+  .arc(55, 222, 2, -4, {
     canyonWidth: 28,
     wallHeight: 28,
     bankingDeg: -12,
@@ -41,9 +41,9 @@ const built = new CourseBuilder({
     checkpointAtEnd: true,
   })
   // Direct Mod-vs-Mod Fork: Cooled Superheated Vent Floor vs Flying Glide Valley
-  .fork('fork_thermal_glide')
+  .fork('fork_thermal_glide', { scaleFwd: 1.03, scaleLat: 1.39 })
   // Post-fork recovery bend into pitch-dark Obsidian Trench (CP at 260m past merge)
-  .arc(-50, 260, 2, -8, {
+  .arc(-50, 361, 2, -8, {
     canyonWidth: 28,
     endWidth: 25,
     wallHeight: 38,
@@ -52,13 +52,13 @@ const built = new CourseBuilder({
     checkpointAtEnd: true,
   })
   // Tightening pitch-dark Obsidian Trench S-bends (0.78x slick grip, neon indigo veins)
-  .arc(-45, 240, 3, -5, {
+  .arc(-45, 334, 3, -5, {
     canyonWidth: 25,
     wallHeight: 42,
     bankingDeg: 9,
     feature: 'obsidian_trench',
   })
-  .arc(45, 240, 2, -5, {
+  .arc(45, 334, 2, -5, {
     canyonWidth: 25,
     wallHeight: 42,
     bankingDeg: -9,
@@ -67,7 +67,7 @@ const built = new CourseBuilder({
     checkpointAtEnd: true,
   })
   // Fast midnight descent to finish
-  .arc(35, 180, 2, -4, {
+  .arc(35, 250, 2, -4, {
     canyonWidth: 30,
     endWidth: 34,
     wallHeight: 28,
@@ -75,7 +75,7 @@ const built = new CourseBuilder({
     endBankingDeg: 0,
     feature: 'normal',
   })
-  .straight(250, 3, -4, {
+  .straight(348, 3, -4, {
     canyonWidth: 34,
     wallHeight: 26,
     feature: 'finish_basin',

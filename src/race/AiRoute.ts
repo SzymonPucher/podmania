@@ -53,7 +53,7 @@ const CORRIDOR_TOL = 0.12;
 const LEDGE_STEP_M = 1.5;
 
 /** Speed profile limits. */
-const V_MAX = 165;
+const V_MAX = 220;
 const V_MIN = 22;
 /** Usable differential thrust for steady cornering (1 = one engine idle, the other full). */
 const TURN_DIFF = 1.2;

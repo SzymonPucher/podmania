@@ -12,28 +12,28 @@ const built = new CourseBuilder({
   feature: 'normal',
 })
   // Well-lit 200m straight sighting approach into Sector 1 Precision Narrows (~1.8s read!)
-  .arc(12, 90, 1, -2, { canyonWidth: 32, wallHeight: 26, feature: 'normal' })
-  .straight(200, 2, -4, {
+  .arc(12, 104, 1, -2, { canyonWidth: 32, wallHeight: 26, feature: 'normal' })
+  .straight(230, 2, -4, {
     canyonWidth: 32,
     wallHeight: 26,
     feature: 'normal',
     checkpointAtStep: 1,
   })
   // Sector 1 Gate: Precision Narrows (140m -> 6.2m slim throat, NO CP inside)
-  .straight(400, 4, -8, {
+  .straight(460, 4, -8, {
     canyonWidth: 140,
     wallHeight: 26,
     feature: 'precision_gate',
     extra: { entryOffsetFrac: -0.45, exitOffsetFrac: 0.45 },
   })
   // 140m clean normal exhale + sweeping bend into Lunar Craters breather
-  .straight(140, 2, -4, {
+  .straight(161, 2, -4, {
     canyonWidth: 30,
     wallHeight: 26,
     feature: 'normal',
     checkpointAtEnd: true,
   })
-  .arc(-60, 180, 2, -6, {
+  .arc(-60, 207, 2, -6, {
     canyonWidth: 36,
     endWidth: 58,
     wallHeight: 26,
@@ -41,13 +41,13 @@ const built = new CourseBuilder({
     endBankingDeg: 0,
     feature: 'normal',
   })
-  .arc(65, 480, 4, -10, {
+  .arc(65, 552, 4, -10, {
     canyonWidth: 62,
     wallHeight: 26,
     feature: 'lunar_craters',
   })
   // Taper + 115m straight sighting approach into Rock Bridge Pair
-  .arc(-40, 120, 1, -2, {
+  .arc(-40, 138, 1, -2, {
     canyonWidth: 44,
     endWidth: 28,
     wallHeight: 24,
@@ -55,20 +55,20 @@ const built = new CourseBuilder({
     endBankingDeg: 0,
     feature: 'normal',
   })
-  .straight(115, 1, -2, {
+  .straight(133, 1, -2, {
     canyonWidth: 28,
     wallHeight: 24,
     feature: 'normal',
     checkpointAtEnd: true,
   })
   // 1,000m Twin Void Spans (5 deterministic randomized broken/intact segments, NO CP inside)
-  .arc(20, 1000, 10, -14, {
+  .arc(20, 1150, 10, -14, {
     canyonWidth: 28,
     wallHeight: 22,
     feature: 'rock_bridge_pair',
   })
   // Banked starlit sweeper to finish
-  .arc(50, 220, 2, -6, {
+  .arc(50, 253, 2, -6, {
     canyonWidth: 32,
     wallHeight: 24,
     bankingDeg: -12,
@@ -76,7 +76,7 @@ const built = new CourseBuilder({
     feature: 'normal',
     checkpointAtStart: true,
   })
-  .straight(260, 3, -6, {
+  .straight(299, 3, -6, {
     canyonWidth: 36,
     wallHeight: 24,
     feature: 'finish_basin',

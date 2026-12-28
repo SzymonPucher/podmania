@@ -19,7 +19,7 @@ const built = new CourseBuilder({
   feature: 'normal',
 })
   // === SECTOR 1: MIDNIGHT IGNITION ===
-  .arc(-35, 140, 2, -4, {
+  .arc(-35, 174, 2, -4, {
     canyonWidth: 34,
     wallHeight: 28,
     bankingDeg: 8,
@@ -27,13 +27,13 @@ const built = new CourseBuilder({
     feature: 'normal',
   })
   // 800m 500 km/h Ion Conduit Rail -> Orbital Ski-Jump -> Wallride Carry
-  .arc(30, 300, 3, -4, { canyonWidth: 34, wallHeight: 28, bankingDeg: -5, feature: 'ion_conduit' })
-  .arc(-30, 300, 3, -4, { canyonWidth: 34, wallHeight: 28, bankingDeg: 5, endBankingDeg: 0, feature: 'ion_conduit' })
-  .straight(200, 2, -2, { canyonWidth: 36, endWidth: 44, wallHeight: 30, feature: 'ion_conduit' })
-  .straight(125, 1, -16, { canyonWidth: 46, wallHeight: 34, feature: 'kicker_ramp' })
-  .straight(125, 1, -22, { canyonWidth: 46, wallHeight: 34, feature: 'kicker_ramp' })
-  .straight(130, 1, -8, { canyonWidth: 46, wallHeight: 34, feature: 'kicker_ramp' })
-  .arc(65, 340, 3, -4, {
+  .arc(30, 372, 3, -4, { canyonWidth: 34, wallHeight: 28, bankingDeg: -5, feature: 'ion_conduit' })
+  .arc(-30, 372, 3, -4, { canyonWidth: 34, wallHeight: 28, bankingDeg: 5, endBankingDeg: 0, feature: 'ion_conduit' })
+  .straight(248, 2, -2, { canyonWidth: 36, endWidth: 44, wallHeight: 30, feature: 'ion_conduit' })
+  .straight(155, 1, -16, { canyonWidth: 46, wallHeight: 34, feature: 'kicker_ramp' })
+  .straight(155, 1, -22, { canyonWidth: 46, wallHeight: 34, feature: 'kicker_ramp' })
+  .straight(161, 1, -8, { canyonWidth: 46, wallHeight: 34, feature: 'kicker_ramp' })
+  .arc(65, 422, 3, -4, {
     canyonWidth: 38,
     wallHeight: 32,
     bankingDeg: -24,
@@ -42,22 +42,22 @@ const built = new CourseBuilder({
     checkpointAtEnd: true, // CP 1
   })
   // 3x Left-Blowing Crosswind Ridge on opposing 45 deg right curve
-  .straight(100, 1, -2, { canyonWidth: 32, wallHeight: 26, feature: 'normal' })
-  .arc(45, 820, 8, -14, {
+  .straight(124, 1, -2, { canyonWidth: 32, wallHeight: 26, feature: 'normal' })
+  .arc(45, 1017, 8, -14, {
     canyonWidth: 32,
     wallHeight: 14,
     feature: 'crosswind_zone',
     extra: { windDir: -1 },
   })
-  .straight(110, 1, -2, {
+  .straight(136, 1, -2, {
     canyonWidth: 30,
     wallHeight: 28,
     feature: 'normal',
     checkpointAtEnd: true, // CP 2 (110m before Fork 1)
   })
   // FORK 1: Cooled Dark Geothermal Cavern vs Stock Cliffside Shelf + Kicker Rollers
-  .fork('fork_cavern_shelf')
-  .arc(-55, 240, 2, -8, {
+  .fork('fork_cavern_shelf', { scaleFwd: 0.92, scaleLat: 1.24 })
+  .arc(-55, 298, 2, -8, {
     canyonWidth: 28,
     endWidth: 24,
     wallHeight: 38,
@@ -67,13 +67,13 @@ const built = new CourseBuilder({
   })
 
   // === SECTOR 2: CRATER RIM & TWIN GAPS ===
-  .arc(-115, 460, 4, -8, {
+  .arc(-115, 570, 4, -8, {
     canyonWidth: 24,
     wallHeight: 44,
     bankingDeg: 7,
     feature: 'rim_road',
   })
-  .arc(35, 140, 2, -2, {
+  .arc(35, 174, 2, -2, {
     canyonWidth: 34,
     endWidth: 62,
     wallHeight: 24,
@@ -81,18 +81,18 @@ const built = new CourseBuilder({
     endBankingDeg: 0,
     feature: 'normal',
   })
-  .straight(200, 2, -2, {
+  .straight(248, 2, -2, {
     canyonWidth: 72,
     wallHeight: 22,
     feature: 'crater_crossing',
     checkpointAtEnd: true, // CP 4
   })
-  .arc(65, 500, 5, -8, {
+  .arc(65, 620, 5, -8, {
     canyonWidth: 62,
     wallHeight: 26,
     feature: 'lunar_craters',
   })
-  .arc(-40, 240, 2, -2, {
+  .arc(-40, 298, 2, -2, {
     canyonWidth: 46,
     endWidth: 28,
     wallHeight: 26,
@@ -102,8 +102,8 @@ const built = new CourseBuilder({
     checkpointAtEnd: true, // CP 5 (before Fork 2)
   })
   // FORK 2: Nitro/Flying Steep Uphill Void Gap vs Stock/Cooled Runway Gap
-  .fork('fork_twin_gaps')
-  .arc(50, 260, 2, -8, {
+  .fork('fork_twin_gaps', { scaleFwd: 0.92, scaleLat: 1.24 })
+  .arc(50, 322, 2, -8, {
     canyonWidth: 32,
     wallHeight: 26,
     bankingDeg: -12,
@@ -113,7 +113,7 @@ const built = new CourseBuilder({
   })
 
   // === SECTOR 3: FUNNEL, WRECKAGE & ABYSS CUT ===
-  .arc(-35, 150, 2, -2, {
+  .arc(-35, 186, 2, -2, {
     canyonWidth: 36,
     endWidth: 90,
     wallHeight: 22,
@@ -121,20 +121,20 @@ const built = new CourseBuilder({
     endBankingDeg: 0,
     feature: 'normal',
   })
-  .straight(460, 4, -6, {
+  .straight(570, 4, -6, {
     canyonWidth: 165,
     wallHeight: 18,
     endWallHeight: 22,
     feature: 'funnel_narrows',
     extra: { entryOffsetFrac: 0.45, exitOffsetFrac: -0.5 },
   })
-  .straight(120, 1, -2, {
+  .straight(149, 1, -2, {
     canyonWidth: 24,
     wallHeight: 26,
     feature: 'normal',
     checkpointAtEnd: true, // CP 7
   })
-  .arc(40, 180, 2, -4, {
+  .arc(40, 223, 2, -4, {
     canyonWidth: 30,
     endWidth: 34,
     wallHeight: 26,
@@ -142,26 +142,26 @@ const built = new CourseBuilder({
     endBankingDeg: 0,
     feature: 'normal',
   })
-  .arc(-20, 500, 5, -6, {
+  .arc(-20, 620, 5, -6, {
     canyonWidth: 34,
     wallHeight: 26,
     feature: 'debris_field_slalom',
   })
-  .arc(-40, 380, 4, -4, {
+  .arc(-40, 471, 4, -4, {
     canyonWidth: 44,
     wallHeight: 26,
     bankingDeg: 8,
     feature: 'asymmetric_fork',
   })
-  .straight(110, 1, 0, {
+  .straight(136, 1, 0, {
     canyonWidth: 30,
     wallHeight: 26,
     feature: 'normal',
     checkpointAtEnd: true, // CP 8 (before Fork 3)
   })
   // FORK 3: Crimson 15m/22m Razor Bridge Cut vs Lime Safe Cooling Water Detour
-  .fork('fork_abyss_shortcut')
-  .arc(55, 250, 2, -4, {
+  .fork('fork_abyss_shortcut', { scaleFwd: 0.92, scaleLat: 1.24 })
+  .arc(55, 310, 2, -4, {
     canyonWidth: 34,
     wallHeight: 26,
     bankingDeg: -12,
@@ -171,39 +171,39 @@ const built = new CourseBuilder({
   })
 
   // === SECTOR 4: HURDLES & HEROIC 500 KM/H FINAL VOID LEAP ===
-  .arc(20, 660, 7, -6, {
+  .arc(20, 818, 7, -6, {
     canyonWidth: 36,
     wallHeight: 26,
     feature: 'barrier_hurdle',
   })
-  .straight(140, 2, -6, {
+  .straight(174, 2, -6, {
     canyonWidth: 34,
     wallHeight: 28,
     feature: 'normal',
     checkpointAtEnd: true, // CP 10 (~950m before final void_gap!)
   })
-  .arc(-25, 400, 4, -4, {
+  .arc(-25, 496, 4, -4, {
     canyonWidth: 34,
     wallHeight: 28,
     bankingDeg: 4,
     feature: 'ion_conduit',
   })
-  .straight(400, 4, -4, {
+  .straight(496, 4, -4, {
     canyonWidth: 34,
     wallHeight: 28,
     feature: 'ion_conduit',
     checkpointAtStep: 2, // CP 11 (~560m before jump_lip -> 0 km/h respawn clears 90m void_gap cleanly!)
   })
   // Soft-lock-free Heroic Final Void Leap (+5.5m lip -> 90m void gap -> -20m wide landing slope)
-  .straight(80, 1, 5.5, { canyonWidth: 36, wallHeight: 26, feature: 'jump_lip' })
-  .straight(100, 1, 0, {
+  .straight(99, 1, 5.5, { canyonWidth: 36, wallHeight: 26, feature: 'jump_lip' })
+  .straight(124, 1, 0, {
     canyonWidth: 36,
     wallHeight: 24,
     feature: 'void_gap',
-    extra: { voidGapLengthM: 90 },
+    extra: { voidGapLengthM: 112 },
   })
-  .straight(180, 2, -20, { canyonWidth: 42, wallHeight: 28, feature: 'landing_slope' })
-  .arc(-25, 385, 4, -6, {
+  .straight(223, 2, -20, { canyonWidth: 42, wallHeight: 28, feature: 'landing_slope' })
+  .arc(-25, 477, 4, -6, {
     canyonWidth: 38,
     wallHeight: 24,
     bankingDeg: 6,

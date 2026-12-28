@@ -12,21 +12,21 @@ const built = new CourseBuilder({
   feature: 'normal',
 })
   // Glacial sighting straight into front-loaded Rock Bridge Pair
-  .arc(-20, 110, 1, -3, { canyonWidth: 28, wallHeight: 26, bankingDeg: 6, endBankingDeg: 0, feature: 'normal' })
-  .straight(130, 1, -3, {
+  .arc(-20, 126, 1, -3, { canyonWidth: 28, wallHeight: 26, bankingDeg: 6, endBankingDeg: 0, feature: 'normal' })
+  .straight(150, 1, -3, {
     canyonWidth: 28,
     wallHeight: 26,
     feature: 'normal',
     checkpointAtEnd: true,
   })
   // Sector 1 Gate: 980m Twin Carved-Stone Spans over subzero crevasse (NO CP inside)
-  .arc(18, 980, 10, -14, {
+  .arc(18, 1127, 10, -14, {
     canyonWidth: 28,
     wallHeight: 22,
     feature: 'rock_bridge_pair',
   })
   // 220m settling glacial runway entering Split-Grip at ~410-440 km/h
-  .straight(220, 2, -6, {
+  .straight(253, 2, -6, {
     canyonWidth: 30,
     endWidth: 36,
     wallHeight: 24,
@@ -34,19 +34,19 @@ const built = new CourseBuilder({
     checkpointAtEnd: true,
   })
   // Glacier-Only Sharpest Flat 115 deg Left Split-Grip Sweeper (R ~ 135m, bankingDeg: 0)
-  .arc(-115, 270, 5, 0, {
+  .arc(-115, 311, 5, 0, {
     canyonWidth: 36,
     wallHeight: 24,
     bankingDeg: 0,
     feature: 'split_grip_curve',
   })
   // Walled exit chute -> fork setup
-  .straight(140, 2, -4, {
+  .straight(161, 2, -4, {
     canyonWidth: 30,
     wallHeight: 28,
     feature: 'normal',
   })
-  .arc(35, 120, 1, -4, {
+  .arc(35, 138, 1, -4, {
     canyonWidth: 28,
     wallHeight: 28,
     bankingDeg: -8,
@@ -55,9 +55,9 @@ const built = new CourseBuilder({
     checkpointAtEnd: true,
   })
   // Split-Route Fork: Flying Glacial Glide Valley vs Stock Stepped Ice Cascade
-  .fork('fork_glide_ladder')
+  .fork('fork_glide_ladder', { scaleFwd: 0.85, scaleLat: 1.15 })
   // Post-fork downhill glacier sprint (CP at 200m past merge)
-  .arc(45, 200, 2, -12, {
+  .arc(45, 230, 2, -12, {
     canyonWidth: 32,
     wallHeight: 24,
     bankingDeg: -10,
@@ -65,7 +65,7 @@ const built = new CourseBuilder({
     feature: 'normal',
     checkpointAtEnd: true,
   })
-  .straight(240, 2, -10, {
+  .straight(276, 2, -10, {
     canyonWidth: 36,
     wallHeight: 24,
     feature: 'finish_basin',

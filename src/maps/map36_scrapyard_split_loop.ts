@@ -11,9 +11,9 @@ const built = new CourseBuilder({
   bankingDeg: 0,
   feature: 'finish_basin',
 })
-  .straight(85, 1, -2, { canyonWidth: 32, wallHeight: 26, feature: 'normal' })
-  .straight(260, 3, -6, { canyonWidth: 30, wallHeight: 28, feature: 'pinch_chicane' })
-  .arc(180, 360, 4, 16, {
+  .straight(99, 1, -2, { canyonWidth: 32, wallHeight: 26, feature: 'normal' })
+  .straight(302, 3, -6, { canyonWidth: 30, wallHeight: 28, feature: 'pinch_chicane' })
+  .arc(180, 418, 4, 16, {
     canyonWidth: 32,
     wallHeight: 26,
     bankingDeg: -14,
@@ -21,8 +21,8 @@ const built = new CourseBuilder({
     feature: 'normal',
     checkpointAtEnd: true,
   })
-  .fork('fork_gauntlet_bypass', { scaleFwd: 0.84, mirror: true })
-  .arc(90, 210, 2, -2, {
+  .fork('fork_gauntlet_bypass', { scaleFwd: 0.86, scaleLat: 1.16, mirror: true })
+  .arc(90, 244, 2, -2, {
     canyonWidth: 32,
     wallHeight: 26,
     bankingDeg: -12,
@@ -30,7 +30,7 @@ const built = new CourseBuilder({
     feature: 'normal',
     checkpointAtEnd: true,
   })
-  .straight(160, 2, 2, {
+  .straight(186, 2, 2, {
     canyonWidth: 32,
     wallHeight: 24,
     feature: 'tabletop_jump',

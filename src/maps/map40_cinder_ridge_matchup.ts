@@ -12,13 +12,13 @@ const built = new CourseBuilder({
   feature: 'normal',
 })
   // Basalt launch into introductory 105 deg Magma Wall Bend
-  .arc(-35, 210, 2, -6, {
+  .arc(-35, 250, 2, -6, {
     canyonWidth: 30,
     wallHeight: 28,
     bankingDeg: 8,
     feature: 'normal',
   })
-  .arc(-105, 360, 4, -8, {
+  .arc(-105, 428, 4, -8, {
     canyonWidth: 30,
     wallHeight: 28,
     bankingDeg: 6,
@@ -26,7 +26,7 @@ const built = new CourseBuilder({
     checkpointAtEnd: true,
   })
   // Cooling shallow volcanic spring before Fork
-  .arc(30, 220, 2, -4, {
+  .arc(30, 262, 2, -4, {
     canyonWidth: 34,
     endWidth: 28,
     wallHeight: 24,
@@ -36,9 +36,9 @@ const built = new CourseBuilder({
     checkpointAtEnd: true,
   })
   // Direct Mod-vs-Mod Fork: Nitro Climbing Switchbacks vs Cooled Superheated Vent Furnace
-  .fork('fork_climb_furnace')
+  .fork('fork_climb_furnace', { scaleFwd: 0.88, scaleLat: 1.19 })
   // Post-fork settling bend (CP at 260m past merge)
-  .arc(50, 260, 2, -6, {
+  .arc(50, 309, 2, -6, {
     canyonWidth: 30,
     wallHeight: 28,
     bankingDeg: -10,
@@ -47,20 +47,20 @@ const built = new CourseBuilder({
     checkpointAtEnd: true,
   })
   // Level-rim 10m Gully Drop-In trench (NO CP inside)
-  .straight(210, 2, 0, {
+  .straight(250, 2, 0, {
     canyonWidth: 28,
     wallHeight: 28,
     feature: 'gully_dropin',
   })
   // Fast downhill basalt finale
-  .arc(-65, 260, 3, -10, {
+  .arc(-65, 309, 3, -10, {
     canyonWidth: 30,
     wallHeight: 26,
     bankingDeg: 12,
     feature: 'normal',
     checkpointAtStep: 1,
   })
-  .arc(35, 160, 2, -6, {
+  .arc(35, 190, 2, -6, {
     canyonWidth: 32,
     wallHeight: 26,
     bankingDeg: -8,
@@ -68,7 +68,7 @@ const built = new CourseBuilder({
     feature: 'normal',
     checkpointAtEnd: true,
   })
-  .straight(280, 3, -4, {
+  .straight(333, 3, -4, {
     canyonWidth: 34,
     wallHeight: 24,
     feature: 'finish_basin',
