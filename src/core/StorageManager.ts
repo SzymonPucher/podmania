@@ -15,6 +15,7 @@ import {
   computeTotalScore,
 } from './Scoring';
 import type {
+  CameraView,
   MapRecord,
   MasteryStars,
   PodModificationId,
@@ -25,6 +26,7 @@ const VALID_MODS = new Set<PodModificationId>(['none', 'nitro', 'cooled', 'flyin
 
 const STORAGE_KEY = 'podmania_save_v2';
 const AUDIO_PREFS_KEY = 'podmania_audio_v1';
+const CAMERA_VIEW_KEY = 'podmania_camera_view';
 const DEFAULT_SFX_VOLUME = 0.8;
 const DEFAULT_MUSIC_VOLUME = 0.5;
 
@@ -285,6 +287,23 @@ export class StorageManager {
   public setSelectedModification(mod: PodModificationId): void {
     this.data.selectedModification = VALID_MODS.has(mod) ? mod : 'none';
     this.save();
+  }
+
+  /** The camera view is device-wide, like the audio volumes. */
+  public getCameraView(): CameraView {
+    try {
+      return window.localStorage.getItem(CAMERA_VIEW_KEY) === 'cockpit' ? 'cockpit' : 'chase';
+    } catch {
+      return 'chase';
+    }
+  }
+
+  public setCameraView(view: CameraView): void {
+    try {
+      window.localStorage.setItem(CAMERA_VIEW_KEY, view);
+    } catch {
+      /* the choice still applies until the page is closed */
+    }
   }
 
   public getSfxVolume(): number {

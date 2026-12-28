@@ -97,6 +97,11 @@ export const PL: Record<string, string> = {
   Volume: 'Głośność',
   'SFX Volume': 'Głośność efektów',
   'Music Volume': 'Głośność muzyki',
+  'Camera View': 'Widok kamery',
+  'Behind the pod': 'Zza ścigacza',
+  'First person': 'Pierwsza osoba',
+  "First person puts you in the pilot's seat, with both engines pulling ahead of you.":
+    'Widok z pierwszej osoby sadza cię w fotelu pilota, a oba silniki ciągną cię od przodu.',
   'Keyboard Controls': 'Sterowanie klawiaturą',
   Custom: 'Własne',
   'Reset Defaults': 'Przywróć domyślne',

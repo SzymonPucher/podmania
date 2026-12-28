@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { PodModificationId, PodTelemetry } from '../types';
+import type { CockpitInterior } from './CockpitInterior';
 import { getHullMalfunctionTier } from './PodConfig';
 import type { PlayerPodModel } from './PlayerPodModel';
 
@@ -96,6 +97,10 @@ const ENERGY_CONDUIT_RADIUS = 0.017;
 const DATA_CONDUIT_RADIUS = 0.014;
 const COCKPIT_BASE_Z = 5.325;
 const COCKPIT_SCALE = 0.72;
+/** Pilot's eye in the cockpit's local frame; scripts/blender/build_cockpit_interior.py uses the same point. */
+const PILOT_EYE = new THREE.Vector3(0, 0.5, 0.3);
+/** In the first person view the hull is cut off here: everything behind it is inside the cabin. */
+const NOSE_CUT_Z = -0.56;
 const CABLE_MOUNT_US = [0.055, 0.2, 0.35, 0.5, 0.65, 0.8, 0.935] as const;
 
 export class PodMeshBuilder {
@@ -105,6 +110,8 @@ export class PodMeshBuilder {
 
   private readonly leftEngine: EngineVisualRefs;
   private readonly rightEngine: EngineVisualRefs;
+  /** Where the first person camera sits. */
+  public readonly pilotEye = new THREE.Object3D();
   private readonly cockpitPilotGroup = new THREE.Group();
   private cockpitLeftWingGroup!: THREE.Group;
   private cockpitRightWingGroup!: THREE.Group;
@@ -112,6 +119,15 @@ export class PodMeshBuilder {
   private cockpitRightArmGroup!: THREE.Group;
   private readonly damperLight: THREE.PointLight;
   private tailRattle: THREE.Object3D | null = null;
+
+  private cockpitView = false;
+  private interior: CockpitInterior | null = null;
+  /** The part of the sculpted hull the pilot can see ahead of the cabin. */
+  private readonly noseGroup = new THREE.Group();
+  /** Exterior materials swapped out while the camera is inside the cockpit. */
+  private readonly exteriorMaterials = new Map<THREE.Mesh, THREE.Material | THREE.Material[]>();
+  /** Draws nothing but still lets the exterior cast its shadow on the track. */
+  private readonly shadowOnlyMat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
 
   private readonly cockpitLeftArmDummy = new THREE.Object3D();
   private readonly cockpitRightArmDummy = new THREE.Object3D();
@@ -223,11 +239,84 @@ export class PodMeshBuilder {
     }
   }
 
+  /** Adds the first person cabin once its model has loaded. */
+  public attachInterior(interior: CockpitInterior): void {
+    this.interior = interior;
+    interior.group.visible = this.cockpitView;
+    this.cockpitGroup.add(interior.group);
+  }
+
+  /**
+   * First person view: hides the cockpit shell around the camera (its shadow stays on the track) and
+   * shows the cabin and nose instead. Must be off before the pod breaks apart in a crash.
+   */
+  public setCockpitView(on: boolean): void {
+    if (this.cockpitView === on) return;
+    this.cockpitView = on;
+    if (this.interior) this.interior.group.visible = on;
+    this.noseGroup.visible = on;
+    if (!on) {
+      for (const [mesh, mat] of this.exteriorMaterials) mesh.material = mat;
+      this.exteriorMaterials.clear();
+      return;
+    }
+    // The tether arms stay: the pilot sees them holding the cables
+    const keep = new Set<THREE.Object3D>([
+      this.noseGroup,
+      this.cockpitLeftArmGroup,
+      this.cockpitRightArmGroup,
+    ]);
+    if (this.interior) keep.add(this.interior.group);
+    for (const child of this.cockpitGroup.children) {
+      if (keep.has(child)) continue;
+      child.traverse((obj) => {
+        if (!(obj instanceof THREE.Mesh)) return;
+        this.exteriorMaterials.set(obj, obj.material);
+        obj.material = this.shadowOnlyMat;
+      });
+    }
+  }
+
+  /** Copies the hull triangles ahead of the cabin, so the nose is visible without the canopy. */
+  private buildNose(body: THREE.Object3D): void {
+    body.updateMatrixWorld(true);
+    const p = new THREE.Vector3();
+    body.traverse((obj) => {
+      if (!(obj instanceof THREE.Mesh)) return;
+      if ((obj.material as THREE.Material).name === 'glass') return;
+      const src = obj.geometry as THREE.BufferGeometry;
+      const pos = src.attributes.position;
+      const ahead = new Uint8Array(pos.count);
+      for (let i = 0; i < pos.count; i++) {
+        p.fromBufferAttribute(pos, i).applyMatrix4(obj.matrixWorld);
+        ahead[i] = p.z < NOSE_CUT_Z ? 1 : 0;
+      }
+      const index = src.index!;
+      const kept: number[] = [];
+      for (let i = 0; i < index.count; i += 3) {
+        const a = index.getX(i);
+        const b = index.getX(i + 1);
+        const c = index.getX(i + 2);
+        if (ahead[a] && ahead[b] && ahead[c]) kept.push(a, b, c);
+      }
+      if (kept.length === 0) return;
+      // Shares the vertex buffers with the full hull; only the index is new
+      const geo = new THREE.BufferGeometry();
+      for (const [name, attr] of Object.entries(src.attributes)) geo.setAttribute(name, attr);
+      geo.setIndex(kept);
+      const mesh = new THREE.Mesh(geo, obj.material);
+      mesh.applyMatrix4(obj.matrixWorld);
+      this.noseGroup.add(mesh);
+    });
+  }
+
   /**
    * Swaps the procedural bodywork for the Blender-built model. Groups, plumes, cables, mod kits and
    * attachment points stay the same objects, so animation and crash breakup keep working.
    */
   public applySculptedModel(model: PlayerPodModel): void {
+    const inCockpit = this.cockpitView;
+    this.setCockpitView(false);
     const plasma = new THREE.MeshBasicMaterial({ color: 0xe040fb });
     const glass = new THREE.MeshPhysicalMaterial({
       color: 0xa8641e,
@@ -297,17 +386,19 @@ export class PodMeshBuilder {
       this.cockpitRightArmGroup,
       this.cockpitLeftArmDummy,
       this.cockpitRightArmDummy,
+      this.pilotEye,
+      this.noseGroup,
+      ...(this.interior ? [this.interior.group] : []),
     ]);
     this.tailRattle = model.instantiate('rattle', false, false);
     this.tailRattle.position.set(0, 0.05, 1.36);
-    this.cockpitGroup.add(
-      model.instantiate('cockpit_body', false, true, {
-        glass,
-        glow: this.couplerGlowMat,
-        repulsor: this.cockpitRepulsorMat,
-      }),
-      this.tailRattle
-    );
+    const body = model.instantiate('cockpit_body', false, true, {
+      glass,
+      glow: this.couplerGlowMat,
+      repulsor: this.cockpitRepulsorMat,
+    });
+    this.buildNose(body);
+    this.cockpitGroup.add(body, this.tailRattle);
     for (const [part, left, right] of [
       ['cheek', this.cockpitLeftWingGroup, this.cockpitRightWingGroup],
       ['arm', this.cockpitLeftArmGroup, this.cockpitRightArmGroup],
@@ -317,6 +408,7 @@ export class PodMeshBuilder {
       left.add(model.instantiate(part, true, true));
       right.add(model.instantiate(part, false, true));
     }
+    this.setCockpitView(inCockpit);
   }
 
   /** Removes and frees every child except `keep`. Materials are shared with cables and mod kits. */
@@ -461,6 +553,7 @@ export class PodMeshBuilder {
       'YXZ'
     );
     this.cockpitPilotGroup.rotation.z = t.roll * 0.3;
+    if (this.cockpitView) this.interior?.update(t, dt, elapsedTime);
 
     // The rattlesnake tail shakes harder with engine heat, nitro and hull damage
     if (this.tailRattle) {
@@ -2435,6 +2528,9 @@ export class PodMeshBuilder {
 
     // Keep empty pilot group attached for telemetry compatibility
     this.cockpitGroup.add(this.cockpitPilotGroup);
+    this.pilotEye.position.copy(PILOT_EYE);
+    this.noseGroup.visible = false;
+    this.cockpitGroup.add(this.pilotEye, this.noseGroup);
 
     // 9. Tether attachment dummies aligned to integrated nose fairlead tips
     this.cockpitLeftArmDummy.position.set(-0.40, 0.06, -1.08);

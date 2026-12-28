@@ -1951,6 +1951,48 @@
         height: 6px;
       }
 
+      /* Camera view choice (Options and pause menu) */
+      .view-switch {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 4px;
+        margin-top: 8px;
+        padding: 4px;
+        border-radius: 10px;
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        background: rgba(0, 0, 0, 0.25);
+      }
+
+      .view-switch-btn {
+        padding: 8px 10px;
+        border: 1px solid transparent;
+        border-radius: 7px;
+        background: transparent;
+        color: var(--text-muted);
+        font: inherit;
+        font-size: 12px;
+        font-weight: 700;
+        cursor: pointer;
+        transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+      }
+
+      .view-switch-btn:hover {
+        color: var(--text-main);
+      }
+
+      .view-switch-btn[aria-checked='true'] {
+        background: rgba(56, 189, 248, 0.22);
+        border-color: rgba(56, 189, 248, 0.7);
+        color: var(--text-main);
+      }
+
+      .view-switch-hint {
+        margin: 8px 0 0;
+        font-size: 11px;
+        line-height: 1.35;
+        color: var(--text-muted);
+      }
+
       /* Keyboard Controls Remapping (Options) */
       .keybinds-header-row {
         display: flex;
@@ -6546,6 +6588,14 @@
                 </label>
               </div>
             </div>
+            <div class="audio-settings-panel">
+              <span class="menu-section-title" id="menu-view-title">Camera View</span>
+              <div class="view-switch" role="radiogroup" aria-labelledby="menu-view-title">
+                <button type="button" class="view-switch-btn" role="radio" aria-checked="true" data-camera-view="chase">Behind the pod</button>
+                <button type="button" class="view-switch-btn" role="radio" aria-checked="false" data-camera-view="cockpit">First person</button>
+              </div>
+              <p class="view-switch-hint">First person puts you in the pilot's seat, with both engines pulling ahead of you.</p>
+            </div>
             <div class="audio-settings-panel keybinds-panel">
               <div class="keybinds-header-row">
                 <div class="keybinds-title-wrap">
@@ -6681,6 +6731,13 @@
                 </span>
                 <input class="audio-range" id="slider-pause-music" type="range" min="0" max="100" step="1" value="50" />
               </label>
+            </div>
+          </div>
+          <div class="audio-settings-panel" style="margin-top: 0; margin-bottom: 18px;">
+            <span class="menu-section-title" id="pause-view-title">Camera View</span>
+            <div class="view-switch" role="radiogroup" aria-labelledby="pause-view-title">
+              <button type="button" class="view-switch-btn" role="radio" aria-checked="true" data-camera-view="chase">Behind the pod</button>
+              <button type="button" class="view-switch-btn" role="radio" aria-checked="false" data-camera-view="cockpit">First person</button>
             </div>
           </div>
           <div class="audio-settings-panel hidden" id="pause-teleport-panel" style="margin-top: 0; margin-bottom: 14px;">
