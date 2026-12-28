@@ -1,8 +1,8 @@
 import type { ForkRouteHint, PodModificationDef, PodModificationId } from '../types';
 
 export const POD_CONFIG = {
-  // Propulsion & Drag (2.5x rocket thrust: base 100% hits ~665 km/h = 184.8 m/s)
-  maxForwardAccel: (44.2 / 0.95) * 2.5,
+  // Propulsion & Drag (1.75x rocket thrust: base 100% hits ~545 km/h = 151.5 m/s)
+  maxForwardAccel: (44.2 / 0.95) * 1.75,
   linearDrag: 0.12,
   quadDrag: 0.0029 * 0.95,
   spoolUpRate: 11.0,
