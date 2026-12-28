@@ -1,9 +1,9 @@
 import type { ForkRouteHint, PodModificationDef, PodModificationId } from '../types';
 
 export const POD_CONFIG = {
-  // Propulsion & Drag (1.75x rocket thrust: base 100% hits ~545 km/h = 151.5 m/s)
+  // Propulsion & Drag (1.75x rocket thrust, aero-dominant drag: base 100% hits ~603 km/h = 167.4 m/s)
   maxForwardAccel: (44.2 / 0.95) * 1.75,
-  linearDrag: 0.12,
+  linearDrag: 0.025,
   quadDrag: 0.0029 * 0.95,
   spoolUpRate: 11.0,
   spoolDownRate: 8.5,
@@ -15,9 +15,9 @@ export const POD_CONFIG = {
   airborneTurnScale: 1.0,
   yawDampingGrounded: 8.5,
   yawDampingAirborne: 6.2,
-  dirtLateralGrip: 5.8,
-  bankCarveBonus: 2.4,
-  slideSpeedScrub: 0.08,
+  dirtLateralGrip: 2.0,
+  bankCarveBonus: 1.8,
+  slideSpeedScrub: 0.04,
 
   // Motorcycle Lean Dynamics
   maxRollRad: 0.82,
