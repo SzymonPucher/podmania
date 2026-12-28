@@ -15,9 +15,9 @@ export const POD_CONFIG = {
   airborneTurnScale: 1.0,
   yawDampingGrounded: 8.5,
   yawDampingAirborne: 6.2,
-  dirtLateralGrip: 2.0,
-  bankCarveBonus: 1.8,
-  slideSpeedScrub: 0.04,
+  dirtLateralGrip: 5.8,
+  bankCarveBonus: 2.4,
+  slideSpeedScrub: 0.08,
 
   // Motorcycle Lean Dynamics
   maxRollRad: 0.82,
