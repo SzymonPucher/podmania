@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import type { MapBiome } from '../types';
 import { BIOME_LIGHTING } from './BiomeTextures';
+import { SUN } from './track/dustveil/terrain';
 
 interface BiomeAtmosphere {
   topColor: number;
@@ -112,6 +113,7 @@ const BIOME_ATMOSPHERES: Record<MapBiome, BiomeAtmosphere> = {
 };
 
 export class EnvironmentSetup {
+  private isDustveil = false;
   public readonly sunLight: THREE.DirectionalLight;
   private readonly scene: THREE.Scene;
   private readonly hemiLight: THREE.HemisphereLight;
@@ -152,6 +154,7 @@ export class EnvironmentSetup {
         bottomColor: { value: new THREE.Color(0xd49b62) },
         uTime: { value: 0 },
         uSunDir: { value: sunDir },
+        uHorizonExponent: { value: .55 },
         uSunColor: { value: new THREE.Color(0xfff1d6) },
         uCloudColor: { value: new THREE.Color(0xfff3dd) },
         uCloudDensity: { value: 0.32 },
@@ -174,6 +177,7 @@ export class EnvironmentSetup {
         uniform vec3 bottomColor;
         uniform float uTime;
         uniform vec3 uSunDir;
+        uniform float uHorizonExponent;
         uniform vec3 uSunColor;
         uniform vec3 uCloudColor;
         uniform float uCloudDensity;
@@ -226,7 +230,7 @@ export class EnvironmentSetup {
           vec3 dir = normalize(vDir);
           float h = dir.y;
           vec3 col = h >= 0.0
-            ? mix(horizonColor, topColor, pow(h, 0.55))
+            ? mix(horizonColor, topColor, pow(h, uHorizonExponent))
             : mix(horizonColor, bottomColor, pow(-h, 0.5));
 
           // Starfield + subtle cosmic nebula bands
@@ -296,6 +300,12 @@ export class EnvironmentSetup {
               vec2 cUv = (dir.xz / (abs(h) + 0.18)) * 0.65 + vec2(uTime * 0.014, uTime * 0.008);
               float n = fbm3(cUv * 2.1);
               float cloud = smoothstep(1.0 - uCloudDensity * 0.72, 0.92, n) * upperMask * smoothstep(0.98, 0.22, h);
+              if (uHorizonExponent < 0.4) {
+                // Thin wind-stretched clouds high above the canyon.
+                vec2 streak = vec2(cUv.x - 0.6*cUv.y, cUv.y + 0.6*cUv.x);
+                float high = fbm3(streak * vec2(2.4, 9.) + n * 1.9);
+                cloud = max(cloud, smoothstep(0.53, 0.85, high) * upperMask * 0.43);
+              }
               col = mix(col, uCloudColor, cloud * 0.62);
             }
             // Skyway-style sunlit cloud sea below the horizon
@@ -341,7 +351,16 @@ export class EnvironmentSetup {
     scene.add(this.sunLight.target);
   }
 
-  public setBiome(biome: MapBiome = 'desert'): void {
+  public setShadowResolution(size: number): void {
+    const shadow = this.sunLight.shadow;
+    if (shadow.mapSize.x === size) return;
+    shadow.mapSize.set(size, size);
+    shadow.map?.dispose();
+    shadow.map = null;
+  }
+
+  public setBiome(biome: MapBiome = 'desert', dustveil = false): void {
+    this.isDustveil = dustveil;
     this.currentBiome = biome;
     this.caveBlend = 0;
     const cfg = BIOME_ATMOSPHERES[biome] ?? BIOME_ATMOSPHERES.desert;
@@ -365,20 +384,36 @@ export class EnvironmentSetup {
     this.hemiLight.intensity = lighting.hemiIntensity;
     this.sunLight.color.setHex(lighting.sunColor);
     this.sunLight.intensity = lighting.sunIntensity;
+    this.skyMat.uniforms.uSunDir.value.copy(dustveil ? SUN : new THREE.Vector3(65, 95, 45)).normalize();
+    this.skyMat.uniforms.uHorizonExponent.value = dustveil ? .3 : .55;
+    if (dustveil) {
+      this.skyMat.uniforms.topColor.value.setHex(0x144cb4);
+      this.skyMat.uniforms.horizonColor.value.setHex(0xacd1ff);
+      this.skyMat.uniforms.uCloudDensity.value = .44;
+      this.skyMat.uniforms.uPlanetStrength.value = 0;
+      this.baseFogColor.setHex(0xc4a5a2);
+      this.fog.color.copy(this.baseFogColor);
+      this.fog.density = .00155;
+      this.hemiLight.color.setHex(0x83aaff);
+      this.hemiLight.groundColor.setHex(0xf2835b);
+      this.sunLight.color.setHex(0xffdcaf);
+    }
     this.scene.environmentIntensity = lighting.envIntensity;
   }
 
   public update(podPos: THREE.Vector3, inCave = false, elapsedTime = 0, _dt = 0.016): void {
     // Smoothly darken ambient, sun, environment, and fog inside caves so engines stand out
     const targetBlend = inCave ? 1 : 0;
-    this.caveBlend += (targetBlend - this.caveBlend) * 0.12;
+    this.caveBlend += (targetBlend - this.caveBlend) * (this.isDustveil ? 1 - Math.exp(-7 * _dt) : .12);
     const cfg = BIOME_ATMOSPHERES[this.currentBiome] ?? BIOME_ATMOSPHERES.desert;
     const lighting = BIOME_LIGHTING[this.currentBiome] ?? BIOME_LIGHTING.desert;
-    this.hemiLight.intensity = THREE.MathUtils.lerp(lighting.hemiIntensity, 0.22, this.caveBlend);
-    this.sunLight.intensity = THREE.MathUtils.lerp(lighting.sunIntensity, 0.18, this.caveBlend);
-    this.scene.environmentIntensity = THREE.MathUtils.lerp(lighting.envIntensity, 0.24, this.caveBlend);
-    this.fog.color.copy(this.baseFogColor).lerp(this.caveFogColor, this.caveBlend);
-    this.fog.density = THREE.MathUtils.lerp(cfg.fogDensity, 0.0014, this.caveBlend);
+    this.hemiLight.intensity = THREE.MathUtils.lerp(this.isDustveil ? .92 : lighting.hemiIntensity, this.isDustveil ? .49 : .22, this.caveBlend);
+    this.sunLight.intensity = THREE.MathUtils.lerp(this.isDustveil ? 3.3 : lighting.sunIntensity, 0.18, this.caveBlend);
+    this.scene.environmentIntensity = THREE.MathUtils.lerp(this.isDustveil ? .35 : lighting.envIntensity, 0.24, this.caveBlend);
+    this.fog.color.copy(this.baseFogColor).lerp(this.caveFogColor, this.caveBlend * (this.isDustveil ? .46 : 1));
+    this.fog.density = this.isDustveil
+      ? THREE.MathUtils.lerp(.00155, .004, this.caveBlend)
+      : THREE.MathUtils.lerp(cfg.fogDensity, 0.0014, this.caveBlend);
 
     this.skyMat.uniforms.uTime.value = elapsedTime;
     // Keep sky dome centered on pod
@@ -391,7 +426,8 @@ export class EnvironmentSetup {
     const sz = Math.round(podPos.z / snap) * snap;
 
     this.sunLight.target.position.set(sx, sy, sz);
-    this.sunLight.position.set(sx + 65, sy + 95, sz + 45);
+    if (this.isDustveil) this.sunLight.position.copy(this.sunLight.target.position).add(SUN);
+    else this.sunLight.position.set(sx + 65, sy + 95, sz + 45);
     this.sunLight.target.updateMatrixWorld();
   }
 

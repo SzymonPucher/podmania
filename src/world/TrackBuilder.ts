@@ -49,6 +49,8 @@ import { computeFeatureProfiles } from './track/featureProfiles';
 import { buildTerrainMesh } from './track/terrainMesh';
 import { buildCaveCeilings } from './track/elements/caves';
 import { buildDecorativeProps, buildFeatureProps } from './track/elements/featureProps';
+import { DustveilLandscape } from './track/dustveil/landscape';
+import type { RockKit } from './track/dustveil/kit';
 
 /** Station properties interpolated at one point along the spline. */
 interface StationProps {
@@ -96,6 +98,7 @@ function makeSlice(
 
 export class TrackBuilder {
   public readonly group = new THREE.Group();
+  public readonly landscape?: DustveilLandscape;
   public readonly slices: SampledSlice[] = [];
   public readonly checkpoints: CheckpointMarkerData[] = [];
   public readonly startSlice!: SampledSlice;
@@ -164,7 +167,8 @@ export class TrackBuilder {
     branchGuides?: {
       prevPos?: [number, number, number];
       nextPos?: [number, number, number];
-    }
+    },
+    rockKit?: RockKit
   ) {
     this.biome = map.biome ?? 'desert';
     this.isLoop = Boolean(map.isLoop);
@@ -261,7 +265,12 @@ export class TrackBuilder {
       this.buildForkBranches(map, map.forks);
     }
     this.killPlaneY = this.computeKillPlaneY();
-    this.finishBuild();
+    if (map.dustveil) {
+      this.landscape = new DustveilLandscape(this, map.dustveil, rockKit);
+      this.initCaveLightPool();
+    } else {
+      this.finishBuild();
+    }
     if (this.branches.length > 0) {
       buildForkPylons(this);
       buildForkChasmFloor(this);
@@ -1158,6 +1167,7 @@ export class TrackBuilder {
   }
 
   public update(podPos: THREE.Vector3, elapsedTime: number): void {
+    this.landscape?.update(podPos);
     for (let i = 0; i < this.branches.length; i++) {
       this.branches[i].update(podPos, elapsedTime);
     }
@@ -1211,6 +1221,7 @@ export class TrackBuilder {
   }
 
   public dispose(): void {
+    this.landscape?.dispose();
     for (let i = 0; i < this.branches.length; i++) {
       this.branches[i].dispose();
     }

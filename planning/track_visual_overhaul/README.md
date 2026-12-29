@@ -4,6 +4,8 @@
 
 [Przebudowa tras w Podmanii krok po kroku](plan-techniczny.md) · [Pozostałe 69 tras. Krajobrazy i próby w grze](pozostale-trasy.md)
 
+[Dustveil Gorge po przebudowie. Modele, komendy i wyniki testów](dustveil-weryfikacja.md)
+
 ## Zakres
 
 - **Gruntownie przebudować wygląd tras.** Zachować charakter poszczególnych map i dopracować kształty terenu, materiały oraz oświetlenie.

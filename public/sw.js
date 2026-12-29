@@ -37,11 +37,32 @@ self.addEventListener('activate', (event) => {
     caches
       .keys()
       .then((keys) =>
-        Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
+        Promise.all(keys.filter((k) => k.startsWith('podmania-pwa-') && k !== CACHE_NAME).map((k) => caches.delete(k)))
       )
       .then(() => self.clients.claim())
   );
 });
+
+// Vite fingerprints this self-contained bundle. Preserve the last working
+// copy until the current version is safely cached, even under quota pressure.
+const rockKit = /\/assets\/dustveil-[\w-]+\.glb$/;
+async function loadRockKit(request) {
+  const cache = await caches.open(CACHE_NAME).catch(() => null);
+  if (!cache) return fetch(request);
+  const hit = await cache.match(request).catch(() => null);
+  if (hit) return hit;
+  const response = await fetch(request);
+  if (response.status === 200 && response.type === 'basic') {
+    try {
+      await cache.put(request, response.clone());
+      const old = (await cache.keys()).filter(key =>
+        key.url !== request.url && rockKit.test(new URL(key.url).pathname)
+      );
+      await Promise.all(old.map(key => cache.delete(key)));
+    } catch { /* The game can still use the network response. */ }
+  }
+  return response;
+}
 
 self.addEventListener('fetch', (event) => {
   const { request } = event;
@@ -51,6 +72,10 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
   if (url.pathname.includes('/audio/music/')) return;
+  if (rockKit.test(url.pathname)) {
+    event.respondWith(loadRockKit(request));
+    return;
+  }
 
   event.respondWith(
     fetch(request)

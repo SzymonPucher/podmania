@@ -58,6 +58,7 @@ import { CockpitCamera } from './world/CockpitCamera';
 import { CheckpointSystem } from './world/CheckpointSystem';
 import { EnvironmentSetup } from './world/EnvironmentSetup';
 import { TrackBuilder } from './world/TrackBuilder';
+import { loadRockKit, type RockKit } from './world/track/dustveil/kit';
 import { AiRaceManager, type AiRaceSetup } from './race/AiRaceManager';
 import type { AiCourse } from './race/AiCourse';
 import { CampaignUi, type AiRaceRequest } from './ui/CampaignUi';
@@ -190,6 +191,9 @@ class PodManiaApp {
   private authChangeChain: Promise<void> = Promise.resolve();
   private fpsFrameCount = 0;
   private fpsSampleStart = performance.now();
+  private menuFrameMs = Infinity;
+  private menuFrameCount = 0;
+  private menuSampleSec = 0;
 
   private readonly tmpWreckFocusPos = new THREE.Vector3();
   private readonly tmpWreckFocusVel = new THREE.Vector3();
@@ -454,7 +458,7 @@ class PodManiaApp {
     requestAnimationFrame((t) => this.loop(t));
   }
 
-  private loadMapScene(mapId: string): void {
+  private loadMapScene(mapId: string, kit?: RockKit): void {
     if (this.aiRace) {
       this.aiRace.dispose();
       this.aiRace = null;
@@ -474,9 +478,12 @@ class PodManiaApp {
     this.activeMap = devMap ?? findMapById(mapId) ?? getMapById(mapId);
     this.isDevMap = devMap !== null;
     const biome = this.activeMap.biome ?? 'desert';
-    this.env.setBiome(biome);
+    this.env.setBiome(biome, Boolean(this.activeMap.dustveil));
+    this.bloomPass.threshold = this.activeMap.dustveil ? 1.75 : 1.05;
+    this.bloomPass.strength = this.activeMap.dustveil ? .18 : .35;
     this.podVfx.setBiomeDustColor(biome);
-    this.track = new TrackBuilder(this.activeMap);
+    this.track = new TrackBuilder(this.activeMap, undefined, undefined, kit);
+    this.onResize();
     this.checkpoints = new CheckpointSystem(
       this.track,
       this.activeMap.laps ?? 1,
@@ -550,7 +557,9 @@ class PodManiaApp {
       this.setRaceLoaderStatus(t('Building track'));
       await waitForPaint();
       await waitForPaint();
-      await Promise.all([
+      const needsTrack = this.activeMap.id !== mapId || !this.track;
+      const [kit] = await Promise.all([
+        needsTrack && map.dustveil ? loadRockKit() : undefined,
         loadRivalSculpts(this.rivalModelsFor(mapId), RIVAL_MODEL_TIMEOUT_MS),
         this.interiorLoad &&
           Promise.race([
@@ -558,7 +567,7 @@ class PodManiaApp {
             new Promise((resolve) => window.setTimeout(resolve, INTERIOR_TIMEOUT_MS)),
           ]),
       ]);
-      if (this.activeMap.id !== mapId || !this.track) this.loadMapScene(mapId);
+      if (needsTrack) this.loadMapScene(mapId, kit);
       else this.syncAiRace();
 
       this.setRaceLoaderStatus(t('Warming up turbines'));
@@ -1495,6 +1504,13 @@ class PodManiaApp {
   private loop(now: number): void {
     const rawDt = (now - this.lastFrameTime) / 1000;
     this.lastFrameTime = now;
+    if (this.raceState === 'MENU' && !this.isLoadingMap && rawDt > 0 && rawDt < .05) {
+      this.menuSampleSec += rawDt;
+      if (++this.menuFrameCount === 30) {
+        this.menuFrameMs = Math.min(this.menuFrameMs, this.menuSampleSec * 1000 / 30);
+        this.menuFrameCount = this.menuSampleSec = 0;
+      }
+    }
     const dt = Math.min(0.05, Math.max(0.0001, rawDt));
     this.elapsedTime += dt;
 
@@ -1749,6 +1765,10 @@ class PodManiaApp {
         });
         this.updateRaceCamera(renderSt, dt);
         const inCave = nearSlice.feature === 'cave' || nearSlice.feature === 'stalactite_corridor';
+        const refreshMs = Number.isFinite(this.menuFrameMs) ? this.menuFrameMs : undefined;
+        if (this.raceState === 'RACING' && this.track.landscape?.quality.sample(rawDt, refreshMs)) {
+          this.onResize();
+        }
         this.track.update(renderSt.pos, this.elapsedTime);
         this.env.update(renderSt.pos, inCave, this.elapsedTime, dt);
         this.audio.updateEngines(
@@ -1938,7 +1958,10 @@ class PodManiaApp {
 
   private onResize(): void {
     const { width: w, height: h } = this.getViewportSize();
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const quality = this.track?.landscape?.quality;
+    this.bloomPass.enabled = (quality?.level ?? 0) < 3;
+    this.env.setShadowResolution(quality?.level ? 1024 : 2048);
+    const dpr = Math.min(window.devicePixelRatio || 1, 2) * (quality?.scale ?? 1);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.renderer.setPixelRatio(dpr);
