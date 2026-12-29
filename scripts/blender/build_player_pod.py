@@ -244,16 +244,16 @@ HULL = [  # z, half width, top, bottom, waist, top power, bottom power
     (0.95, 0.365, 0.225, -0.115, 0.034, 2.5, 2.2),
     (1.30, 0.265, 0.170, -0.075, 0.036, 2.4, 2.1),
 ]
-add(C, loft(HULL, 28, 40), "hull", smooth=55)
-add(C, loft([(z, w * 0.80 + 0.004, 0.0, b - 0.055, -0.02, 2.0, 2.6) for z, w, t, b, m, p, q in HULL[1:]], 20, 28), "gunmetal", smooth=50)
+add(C, loft(HULL, 52, 48), "hull", smooth=55)
+add(C, loft([(z, w * 0.80 + 0.004, 0.0, b - 0.055, -0.02, 2.0, 2.6) for z, w, t, b, m, p, q in HULL[1:]], 24, 28), "gunmetal", smooth=50)
 # Jaw chine and brow ridges give the head its scowl.
 for s in (-1, 1):
-    add(C, tube([(s * 0.045, 0.036, -1.62), (s * 0.222, 0.034, -1.20), (s * 0.306, 0.034, -0.86), (s * 0.432, 0.034, -0.45), (s * 0.512, 0.034, 0.05), (s * 0.492, 0.034, 0.50), (s * 0.372, 0.034, 0.95), (s * 0.275, 0.036, 1.26)], 0.020, 34, 6, lambda t: 0.55 + 0.6 * math.sin(PI * t)), "gunmetal")
-    add(C, tube([(s * 0.085, 0.125, -1.46), (s * 0.175, 0.172, -1.17), (s * 0.255, 0.215, -0.85), (s * 0.325, 0.262, -0.46), (s * 0.352, 0.268, -0.02)], 0.032, 20, 7, lambda t: 0.45 + 0.75 * math.sin(PI * min(1, 0.12 + t * 0.95))), "slate")
+    add(C, tube([(s * 0.045, 0.036, -1.62), (s * 0.222, 0.034, -1.20), (s * 0.306, 0.034, -0.86), (s * 0.432, 0.034, -0.45), (s * 0.512, 0.034, 0.05), (s * 0.492, 0.034, 0.50), (s * 0.372, 0.034, 0.95), (s * 0.275, 0.036, 1.26)], 0.020, 36, 12, lambda t: 0.55 + 0.6 * math.sin(PI * t)), "gunmetal", smooth=70)
+    add(C, tube([(s * 0.085, 0.125, -1.46), (s * 0.175, 0.170, -1.17), (s * 0.255, 0.208, -0.85), (s * 0.322, 0.238, -0.46), (s * 0.352, 0.250, -0.02)], 0.026, 44, 16, lambda t: 0.45 + 0.68 * math.sin(PI * min(1, 0.12 + t * 0.95))), "slate", smooth=75)
     # Eyes: slit lamps tucked under the brow.
-    add(C, tube([(s * 0.150, 0.128, -1.345), (s * 0.196, 0.140, -1.215), (s * 0.235, 0.156, -1.075), (s * 0.262, 0.178, -0.950)], 0.027, 12, 7, lambda t: 0.18 + 0.95 * math.sin(PI * t)), "bone", role="glow")
+    add(C, tube([(s * 0.150, 0.128, -1.345), (s * 0.196, 0.140, -1.215), (s * 0.235, 0.156, -1.075), (s * 0.262, 0.178, -0.950)], 0.027, 12, 10, lambda t: 0.18 + 0.95 * math.sin(PI * t)), "bone", role="glow", smooth=70)
     # Fang pitot probes.
-    add(C, tube([(s * 0.095, -0.010, -1.42), (s * 0.100, -0.050, -1.55), (s * 0.088, -0.095, -1.68), (s * 0.072, -0.150, -1.76)], 0.024, 12, 7, lambda t: 1.05 - 0.92 * t), "bone")
+    add(C, tube([(s * 0.095, -0.010, -1.42), (s * 0.100, -0.050, -1.55), (s * 0.088, -0.095, -1.68), (s * 0.072, -0.150, -1.76)], 0.024, 12, 10, lambda t: 1.05 - 0.92 * t), "bone", smooth=70)
     add(C, torus(0.028, 0.008, 0, 12, 6), "copper", xf=T(s * 0.096, -0.018, -1.45) @ R("X", -0.3))
 
 # Mirrored teardrop canopy with a proper frame.
@@ -270,9 +270,18 @@ def can_at(z):
             return [a[i] + (b[i] - a[i]) * t for i in range(1, 5)]
 
 
-sill = [(0.0, 0.262, -0.735)] + [(w + 0.010, 0.258, z) for z, w in ((-0.62, 0.118), (-0.46, 0.205), (-0.22, 0.274), (0.08, 0.300), (0.38, 0.262), (0.64, 0.190))]
-for s in (-1, 1):
-    add(C, tube([(s * x, y, z) for x, y, z in sill], 0.030, 26, 7), "gunmetal")
+# Single continuous sculpted canopy sill (no colliding V-seam at the nose apex).
+sill_side = [(w + 0.010, y, z) for z, w, y in (
+    (0.64, 0.190, 0.256),
+    (0.38, 0.262, 0.256),
+    (0.08, 0.300, 0.256),
+    (-0.22, 0.274, 0.254),
+    (-0.46, 0.205, 0.248),
+    (-0.60, 0.132, 0.247),
+    (-0.69, 0.068, 0.246),
+)]
+sill_pts = [(-x, y, z) for x, y, z in sill_side] + [(0.0, 0.245, -0.735)] + [(x, y, z) for x, y, z in reversed(sill_side)]
+add(C, tube(sill_pts, 0.022, 72, 16, lambda t: 0.85 + 0.22 * abs(2 * t - 1)), "gunmetal", smooth=75)
 for zc, rr in ((-0.24, 0.018), (0.30, 0.022)):
     w, top, _, mid = can_at(zc)
     arc = [(math.cos(a) * (w + 0.006), mid + math.sin(a) * (top - mid + 0.010), zc + 0.05 * math.sin(a)) for a in [PI * i / 10 for i in range(11)]]

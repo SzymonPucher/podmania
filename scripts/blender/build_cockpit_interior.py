@@ -67,8 +67,8 @@ start({
 C = "cabin"
 
 # Hood: one padded roll across the whole cabin, sweeping back towards the pilot at the sides.
-SECTION = [(-0.352, 0.238), (-0.332, 0.246), (-0.322, 0.258), (-0.334, 0.269), (-0.400, 0.274), (-0.480, 0.273),
-           (-0.560, 0.262), (-0.640, 0.215), (-0.660, 0.100), (-0.420, 0.080), (-0.375, 0.200)]
+SECTION = [(-0.352, 0.238), (-0.332, 0.246), (-0.322, 0.258), (-0.334, 0.269), (-0.400, 0.275), (-0.480, 0.274),
+           (-0.545, 0.269), (-0.610, 0.235), (-0.635, 0.110), (-0.420, 0.080), (-0.375, 0.200)]
 rows = []
 for i in range(29):
     u = i / 28 * 2 - 1
@@ -77,6 +77,27 @@ for i in range(29):
 add(C, grid(rows, cu=True), "leather", smooth=60)
 # Piping along the lip.
 add(C, tube([(0.61 * u, 0.2475 - 0.050 * abs(u) ** 3.0, -0.327 + 0.115 * u * u) for u in [k / 8 - 1 for k in range(17)]], 0.0055, 44, 6), "orange", smooth=80)
+
+# Forward glare-shield cowl: fills the pocket between the padded hood and the exterior canopy sill,
+# hiding the hull seam and framing the nose cleanly with a tucked rubber weather-seal.
+COWL_Z = (-0.490, -0.545, -0.595, -0.645, -0.685, -0.718)
+COWL_W = (0.206, 0.180, 0.148, 0.110, 0.072, 0.022)
+COWL_Y = (0.272, 0.271, 0.269, 0.266, 0.263, 0.259)
+cowl_rows = []
+for z, hw, y0 in zip(COWL_Z, COWL_W, COWL_Y):
+    top = [(hw * u, y0 - 0.003 * u * u, z) for u in [k / 7 - 1 for k in range(15)]]
+    bot = [(hw * u, y0 - 0.024 - 0.003 * u * u, z) for u in [1 - k / 7 for k in range(15)]]
+    cowl_rows.append(top + bot)
+add(C, grid(cowl_rows, cu=True), "panel", smooth=60)
+# Rubber weather-seal tucked cleanly along the inner lip of the exterior canopy sill arch.
+seal_side = [(w - 0.006, y, z) for z, w, y in (
+    (-0.520, 0.192, 0.262),
+    (-0.575, 0.158, 0.266),
+    (-0.635, 0.114, 0.264),
+    (-0.685, 0.070, 0.261),
+)]
+seal_pts = [(-x, y, z) for x, y, z in seal_side] + [(0.0, 0.259, -0.718)] + [(x, y, z) for x, y, z in reversed(seal_side)]
+add(C, tube(seal_pts, 0.0065, 36, 10), "rubber", smooth=80)
 
 # Instrument panel: flat behind the screens, wrapping towards the pilot at the sides.
 
