@@ -35,6 +35,7 @@ import {
   ROCK_SPAN_CHASM_DEPTH_M,
   ROCK_SPAN_CHASM_MARGIN_M,
   sampleWideFloor,
+  tabletopLateralBlend,
   WALL_FACE_PROFILE_DEPTH_M,
   WideTone,
 } from './featureShapes';
@@ -45,12 +46,14 @@ import { buildRockTwinSpans } from './elements/rockBridges';
  * Builds the canyon terrain mesh (floor, walls, rim and underside) and its collision triangles.
  */
 export function buildTerrainMesh(ctx: TrackBuilder): void {
-  // Wide-open and fine-detail starlight elements need a finer lateral grid; every other map keeps 32 steps
+  // Wide-open, sharp-split, and fine-detail elements need a finer lateral grid; every other map keeps 32 steps
   const lateralSteps = ctx.slices.some(
     (sl) =>
       isWideOpenFeature(sl.feature) ||
       sl.feature === 'lunar_craters' ||
-      sl.feature === 'ion_conduit'
+      sl.feature === 'ion_conduit' ||
+      sl.feature === 'precision_gate' ||
+      sl.feature === 'tabletop_jump'
   )
     ? 96
     : 32;
@@ -287,10 +290,24 @@ export function buildTerrainMesh(ctx: TrackBuilder): void {
           const bowlH = Math.pow(uFloor, 2.0) * 8.4;
           wy += bowlH + bank * 1.3;
           tmpCol.copy(colBridgeDeck).lerp(uFloor > 0.8 ? colCliffRim : colDirtEdge, uFloor);
-        } else if (s.feature === 'stepped_cascade' || s.feature === 'tabletop_jump') {
+        } else if (s.feature === 'stepped_cascade') {
           const trough = uFloor * uFloor * 0.45;
           wy += (s.stepOffset ?? 0) + trough + bank;
           tmpCol.copy(uFloor > 0.82 ? colCliffRim : colSandstone).lerp(colGroove, 0.35);
+        } else if (s.feature === 'tabletop_jump') {
+          // Left 70% of the road forms the raised tabletop plateau jump; right 30% stays flat
+          const plateauT = tabletopLateralBlend(d, halfW);
+          const stepH = s.stepOffset ?? 0;
+          const plateauH = stepH * plateauT;
+          const trough = uFloor * uFloor * 0.45;
+          wy += plateauH + trough + bank;
+          if (plateauT > 0.04 && plateauT < 0.94 && stepH > 0.5) {
+            tmpCol.copy(colTerra).lerp(colCliffRim, 0.45);
+          } else if (plateauT >= 0.94) {
+            tmpCol.copy(uFloor > 0.82 ? colCliffRim : colSandstone).lerp(colGroove, 0.35);
+          } else {
+            tmpCol.copy(colGroove).lerp(colDirtEdge, Math.pow(uFloor, 1.3));
+          }
         } else if (s.feature === 'void_gap') {
           wy -= 4.0;
           tmpCol.copy(colVoidAbyss);
@@ -699,7 +716,9 @@ export function buildTerrainMesh(ctx: TrackBuilder): void {
                     ? wFrac
                     : Math.floor(wFrac * 4.5) * 0.11 + wFrac * 0.89;
           const cliffSculpt =
-            s.feature === 'pinch_chicane' || s.feature === 'chicane_apron'
+            s.feature === 'pinch_chicane' ||
+            s.feature === 'chicane_apron' ||
+            s.feature === 'precision_gate'
               ? noise * 0.45
               : isMagmaWallSide
                 ? macroFbm * (1.8 * wFrac) + noise * 0.45

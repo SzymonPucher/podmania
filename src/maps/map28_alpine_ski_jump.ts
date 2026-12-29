@@ -23,14 +23,16 @@ const built = new CourseBuilder({
     wallHeight: 30,
     feature: 'normal',
   })
-  // Jump #1: Olympic ski-jump matched catch slope (-18 -> -30 -> -30 -> -22 -> -10m)
-  // Matches the 19 deg kicker descent trajectory so even non-flaring Easy players take tiny hull damage!
+  // Jump #1: Olympic ski-jump matched catch slope (-18 -> -30 -> -30 -> -30 -> -24 -> -18 -> -10m)
+  // Extended so even full-throttle Nitro launches land cleanly on the matched catch slope without overshooting.
   .straight(95, 1, -18, { canyonWidth: 44, wallHeight: 34, feature: 'kicker_ramp' })
   .straight(95, 1, -30, { canyonWidth: 44, wallHeight: 36, feature: 'kicker_ramp' })
   .straight(95, 1, -30, { canyonWidth: 44, wallHeight: 36, feature: 'kicker_ramp' })
-  .straight(95, 1, -22, { canyonWidth: 44, wallHeight: 34, feature: 'kicker_ramp' })
+  .straight(95, 1, -30, { canyonWidth: 44, wallHeight: 36, feature: 'kicker_ramp' })
+  .straight(95, 1, -24, { canyonWidth: 44, wallHeight: 34, feature: 'kicker_ramp' })
+  .straight(95, 1, -18, { canyonWidth: 44, wallHeight: 32, feature: 'kicker_ramp' })
   .straight(95, 1, -10, { canyonWidth: 44, wallHeight: 30, feature: 'normal' })
-  .straight(100, 1, -4, {
+  .straight(120, 1, -4, {
     canyonWidth: 38,
     endWidth: 36,
     wallHeight: 28,
@@ -101,9 +103,9 @@ export const MAP28_ALPINE_SKI_JUMP: MapDefinition = {
   difficulty: 'easy',
   biome: 'glacier',
   medalsMs: {
-    gold: 22500,
-    silver: 26000,
-    bronze: 52000,
+    gold: 24000,
+    silver: 27500,
+    bronze: 55000,
   },
   stations: built.stations,
 };

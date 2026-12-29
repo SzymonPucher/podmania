@@ -341,7 +341,7 @@ function appendTerrainSection(
       break;
 
     case 'precision_gate':
-      // Wide empty opening (140m) closing sharply into a very slim (pod width + 2m = 6.2m) normal track section
+      // Wide empty opening (140m) closing sharply into a very slim (6.82m) normal track section
       push(0, 0, -100, 140, 26, 0, 'precision_gate', { entryOffsetFrac: -0.45, exitOffsetFrac: 0.5 });
       push(0, 0, -110, 140, 26, 0, 'precision_gate', { entryOffsetFrac: -0.45, exitOffsetFrac: 0.5 });
       push(0, 0, -110, 140, 26, 0, 'precision_gate', { entryOffsetFrac: -0.45, exitOffsetFrac: 0.5 });

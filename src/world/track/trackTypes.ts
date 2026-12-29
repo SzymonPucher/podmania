@@ -8,6 +8,9 @@ import type { TrackBuilder } from '../TrackBuilder';
 export interface SampledSlice {
   distance: number;
   center: THREE.Vector3;
+  /** Unshifted spline center X/Z before lateral feature offsets (keeps slice lookup aligned to cross-sections). */
+  spineX: number;
+  spineZ: number;
   tangent: THREE.Vector3;
   right: THREE.Vector3;
   canyonWidth: number;

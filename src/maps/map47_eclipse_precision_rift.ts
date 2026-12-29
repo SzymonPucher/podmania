@@ -19,7 +19,7 @@ const built = new CourseBuilder({
     feature: 'normal',
     checkpointAtStep: 1,
   })
-  // Sector 1 Gate: Precision Narrows (140m -> 6.2m slim throat, NO CP inside)
+  // Sector 1 Gate: Precision Narrows (140m -> 6.82m slim throat, NO CP inside)
   .straight(400, 4, -8, {
     canyonWidth: 140,
     wallHeight: 26,
@@ -88,7 +88,7 @@ export const MAP47_ECLIPSE_PRECISION_RIFT: MapDefinition = {
   name: 'Eclipse Precision Rift',
   subtitle: 'Precision Narrows & Twin Void Spans',
   description:
-    'Midnight Starlight precision challenge opening with a well-lit 6.2m canyon narrows, flowing through lunar crater ridges into a 1km twin rock-bridge abyss crossing.',
+    'Midnight Starlight precision challenge opening with a well-lit 6.8m canyon narrows, flowing through lunar crater ridges into a 1km twin rock-bridge abyss crossing.',
   playable: true,
   difficulty: 'hard',
   biome: 'starlight',

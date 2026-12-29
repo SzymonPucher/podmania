@@ -221,12 +221,25 @@ export const CHICANE_APRON_WALL_HEIGHT_M = 20.0;
 
 /**
  * Precision Narrows (Hard/Expert): wide empty canyon opening closing sharply into a very slim
- * normal track section of exactly pod width (4.2m) + 2.0m = 6.2m (±3.1m), followed immediately
+ * normal track section of (pod width 4.2m + 2.0m) * 1.1 = 6.82m (±3.41m), followed immediately
  * by the next normal canyon section.
  */
-export const PRECISION_GATE_OPEN_HALF_W = POD_CONFIG.wallCollisionRadius + 1.0;
+export const PRECISION_GATE_OPEN_HALF_W = (POD_CONFIG.wallCollisionRadius + 1.0) * 1.1;
 export const PRECISION_GATE_SLIM_LEN_M = 40.0;
 export const PRECISION_GATE_CLOSE_LEN_M = 12.0;
+
+/**
+ * Tabletop Plateau Jump: raised plateau occupies the left 70% of the road width while the right
+ * 30% stays flat. Returns 1 on the left plateau, smoothly drops across a steep inner edge inside
+ * the 70% band, and returns 0 across the entire right 30% flat lane.
+ */
+export const TABLETOP_LEFT_WIDTH_FRAC = 0.7;
+
+export function tabletopLateralBlend(d: number, halfW: number): number {
+  const splitD = halfW * (TABLETOP_LEFT_WIDTH_FRAC * 2 - 1); // +0.4 * halfW (70% from left, 30% from right)
+  const faceW = Math.min(2.2, halfW * 0.16);
+  return smooth01((splitD - d) / Math.max(0.5, faceW));
+}
 
 /**
  * Newer elements that ride on an existing element's geometry and rules. The slice keeps the base
