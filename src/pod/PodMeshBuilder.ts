@@ -95,7 +95,7 @@ const AUX_CABLE_RINGS = 24;
 const AUX_CABLE_SIDES = 6;
 const ENERGY_CONDUIT_RADIUS = 0.017;
 const DATA_CONDUIT_RADIUS = 0.014;
-const COCKPIT_BASE_Z = 5.325;
+const COCKPIT_BASE_Z = 4.26;
 const COCKPIT_SCALE = 0.72;
 /** Pilot's eye in the cockpit's local frame; scripts/blender/build_cockpit_interior.py uses the same point. */
 const PILOT_EYE = new THREE.Vector3(0, 0.63, 0.3);
