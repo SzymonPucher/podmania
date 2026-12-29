@@ -1,12 +1,22 @@
-import type { KeyBindings, MapRecord, PodModificationId } from '../types';
+import type {
+  KeyBindings,
+  KeyboardControlSettings,
+  MapRecord,
+  PodModificationId,
+} from '../types';
 import {
   ALL_KEY_BINDING_ACTIONS,
+  areKeyboardControlsDefault,
   areKeyBindingsDefault,
-  cloneDefaultKeyBindings,
+  areThrustLevelsDefault,
+  cloneDefaultKeyboardControls,
+  cloneDefaultThrustLevels,
+  DEFAULT_AVERAGE_THRUST,
   DEFAULT_KEY_BINDINGS,
   isKeyBindingAction,
   isRemappableKeyCode,
   normalizeKeyBindings,
+  normalizeThrustLevels,
 } from './KeyBindings';
 
 const CONSENT_COOKIE_NAME = 'podmania_cookie_consent';
@@ -230,6 +240,78 @@ function getKeyBindingsCookieName(userId: string | null): string {
 }
 
 /**
+ * Persists custom keyboard controls (keybindings, engine thrust levels, and
+ * average-thrust toggle) to a per-player cookie only.
+ * If all settings match defaults, removes the cookie instead of storing it.
+ */
+export function saveKeyboardControlsToCookie(
+  userId: string | null,
+  settings: KeyboardControlSettings
+): void {
+  const cookieName = getKeyBindingsCookieName(userId);
+  const normalized: KeyboardControlSettings = {
+    bindings: normalizeKeyBindings(settings.bindings),
+    thrustLevels: normalizeThrustLevels(settings.thrustLevels),
+    averageThrust: Boolean(settings.averageThrust),
+  };
+
+  if (areKeyboardControlsDefault(normalized)) {
+    deleteCookie(cookieName);
+    return;
+  }
+
+  const pairs: string[] = [];
+  for (const action of ALL_KEY_BINDING_ACTIONS) {
+    if (normalized.bindings[action] !== DEFAULT_KEY_BINDINGS[action]) {
+      pairs.push(`${action}=${normalized.bindings[action]}`);
+    }
+  }
+  if (!areThrustLevelsDefault(normalized.thrustLevels)) {
+    pairs.push(`thrust=${normalized.thrustLevels.join(',')}`);
+  }
+  if (normalized.averageThrust !== DEFAULT_AVERAGE_THRUST) {
+    pairs.push(`avg=${normalized.averageThrust ? '1' : '0'}`);
+  }
+  setCookie(cookieName, pairs.join('|'), ONE_YEAR_SEC);
+}
+
+/**
+ * Loads per-player keyboard controls from cookies, falling back to defaults.
+ * Backwards-compatible with cookies that only store keybinding overrides.
+ */
+export function loadKeyboardControlsFromCookie(
+  userId: string | null
+): KeyboardControlSettings {
+  const raw = getAllCookies()[getKeyBindingsCookieName(userId)];
+  if (!raw) return cloneDefaultKeyboardControls();
+
+  const overrides: Partial<Record<string, string>> = {};
+  let thrustLevels = cloneDefaultThrustLevels();
+  let averageThrust = DEFAULT_AVERAGE_THRUST;
+
+  for (const part of raw.split('|')) {
+    const eq = part.indexOf('=');
+    if (eq <= 0) continue;
+    const key = part.slice(0, eq);
+    const val = part.slice(eq + 1);
+    if (key === 'thrust') {
+      const nums = val.split(',').map((s) => Number(s));
+      thrustLevels = normalizeThrustLevels(nums);
+    } else if (key === 'avg') {
+      averageThrust = val === '1' || val === 'true';
+    } else if (isKeyBindingAction(key) && isRemappableKeyCode(val)) {
+      overrides[key] = val;
+    }
+  }
+
+  return {
+    bindings: normalizeKeyBindings(overrides),
+    thrustLevels,
+    averageThrust,
+  };
+}
+
+/**
  * Persists custom keyboard controls to a per-player cookie only.
  * If all bindings match defaults, removes the cookie instead of storing it.
  */
@@ -254,18 +336,5 @@ export function saveKeyBindingsToCookie(
 
 /** Loads per-player keyboard controls from cookies, falling back to defaults. */
 export function loadKeyBindingsFromCookie(userId: string | null): KeyBindings {
-  const raw = getAllCookies()[getKeyBindingsCookieName(userId)];
-  if (!raw) return cloneDefaultKeyBindings();
-
-  const overrides: Partial<Record<string, string>> = {};
-  for (const part of raw.split('|')) {
-    const eq = part.indexOf('=');
-    if (eq <= 0) continue;
-    const action = part.slice(0, eq);
-    const code = part.slice(eq + 1);
-    if (isKeyBindingAction(action) && isRemappableKeyCode(code)) {
-      overrides[action] = code;
-    }
-  }
-  return normalizeKeyBindings(overrides);
+  return loadKeyboardControlsFromCookie(userId).bindings;
 }

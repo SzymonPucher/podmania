@@ -10,8 +10,8 @@ import { isMessengerInAppBrowser } from './core/BrowserEnv';
 import {
   hasHowToPlaySuggestionCookie,
   hasNewPilotTipCookie,
-  loadKeyBindingsFromCookie,
-  saveKeyBindingsToCookie,
+  loadKeyboardControlsFromCookie,
+  saveKeyboardControlsToCookie,
   setHowToPlaySuggestionCookie,
   setNewPilotTipCookie,
 } from './core/CookieStorage';
@@ -19,8 +19,10 @@ import { FullscreenManager } from './core/FullscreenManager';
 import { GoogleAuthManager } from './core/GoogleAuthManager';
 import { InputManager } from './core/InputManager';
 import {
-  cloneDefaultKeyBindings,
+  cloneDefaultKeyboardControls,
   reassignKeyBinding,
+  updateThrustLevel,
+  type ThrustSlotIndex,
 } from './core/KeyBindings';
 import { LeaderboardService } from './core/LeaderboardService';
 import { computeStarsAndScore } from './core/Scoring';
@@ -32,23 +34,27 @@ import { findDevMapForFeature } from './maps/dev/terrainCatalog';
 import { getTerrainLabel } from './maps/featureLabels';
 import { applyStaticTranslations, onLanguageChange, t, tMap } from './i18n';
 import { FIXED_DT, WRECK_ANIM_DURATION_SEC } from './pod/PodConfig';
+import { CockpitInterior } from './pod/CockpitInterior';
 import { PodDisassembly } from './pod/PodDisassembly';
 import { PodMeshBuilder } from './pod/PodMeshBuilder';
 import { PlayerPodModel } from './pod/PlayerPodModel';
 import { PodPhysics } from './pod/PodPhysics';
 import { PodVFX } from './pod/PodVFX';
 import type {
+  CameraView,
   GoogleUserProfile,
   KeyBindingAction,
-  KeyBindings,
+  KeyboardControlSettings,
   MapDefinition,
   PodModificationId,
+  PodTelemetry,
   RaceState,
 } from './types';
 import { GamepadMenuNavigator } from './ui/GamepadMenuNavigator';
 import { HowToPlayModal } from './ui/HowToPlayModal';
 import { HudController, MenuScreen } from './ui/HudController';
 import { ChaseCamera } from './world/ChaseCamera';
+import { CockpitCamera } from './world/CockpitCamera';
 import { CheckpointSystem } from './world/CheckpointSystem';
 import { EnvironmentSetup } from './world/EnvironmentSetup';
 import { TrackBuilder } from './world/TrackBuilder';
@@ -77,6 +83,13 @@ const AI_TOWER_REFRESH_SEC = 0.2;
 const AI_OUT_ROLL_SEC = 1.8;
 /** Longest the loading screen waits for rival pod models before racing with the simple ones. */
 const RIVAL_MODEL_TIMEOUT_MS = 8000;
+
+/** Longest the loading screen waits for the first person cabin before racing without it. */
+const INTERIOR_TIMEOUT_MS = 8000;
+
+/** Near plane outside the pod, and closer in for the dashboard and levers. */
+const CAMERA_NEAR_M = 0.2;
+const COCKPIT_NEAR_M = 0.12;
 
 /** Resolves after the browser has had a chance to render a frame (with a fallback for hidden tabs). */
 function waitForPaint(): Promise<void> {
@@ -118,10 +131,14 @@ class PodManiaApp {
   private readonly podVfx = new PodVFX();
   private readonly disassembly = new PodDisassembly();
   private readonly chaseCam = new ChaseCamera();
+  private readonly cockpitCam = new CockpitCamera();
+  private cameraView: CameraView = 'chase';
+  /** The first person cabin, loaded the first time that view is used. */
+  private interiorLoad: Promise<void> | null = null;
 
   private activeMap: MapDefinition = getMapById('map1_dustveil');
   private selectedMod: PodModificationId = 'none';
-  private keyBindings: KeyBindings = cloneDefaultKeyBindings();
+  private keyboardControls: KeyboardControlSettings = cloneDefaultKeyboardControls();
   private track: TrackBuilder | null = null;
   private checkpoints: CheckpointSystem | null = null;
   private isDevMap = false;
@@ -204,7 +221,7 @@ class PodManiaApp {
     this.camera = new THREE.PerspectiveCamera(
       62,
       initW / initH,
-      0.2,
+      CAMERA_NEAR_M,
       3600
     );
 
@@ -232,7 +249,7 @@ class PodManiaApp {
     this.setBloomQuarterRes(initW, initH, initDpr);
     this.composer.addPass(new OutputPass());
 
-    this.keyBindings = loadKeyBindingsFromCookie(this.auth.getUser()?.uid ?? null);
+    this.keyboardControls = loadKeyboardControlsFromCookie(this.auth.getUser()?.uid ?? null);
     this.input = new InputManager(
       {
         onAnyInteraction: () => this.audio.unlock(),
@@ -246,7 +263,7 @@ class PodManiaApp {
         onToggleMute: () => this.audio.toggleMute(),
         onToggleHud: () => this.hud.toggleMinimalHud(),
       },
-      this.keyBindings
+      this.keyboardControls
     );
     const touchEl = document.getElementById('touch-controls');
     if (touchEl) {
@@ -315,7 +332,11 @@ class PodManiaApp {
         this.audio.setMusicVolume(volume);
         this.storage.setMusicVolume(volume);
       },
+      onCameraViewChange: (view) => this.changeCameraView(view),
       onKeyBindingChange: (action, code) => this.handleKeyBindingChange(action, code),
+      onThrustLevelChange: (slotIndex, valuePct) =>
+        this.handleThrustLevelChange(slotIndex, valuePct),
+      onAverageThrustChange: (enabled) => this.handleAverageThrustChange(enabled),
       onKeyBindingsReset: () => this.handleKeyBindingsReset(),
       onKeyBindCaptureChange: (capturing) => this.input.setKeyboardSuppressed(capturing),
       onGoogleSignIn: () => void this.handleGoogleSignIn(),
@@ -344,7 +365,10 @@ class PodManiaApp {
     this.audio.setSfxVolume(savedSfxVolume);
     this.audio.setMusicVolume(savedMusicVolume);
     this.hud.setAudioVolumes(savedSfxVolume, savedMusicVolume);
-    this.hud.setKeyBindings(this.keyBindings);
+    this.cameraView = this.storage.getCameraView();
+    this.hud.setCameraView(this.cameraView);
+    this.syncCockpitView();
+    this.hud.setKeyboardControls(this.keyboardControls);
     this.hud.setFullscreenState(
       this.fullscreen.isFullscreen(),
       this.fullscreen.isSupported()
@@ -526,12 +550,19 @@ class PodManiaApp {
       this.setRaceLoaderStatus(t('Building track'));
       await waitForPaint();
       await waitForPaint();
-      await loadRivalSculpts(this.rivalModelsFor(mapId), RIVAL_MODEL_TIMEOUT_MS);
+      await Promise.all([
+        loadRivalSculpts(this.rivalModelsFor(mapId), RIVAL_MODEL_TIMEOUT_MS),
+        this.interiorLoad &&
+          Promise.race([
+            this.interiorLoad,
+            new Promise((resolve) => window.setTimeout(resolve, INTERIOR_TIMEOUT_MS)),
+          ]),
+      ]);
       if (this.activeMap.id !== mapId || !this.track) this.loadMapScene(mapId);
       else this.syncAiRace();
 
       this.setRaceLoaderStatus(t('Warming up turbines'));
-      this.chaseCam.update(this.camera, this.physics.state, 0.016);
+      this.updateRaceCamera(this.physics.state, 0.016);
       await waitForPaint();
       try {
         await this.renderer.compileAsync(this.scene, this.camera);
@@ -582,6 +613,70 @@ class PodManiaApp {
     loader.setAttribute('aria-hidden', 'true');
   }
 
+  private changeCameraView(view: CameraView): void {
+    if (view === this.cameraView) return;
+    this.cameraView = view;
+    this.storage.setCameraView(view);
+    this.syncCockpitView();
+    if (this.raceState === 'PAUSED') this.refreshPausedView();
+  }
+
+  /** Shows the pod from inside or outside, loading the cabin the first time it is needed. */
+  private syncCockpitView(): void {
+    const inside = this.cameraView === 'cockpit';
+    this.setInsideCockpit(inside && !this.disassembly.isActive);
+    if (!inside || this.interiorLoad) return;
+    this.interiorLoad = CockpitInterior.load()
+      .then((interior) => {
+        this.podMesh.attachInterior(interior);
+        if (this.raceState === 'PAUSED') this.refreshPausedView();
+      })
+      .catch((err) => {
+        this.interiorLoad = null;
+        console.warn('Cockpit interior unavailable, using the plain first person view', err);
+      });
+  }
+
+  private setInsideCockpit(inside: boolean): void {
+    this.podMesh.setCockpitView(inside);
+    this.camera.near = inside ? COCKPIT_NEAR_M : CAMERA_NEAR_M;
+    this.camera.updateProjectionMatrix();
+  }
+
+  /** Lets the player see the chosen view behind the pause menu straight away. */
+  private refreshPausedView(): void {
+    const st = this.physics.updateRenderState(this.accumulator / FIXED_DT);
+    this.podMesh.update(st, 0.016, this.elapsedTime);
+    this.chaseCam.snapToPod(st);
+    this.cockpitCam.snap();
+    this.updateRaceCamera(st, 0.016);
+  }
+
+  private updateRaceCamera(t: PodTelemetry, dt: number): void {
+    if (this.cameraView === 'cockpit') {
+      this.cockpitCam.update(this.camera, this.podMesh.pilotEye, t, dt);
+    } else {
+      this.chaseCam.update(this.camera, t, dt);
+    }
+  }
+
+  /** Puts the camera in place for a new run or respawn, with the pod whole again. */
+  private snapCamera(): void {
+    this.syncCockpitView();
+    this.chaseCam.snapToPod(this.physics.state);
+    this.cockpitCam.snap();
+  }
+
+  private shakeCamera(amount: number): void {
+    this.chaseCam.addTrauma(amount);
+    this.cockpitCam.addTrauma(amount);
+  }
+
+  private holdCameraShake(level: number): void {
+    this.chaseCam.holdTrauma(level);
+    this.cockpitCam.holdTrauma(level);
+  }
+
   private resetPodToStart(): void {
     if (!this.track || !this.checkpoints) return;
     this.disassembly.reassemble(this.podMesh, this.selectedMod);
@@ -604,7 +699,7 @@ class PodManiaApp {
         }
       }
     }
-    this.chaseCam.snapToPod(this.physics.state);
+    this.snapCamera();
     this.podMesh.update(this.physics.state, 0.016, 0);
   }
 
@@ -786,7 +881,7 @@ class PodManiaApp {
     this.aiRace?.resetPlayerNav(snap.pos, this.checkpoints.getCurrentLap());
     this.aiRace?.setPlayerGhost(AI_PLAYER_RESPAWN_GHOST_SEC);
     this.podMesh.update(this.physics.state, 0.016, this.elapsedTime);
-    this.chaseCam.snapToPod(this.physics.state);
+    this.snapCamera();
     this.wreckTimerSec = 0;
     this.accumulator = 0;
     this.raceState = 'RACING';
@@ -803,7 +898,7 @@ class PodManiaApp {
     this.physics.resetToPose(snap.pos, snap.yaw, snap.pitch, snap.modTankSec);
     this.checkpoints.syncPrevPos(snap.pos);
     this.podMesh.update(this.physics.state, 0.016, this.elapsedTime);
-    this.chaseCam.snapToPod(this.physics.state);
+    this.snapCamera();
     this.wreckTimerSec = 0;
     this.accumulator = 0;
     this.raceState = 'RACING';
@@ -850,26 +945,49 @@ class PodManiaApp {
   }
 
   private applyPlayerKeyBindings(userId: string | null): void {
-    this.keyBindings = loadKeyBindingsFromCookie(userId);
-    this.input.setKeyBindings(this.keyBindings);
-    this.hud.setKeyBindings(this.keyBindings);
+    this.keyboardControls = loadKeyboardControlsFromCookie(userId);
+    this.input.setKeyboardControls(this.keyboardControls);
+    this.hud.setKeyboardControls(this.keyboardControls);
+  }
+
+  private commitKeyboardControls(next: KeyboardControlSettings): void {
+    this.keyboardControls = next;
+    this.input.setKeyboardControls(next);
+    this.hud.setKeyboardControls(next);
+    saveKeyboardControlsToCookie(this.auth.getUser()?.uid ?? null, next);
   }
 
   private handleKeyBindingChange(action: KeyBindingAction, code: string): void {
-    const next = reassignKeyBinding(this.keyBindings, action, code);
-    if (next[action] === this.keyBindings[action]) return;
-    this.keyBindings = next;
-    this.input.setKeyBindings(next);
-    this.hud.setKeyBindings(next);
-    saveKeyBindingsToCookie(this.auth.getUser()?.uid ?? null, next);
+    const nextBindings = reassignKeyBinding(this.keyboardControls.bindings, action, code);
+    if (nextBindings[action] === this.keyboardControls.bindings[action]) return;
+    this.commitKeyboardControls({
+      ...this.keyboardControls,
+      bindings: nextBindings,
+    });
+  }
+
+  private handleThrustLevelChange(slotIndex: ThrustSlotIndex, valuePct: number): void {
+    const nextLevels = updateThrustLevel(
+      this.keyboardControls.thrustLevels,
+      slotIndex,
+      valuePct
+    );
+    this.commitKeyboardControls({
+      ...this.keyboardControls,
+      thrustLevels: nextLevels,
+    });
+  }
+
+  private handleAverageThrustChange(enabled: boolean): void {
+    if (this.keyboardControls.averageThrust === enabled) return;
+    this.commitKeyboardControls({
+      ...this.keyboardControls,
+      averageThrust: enabled,
+    });
   }
 
   private handleKeyBindingsReset(): void {
-    const defaults = cloneDefaultKeyBindings();
-    this.keyBindings = defaults;
-    this.input.setKeyBindings(defaults);
-    this.hud.setKeyBindings(defaults);
-    saveKeyBindingsToCookie(this.auth.getUser()?.uid ?? null, defaults);
+    this.commitKeyboardControls(cloneDefaultKeyboardControls());
   }
 
   private async handleGoogleSignOut(): Promise<void> {
@@ -1116,6 +1234,11 @@ class PodManiaApp {
   private triggerWreckSequence(): void {
     const st = this.physics.state;
     st.hullIntegrity = 0;
+    if (this.cameraView === 'cockpit') {
+      // Crashes are always watched from outside, starting behind the pod
+      this.setInsideCockpit(false);
+      this.chaseCam.snapToPod(st);
+    }
     this.aiRace?.markPlayerWreck();
     this.input.clearAll();
 
@@ -1128,7 +1251,7 @@ class PodManiaApp {
       this.podVfx,
       this.audio
     );
-    this.chaseCam.addTrauma(1.0);
+    this.shakeCamera(1.0);
     this.audio.updateEngines(0, 0, 0, 0, false, false);
 
     this.wreckTimerSec = WRECK_ANIM_DURATION_SEC;
@@ -1463,14 +1586,14 @@ class PodManiaApp {
 
         const st = this.physics.state;
         if (st.airborneOverload) {
-          this.chaseCam.addTrauma(FIXED_DT * 1.4);
+          this.shakeCamera(FIXED_DT * 1.4);
         } else if (st.nitroActive) {
-          this.chaseCam.addTrauma(FIXED_DT * 0.45);
+          this.shakeCamera(FIXED_DT * 0.45);
         }
 
         if (st.lastLandingEvent === 'vector_boost') {
           this.podVfx.triggerShockwave(st.pos, st.groundHeight);
-          this.chaseCam.addTrauma(0.22);
+          this.shakeCamera(0.22);
           this.hud.showEventBadge(
             t('VECTOR BOOST! +{kmh} KM/H', { kmh: st.lastLandingBoostKmh }),
             'vector_boost'
@@ -1482,7 +1605,7 @@ class PodManiaApp {
           this.audio.playPerfectDamp(false);
         } else if (st.lastLandingEvent === 'hard_impact') {
           this.podVfx.triggerSparks(st.pos, 32);
-          this.chaseCam.addTrauma(Math.min(1, st.lastLandingDamage / 30));
+          this.shakeCamera(Math.min(1, st.lastLandingDamage / 30));
           this.hud.showEventBadge(
             t('HARD IMPACT -{pct}%', { pct: Math.round(st.lastLandingDamage) }),
             'hard_impact'
@@ -1495,7 +1618,7 @@ class PodManiaApp {
         } else if (st.lastLandingEvent === 'wall_scrape') {
           const scrapeSeverity = Math.min(1, Math.max(0.22, st.lastLandingDamage / 18));
           this.podVfx.triggerSparks(st.pos, Math.round(12 + scrapeSeverity * 12));
-          this.chaseCam.addTrauma(0.18 + scrapeSeverity * 0.34);
+          this.shakeCamera(0.18 + scrapeSeverity * 0.34);
           this.audio.playImpact(
             Math.min(1.2, Math.max(0.22, st.lastLandingDamage / 15)),
             'wall',
@@ -1503,10 +1626,10 @@ class PodManiaApp {
           );
         } else if (st.lastLandingEvent === 'wall_slide') {
           this.podVfx.triggerSparks(st.pos, 6, st.vel, 0.45);
-          this.chaseCam.addTrauma(0.06);
+          this.shakeCamera(0.06);
         } else if (st.lastLandingEvent === 'object_collision') {
           this.podVfx.triggerSparks(st.pos, 24);
-          this.chaseCam.addTrauma(Math.min(0.75, 0.28 + st.lastLandingDamage / 26));
+          this.shakeCamera(Math.min(0.75, 0.28 + st.lastLandingDamage / 26));
           this.audio.playImpact(
             Math.min(1.3, Math.max(0.32, st.lastLandingDamage / 14)),
             'object',
@@ -1516,7 +1639,7 @@ class PodManiaApp {
 
         if (st.lastOverheatDamage > 0) {
           this.podVfx.triggerSparks(st.pos, 24);
-          this.chaseCam.addTrauma(0.35);
+          this.shakeCamera(0.35);
           this.hud.showEventBadge(
             t('ENGINE OVERHEAT -{pct}%', { pct: Math.round(st.lastOverheatDamage) }),
             'hard_impact'
@@ -1624,7 +1747,7 @@ class PodManiaApp {
           canyonWidth: nearSlice.canyonWidth,
           distance: nearSlice.distance,
         });
-        this.chaseCam.update(this.camera, renderSt, dt);
+        this.updateRaceCamera(renderSt, dt);
         const inCave = nearSlice.feature === 'cave' || nearSlice.feature === 'stalactite_corridor';
         this.track.update(renderSt.pos, this.elapsedTime);
         this.env.update(renderSt.pos, inCave, this.elapsedTime, dt);
@@ -1640,7 +1763,7 @@ class PodManiaApp {
           this.physics.wash.buffet
         );
         const wash = this.physics.wash;
-        if (wash.buffet > 0.05) this.chaseCam.holdTrauma(0.12 + 0.22 * wash.buffet);
+        if (wash.buffet > 0.05) this.holdCameraShake(0.12 + 0.22 * wash.buffet);
         this.hud.setExhaustWash(wash.heatPerSec);
         this.hud.updateTelemetry(
           st,
@@ -1678,7 +1801,7 @@ class PodManiaApp {
           this.tmpCamRight
         );
         if (majorImpactTrauma > 0) {
-          this.chaseCam.addTrauma(majorImpactTrauma);
+          this.shakeCamera(majorImpactTrauma);
         }
         if (this.aiRace) {
           // The race goes on while the player's pod is in pieces
