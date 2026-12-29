@@ -135,7 +135,7 @@ export function buildFeatureProps(ctx: TrackBuilder): void {
         windDustDirs.push(ndx, 0.03 + seedA * 0.05, ndz);
         // x: cycle speed (Hz), y: phase offset [0..1], z: travel span (m), w: base puff radius (m)
         windDustParams.push(
-          0.72 + seedB * 0.42,
+          (0.72 + seedB * 0.42) * 1.3,
           hash2D(i * 17 + p * 29, 97),
           travelSpan * (0.85 + seedC * 0.3),
           1.05 + seedA * 1.3
@@ -225,11 +225,6 @@ export function buildFeatureProps(ctx: TrackBuilder): void {
           pylonCapMatrices
         );
       }
-    } else if (s.feature === 'asymmetric_fork' && i % 3 === 0) {
-      const d = -3.5;
-      const wx = s.center.x + s.right.x * d;
-      const wz = s.center.z + s.right.z * d;
-      ctx.registerObstacle({ x: wx, y: s.center.y, z: wz, radius: 3.1, height: 12 });
     }
   }
 

@@ -618,24 +618,24 @@ export class TrackBuilder {
       (openEdge !== null && isOnOpenSide(openEdge, lateralDist)) ||
       (Math.abs(lateralDist) > corridor.canyonWidth * 0.5 && pos.y < corridor.centerY - 6.0);
 
-    const nearPrecisionGate = this.isNearPrecisionGate(corridor.i0);
+    const useExactWall = this.usesExactPolylineWalls(corridor.i0);
     const slabDepth = options?.wallSlabDepthM ?? WALL_HITBOX_SLAB_DEPTH_M;
 
-    if (!openDropEdge && (nearPrecisionGate || Math.abs(lateralDist) > maxOffset)) {
+    if (!openDropEdge && (useExactWall || Math.abs(lateralDist) > maxOffset)) {
       let sign = 0;
       let outX = 0;
       let outZ = 0;
       let pushDist = 0;
       let touchesWall = false;
 
-      if (nearPrecisionGate) {
-        const pgHit = this.resolvePrecisionGateWall(pos, radius, corridor, lateralDist, slabDepth);
-        if (pgHit) {
-          sign = pgHit.sign;
-          outX = pgHit.outX;
-          outZ = pgHit.outZ;
-          pushDist = pgHit.pushDist;
-          touchesWall = pgHit.touchesWall;
+      if (useExactWall) {
+        const polyHit = this.resolvePolylineWall(pos, radius, corridor, lateralDist, slabDepth);
+        if (polyHit) {
+          sign = polyHit.sign;
+          outX = polyHit.outX;
+          outZ = polyHit.outZ;
+          pushDist = polyHit.pushDist;
+          touchesWall = polyHit.touchesWall;
         }
       } else {
         sign = Math.sign(lateralDist) || 1;
@@ -833,20 +833,22 @@ export class TrackBuilder {
     };
   }
 
-  private isNearPrecisionGate(i0: number): boolean {
+  private usesExactPolylineWalls(i0: number): boolean {
     const lo = Math.max(0, i0 - 3);
     const hi = Math.min(this.slices.length - 1, i0 + 3);
     for (let k = lo; k <= hi; k++) {
-      if (this.slices[k].feature === 'precision_gate') return true;
+      const f = this.slices[k].feature;
+      if (f === 'precision_gate' || f === 'chicane_apron') return true;
     }
     return false;
   }
 
   /**
-   * Exact 2D circle-vs-wall-polyline collision around `precision_gate` spans, testing the pod
-   * directly against the visual floor edge segments `L_k -> L_{k+1}` and `R_k -> R_{k+1}`.
+   * Exact 2D circle-vs-wall-polyline collision around sharp-walled laterally shifted spans
+   * (`precision_gate`, `chicane_apron`), testing the pod directly against the visual floor
+   * edge segments `L_k -> L_{k+1}` and `R_k -> R_{k+1}`.
    */
-  private resolvePrecisionGateWall(
+  private resolvePolylineWall(
     pos: THREE.Vector3,
     radius: number,
     corridor: {
@@ -1115,9 +1117,13 @@ export class TrackBuilder {
     const fwdX = rightZ;
     const fwdZ = -rightX;
     const fwdLen = Math.abs(spineSegX * fwdX + spineSegZ * fwdZ);
-    const isPrecision = s0.feature === 'precision_gate' || s1.feature === 'precision_gate';
-    const maxSlope = isPrecision ? 20.0 : 0.5;
-    const maxShiftSlope = isPrecision ? 20.0 : 0.65;
+    const isSharpWalled =
+      s0.feature === 'precision_gate' ||
+      s1.feature === 'precision_gate' ||
+      s0.feature === 'chicane_apron' ||
+      s1.feature === 'chicane_apron';
+    const maxSlope = isSharpWalled ? 20.0 : 0.5;
+    const maxShiftSlope = isSharpWalled ? 20.0 : 0.65;
     const halfWidthSlope =
       fwdLen > 1e-3
         ? THREE.MathUtils.clamp(

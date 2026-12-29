@@ -53,7 +53,9 @@ export function buildTerrainMesh(ctx: TrackBuilder): void {
       sl.feature === 'lunar_craters' ||
       sl.feature === 'ion_conduit' ||
       sl.feature === 'precision_gate' ||
-      sl.feature === 'tabletop_jump'
+      sl.feature === 'chicane_apron' ||
+      sl.feature === 'tabletop_jump' ||
+      sl.feature === 'asymmetric_fork'
   )
     ? 96
     : 32;
@@ -357,17 +359,19 @@ export function buildTerrainMesh(ctx: TrackBuilder): void {
           wy += -0.3 + uFloor * uFloor * 0.85 + bank * 0.5;
           tmpCol.copy(colWaterBed).lerp(colWaterEdge, Math.pow(uFloor, 1.6) * 0.65);
         } else if (s.feature === 'asymmetric_fork') {
+          // Drivable sculpted divider ridge matching `ridge_split` between the fast cooling left lane and wide right lane
           const divDist = Math.abs(d - ASYM_FORK_DIVIDER_X);
-          if (divDist < 3.8) {
-            const ridge = Math.pow(1 - divDist / 3.8, 1.4) * 5.2;
-            wy += ridge + bank;
-            tmpCol.copy(colRidgeSpine).lerp(colTerra, 0.5);
-          } else if (d < ASYM_FORK_DIVIDER_X) {
-            wy += bank + 0.2;
+          const spine = Math.max(0, 1 - divDist / 4.2);
+          const spineH = Math.pow(spine, 1.6) * 3.6;
+          if (d < ASYM_FORK_DIVIDER_X) {
+            wy += bank + 0.2 + spineH + (spine > 0.05 ? noise * 0.22 * spine : 0);
             tmpCol.copy(colBridgeDeck).lerp(colHalfPipeRim, 0.22);
           } else {
-            wy += uFloor * uFloor * 1.3 + bank + noise * 0.32;
+            wy += uFloor * uFloor * 1.3 + bank + spineH + noise * 0.32;
             tmpCol.copy(colGroove).lerp(colDirtEdge, uFloor);
+          }
+          if (spine > 0.05) {
+            tmpCol.lerp(colRidgeSpine, spine * 0.85);
           }
         } else if (s.feature === 'double_apex') {
           const trough = uFloor * uFloor * 1.25;

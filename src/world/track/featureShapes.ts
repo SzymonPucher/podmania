@@ -184,12 +184,13 @@ export function getCraterCrossingRadial(slice: SampledSlice, along: number, late
 
 /**
  * Fierce lateral crosswind gust acceleration (m/s^2 along `slice.right`) inside `crosswind_zone`.
- * Surges deterministically by track distance (52..92 m/s^2, avg 72 m/s^2) so players must crab into the gale.
+ * Scaled 1.3x to match the 1.3x rocket engine thrust (67.6..119.6 m/s^2, avg 93.6 m/s^2) so
+ * players must crab decisively into the gale even at higher speeds.
  */
 export function getCrosswindAccel(slice: SampledSlice): number {
   if (slice.feature !== 'crosswind_zone') return 0;
   const dir = slice.windDir ?? 1;
-  return dir * (72.0 + 20.0 * Math.sin(slice.distance * 0.028));
+  return dir * (72.0 + 20.0 * Math.sin(slice.distance * 0.028)) * 1.3;
 }
 
 /** True on bottomless void-gap slices (original `void_gap` or the chasm of `cave_mouth_jump`). */
