@@ -187,9 +187,9 @@ export class PodDisassembly {
     this.tmpBlastOrigin.copy(telemetry.pos);
     if (wreckInfo.cause === 'overheat') {
       if (wreckInfo.overheatedLeft && !wreckInfo.overheatedRight) {
-        this.tmpBlastOrigin.addScaledVector(this.tmpPodRight, -1.35);
+        this.tmpBlastOrigin.addScaledVector(this.tmpPodRight, -1.62);
       } else if (wreckInfo.overheatedRight && !wreckInfo.overheatedLeft) {
-        this.tmpBlastOrigin.addScaledVector(this.tmpPodRight, 1.35);
+        this.tmpBlastOrigin.addScaledVector(this.tmpPodRight, 1.62);
       }
     } else if (wreckInfo.cause === 'wall_impact') {
       // Shift blast origin toward whichever side struck the wall

@@ -189,8 +189,8 @@ export class PodMeshBuilder {
 
     const mats = this.createMaterials();
 
-    this.leftEngine = this.buildSingleEngine(-1.35, -1, mats);
-    this.rightEngine = this.buildSingleEngine(1.35, 1, mats);
+    this.leftEngine = this.buildSingleEngine(-1.62, -1, mats);
+    this.rightEngine = this.buildSingleEngine(1.62, 1, mats);
     this.enginesGroup.add(this.leftEngine.root, this.rightEngine.root);
 
     this.buildCockpit(mats);
@@ -518,7 +518,7 @@ export class PodMeshBuilder {
     const malfPitchR = malfAmp * 0.9 * Math.sin(elapsedTime * 31.8 + 0.9) - malfCoughR * malfSeverity * 0.04;
 
     this.leftEngine.root.position.set(
-      -1.35 + engL.x + engIdleX_L + Math.sin(elapsedTime * 19.1 + 0.5) * engBuffetL + malfJitXL,
+      -1.62 + engL.x + engIdleX_L + Math.sin(elapsedTime * 19.1 + 0.5) * engBuffetL + malfJitXL,
       engL.y + engIdleY_L + Math.cos(elapsedTime * 23.3 + 1.2) * engBuffetL + malfJitYL,
       engL.z + engIdleZ_L + malfJitZL
     );
@@ -530,7 +530,7 @@ export class PodMeshBuilder {
     );
 
     this.rightEngine.root.position.set(
-      1.35 + engR.x + engIdleX_R + Math.cos(elapsedTime * 18.4 + 2.1) * engBuffetR + malfJitXR,
+      1.62 + engR.x + engIdleX_R + Math.cos(elapsedTime * 18.4 + 2.1) * engBuffetR + malfJitXR,
       engR.y + engIdleY_R + Math.sin(elapsedTime * 22.7 + 3.0) * engBuffetR + malfJitYR,
       engR.z + engIdleZ_R + malfJitZR
     );
