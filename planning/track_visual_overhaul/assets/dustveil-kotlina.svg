@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="458" viewBox="0 0 960 458" role="img" aria-label="Dwie linie lotu wokół skalnego filaru, następnie wspólna bramka i wlot do jaskini" style="width:100%;height:auto;display:block;font-family:'Segoe UI',Arial,sans-serif">
+<path d="M0 0 L960 0 L960 458 L0 458 Z" fill="#F9F4E9" stroke="none" stroke-width="0" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="26" y="45.16" font-size="29" font-weight="bold" fill="#233445">Kotlina przed jaskinią</text>
+<text x="615" y="43.72" font-size="18" font-weight="bold" fill="#855036">DUSTVEIL GORGE    /    SEKTOR 2</text>
+<path d="M0 69 L960 69 L960 387 L0 387 Z" fill="#F3D69F" stroke="none" stroke-width="0" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M0 69 L960 69 L960 164 C900 160 800 162 762 166 C701 174 640 157 579 157 C526 157 467 172 408 162 C358 156 339 144 290 150 C252 155 197 187 155 190 C103 194 51 185 0 196 Z" fill="#CF8B58" stroke="none" stroke-width="0" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M0 387 L960 387 L960 258 C858 244 779 255 736 270 C683 288 642 343 569 354 C480 368 441 343 388 347 C282 357 256 304 218 283 C175 257 104 267 0 257 Z" fill="#CF8B58" stroke="none" stroke-width="0" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M0 69 L960 69 L960 144 C844 155 760 133 697 148 C620 154 601 124 502 138 C342 165 338 86 220 140 C165 165 95 161 0 174 Z" fill="#AC6140" stroke="none" stroke-width="0" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M0 387 L960 387 L960 274 C880 283 819 261 745 288 C651 330 655 369 523 376 C481 378 448 358 358 373 C280 379 233 319 193 301 C141 275 84 295 0 283 Z" fill="#AC6140" stroke="none" stroke-width="0" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M0 69 L960 69 L960 119 C827 145 755 102 683 125 C589 122 571 98 486 120 C375 136 329 67 219 117 C140 153 85 121 0 149 Z" fill="#814533" stroke="none" stroke-width="0" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M0 387 L295 387 C215 324 192 311 137 311 C69 312 46 297 0 314 Z" fill="#814533" stroke="none" stroke-width="0" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M641 387 L960 387 L960 298 C870 299 821 279 736 326 Z" fill="#814533" stroke="none" stroke-width="0" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M352 230 C369 206 395 214 415 210 C461 208 490 216 512 209 C542 202 579 217 571 237 C568 253 532 279 491 273 C437 270 409 284 378 266 C358 258 348 246 352 230 Z" fill="#CA8856" stroke="#814533" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M368 227 C389 208 429 221 455 217 C501 225 538 199 556 221 C569 237 527 267 484 263 C434 258 392 277 370 249 Z" fill="#995137" stroke="none" stroke-width="0" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M389 232 C422 219 443 237 487 223 C508 219 532 219 533 234 C529 247 515 251 486 251 C437 248 393 268 389 232 Z" fill="#814533" stroke="none" stroke-width="0" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="440" y="243.8" font-size="20" font-weight="bold" fill="#FFF8E9">Filar</text>
+<path d="M24 226 C108 226 140 222 201 222" fill="none" stroke="#233445" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M198 222 C288 227 277 318 440 318 C654 318 605 224 747 215" fill="none" stroke="#087973" stroke-width="6.6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M198 222 C289 217 299 185 445 185 C604 185 654 202 747 215" fill="none" stroke="#BC411B" stroke-width="6.6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M747 215 C819 214 850 209 918 209" fill="none" stroke="#233445" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M443 306 L469 318 L443 330 Z" fill="#087973" stroke="none" stroke-width="0" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M443 173 L469 185 L443 197 Z" fill="#BC411B" stroke="none" stroke-width="0" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M907 197 L934 209 L907 221 Z" fill="#233445" stroke="none" stroke-width="0" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M806 166 L806 252" fill="none" stroke="#233445" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M813 170 L813 249" fill="none" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M797 158 L821 158 L821 172 L797 172 Z" fill="#233445" stroke="none" stroke-width="0" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M797 246 L821 246 L821 260 L797 260 Z" fill="#233445" stroke="none" stroke-width="0" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="37" y="167.76" font-size="19" font-weight="bold" fill="#FFF8E9">Wlot</text>
+<text x="429" y="122.88" font-size="22" font-weight="bold" fill="#FFF8E9">Skrót</text>
+<text x="770" y="116.8" font-size="20" font-weight="bold" fill="#FFF8E9">Bramka</text>
+<text x="851" y="291.76" font-size="19" font-weight="bold" fill="#FFF8E9">Jaskinia</text>
+<text x="399" y="365.8" font-size="20" font-weight="bold" fill="#43281D">Szeroki łuk</text>
+<path d="M30 423 L70 423" fill="none" stroke="#087973" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="83" y="427.8" font-size="20" font-weight="bold" fill="#233445">Więcej miejsca na zakręcie</text>
+<path d="M443 423 L483 423" fill="none" stroke="#BC411B" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="496" y="427.8" font-size="20" font-weight="bold" fill="#233445">Krótszy przelot między ścianą a filarem</text>
+</svg>
