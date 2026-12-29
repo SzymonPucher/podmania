@@ -71,7 +71,7 @@ export const CAMPAIGN_05_DEADWIND_MESA: MapDefinition = {
   biome: 'badlands',
   isLoop: true,
   laps: 2,
-  medalsMs: { gold: 132000, silver: 148000, bronze: 171500 },
+  medalsMs: { gold: 115000, silver: 127500, bronze: 146000 },
   stations: built.stations,
   forks: built.forks,
 };

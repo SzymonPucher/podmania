@@ -96,9 +96,9 @@ export const MAP29_SUNBURST_MESA: MapDefinition = {
   difficulty: 'easy',
   biome: 'desert_geode',
   medalsMs: {
-    gold: 31500,
-    silver: 36500,
-    bronze: 74000,
+    gold: 27500,
+    silver: 31500,
+    bronze: 63000,
   },
   stations: built.stations,
 };

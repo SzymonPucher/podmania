@@ -84,9 +84,9 @@ export const MAP41_CRYSTAL_LEDGE_SWITCHBACK: MapDefinition = {
   difficulty: 'medium',
   biome: 'desert_geode',
   medalsMs: {
-    gold: 35500,
-    silver: 41000,
-    bronze: 87000,
+    gold: 31000,
+    silver: 35500,
+    bronze: 74000,
   },
   stations: built.stations,
   forks: built.forks,

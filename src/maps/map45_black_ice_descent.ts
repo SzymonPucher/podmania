@@ -102,9 +102,9 @@ export const MAP45_BLACK_ICE_DESCENT: MapDefinition = {
   difficulty: 'hard',
   biome: 'glacier',
   medalsMs: {
-    gold: 30000,
-    silver: 35000,
-    bronze: 76500,
+    gold: 26000,
+    silver: 30000,
+    bronze: 65000,
   },
   stations: built.stations,
 };

@@ -71,7 +71,7 @@ export const CAMPAIGN_07_WHITEOUT_RIDGE: MapDefinition = {
   biome: 'glacier',
   isLoop: true,
   laps: 2,
-  medalsMs: { gold: 136000, silver: 152500, bronze: 177000 },
+  medalsMs: { gold: 118500, silver: 131000, bronze: 150500 },
   stations: built.stations,
   forks: built.forks,
 };

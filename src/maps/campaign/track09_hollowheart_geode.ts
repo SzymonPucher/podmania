@@ -75,7 +75,7 @@ export const CAMPAIGN_09_HOLLOWHEART_GEODE: MapDefinition = {
   biome: 'desert_geode',
   isLoop: true,
   laps: 3,
-  medalsMs: { gold: 200000, silver: 224000, bronze: 260000 },
+  medalsMs: { gold: 174000, silver: 192500, bronze: 221000 },
   stations: built.stations,
   forks: built.forks,
 };

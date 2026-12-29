@@ -94,9 +94,9 @@ export const MAP32_EMBER_CREEK_RUN: MapDefinition = {
   difficulty: 'easy',
   biome: 'volcanic',
   medalsMs: {
-    gold: 28500,
-    silver: 33000,
-    bronze: 67000,
+    gold: 25000,
+    silver: 28500,
+    bronze: 57000,
   },
   stations: built.stations,
 };

@@ -105,9 +105,9 @@ export const MAP37_OBSIDIAN_CONDUIT: MapDefinition = {
   difficulty: 'medium',
   biome: 'starlight',
   medalsMs: {
-    gold: 31500,
-    silver: 36500,
-    bronze: 77000,
+    gold: 27500,
+    silver: 31500,
+    bronze: 65500,
   },
   stations: built.stations,
 };

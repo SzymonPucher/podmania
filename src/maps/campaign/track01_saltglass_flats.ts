@@ -68,7 +68,7 @@ export const CAMPAIGN_01_SALTGLASS_FLATS: MapDefinition = {
   biome: 'desert',
   isLoop: true,
   laps: 2,
-  medalsMs: { gold: 128000, silver: 143500, bronze: 166500 },
+  medalsMs: { gold: 111500, silver: 123500, bronze: 141500 },
   stations: built.stations,
   forks: built.forks,
 };

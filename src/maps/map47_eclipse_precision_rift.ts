@@ -93,9 +93,9 @@ export const MAP47_ECLIPSE_PRECISION_RIFT: MapDefinition = {
   difficulty: 'hard',
   biome: 'starlight',
   medalsMs: {
-    gold: 38000,
-    silver: 44000,
-    bronze: 97000,
+    gold: 33000,
+    silver: 38000,
+    bronze: 82500,
   },
   stations: built.stations,
 };

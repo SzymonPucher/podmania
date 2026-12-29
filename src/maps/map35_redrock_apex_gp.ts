@@ -17,9 +17,9 @@ export const MAP35_REDROCK_APEX_GP: MapDefinition = {
   isLoop: true,
   laps: 3,
   medalsMs: {
-    gold: 86000,
-    silver: 100000,
-    bronze: 210500,
+    gold: 75000,
+    silver: 86000,
+    bronze: 179000,
   },
   stations: [
     // Start/Finish straight heading -Z

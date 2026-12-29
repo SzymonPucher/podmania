@@ -10,9 +10,9 @@ export const MAP2_CRIMSON_RIFT: MapDefinition = {
   difficulty: 'hard',
   biome: 'volcanic',
   medalsMs: {
-    gold: 36000,
-    silver: 42000,
-    bronze: 73000,
+    gold: 31500,
+    silver: 36000,
+    bronze: 62000,
   },
   stations: [
     // Sector 1: Obsidian Launch (0 - 380m) — straight & sweeping turn with half-track rock barriers

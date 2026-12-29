@@ -101,9 +101,9 @@ export const MAP28_ALPINE_SKI_JUMP: MapDefinition = {
   difficulty: 'easy',
   biome: 'glacier',
   medalsMs: {
-    gold: 26000,
-    silver: 30500,
-    bronze: 61000,
+    gold: 22500,
+    silver: 26000,
+    bronze: 52000,
   },
   stations: built.stations,
 };

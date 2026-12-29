@@ -74,9 +74,9 @@ export const MAP30_FROSTED_TARN_LOOP: MapDefinition = {
   isLoop: true,
   laps: 3,
   medalsMs: {
-    gold: 76000,
-    silver: 88000,
-    bronze: 178500,
+    gold: 66000,
+    silver: 75500,
+    bronze: 151500,
   },
   stations: built.stations,
 };

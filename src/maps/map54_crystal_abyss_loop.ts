@@ -60,9 +60,9 @@ export const MAP54_CRYSTAL_ABYSS_LOOP: MapDefinition = {
   isLoop: true,
   laps: 3,
   medalsMs: {
-    gold: 89000,
-    silver: 103000,
-    bronze: 236000,
+    gold: 77500,
+    silver: 88500,
+    bronze: 200500,
   },
   stations: built.stations,
   forks: built.forks,

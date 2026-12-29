@@ -80,7 +80,7 @@ export const CAMPAIGN_06_BRIMSTONE_CALDERA: MapDefinition = {
   biome: 'volcanic',
   isLoop: true,
   laps: 3,
-  medalsMs: { gold: 198000, silver: 222000, bronze: 257500 },
+  medalsMs: { gold: 172500, silver: 191000, bronze: 219000 },
   stations: built.stations,
   forks: built.forks,
 };

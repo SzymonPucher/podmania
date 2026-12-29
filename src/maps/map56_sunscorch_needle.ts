@@ -90,9 +90,9 @@ export const MAP56_SUNSCORCH_NEEDLE: MapDefinition = {
   difficulty: 'expert',
   biome: 'desert',
   medalsMs: {
-    gold: 34000,
-    silver: 39500,
-    bronze: 90000,
+    gold: 29500,
+    silver: 34000,
+    bronze: 76500,
   },
   stations: built.stations,
   forks: built.forks,

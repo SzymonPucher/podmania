@@ -95,9 +95,9 @@ export const MAP50_CLOUDLEAP_CHASM: MapDefinition = {
   difficulty: 'hard',
   biome: 'skyway',
   medalsMs: {
-    gold: 36000,
-    silver: 42000,
-    bronze: 92000,
+    gold: 31500,
+    silver: 36000,
+    bronze: 78000,
   },
   stations: [...stations, ...tail.stations.slice(1)],
 };

@@ -92,9 +92,9 @@ export const MAP57_OBSIDIAN_RAZOR_NARROWS: MapDefinition = {
   difficulty: 'expert',
   biome: 'starlight',
   medalsMs: {
-    gold: 35500,
-    silver: 41000,
-    bronze: 94000,
+    gold: 31000,
+    silver: 35500,
+    bronze: 80000,
   },
   stations: built.stations,
   forks: built.forks,

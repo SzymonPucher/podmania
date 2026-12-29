@@ -68,9 +68,9 @@ export const MAP44_STARLIGHT_CONDUIT_LOOP: MapDefinition = {
   isLoop: true,
   laps: 3,
   medalsMs: {
-    gold: 100000,
-    silver: 116000,
-    bronze: 255000,
+    gold: 87000,
+    silver: 100000,
+    bronze: 217000,
   },
   stations: built.stations,
   forks: built.forks,

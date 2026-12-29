@@ -222,9 +222,9 @@ export const MAP60_SUPERNOVA_CRUCIBLE: MapDefinition = {
   difficulty: 'expert',
   biome: 'starlight',
   medalsMs: {
-    gold: 144000,
-    silver: 167000,
-    bronze: 381500,
+    gold: 125500,
+    silver: 143500,
+    bronze: 324500,
   },
   stations: built.stations,
   forks: built.forks,

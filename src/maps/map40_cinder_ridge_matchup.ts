@@ -85,9 +85,9 @@ export const MAP40_CINDER_RIDGE_MATCHUP: MapDefinition = {
   difficulty: 'medium',
   biome: 'volcanic',
   medalsMs: {
-    gold: 32500,
-    silver: 37500,
-    bronze: 79500,
+    gold: 28500,
+    silver: 32500,
+    bronze: 67500,
   },
   stations: built.stations,
   forks: built.forks,

@@ -58,7 +58,7 @@ export const CAMPAIGN_03_PRISM_BOWL: MapDefinition = {
   biome: 'desert_geode',
   isLoop: true,
   laps: 3,
-  medalsMs: { gold: 196000, silver: 219500, bronze: 255000 },
+  medalsMs: { gold: 170500, silver: 189000, bronze: 217000 },
   stations: built.stations,
   forks: built.forks,
 };

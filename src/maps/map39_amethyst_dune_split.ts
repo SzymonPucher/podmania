@@ -89,9 +89,9 @@ export const MAP39_AMETHYST_DUNE_SPLIT: MapDefinition = {
   difficulty: 'medium',
   biome: 'desert_geode',
   medalsMs: {
-    gold: 34500,
-    silver: 40000,
-    bronze: 84500,
+    gold: 30000,
+    silver: 34500,
+    bronze: 72000,
   },
   stations: built.stations,
   forks: built.forks,

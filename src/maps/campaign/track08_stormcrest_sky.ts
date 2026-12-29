@@ -61,7 +61,7 @@ export const CAMPAIGN_08_STORMCREST_SKY: MapDefinition = {
   biome: 'skyway',
   isLoop: true,
   laps: 2,
-  medalsMs: { gold: 134000, silver: 150000, bronze: 174000 },
+  medalsMs: { gold: 116500, silver: 129000, bronze: 148000 },
   stations: built.stations,
   forks: built.forks,
 };

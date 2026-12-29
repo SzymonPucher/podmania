@@ -10,9 +10,9 @@ export const MAP15_SHALE_CASCADE: MapDefinition = {
   difficulty: 'medium',
   biome: 'glacier',
   medalsMs: {
-    gold: 31000,
-    silver: 36000,
-    bronze: 81000,
+    gold: 27000,
+    silver: 31000,
+    bronze: 69000,
   },
   stations: [
     // Sector 1: Glacial Scree & Meltwater Ford
