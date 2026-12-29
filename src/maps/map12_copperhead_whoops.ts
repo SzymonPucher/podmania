@@ -17,42 +17,42 @@ export const MAP12_COPPERHEAD_WHOOPS: MapDefinition = {
   stations: [
     // Sector 1: Badlands Washboard Launch
     { pos: [0, 0, 20], canyonWidth: 28, wallHeight: 24, bankingDeg: 0, feature: 'normal' },
-    { pos: [0, -4, -94.9], canyonWidth: 28, wallHeight: 26, bankingDeg: 0, feature: 'whoops_section' },
-    { pos: [18.2, -6, -209.9], canyonWidth: 28, wallHeight: 28, bankingDeg: 8, feature: 'whoops_section' },
-    { pos: [66.6, -8, -318.8], canyonWidth: 28, wallHeight: 30, bankingDeg: 12, feature: 'whoops_section' },
-    { pos: [139.2, -8, -415.6], canyonWidth: 28, wallHeight: 30, bankingDeg: 8, feature: 'normal', checkpoint: true },
+    { pos: [0, -4, -75], canyonWidth: 28, wallHeight: 26, bankingDeg: 0, feature: 'whoops_section' },
+    { pos: [15, -6, -170], canyonWidth: 28, wallHeight: 28, bankingDeg: 8, feature: 'whoops_section' },
+    { pos: [55, -8, -260], canyonWidth: 28, wallHeight: 30, bankingDeg: 12, feature: 'whoops_section' },
+    { pos: [115, -8, -340], canyonWidth: 28, wallHeight: 30, bankingDeg: 8, feature: 'normal', checkpoint: true },
 
     // Sector 2: Quicksand Silt Trench
-    { pos: [223.9, -10, -500.3], canyonWidth: 34, wallHeight: 30, bankingDeg: 0, feature: 'silt_trench' },
-    { pos: [308.6, -12, -591], canyonWidth: 34, wallHeight: 32, bankingDeg: 0, feature: 'silt_trench' },
-    { pos: [381.2, -14, -687.8], canyonWidth: 34, wallHeight: 32, bankingDeg: -6, feature: 'silt_trench' },
-    { pos: [423.5, -14, -796.7], canyonWidth: 34, wallHeight: 32, bankingDeg: -10, feature: 'silt_trench' },
-    { pos: [429.6, -14, -917.7], canyonWidth: 28, wallHeight: 32, bankingDeg: 0, feature: 'normal', checkpoint: true },
+    { pos: [185, -10, -410], canyonWidth: 34, wallHeight: 30, bankingDeg: 0, feature: 'silt_trench' },
+    { pos: [255, -12, -485], canyonWidth: 34, wallHeight: 32, bankingDeg: 0, feature: 'silt_trench' },
+    { pos: [315, -14, -565], canyonWidth: 34, wallHeight: 32, bankingDeg: -6, feature: 'silt_trench' },
+    { pos: [350, -14, -655], canyonWidth: 34, wallHeight: 32, bankingDeg: -10, feature: 'silt_trench' },
+    { pos: [355, -14, -755], canyonWidth: 28, wallHeight: 32, bankingDeg: 0, feature: 'normal', checkpoint: true },
 
     // Sector 3: Wreckage Debris Field
-    { pos: [405.3, -16, -1032.7], canyonWidth: 34, wallHeight: 34, bankingDeg: -8, feature: 'debris_field' },
-    { pos: [350.9, -18, -1141.6], canyonWidth: 36, wallHeight: 34, bankingDeg: -10, feature: 'debris_field' },
-    { pos: [278.3, -20, -1244.4], canyonWidth: 36, wallHeight: 34, bankingDeg: 8, feature: 'debris_field' },
-    { pos: [211.8, -20, -1353.3], canyonWidth: 34, wallHeight: 34, bankingDeg: 10, feature: 'debris_field' },
-    { pos: [163.4, -20, -1468.3], canyonWidth: 28, wallHeight: 32, bankingDeg: 0, feature: 'normal', checkpoint: true },
+    { pos: [335, -16, -850], canyonWidth: 34, wallHeight: 34, bankingDeg: -8, feature: 'debris_field' },
+    { pos: [290, -18, -940], canyonWidth: 36, wallHeight: 34, bankingDeg: -10, feature: 'debris_field' },
+    { pos: [230, -20, -1025], canyonWidth: 36, wallHeight: 34, bankingDeg: 8, feature: 'debris_field' },
+    { pos: [175, -20, -1115], canyonWidth: 34, wallHeight: 34, bankingDeg: 10, feature: 'debris_field' },
+    { pos: [135, -20, -1210], canyonWidth: 28, wallHeight: 32, bankingDeg: 0, feature: 'normal', checkpoint: true },
 
     // Sector 4: Tabletop Mesa & S-Bend
-    { pos: [133.1, -20, -1583.2], canyonWidth: 28, wallHeight: 30, bankingDeg: 0, feature: 'tabletop_jump' },
-    { pos: [102.9, -20, -1704.2], canyonWidth: 28, wallHeight: 30, bankingDeg: 0, feature: 'tabletop_jump' },
-    { pos: [54.5, -22, -1819.2], canyonWidth: 26, wallHeight: 32, bankingDeg: -12, feature: 'normal' },
-    { pos: [-18.1, -24, -1922], canyonWidth: 26, wallHeight: 32, bankingDeg: 14, feature: 'normal' },
-    { pos: [-72.6, -24, -2037], canyonWidth: 28, wallHeight: 32, bankingDeg: 0, feature: 'normal', checkpoint: true },
+    { pos: [110, -20, -1305], canyonWidth: 28, wallHeight: 30, bankingDeg: 0, feature: 'tabletop_jump' },
+    { pos: [85, -20, -1405], canyonWidth: 28, wallHeight: 30, bankingDeg: 0, feature: 'tabletop_jump' },
+    { pos: [45, -22, -1500], canyonWidth: 26, wallHeight: 32, bankingDeg: -12, feature: 'normal' },
+    { pos: [-15, -24, -1585], canyonWidth: 26, wallHeight: 32, bankingDeg: 14, feature: 'normal' },
+    { pos: [-60, -24, -1680], canyonWidth: 28, wallHeight: 32, bankingDeg: 0, feature: 'normal', checkpoint: true },
 
     // Sector 5: Funnel Bottleneck Squeeze
-    { pos: [-102.8, -26, -2151.9], canyonWidth: 56, wallHeight: 34, bankingDeg: 0, feature: 'funnel_squeeze' },
-    { pos: [-127, -28, -2266.9], canyonWidth: 40, wallHeight: 34, bankingDeg: 0, feature: 'funnel_squeeze' },
-    { pos: [-145.2, -30, -2381.8], canyonWidth: 26, wallHeight: 36, bankingDeg: 0, feature: 'funnel_squeeze' },
-    { pos: [-157.3, -32, -2496.8], canyonWidth: 20, wallHeight: 38, bankingDeg: 0, feature: 'normal', checkpoint: true },
+    { pos: [-85, -26, -1775], canyonWidth: 56, wallHeight: 34, bankingDeg: 0, feature: 'funnel_squeeze' },
+    { pos: [-105, -28, -1870], canyonWidth: 40, wallHeight: 34, bankingDeg: 0, feature: 'funnel_squeeze' },
+    { pos: [-120, -30, -1965], canyonWidth: 26, wallHeight: 36, bankingDeg: 0, feature: 'funnel_squeeze' },
+    { pos: [-130, -32, -2060], canyonWidth: 20, wallHeight: 38, bankingDeg: 0, feature: 'normal', checkpoint: true },
 
     // Sector 6: Whoops & Steep Finish Chute
-    { pos: [-163.3, -42, -2617.8], canyonWidth: 26, wallHeight: 36, bankingDeg: 0, feature: 'whoops_section' },
-    { pos: [-163.3, -54, -2738.8], canyonWidth: 26, wallHeight: 36, bankingDeg: 0, feature: 'normal' },
-    { pos: [-163.3, -58, -2859.8], canyonWidth: 28, wallHeight: 34, bankingDeg: 0, feature: 'finish_basin' },
-    { pos: [-163.3, -58, -2980.8], canyonWidth: 30, wallHeight: 32, bankingDeg: 0, feature: 'finish_basin' },
+    { pos: [-135, -42, -2160], canyonWidth: 26, wallHeight: 36, bankingDeg: 0, feature: 'whoops_section' },
+    { pos: [-135, -54, -2260], canyonWidth: 26, wallHeight: 36, bankingDeg: 0, feature: 'normal' },
+    { pos: [-135, -58, -2360], canyonWidth: 28, wallHeight: 34, bankingDeg: 0, feature: 'finish_basin' },
+    { pos: [-135, -58, -2460], canyonWidth: 30, wallHeight: 32, bankingDeg: 0, feature: 'finish_basin' },
   ],
 };

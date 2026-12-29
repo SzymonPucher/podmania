@@ -745,10 +745,10 @@ export function buildBarrierHurdles(ctx: TrackBuilder): void {
     if (len < 110) continue;
 
     const hurdleOffsets: number[] = [];
-    if (len < 280) {
+    if (len < 220) {
       hurdleOffsets.push(len * 0.62);
     } else {
-      for (let x = 130; x <= len - 75; x += 195) {
+      for (let x = 95; x <= len - 55; x += 138) {
         hurdleOffsets.push(x);
       }
     }
@@ -758,7 +758,7 @@ export function buildBarrierHurdles(ctx: TrackBuilder): void {
       const hSliceIdx = ctx.sliceIndexAtDistance(hd, start);
       const hSlice = ctx.slices[hSliceIdx];
       const halfW = hSlice.canyonWidth * 0.5;
-      const rampSliceIdx = ctx.sliceIndexAtDistance(Math.max(d0 + 28, hd - 44), start);
+      const rampSliceIdx = ctx.sliceIndexAtDistance(Math.max(d0 + 20, hd - 32), start);
       const rampSlice = ctx.slices[rampSliceIdx];
       const archetype = hIdx % 5;
 
@@ -771,7 +771,7 @@ export function buildBarrierHurdles(ctx: TrackBuilder): void {
         placeWallSegment(hSlice, dStart, dEnd, BARRIER_HURDLE_HEIGHT_M, [bypassSide < 0 ? 'start' : 'end']);
         const barrierMid = (dStart + dEnd) * 0.5;
         const rampW = Math.min(14, (dEnd - dStart) * 0.58);
-        addLaunchRamp(ctx, rampSlice, barrierMid, rampW, 34, 3.6);
+        addLaunchRamp(ctx, rampSlice, barrierMid, rampW, 24, 3.6);
       } else if (archetype === 1) {
         // Twin-wing barrier with a tight 8.2m center needle-slit and dual outer launch ramps
         const slitHalf = 4.1;
@@ -780,8 +780,8 @@ export function buildBarrierHurdles(ctx: TrackBuilder): void {
         const leftMid = (-halfW - slitHalf) * 0.5;
         const rightMid = (slitHalf + halfW) * 0.5;
         const wingRampW = Math.min(9.5, (halfW - slitHalf) * 0.65);
-        addLaunchRamp(ctx, rampSlice, leftMid, wingRampW, 34, 3.6);
-        addLaunchRamp(ctx, rampSlice, rightMid, wingRampW, 34, 3.6);
+        addLaunchRamp(ctx, rampSlice, leftMid, wingRampW, 24, 3.6);
+        addLaunchRamp(ctx, rampSlice, rightMid, wingRampW, 24, 3.6);
       } else if (archetype === 3) {
         // Tall central island barrier (5.6m) with high center ramp flanked by two narrow outer wall bypasses
         const outerGap = Math.min(8.6, Math.max(7.6, hSlice.canyonWidth * 0.23));
@@ -789,19 +789,19 @@ export function buildBarrierHurdles(ctx: TrackBuilder): void {
         const dEnd = halfW - outerGap;
         placeWallSegment(hSlice, dStart, dEnd, BARRIER_HURDLE_HEIGHT_M + 1.0, ['start', 'end']);
         const rampW = Math.min(13, (dEnd - dStart) * 0.62);
-        addLaunchRamp(ctx, rampSlice, 0, rampW, 36, 4.3);
+        addLaunchRamp(ctx, rampSlice, 0, rampW, 26, 4.3);
       } else {
         // Staggered chicane hurdle: wide barrier + jump ramp, while the low bypass is guarded by a
-        // staggered rock outcrop 34m behind it forcing a quick weave if you skip the jump
+        // staggered rock outcrop 24m behind it forcing a quick weave if you skip the jump
         const bypassSide = hIdx % 2 === 0 ? 1 : -1;
         const bypassWidth = Math.min(9.8, Math.max(8.4, hSlice.canyonWidth * 0.27));
         const dStart = bypassSide < 0 ? -halfW + bypassWidth : -halfW;
         const dEnd = bypassSide < 0 ? halfW : halfW - bypassWidth;
         placeWallSegment(hSlice, dStart, dEnd, BARRIER_HURDLE_HEIGHT_M + 0.4, [bypassSide < 0 ? 'start' : 'end']);
         const barrierMid = (dStart + dEnd) * 0.5;
-        addLaunchRamp(ctx, rampSlice, barrierMid, Math.min(13.5, (dEnd - dStart) * 0.58), 34, 3.8);
+        addLaunchRamp(ctx, rampSlice, barrierMid, Math.min(13.5, (dEnd - dStart) * 0.58), 24, 3.8);
 
-        const guardIdx = ctx.sliceIndexAtDistance(Math.min(d0 + len - 22, hd + 34), hSliceIdx);
+        const guardIdx = ctx.sliceIndexAtDistance(Math.min(d0 + len - 18, hd + 24), hSliceIdx);
         const guardSlice = ctx.slices[guardIdx];
         const guardD = bypassSide * (halfW - bypassWidth * 0.42);
         const guardPt = ctx.groundPointOnSlice(guardSlice, guardD);

@@ -11,27 +11,27 @@ const built = new CourseBuilder({
   bankingDeg: 0,
   feature: 'finish_basin',
 })
-  .straight(95, 1, 0, { canyonWidth: 34, wallHeight: 24, feature: 'normal' })
-  .arc(-75, 538, 5, 18, {
+  .straight(85, 1, 0, { canyonWidth: 34, wallHeight: 24, feature: 'normal' })
+  .arc(-75, 480, 5, 18, {
     canyonWidth: 36,
     wallHeight: 26,
     bankingDeg: 6,
     feature: 'ion_conduit',
   })
-  .arc(-15, 95, 1, 2, {
+  .arc(-15, 85, 1, 2, {
     canyonWidth: 34,
     wallHeight: 28,
     bankingDeg: 8,
     feature: 'normal',
     checkpointAtEnd: true,
   })
-  .arc(-115, 347, 3, 2, {
+  .arc(-115, 310, 3, 2, {
     canyonWidth: 34,
     wallHeight: 28,
     bankingDeg: 14,
     feature: 'half_pipe',
   })
-  .arc(20, 163, 2, -18, {
+  .arc(20, 145, 2, -18, {
     canyonWidth: 38,
     endWidth: 58,
     wallHeight: 26,
@@ -40,12 +40,12 @@ const built = new CourseBuilder({
     feature: 'normal',
     checkpointAtStart: true,
   })
-  .arc(-35, 459, 4, -6, {
+  .arc(-35, 410, 4, -6, {
     canyonWidth: 62,
     wallHeight: 26,
     feature: 'lunar_craters',
   })
-  .arc(-25, 112, 1, 0, {
+  .arc(-25, 100, 1, 0, {
     canyonWidth: 44,
     endWidth: 36,
     wallHeight: 26,

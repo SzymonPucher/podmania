@@ -11,72 +11,72 @@ const built = new CourseBuilder({
   bankingDeg: 0,
   feature: 'normal',
 })
-  .arc(-45, 306, 2, -10, {
+  .arc(-45, 220, 2, -10, {
     canyonWidth: 34,
     wallHeight: 26,
     bankingDeg: 10,
     endBankingDeg: 4,
     feature: 'normal',
   })
-  .straight(139, 1, -4, {
+  .straight(100, 1, -4, {
     canyonWidth: 40,
     wallHeight: 30,
     feature: 'normal',
   })
   // Jump #1: Olympic ski-jump matched catch slope (-18 -> -30 -> -30 -> -22 -> -10m)
   // Matches the 19 deg kicker descent trajectory so even non-flaring Easy players take tiny hull damage!
-  .straight(131, 1, -18, { canyonWidth: 44, wallHeight: 34, feature: 'kicker_ramp' })
-  .straight(131, 1, -30, { canyonWidth: 44, wallHeight: 36, feature: 'kicker_ramp' })
-  .straight(131, 1, -30, { canyonWidth: 44, wallHeight: 36, feature: 'kicker_ramp' })
-  .straight(131, 1, -22, { canyonWidth: 44, wallHeight: 34, feature: 'kicker_ramp' })
-  .straight(131, 1, -10, { canyonWidth: 44, wallHeight: 30, feature: 'normal' })
-  .straight(139, 1, -4, {
+  .straight(95, 1, -18, { canyonWidth: 44, wallHeight: 34, feature: 'kicker_ramp' })
+  .straight(95, 1, -30, { canyonWidth: 44, wallHeight: 36, feature: 'kicker_ramp' })
+  .straight(95, 1, -30, { canyonWidth: 44, wallHeight: 36, feature: 'kicker_ramp' })
+  .straight(95, 1, -22, { canyonWidth: 44, wallHeight: 34, feature: 'kicker_ramp' })
+  .straight(95, 1, -10, { canyonWidth: 44, wallHeight: 30, feature: 'normal' })
+  .straight(100, 1, -4, {
     canyonWidth: 38,
     endWidth: 36,
     wallHeight: 28,
     feature: 'normal',
     checkpointAtEnd: true,
   })
-  .arc(50, 209, 2, -2, {
+  .arc(50, 150, 2, -2, {
     canyonWidth: 36,
     wallHeight: 26,
     bankingDeg: -10,
     endBankingDeg: -4,
     feature: 'normal',
   })
-  .arc(-30, 612, 4, -4, {
+  .arc(-30, 440, 4, -4, {
     canyonWidth: 36,
     wallHeight: 26,
     bankingDeg: 4,
     feature: 'kicker_rollers',
   })
-  .straight(131, 1, 0, {
+  .straight(95, 1, 0, {
     canyonWidth: 34,
     wallHeight: 26,
     feature: 'normal',
     checkpointAtEnd: true,
   })
-  .arc(-65, 292, 2, -2, {
+  .arc(-65, 210, 2, -2, {
     canyonWidth: 36,
     wallHeight: 26,
     bankingDeg: 14,
     endBankingDeg: 4,
     feature: 'normal',
   })
-  .straight(222, 2, 0, {
+  .straight(160, 2, 0, {
     canyonWidth: 38,
     wallHeight: 26,
     feature: 'humpback_crest',
   })
-  .straight(147, 1, -2, {
+  .straight(105, 1, -2, {
     canyonWidth: 40,
     wallHeight: 28,
     feature: 'normal',
     checkpointAtEnd: true,
   })
   // Finale Alpine Plateau Jump & Sweeping Stadium Sprint (keeps Easy 100% no-flare survivable!)
-  .straight(306, 2, -6, { canyonWidth: 38, wallHeight: 28, feature: 'tabletop_jump' })
-  .arc(35, 292, 2, -12, {
+  .straight(220, 2, -6, { canyonWidth: 38, wallHeight: 28, feature: 'tabletop_jump' })
+  .arc(35, 210, 2, -12, {
     canyonWidth: 38,
     endWidth: 36,
     wallHeight: 26,
@@ -84,7 +84,7 @@ const built = new CourseBuilder({
     feature: 'normal',
     checkpointAtEnd: true,
   })
-  .straight(361, 3, -6, {
+  .straight(260, 3, -6, {
     canyonWidth: 36,
     wallHeight: 24,
     feature: 'finish_basin',

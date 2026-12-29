@@ -17,40 +17,40 @@ export const MAP13_OVERPASS_CANYON: MapDefinition = {
   stations: [
     // Sector 1: Stone Arch Entry & Twin-Channel Ridge Split
     { pos: [0, 0, 20], canyonWidth: 30, wallHeight: 26, bankingDeg: 0, feature: 'rock_arch_sequence' },
-    { pos: [0, -2, -97.8], canyonWidth: 34, wallHeight: 28, bankingDeg: 0, feature: 'ridge_split' },
-    { pos: [0, -4, -221.8], canyonWidth: 34, wallHeight: 28, bankingDeg: 0, feature: 'ridge_split' },
-    { pos: [0, -6, -345.8], canyonWidth: 34, wallHeight: 28, bankingDeg: 0, feature: 'ridge_split' },
-    { pos: [18.6, -8, -469.8], canyonWidth: 30, wallHeight: 30, bankingDeg: 8, feature: 'landing_slope', checkpoint: true },
+    { pos: [0, -2, -75], canyonWidth: 34, wallHeight: 28, bankingDeg: 0, feature: 'ridge_split' },
+    { pos: [0, -4, -175], canyonWidth: 34, wallHeight: 28, bankingDeg: 0, feature: 'ridge_split' },
+    { pos: [0, -6, -275], canyonWidth: 34, wallHeight: 28, bankingDeg: 0, feature: 'ridge_split' },
+    { pos: [15, -8, -375], canyonWidth: 30, wallHeight: 30, bankingDeg: 8, feature: 'landing_slope', checkpoint: true },
 
     // Sector 2: Asymmetric Fork & River Crossing
-    { pos: [74.4, -10, -581.4], canyonWidth: 46, wallHeight: 32, bankingDeg: 6, feature: 'asymmetric_fork' },
-    { pos: [148.8, -12, -686.8], canyonWidth: 46, wallHeight: 34, bankingDeg: 0, feature: 'asymmetric_fork' },
-    { pos: [229.4, -14, -786], canyonWidth: 46, wallHeight: 34, bankingDeg: 0, feature: 'asymmetric_fork' },
-    { pos: [303.8, -14, -891.4], canyonWidth: 34, wallHeight: 28, bankingDeg: 0, feature: 'water_ford' },
-    { pos: [359.6, -14, -1003], canyonWidth: 30, wallHeight: 30, bankingDeg: -8, feature: 'normal', checkpoint: true },
+    { pos: [60, -10, -465], canyonWidth: 46, wallHeight: 32, bankingDeg: 6, feature: 'asymmetric_fork' },
+    { pos: [120, -12, -550], canyonWidth: 46, wallHeight: 34, bankingDeg: 0, feature: 'asymmetric_fork' },
+    { pos: [185, -14, -630], canyonWidth: 46, wallHeight: 34, bankingDeg: 0, feature: 'asymmetric_fork' },
+    { pos: [245, -14, -715], canyonWidth: 34, wallHeight: 28, bankingDeg: 0, feature: 'water_ford' },
+    { pos: [290, -14, -805], canyonWidth: 30, wallHeight: 30, bankingDeg: -8, feature: 'normal', checkpoint: true },
 
     // Sector 3: Geode Hairpin Cavern
-    { pos: [390.6, -16, -1120.8], canyonWidth: 24, wallHeight: 34, bankingDeg: -12, feature: 'cave' },
-    { pos: [378.2, -18, -1238.6], canyonWidth: 22, wallHeight: 34, bankingDeg: -16, feature: 'cave' },
-    { pos: [316.2, -18, -1344], canyonWidth: 22, wallHeight: 34, bankingDeg: -16, feature: 'cave' },
-    { pos: [229.4, -16, -1424.6], canyonWidth: 24, wallHeight: 34, bankingDeg: -8, feature: 'cave', checkpoint: true },
+    { pos: [315, -16, -900], canyonWidth: 24, wallHeight: 34, bankingDeg: -12, feature: 'cave' },
+    { pos: [305, -18, -995], canyonWidth: 22, wallHeight: 34, bankingDeg: -16, feature: 'cave' },
+    { pos: [255, -18, -1080], canyonWidth: 22, wallHeight: 34, bankingDeg: -16, feature: 'cave' },
+    { pos: [185, -16, -1145], canyonWidth: 24, wallHeight: 34, bankingDeg: -8, feature: 'cave', checkpoint: true },
 
     // Sector 4: 56m Split Terrace
-    { pos: [136.4, -16, -1505.2], canyonWidth: 56, wallHeight: 30, bankingDeg: 0, feature: 'split_terrace' },
-    { pos: [43.4, -16, -1592], canyonWidth: 56, wallHeight: 30, bankingDeg: 0, feature: 'split_terrace' },
-    { pos: [-43.4, -16, -1685], canyonWidth: 56, wallHeight: 30, bankingDeg: 0, feature: 'split_terrace' },
-    { pos: [-117.8, -18, -1784.2], canyonWidth: 34, wallHeight: 30, bankingDeg: 0, feature: 'landing_slope', checkpoint: true },
+    { pos: [110, -16, -1210], canyonWidth: 56, wallHeight: 30, bankingDeg: 0, feature: 'split_terrace' },
+    { pos: [35, -16, -1280], canyonWidth: 56, wallHeight: 30, bankingDeg: 0, feature: 'split_terrace' },
+    { pos: [-35, -16, -1355], canyonWidth: 56, wallHeight: 30, bankingDeg: 0, feature: 'split_terrace' },
+    { pos: [-95, -18, -1435], canyonWidth: 34, wallHeight: 30, bankingDeg: 0, feature: 'landing_slope', checkpoint: true },
 
     // Sector 5: Elevated Tabletop Plateau Span
-    { pos: [-173.6, -20, -1895.8], canyonWidth: 32, wallHeight: 32, bankingDeg: 0, feature: 'tabletop_jump' },
-    { pos: [-217, -22, -2013.6], canyonWidth: 32, wallHeight: 32, bankingDeg: 0, feature: 'tabletop_jump' },
-    { pos: [-248, -24, -2137.6], canyonWidth: 32, wallHeight: 32, bankingDeg: 0, feature: 'tabletop_jump' },
-    { pos: [-260.4, -26, -2261.6], canyonWidth: 30, wallHeight: 32, bankingDeg: 0, feature: 'landing_slope', checkpoint: true },
+    { pos: [-140, -20, -1525], canyonWidth: 32, wallHeight: 32, bankingDeg: 0, feature: 'tabletop_jump' },
+    { pos: [-175, -22, -1620], canyonWidth: 32, wallHeight: 32, bankingDeg: 0, feature: 'tabletop_jump' },
+    { pos: [-200, -24, -1720], canyonWidth: 32, wallHeight: 32, bankingDeg: 0, feature: 'tabletop_jump' },
+    { pos: [-210, -26, -1820], canyonWidth: 30, wallHeight: 32, bankingDeg: 0, feature: 'landing_slope', checkpoint: true },
 
     // Sector 6: Steep Finish Chute
-    { pos: [-260.4, -38, -2385.6], canyonWidth: 28, wallHeight: 34, bankingDeg: 0, feature: 'rock_arch_sequence' },
-    { pos: [-260.4, -52, -2509.6], canyonWidth: 28, wallHeight: 34, bankingDeg: 0, feature: 'normal' },
-    { pos: [-260.4, -56, -2633.6], canyonWidth: 30, wallHeight: 32, bankingDeg: 0, feature: 'finish_basin' },
-    { pos: [-260.4, -56, -2757.6], canyonWidth: 32, wallHeight: 30, bankingDeg: 0, feature: 'finish_basin' },
+    { pos: [-210, -38, -1920], canyonWidth: 28, wallHeight: 34, bankingDeg: 0, feature: 'rock_arch_sequence' },
+    { pos: [-210, -52, -2020], canyonWidth: 28, wallHeight: 34, bankingDeg: 0, feature: 'normal' },
+    { pos: [-210, -56, -2120], canyonWidth: 30, wallHeight: 32, bankingDeg: 0, feature: 'finish_basin' },
+    { pos: [-210, -56, -2220], canyonWidth: 32, wallHeight: 30, bankingDeg: 0, feature: 'finish_basin' },
   ],
 };

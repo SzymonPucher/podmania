@@ -12,9 +12,9 @@ const built = new CourseBuilder({
   bankingDeg: 0,
   feature: 'finish_basin',
 })
-  .straight(446, 3, 0, { canyonWidth: 34, wallHeight: 22, feature: 'normal', checkpointAtEnd: true })
-  .straight(608, 4, 0, { canyonWidth: 30, wallHeight: 26, feature: 'vent_floor' })
-  .arc(90, 581, 4, 0, {
+  .straight(330, 3, 0, { canyonWidth: 34, wallHeight: 22, feature: 'normal', checkpointAtEnd: true })
+  .straight(450, 4, 0, { canyonWidth: 30, wallHeight: 26, feature: 'vent_floor' })
+  .arc(90, 430, 4, 0, {
     canyonWidth: 28,
     wallHeight: 30,
     bankingDeg: -8,
@@ -22,9 +22,9 @@ const built = new CourseBuilder({
     feature: 'magma_wall_bend',
     checkpointAtEnd: true,
   })
-  .fork('fork_climb_furnace', { scaleFwd: 1, scaleLat: 1.35, mirror: true })
-  .straight(297, 2, 0, { canyonWidth: 30, wallHeight: 26, feature: 'normal' })
-  .arc(90, 540, 4, 0, {
+  .fork('fork_climb_furnace', { mirror: true })
+  .straight(220, 2, 0, { canyonWidth: 30, wallHeight: 26, feature: 'normal' })
+  .arc(90, 400, 4, 0, {
     canyonWidth: 30,
     wallHeight: 26,
     bankingDeg: -10,
@@ -32,11 +32,10 @@ const built = new CourseBuilder({
     feature: 'normal',
     checkpointAtEnd: true,
   })
-  .straight(540, 4, -4, { canyonWidth: 32, wallHeight: 20, feature: 'chicane_apron' })
-  .straight(95, 1, 0, { canyonWidth: 34, wallHeight: 24, feature: 'normal' })
-  .straight(405, 3, 0, { canyonWidth: 36, wallHeight: 26, feature: 'debris_field' })
-  .straight(526, 4, 0, { canyonWidth: 30, wallHeight: 26, feature: 'normal' })
-  .arc(90, 581, 4, 0, {
+  .straight(400, 4, -4, { canyonWidth: 32, wallHeight: 20, feature: 'chicane_apron' })
+  .straight(300, 3, 0, { canyonWidth: 32, wallHeight: 26, feature: 'debris_field' })
+  .straight(460, 4, 0, { canyonWidth: 30, wallHeight: 26, feature: 'normal' })
+  .arc(90, 430, 4, 0, {
     canyonWidth: 30,
     wallHeight: 26,
     bankingDeg: -10,
@@ -44,10 +43,10 @@ const built = new CourseBuilder({
     feature: 'normal',
     checkpointAtEnd: true,
   })
-  .straight(446, 3, 0, { canyonWidth: 26, wallHeight: 24, feature: 'cave' })
-  .straight(405, 3, -12, { canyonWidth: 30, wallHeight: 26, feature: 'stepped_cascade' })
-  .straight(709, 5, 10, { canyonWidth: 30, wallHeight: 26, feature: 'normal' })
-  .arc(90, 581, 4, 6, {
+  .straight(330, 3, 0, { canyonWidth: 26, wallHeight: 24, feature: 'cave' })
+  .straight(300, 3, -12, { canyonWidth: 30, wallHeight: 26, feature: 'stepped_cascade' })
+  .straight(525, 5, 10, { canyonWidth: 30, wallHeight: 26, feature: 'normal' })
+  .arc(90, 430, 4, 6, {
     canyonWidth: 30,
     wallHeight: 26,
     bankingDeg: -10,

@@ -12,34 +12,34 @@ const built = new CourseBuilder({
   feature: 'normal',
 })
   // Walled entry collar -> immediate 3x Right-Blowing Crosswind Ridge
-  .straight(168, 2, -2, { canyonWidth: 32, wallHeight: 26, feature: 'normal' })
-  .arc(25, 602, 5, -10, {
+  .straight(120, 2, -2, { canyonWidth: 32, wallHeight: 26, feature: 'normal' })
+  .arc(25, 430, 5, -10, {
     canyonWidth: 32,
     wallHeight: 14,
     feature: 'crosswind_zone',
     extra: { windDir: 1 },
   })
-  .arc(-15, 595, 4, -10, {
+  .arc(-15, 425, 4, -10, {
     canyonWidth: 32,
     wallHeight: 14,
     feature: 'crosswind_zone',
     extra: { windDir: 1 },
   })
   // Walled exit collar
-  .straight(168, 2, -4, {
+  .straight(120, 2, -4, {
     canyonWidth: 30,
     wallHeight: 28,
     feature: 'normal',
     checkpointAtEnd: true,
   })
   // Alternating 16m Canyon Pinch Chicane (NO CP inside)
-  .straight(476, 3, -8, {
+  .straight(340, 3, -8, {
     canyonWidth: 30,
     wallHeight: 28,
     feature: 'pinch_chicane',
   })
   // Banked corner into Fork approach
-  .arc(-50, 308, 2, -6, {
+  .arc(-50, 220, 2, -6, {
     canyonWidth: 30,
     wallHeight: 26,
     bankingDeg: 12,
@@ -48,9 +48,9 @@ const built = new CourseBuilder({
     checkpointAtEnd: true,
   })
   // Risk-Reward Fork: Crimson 800m Barrier Hurdle Gauntlet vs Lime Safe Water Sweep
-  .fork('fork_gauntlet_bypass', { scaleFwd: 1.04, scaleLat: 1.4 })
+  .fork('fork_gauntlet_bypass')
   // Post-fork fast banked sweep (CP at 260m past merge)
-  .arc(55, 364, 2, -10, {
+  .arc(55, 260, 2, -10, {
     canyonWidth: 32,
     wallHeight: 26,
     bankingDeg: -14,
@@ -58,7 +58,7 @@ const built = new CourseBuilder({
     feature: 'normal',
     checkpointAtEnd: true,
   })
-  .arc(-20, 455, 3, -6, {
+  .arc(-20, 325, 3, -6, {
     canyonWidth: 34,
     wallHeight: 24,
     feature: 'finish_basin',

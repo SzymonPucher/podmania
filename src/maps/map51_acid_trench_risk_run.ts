@@ -12,28 +12,28 @@ const built = new CourseBuilder({
   feature: 'normal',
 })
   // Accelerating right bend into Wreckage Debris Field V2
-  .arc(35, 257, 2, -8, {
+  .arc(35, 220, 2, -8, {
     canyonWidth: 32,
     wallHeight: 26,
     bankingDeg: -10,
     endBankingDeg: 0,
     feature: 'normal',
   })
-  .arc(-20, 585, 5, -10, {
+  .arc(-20, 500, 5, -10, {
     canyonWidth: 34,
     wallHeight: 26,
     feature: 'debris_field_slalom',
   })
-  .straight(129, 1, 0, {
+  .straight(110, 1, 0, {
     canyonWidth: 30,
     wallHeight: 26,
     feature: 'normal',
     checkpointAtEnd: true,
   })
   // Risk-Reward Fork: Crimson Acid Trench Cut (gully + hazard_pit + off_camber) vs Lime Safe Water Road
-  .fork('fork_hazard_cut', { scaleFwd: 0.87, scaleLat: 1.17 })
+  .fork('fork_hazard_cut')
   // Post-fork sweeping bend (CP at 260m past merge)
-  .arc(-60, 304, 2, -8, {
+  .arc(-60, 260, 2, -8, {
     canyonWidth: 32,
     wallHeight: 26,
     bankingDeg: 12,
@@ -42,20 +42,20 @@ const built = new CourseBuilder({
     checkpointAtEnd: true,
   })
   // Steep 20m-walled Chicane Apron
-  .straight(445, 4, -6, {
+  .straight(380, 4, -6, {
     canyonWidth: 32,
     wallHeight: 20,
     feature: 'chicane_apron',
     checkpointAtEnd: true,
   })
   // Crisp banked badlands S-finale
-  .arc(75, 304, 3, -8, {
+  .arc(75, 260, 3, -8, {
     canyonWidth: 30,
     wallHeight: 26,
     bankingDeg: -14,
     feature: 'normal',
   })
-  .arc(-50, 269, 2, -6, {
+  .arc(-50, 230, 2, -6, {
     canyonWidth: 32,
     wallHeight: 26,
     bankingDeg: 12,
@@ -63,7 +63,7 @@ const built = new CourseBuilder({
     feature: 'normal',
     checkpointAtEnd: true,
   })
-  .straight(351, 3, -4, {
+  .straight(300, 3, -4, {
     canyonWidth: 34,
     wallHeight: 24,
     feature: 'finish_basin',

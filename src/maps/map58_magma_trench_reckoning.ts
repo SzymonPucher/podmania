@@ -12,13 +12,13 @@ const built = new CourseBuilder({
   feature: 'normal',
 })
   // Accelerating volcanic chute into tight 140 deg Magma Wall Bend
-  .arc(40, 248, 2, -8, {
+  .arc(40, 210, 2, -8, {
     canyonWidth: 28,
     wallHeight: 28,
     bankingDeg: -10,
     feature: 'normal',
   })
-  .arc(140, 448, 4, -10, {
+  .arc(140, 380, 4, -10, {
     canyonWidth: 27,
     wallHeight: 30,
     bankingDeg: -8,
@@ -27,13 +27,13 @@ const built = new CourseBuilder({
     checkpointAtEnd: true,
   })
   // Tight 34m Expert Barrier Hurdle gauntlet cycling all 5 archetypes
-  .arc(-15, 767, 7, -12, {
+  .arc(-15, 650, 7, -12, {
     canyonWidth: 34,
     wallHeight: 28,
     feature: 'barrier_hurdle',
   })
   // Banked approach turn into Fork
-  .arc(-55, 260, 2, -6, {
+  .arc(-55, 220, 2, -6, {
     canyonWidth: 28,
     wallHeight: 28,
     bankingDeg: 12,
@@ -42,23 +42,23 @@ const built = new CourseBuilder({
     checkpointAtEnd: true,
   })
   // Risk-Reward Fork: Crimson Lava Trench Cut vs Lime Safe Cooling Water Road
-  .fork('fork_hazard_cut', { scaleFwd: 0.87, scaleLat: 1.18 })
+  .fork('fork_hazard_cut')
   // Post-fork sweeping basalt recovery (CP at 260m past merge)
-  .arc(60, 307, 2, -10, {
+  .arc(60, 260, 2, -10, {
     canyonWidth: 30,
     wallHeight: 28,
     bankingDeg: -14,
     feature: 'normal',
     checkpointAtEnd: true,
   })
-  .arc(-45, 248, 2, -6, {
+  .arc(-45, 210, 2, -6, {
     canyonWidth: 32,
     wallHeight: 26,
     bankingDeg: 10,
     endBankingDeg: 0,
     feature: 'normal',
   })
-  .straight(295, 3, -4, {
+  .straight(250, 3, -4, {
     canyonWidth: 34,
     wallHeight: 26,
     feature: 'finish_basin',

@@ -12,15 +12,15 @@ const built = new CourseBuilder({
   bankingDeg: 0,
   feature: 'finish_basin',
 })
-  .straight(581, 4, 0, { canyonWidth: 34, wallHeight: 22, feature: 'normal' })
-  .arc(-25, 297, 2, 0, {
+  .straight(430, 4, 0, { canyonWidth: 34, wallHeight: 22, feature: 'normal' })
+  .arc(-25, 220, 2, 0, {
     canyonWidth: 26,
     wallHeight: 40,
     bankingDeg: 8,
     endBankingDeg: 0,
     feature: 'obsidian_trench',
   })
-  .arc(25, 297, 2, 0, {
+  .arc(25, 220, 2, 0, {
     canyonWidth: 26,
     wallHeight: 40,
     bankingDeg: -8,
@@ -28,16 +28,16 @@ const built = new CourseBuilder({
     feature: 'obsidian_trench',
     checkpointAtEnd: true,
   })
-  .arc(90, 581, 5, 0, {
+  .arc(90, 430, 5, 0, {
     canyonWidth: 30,
     wallHeight: 26,
     bankingDeg: -10,
     endBankingDeg: -2,
     feature: 'normal',
   })
-  .straight(473, 3, 0, { canyonWidth: 30, wallHeight: 26, feature: 'normal' })
-  .fork('fork_hazard_cut', { scaleFwd: 1, scaleLat: 1.35, mirror: true })
-  .arc(90, 581, 5, 0, {
+  .straight(350, 3, 0, { canyonWidth: 30, wallHeight: 26, feature: 'normal' })
+  .fork('fork_hazard_cut', { mirror: true })
+  .arc(90, 430, 5, 0, {
     canyonWidth: 30,
     wallHeight: 26,
     bankingDeg: -10,
@@ -45,21 +45,21 @@ const built = new CourseBuilder({
     feature: 'normal',
     checkpointAtEnd: true,
   })
-  .arc(-30, 405, 3, 0, {
+  .arc(-30, 300, 3, 0, {
     canyonWidth: 34,
     wallHeight: 24,
     bankingDeg: 5,
     endBankingDeg: 0,
     feature: 'ion_conduit',
   })
-  .arc(60, 621, 4, 0, {
+  .arc(60, 460, 4, 0, {
     canyonWidth: 34,
     wallHeight: 24,
     bankingDeg: -5,
     endBankingDeg: 0,
     feature: 'ion_conduit',
   })
-  .arc(-30, 405, 3, 0, {
+  .arc(-30, 300, 3, 0, {
     canyonWidth: 34,
     wallHeight: 24,
     bankingDeg: 5,
@@ -67,8 +67,8 @@ const built = new CourseBuilder({
     feature: 'ion_conduit',
     checkpointAtEnd: true,
   })
-  .straight(277, 2, 0, { canyonWidth: 30, wallHeight: 26, feature: 'normal' })
-  .arc(90, 581, 5, 0, {
+  .straight(205, 2, 0, { canyonWidth: 30, wallHeight: 26, feature: 'normal' })
+  .arc(90, 430, 5, 0, {
     canyonWidth: 30,
     wallHeight: 26,
     bankingDeg: -10,
@@ -76,15 +76,15 @@ const built = new CourseBuilder({
     feature: 'normal',
     checkpointAtEnd: true,
   })
-  .straight(128, 1, 0, { canyonWidth: 50, wallHeight: 24, feature: 'normal' })
-  .straight(648, 4, 0, { canyonWidth: 62, wallHeight: 24, feature: 'lunar_craters' })
-  .straight(128, 1, 0, { canyonWidth: 32, wallHeight: 22, feature: 'normal', checkpointAtEnd: true })
-  .straight(162, 1, -6, { canyonWidth: 30, wallHeight: 16, feature: 'bridge_deck' })
-  .straight(95, 1, 0, { canyonWidth: 28, wallHeight: 14, feature: 'jump_lip' })
-  .straight(61, 1, 6, { canyonWidth: 28, wallHeight: 12, feature: 'void_gap', extra: { voidGapLengthM: 49 } })
-  .straight(81, 1, -16, { canyonWidth: 32, wallHeight: 18, feature: 'landing_slope' })
-  .straight(176, 1, 16, { canyonWidth: 30, wallHeight: 26, feature: 'normal' })
-  .arc(90, 581, 5, 0, {
+  .straight(95, 1, 0, { canyonWidth: 50, wallHeight: 24, feature: 'normal' })
+  .straight(480, 4, 0, { canyonWidth: 62, wallHeight: 24, feature: 'lunar_craters' })
+  .straight(95, 1, 0, { canyonWidth: 32, wallHeight: 22, feature: 'normal', checkpointAtEnd: true })
+  .straight(120, 1, -6, { canyonWidth: 30, wallHeight: 16, feature: 'bridge_deck' })
+  .straight(70, 1, 0, { canyonWidth: 28, wallHeight: 14, feature: 'jump_lip' })
+  .straight(45, 1, 6, { canyonWidth: 28, wallHeight: 12, feature: 'void_gap', extra: { voidGapLengthM: 36 } })
+  .straight(60, 1, -16, { canyonWidth: 32, wallHeight: 18, feature: 'landing_slope' })
+  .straight(130, 1, 16, { canyonWidth: 30, wallHeight: 26, feature: 'normal' })
+  .arc(90, 430, 5, 0, {
     canyonWidth: 30,
     wallHeight: 26,
     bankingDeg: -10,

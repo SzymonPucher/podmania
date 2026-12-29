@@ -13,32 +13,32 @@ const built = new CourseBuilder({
 })
   // Sector 1: Left sandstone canyon curve -> 145m level sighting straight
   // CP 1 placed 35m BEFORE featSpanStart (~101m to ramp lip -> clean standstill respawn!)
-  .arc(-110, 231, 3, 0, {
+  .arc(-110, 175, 3, 0, {
     canyonWidth: 28,
     wallHeight: 28,
     bankingDeg: 10,
     endBankingDeg: 0,
     feature: 'normal',
   })
-  .straight(145, 1, 0, {
+  .straight(110, 1, 0, {
     canyonWidth: 28,
     wallHeight: 28,
     feature: 'normal',
     checkpointAtEnd: true,
   })
-  .straight(46, 1, 0, {
+  .straight(35, 1, 0, {
     canyonWidth: 28,
     wallHeight: 28,
     feature: 'normal',
   })
   // Front-loaded Expert Sandstone Cave-Mouth Jump (~9.5s in, NO CP inside)
-  .straight(502, 4, 0, {
+  .straight(380, 4, 0, {
     canyonWidth: 28,
     wallHeight: 28,
     feature: 'cave_mouth_jump',
   })
   // Sunlit desert curve into Twin Gaps Fork
-  .arc(55, 330, 2, -14, {
+  .arc(55, 250, 2, -14, {
     canyonWidth: 30,
     wallHeight: 26,
     bankingDeg: -12,
@@ -47,9 +47,9 @@ const built = new CourseBuilder({
     checkpointAtEnd: true,
   })
   // Split-Route Fork: Nitro/Flying Steep Uphill Void Gap vs Stock/Cooled Full-Speed Runway Gap
-  .fork('fork_twin_gaps', { scaleFwd: 0.98, scaleLat: 1.32 })
+  .fork('fork_twin_gaps')
   // Post-fork banked recovery curve (CP at 280m past merge)
-  .arc(-60, 370, 3, -14, {
+  .arc(-60, 280, 3, -14, {
     canyonWidth: 30,
     wallHeight: 26,
     bankingDeg: 12,
@@ -58,13 +58,13 @@ const built = new CourseBuilder({
     checkpointAtEnd: true,
   })
   // Level-rim 10m Gully Drop-In trench (NO CP inside)
-  .straight(290, 2, 0, {
+  .straight(220, 2, 0, {
     canyonWidth: 28,
     wallHeight: 28,
     feature: 'gully_dropin',
   })
   // Fast downhill sandstone finale
-  .arc(50, 383, 3, -16, {
+  .arc(50, 290, 3, -16, {
     canyonWidth: 30,
     endWidth: 34,
     wallHeight: 26,
@@ -73,7 +73,7 @@ const built = new CourseBuilder({
     feature: 'normal',
     checkpointAtStep: 1,
   })
-  .straight(422, 3, -10, {
+  .straight(320, 3, -10, {
     canyonWidth: 36,
     wallHeight: 24,
     feature: 'finish_basin',

@@ -13,11 +13,11 @@ export const FORK_WALL_REACH_M = 68;
 /** Split-route forks: routes farther apart than this (floor edge to floor edge) keep normal walls. */
 export const FORK_MAX_GAP_M = FORK_WALL_REACH_M * 2 + 40;
 /** Kicker Rollers: one kicker every this many meters (flat run, then a low kicker lip). */
-export const KICKER_ROLLER_UNIT_M = 295;
-export const KICKER_ROLLER_LIP_LEN_M = 36;
+export const KICKER_ROLLER_UNIT_M = 210;
+export const KICKER_ROLLER_LIP_LEN_M = 26;
 export const KICKER_ROLLER_LIP_H_M = 1.6;
 /** Glide Valley: launch lip, then a deep valley, then a landing deck. */
-export const GLIDE_LIP_LEN_M = 48;
+export const GLIDE_LIP_LEN_M = 34;
 export const GLIDE_LIP_H_M = 3.4;
 export const GLIDE_VALLEY_DEPTH_M = 22;
 export const GLIDE_DECK_DROP_M = 6;
@@ -40,7 +40,7 @@ export const LOWER_TRACK_MIN_DROP_M = 8;
 /** `banked_corkscrew`: inward bank used when a station gives less than 5 degrees. */
 export const CORKSCREW_DEFAULT_BANK_DEG = 28;
 /** Meters from the start of the glide span to the landing deck (a top-speed stock jump barely makes it). */
-export const GLIDE_DECK_START_M = 475;
+export const GLIDE_DECK_START_M = 340;
 
 export function glideDeckStart(len: number): number {
   return Math.min(len * 0.8, GLIDE_DECK_START_M);
@@ -65,9 +65,9 @@ export function kickerRollerHeight(x: number, len: number): number {
   return 0;
 }
 
-/** Gap Ramp: flat run-up ending in a concave takeoff ramp (~5.7° at the lip) before a gap. */
-export const GAP_RAMP_LEN_M = 56;
-export const GAP_RAMP_TAKEOFF_SLOPE = 0.10;
+/** Gap Ramp: flat run-up ending in a concave takeoff ramp (8° at the lip) before a gap. */
+export const GAP_RAMP_LEN_M = 40;
+export const GAP_RAMP_TAKEOFF_SLOPE = 0.14;
 
 export function gapRampHeight(x: number, len: number): number {
   const rampStart = Math.max(0, len - GAP_RAMP_LEN_M);
@@ -162,7 +162,7 @@ export function isOnOpenSide(edge: OpenEdge, signedLat: number): boolean {
 }
 
 /** Ski-Jump Kicker lip geometry (meters). */
-export const KICKER_LIP_LENGTH_M = 34;
+export const KICKER_LIP_LENGTH_M = 24;
 export const KICKER_LIP_HEIGHT_M = 4.2;
 
 /** Barrier Hurdle: low horizontal obstacle wall height (jumpable via kicker ramp). */
@@ -199,19 +199,19 @@ export function isVoidSlice(s: SampledSlice): boolean {
 
 /**
  * Expert Cave-Mouth Jump: approach + concave takeoff ramp -> bottomless chasm -> enclosed cave
- * punched into a sheer cliff face. Tuned so pods must hit the lip in a precise ~340-410 km/h
+ * punched into a sheer cliff face. Tuned so pods must hit the lip in a precise ~230-270 km/h
  * window: too slow slams into the cliff below the mouth, too fast slams into the cliff brow above.
  */
-export const CAVE_JUMP_RAMP_START_M = 48;
-export const CAVE_JUMP_RAMP_LEN_M = 48;
-export const CAVE_JUMP_LIP_H_M = 3.2;
-export const CAVE_JUMP_GAP_LEN_M = 126;
+export const CAVE_JUMP_RAMP_START_M = 34;
+export const CAVE_JUMP_RAMP_LEN_M = 32;
+export const CAVE_JUMP_LIP_H_M = 4.5;
+export const CAVE_JUMP_GAP_LEN_M = 90;
 export const CAVE_JUMP_MOUTH_H_M = 8.4;
 
 /** Low-Overhang Gate: crest length, peak height, and tight ceiling clearance (wrecks on impact). */
-export const OVERHANG_CREST_MAX_LEN_M = 140;
-export const OVERHANG_CREST_H_M = 3.2;
-export const OVERHANG_CEILING_CLEARANCE_M = 8.1;
+export const OVERHANG_CREST_MAX_LEN_M = 84;
+export const OVERHANG_CREST_H_M = 3.9;
+export const OVERHANG_CEILING_CLEARANCE_M = 7.9;
 
 /** Walled Chicane: curved S-chicane wave period, corridor half-width, lateral swing, and steep 20m walls. */
 export const CHICANE_APRON_PERIOD_M = 170;

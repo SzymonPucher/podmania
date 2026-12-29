@@ -12,9 +12,9 @@ const built = new CourseBuilder({
   bankingDeg: 0,
   feature: 'finish_basin',
 })
-  .straight(608, 4, 0, { canyonWidth: 34, wallHeight: 22, feature: 'normal' })
-  .fork('fork_switchback_kickers', { scaleFwd: 1, scaleLat: 1.35, mirror: true })
-  .arc(90, 567, 4, 0, {
+  .straight(450, 4, 0, { canyonWidth: 34, wallHeight: 22, feature: 'normal' })
+  .fork('fork_switchback_kickers', { mirror: true })
+  .arc(90, 420, 4, 0, {
     canyonWidth: 32,
     wallHeight: 24,
     bankingDeg: -12,
@@ -22,8 +22,8 @@ const built = new CourseBuilder({
     feature: 'double_apex',
     checkpointAtEnd: true,
   })
-  .straight(716, 5, -6, { canyonWidth: 30, wallHeight: 26, feature: 'rock_arch_sequence' })
-  .arc(90, 513, 4, -6, {
+  .straight(530, 5, -6, { canyonWidth: 30, wallHeight: 26, feature: 'rock_arch_sequence' })
+  .arc(90, 380, 4, -6, {
     canyonWidth: 32,
     wallHeight: 24,
     bankingDeg: -12,
@@ -31,13 +31,13 @@ const built = new CourseBuilder({
     feature: 'normal',
     checkpointAtEnd: true,
   })
-  .straight(702, 5, 0, { canyonWidth: 34, wallHeight: 20, feature: 'sand_dunes' })
-  .straight(324, 2, 0, { canyonWidth: 34, wallHeight: 20, feature: 'water_ford', checkpointAtEnd: true })
-  .straight(581, 4, 6, { canyonWidth: 32, wallHeight: 22, feature: 'normal' })
-  .arc(-40, 324, 3, 0, { canyonWidth: 30, wallHeight: 24, feature: 'half_pipe' })
-  .arc(40, 324, 3, 0, { canyonWidth: 30, wallHeight: 24, feature: 'half_pipe' })
-  .straight(243, 2, 6, { canyonWidth: 32, wallHeight: 22, feature: 'tabletop_jump' })
-  .arc(90, 567, 4, 0, {
+  .straight(520, 5, 0, { canyonWidth: 34, wallHeight: 20, feature: 'sand_dunes' })
+  .straight(240, 2, 0, { canyonWidth: 34, wallHeight: 20, feature: 'water_ford', checkpointAtEnd: true })
+  .straight(430, 4, 6, { canyonWidth: 32, wallHeight: 22, feature: 'normal' })
+  .arc(-40, 240, 3, 0, { canyonWidth: 30, wallHeight: 24, feature: 'half_pipe' })
+  .arc(40, 240, 3, 0, { canyonWidth: 30, wallHeight: 24, feature: 'half_pipe' })
+  .straight(180, 2, 6, { canyonWidth: 32, wallHeight: 22, feature: 'tabletop_jump' })
+  .arc(90, 420, 4, 0, {
     canyonWidth: 32,
     wallHeight: 24,
     bankingDeg: -12,
@@ -45,9 +45,9 @@ const built = new CourseBuilder({
     feature: 'normal',
     checkpointAtEnd: true,
   })
-  .straight(540, 4, 0, { canyonWidth: 32, wallHeight: 24, feature: 'rock_arch_sequence' })
-  .straight(358, 2, 0, { canyonWidth: 32, wallHeight: 24, feature: 'normal' })
-  .arc(90, 567, 4, 0, {
+  .straight(400, 4, 0, { canyonWidth: 32, wallHeight: 24, feature: 'rock_arch_sequence' })
+  .straight(265, 2, 0, { canyonWidth: 32, wallHeight: 24, feature: 'normal' })
+  .arc(90, 420, 4, 0, {
     canyonWidth: 32,
     wallHeight: 24,
     bankingDeg: -12,

@@ -19,31 +19,31 @@ export const MAP17_REACTOR_GATES_LOOP: MapDefinition = {
   stations: [
     // Start/Finish Straight (heading -Z at y=0)
     { pos: [0, 0, 0], canyonWidth: 30, wallHeight: 26, bankingDeg: 0, feature: 'finish_basin' },
-    { pos: [0, 0, -118], canyonWidth: 28, wallHeight: 26, bankingDeg: 0, feature: 'half_rock_right' },
-    { pos: [0, 0, -236], canyonWidth: 28, wallHeight: 26, bankingDeg: 0, feature: 'half_rock_left' },
-    { pos: [23.6, 2, -348], canyonWidth: 32, wallHeight: 30, bankingDeg: 20, feature: 'wallride_bowl' },
-    { pos: [106.2, 4, -436.6], canyonWidth: 34, wallHeight: 32, bankingDeg: 28, feature: 'wallride_bowl' },
-    { pos: [218.4, 6, -477.8], canyonWidth: 34, wallHeight: 32, bankingDeg: 24, feature: 'wallride_bowl', checkpoint: true },
+    { pos: [0, 0, -100], canyonWidth: 28, wallHeight: 26, bankingDeg: 0, feature: 'half_rock_right' },
+    { pos: [0, 0, -200], canyonWidth: 28, wallHeight: 26, bankingDeg: 0, feature: 'half_rock_left' },
+    { pos: [20, 2, -295], canyonWidth: 32, wallHeight: 30, bankingDeg: 20, feature: 'wallride_bowl' },
+    { pos: [90, 4, -370], canyonWidth: 34, wallHeight: 32, bankingDeg: 28, feature: 'wallride_bowl' },
+    { pos: [185, 6, -405], canyonWidth: 34, wallHeight: 32, bankingDeg: 24, feature: 'wallride_bowl', checkpoint: true },
 
     // East Skybridge Viaduct
-    { pos: [336.2, 6, -460.2], canyonWidth: 32, wallHeight: 28, bankingDeg: 8, feature: 'bridge_deck' },
-    { pos: [442.4, 6, -395.2], canyonWidth: 32, wallHeight: 28, bankingDeg: 0, feature: 'bridge_deck' },
-    { pos: [525.2, 6, -300.8], canyonWidth: 32, wallHeight: 28, bankingDeg: 0, feature: 'bridge_deck' },
-    { pos: [572.4, 4, -188.8], canyonWidth: 32, wallHeight: 28, bankingDeg: 0, feature: 'bridge_deck' },
-    { pos: [590, 2, -70.8], canyonWidth: 30, wallHeight: 26, bankingDeg: 0, feature: 'landing_slope', checkpoint: true },
+    { pos: [285, 6, -390], canyonWidth: 32, wallHeight: 28, bankingDeg: 8, feature: 'bridge_deck' },
+    { pos: [375, 6, -335], canyonWidth: 32, wallHeight: 28, bankingDeg: 0, feature: 'bridge_deck' },
+    { pos: [445, 6, -255], canyonWidth: 32, wallHeight: 28, bankingDeg: 0, feature: 'bridge_deck' },
+    { pos: [485, 4, -160], canyonWidth: 32, wallHeight: 28, bankingDeg: 0, feature: 'bridge_deck' },
+    { pos: [500, 2, -60], canyonWidth: 30, wallHeight: 26, bankingDeg: 0, feature: 'landing_slope', checkpoint: true },
 
     // Funnel Bottleneck into S-Bend Half-Pipe
-    { pos: [584, 2, 47.2], canyonWidth: 54, wallHeight: 28, bankingDeg: 0, feature: 'funnel_squeeze' },
-    { pos: [560.6, 2, 159.2], canyonWidth: 36, wallHeight: 28, bankingDeg: 0, feature: 'funnel_squeeze' },
-    { pos: [513.4, 2, 265.4], canyonWidth: 24, wallHeight: 30, bankingDeg: 14, feature: 'half_pipe' },
-    { pos: [430.8, 2, 354], canyonWidth: 30, wallHeight: 30, bankingDeg: 16, feature: 'half_pipe' },
-    { pos: [324.4, 2, 407], canyonWidth: 30, wallHeight: 30, bankingDeg: -12, feature: 'half_pipe' },
-    { pos: [218.4, 2, 436.6], canyonWidth: 30, wallHeight: 30, bankingDeg: 16, feature: 'half_pipe', checkpoint: true },
+    { pos: [495, 2, 40], canyonWidth: 54, wallHeight: 28, bankingDeg: 0, feature: 'funnel_squeeze' },
+    { pos: [475, 2, 135], canyonWidth: 36, wallHeight: 28, bankingDeg: 0, feature: 'funnel_squeeze' },
+    { pos: [435, 2, 225], canyonWidth: 24, wallHeight: 30, bankingDeg: 14, feature: 'half_pipe' },
+    { pos: [365, 2, 300], canyonWidth: 30, wallHeight: 30, bankingDeg: 16, feature: 'half_pipe' },
+    { pos: [275, 2, 345], canyonWidth: 30, wallHeight: 30, bankingDeg: -12, feature: 'half_pipe' },
+    { pos: [185, 2, 370], canyonWidth: 30, wallHeight: 30, bankingDeg: 16, feature: 'half_pipe', checkpoint: true },
 
     // Final Chicane Corridor back to Start/Finish
-    { pos: [112.2, 2, 407], canyonWidth: 28, wallHeight: 28, bankingDeg: 16, feature: 'normal' },
-    { pos: [29.4, 1, 330.4], canyonWidth: 28, wallHeight: 26, bankingDeg: 12, feature: 'half_rock_left' },
-    { pos: [0, 0, 224.2], canyonWidth: 28, wallHeight: 26, bankingDeg: 0, feature: 'half_rock_right' },
-    { pos: [0, 0, 112.2], canyonWidth: 30, wallHeight: 26, bankingDeg: 0, feature: 'finish_basin', checkpoint: true },
+    { pos: [95, 2, 345], canyonWidth: 28, wallHeight: 28, bankingDeg: 16, feature: 'normal' },
+    { pos: [25, 1, 280], canyonWidth: 28, wallHeight: 26, bankingDeg: 12, feature: 'half_rock_left' },
+    { pos: [0, 0, 190], canyonWidth: 28, wallHeight: 26, bankingDeg: 0, feature: 'half_rock_right' },
+    { pos: [0, 0, 95], canyonWidth: 30, wallHeight: 26, bankingDeg: 0, feature: 'finish_basin', checkpoint: true },
   ],
 };

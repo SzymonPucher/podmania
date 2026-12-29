@@ -12,48 +12,48 @@ const built = new CourseBuilder({
   feature: 'normal',
 })
   // Quick caldera launch into Thermal Stream #1
-  .arc(30, 286, 2, -8, {
+  .arc(30, 210, 2, -8, {
     canyonWidth: 34,
     wallHeight: 26,
     bankingDeg: -8,
     endBankingDeg: 0,
     feature: 'normal',
   })
-  .arc(-35, 598, 4, -8, {
+  .arc(-35, 440, 4, -8, {
     canyonWidth: 38,
     wallHeight: 24,
     bankingDeg: 4,
     feature: 'thermal_stream',
   })
   // Banked basalt corner + cooling shallow water breather
-  .arc(75, 299, 2, -4, {
+  .arc(75, 220, 2, -4, {
     canyonWidth: 36,
     wallHeight: 26,
     bankingDeg: -14,
     feature: 'normal',
     checkpointAtStart: true,
   })
-  .arc(20, 258, 2, -4, {
+  .arc(20, 190, 2, -4, {
     canyonWidth: 36,
     wallHeight: 24,
     bankingDeg: -4,
     feature: 'water_ford',
   })
   // Thermal Stream #2 on sweeping S-bend
-  .arc(-25, 313, 2, -5, {
+  .arc(-25, 230, 2, -5, {
     canyonWidth: 38,
     wallHeight: 24,
     bankingDeg: 6,
     feature: 'thermal_stream',
   })
-  .arc(25, 313, 2, -5, {
+  .arc(25, 230, 2, -5, {
     canyonWidth: 38,
     wallHeight: 24,
     bankingDeg: -6,
     feature: 'thermal_stream',
   })
   // Immediate post-thermal cooling payoff: Asymmetric Fork (-26%/s blue left groove!)
-  .arc(-45, 517, 4, -6, {
+  .arc(-45, 380, 4, -6, {
     canyonWidth: 44,
     wallHeight: 26,
     bankingDeg: 8,
@@ -61,14 +61,14 @@ const built = new CourseBuilder({
     checkpointAtStart: true,
   })
   // Fast banked volcanic sweepers to finish
-  .arc(60, 367, 3, -4, {
+  .arc(60, 270, 3, -4, {
     canyonWidth: 36,
     wallHeight: 26,
     bankingDeg: -12,
     feature: 'normal',
     checkpointAtStart: true,
   })
-  .arc(-40, 326, 2, -4, {
+  .arc(-40, 240, 2, -4, {
     canyonWidth: 34,
     wallHeight: 26,
     bankingDeg: 10,
@@ -76,7 +76,7 @@ const built = new CourseBuilder({
     feature: 'normal',
     checkpointAtEnd: true,
   })
-  .arc(15, 435, 3, 0, {
+  .arc(15, 320, 3, 0, {
     canyonWidth: 36,
     wallHeight: 24,
     bankingDeg: 0,

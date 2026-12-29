@@ -12,23 +12,23 @@ const built = new CourseBuilder({
   feature: 'normal',
 })
   // Wide sunlit skyway bridge opener angling into Fork
-  .arc(-35, 386, 3, -6, {
+  .arc(-35, 290, 3, -6, {
     canyonWidth: 34,
     wallHeight: 16,
     bankingDeg: 6,
     endBankingDeg: 0,
     feature: 'bridge_deck',
   })
-  .straight(133, 1, 0, {
+  .straight(100, 1, 0, {
     canyonWidth: 32,
     wallHeight: 24,
     feature: 'normal',
     checkpointAtEnd: true,
   })
   // Zero-hazard split-route intro: Flying Glide Valley vs Stock Stepped Cascade
-  .fork('fork_glide_ladder', { scaleFwd: 0.99, scaleLat: 1.33 })
+  .fork('fork_glide_ladder')
   // Post-fork recovery buffer (CP at 240m past merge)
-  .arc(40, 319, 2, -6, {
+  .arc(40, 240, 2, -6, {
     canyonWidth: 34,
     wallHeight: 24,
     bankingDeg: -10,
@@ -37,14 +37,14 @@ const built = new CourseBuilder({
     checkpointAtEnd: true,
   })
   // Standalone Skyway Kicker Rollers
-  .arc(-35, 559, 4, -8, {
+  .arc(-35, 420, 4, -8, {
     canyonWidth: 36,
     wallHeight: 24,
     bankingDeg: 4,
     feature: 'kicker_rollers',
   })
   // Bent approach into sky-plaza Crater Crossing
-  .arc(40, 253, 2, -4, {
+  .arc(40, 190, 2, -4, {
     canyonWidth: 36,
     endWidth: 58,
     wallHeight: 22,
@@ -53,13 +53,13 @@ const built = new CourseBuilder({
     feature: 'normal',
     checkpointAtEnd: true,
   })
-  .straight(260, 2, -4, {
+  .straight(195, 2, -4, {
     canyonWidth: 72,
     wallHeight: 22,
     feature: 'crater_crossing',
   })
   // Half-pipe sky curve into finish basin
-  .arc(-55, 372, 3, -8, {
+  .arc(-55, 280, 3, -8, {
     canyonWidth: 42,
     endWidth: 34,
     wallHeight: 26,
@@ -67,7 +67,7 @@ const built = new CourseBuilder({
     feature: 'half_pipe',
     checkpointAtEnd: true,
   })
-  .straight(346, 3, -4, {
+  .straight(260, 3, -4, {
     canyonWidth: 36,
     wallHeight: 22,
     feature: 'finish_basin',

@@ -225,8 +225,8 @@ export function computeFeatureProfiles(ctx: TrackBuilder): void {
           // Smooth V-gully: zero slope at both rims, tight curved bottom 12m down
           sl.stepOffset = -12 * Math.pow(Math.sin(Math.PI * p), 3);
         } else if (feat === 'humpback_crest') {
-          // Compact rounded blind crest (5.6m high over <= 155m) so fast pods genuinely break light
-          const crestSpan = Math.min(155, len);
+          // Compact rounded blind crest (5.6m high over <= 110m) so fast pods genuinely break light
+          const crestSpan = Math.min(110, len);
           const crestStart = (len - crestSpan) * 0.5;
           if (x >= crestStart && x <= crestStart + crestSpan) {
             const u = (x - crestStart) / crestSpan;

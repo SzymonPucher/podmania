@@ -11,7 +11,7 @@ const built = new CourseBuilder({
   bankingDeg: 0,
   feature: 'normal',
 })
-  .arc(45, 318, 2, -8, {
+  .arc(45, 240, 2, -8, {
     canyonWidth: 32,
     endWidth: 70,
     wallHeight: 22,
@@ -20,21 +20,21 @@ const built = new CourseBuilder({
     feature: 'normal',
   })
   // Delta Fan widening 85 -> 165 -> 105m smoothly (prevents exit step pinch with offset!)
-  .arc(-30, 450, 3, -5, {
+  .arc(-30, 340, 3, -5, {
     canyonWidth: 85,
     endWidth: 165,
     wallHeight: 16,
     feature: 'delta_fan',
     extra: { entryOffsetFrac: -0.45, exitOffsetFrac: 0.45 },
   })
-  .arc(-20, 290, 2, -3, {
+  .arc(-20, 220, 2, -3, {
     canyonWidth: 165,
     endWidth: 105,
     wallHeight: 18,
     feature: 'delta_fan',
     extra: { entryOffsetFrac: -0.45, exitOffsetFrac: 0.45 },
   })
-  .arc(45, 290, 2, -6, {
+  .arc(45, 220, 2, -6, {
     canyonWidth: 85,
     endWidth: 38,
     wallHeight: 24,
@@ -44,21 +44,21 @@ const built = new CourseBuilder({
     checkpointAtEnd: true,
   })
   // Island Split widening 105 -> 160 -> 100m smoothly
-  .arc(-12, 297, 2, -4, {
+  .arc(-12, 225, 2, -4, {
     canyonWidth: 105,
     endWidth: 160,
     wallHeight: 16,
     feature: 'island_split',
     extra: { entryOffsetFrac: 0.45, exitOffsetFrac: -0.45 },
   })
-  .arc(-13, 297, 2, -4, {
+  .arc(-13, 225, 2, -4, {
     canyonWidth: 160,
     endWidth: 100,
     wallHeight: 18,
     feature: 'island_split',
     extra: { entryOffsetFrac: 0.45, exitOffsetFrac: -0.45 },
   })
-  .arc(60, 277, 2, -4, {
+  .arc(60, 210, 2, -4, {
     canyonWidth: 68,
     endWidth: 34,
     wallHeight: 24,
@@ -66,7 +66,7 @@ const built = new CourseBuilder({
     feature: 'normal',
     checkpointAtEnd: true,
   })
-  .arc(-40, 186, 2, -4, {
+  .arc(-40, 140, 2, -4, {
     canyonWidth: 34,
     endWidth: 80,
     wallHeight: 22,
@@ -74,20 +74,20 @@ const built = new CourseBuilder({
     endBankingDeg: 0,
     feature: 'normal',
   })
-  .straight(606, 4, -8, {
+  .straight(460, 4, -8, {
     canyonWidth: 165,
     wallHeight: 18,
     endWallHeight: 22,
     feature: 'funnel_narrows',
     extra: { entryOffsetFrac: -0.5, exitOffsetFrac: 0.55 },
   })
-  .straight(139, 1, -2, {
+  .straight(105, 1, -2, {
     canyonWidth: 24,
     wallHeight: 26,
     feature: 'normal',
     checkpointAtEnd: true,
   })
-  .arc(55, 355, 3, -6, {
+  .arc(55, 270, 3, -6, {
     canyonWidth: 28,
     endWidth: 34,
     wallHeight: 26,
@@ -96,7 +96,7 @@ const built = new CourseBuilder({
     feature: 'normal',
     checkpointAtEnd: true,
   })
-  .arc(-20, 396, 3, -4, {
+  .arc(-20, 300, 3, -4, {
     canyonWidth: 36,
     wallHeight: 22,
     feature: 'finish_basin',

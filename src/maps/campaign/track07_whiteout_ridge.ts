@@ -12,9 +12,9 @@ const built = new CourseBuilder({
   bankingDeg: 0,
   feature: 'finish_basin',
 })
-  .straight(648, 4, 0, { canyonWidth: 34, wallHeight: 22, feature: 'normal' })
-  .straight(324, 2, 0, { canyonWidth: 32, wallHeight: 22, feature: 'water_ford' })
-  .arc(100, 756, 6, 0, {
+  .straight(480, 4, 0, { canyonWidth: 34, wallHeight: 22, feature: 'normal' })
+  .straight(240, 2, 0, { canyonWidth: 32, wallHeight: 22, feature: 'water_ford' })
+  .arc(100, 560, 6, 0, {
     canyonWidth: 44,
     wallHeight: 22,
     bankingDeg: -6,
@@ -22,23 +22,22 @@ const built = new CourseBuilder({
     feature: 'ice_sheet',
     checkpointAtEnd: true,
   })
-  .straight(203, 2, 0, { canyonWidth: 30, wallHeight: 24, feature: 'normal' })
-  .fork('fork_glide_ladder', { scaleFwd: 1, scaleLat: 1.35, mirror: true })
-  .straight(270, 2, 0, { canyonWidth: 30, wallHeight: 24, feature: 'normal' })
-  .arc(80, 284, 5, 0, {
+  .straight(150, 2, 0, { canyonWidth: 30, wallHeight: 24, feature: 'normal' })
+  .fork('fork_glide_ladder', { mirror: true })
+  .straight(200, 2, 0, { canyonWidth: 30, wallHeight: 24, feature: 'normal' })
+  .arc(80, 210, 5, 0, {
     canyonWidth: 38,
     wallHeight: 24,
     bankingDeg: 0,
     feature: 'split_grip_curve',
     checkpointAtEnd: true,
   })
-  .straight(149, 1, 0, { canyonWidth: 34, wallHeight: 26, feature: 'normal' })
-  .straight(162, 1, -16, { canyonWidth: 44, wallHeight: 34, feature: 'kicker_ramp' })
-  .straight(162, 1, -20, { canyonWidth: 44, wallHeight: 34, feature: 'kicker_ramp' })
-  .straight(110, 1, 0, { canyonWidth: 38, wallHeight: 28, feature: 'normal' })
-  .straight(230, 2, 0, { canyonWidth: 32, wallHeight: 24, feature: 'humpback_crest' })
-  .straight(545, 4, 20, { canyonWidth: 30, wallHeight: 26, feature: 'normal' })
-  .arc(90, 635, 5, 0, {
+  .straight(110, 1, 0, { canyonWidth: 34, wallHeight: 26, feature: 'normal' })
+  .straight(120, 1, -16, { canyonWidth: 44, wallHeight: 34, feature: 'kicker_ramp' })
+  .straight(120, 1, -20, { canyonWidth: 44, wallHeight: 34, feature: 'kicker_ramp' })
+  .straight(170, 2, 0, { canyonWidth: 32, wallHeight: 24, feature: 'humpback_crest' })
+  .straight(485, 4, 20, { canyonWidth: 30, wallHeight: 26, feature: 'normal' })
+  .arc(90, 470, 5, 0, {
     canyonWidth: 30,
     wallHeight: 26,
     bankingDeg: -10,
@@ -46,12 +45,12 @@ const built = new CourseBuilder({
     feature: 'normal',
     checkpointAtEnd: true,
   })
-  .straight(405, 3, 0, { canyonWidth: 30, wallHeight: 26, feature: 'half_pipe' })
-  .straight(149, 1, 0, { canyonWidth: 28, wallHeight: 24, feature: 'normal' })
-  .straight(338, 3, 0, { canyonWidth: 12, wallHeight: 14, feature: 'ice_bridge' })
-  .straight(149, 1, 0, { canyonWidth: 28, wallHeight: 24, feature: 'normal', checkpointAtEnd: true })
-  .straight(594, 4, 20, { canyonWidth: 30, wallHeight: 26, feature: 'normal' })
-  .arc(90, 608, 5, 10, {
+  .straight(300, 3, 0, { canyonWidth: 30, wallHeight: 26, feature: 'half_pipe' })
+  .straight(110, 1, 0, { canyonWidth: 28, wallHeight: 24, feature: 'normal' })
+  .straight(250, 3, 0, { canyonWidth: 12, wallHeight: 14, feature: 'ice_bridge' })
+  .straight(110, 1, 0, { canyonWidth: 28, wallHeight: 24, feature: 'normal', checkpointAtEnd: true })
+  .straight(440, 4, 20, { canyonWidth: 30, wallHeight: 26, feature: 'normal' })
+  .arc(90, 450, 5, 10, {
     canyonWidth: 30,
     wallHeight: 26,
     bankingDeg: -10,

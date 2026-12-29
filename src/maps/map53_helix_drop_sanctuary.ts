@@ -24,14 +24,14 @@ const opener = new CourseBuilder({
   bankingDeg: 0,
   feature: 'normal',
 })
-  .arc(-60, 185, 2, -3, {
+  .arc(-60, 140, 2, -3, {
     canyonWidth: 30,
     wallHeight: 26,
     bankingDeg: 10,
     endBankingDeg: 0,
     feature: 'normal',
   })
-  .arc(60, 185, 2, -3, {
+  .arc(60, 140, 2, -3, {
     canyonWidth: 30,
     wallHeight: 26,
     bankingDeg: -10,
@@ -39,9 +39,9 @@ const opener = new CourseBuilder({
     feature: 'normal',
     checkpointAtEnd: true,
   })
-  .straight(198, 2, 0, { canyonWidth: 30, wallHeight: 26, feature: 'normal' })
-  .straight(264, 2, -4, { canyonWidth: 30, wallHeight: 28, feature: 'overhang_gate' })
-  .straight(290, 2, -6, { canyonWidth: 28, wallHeight: 16, feature: 'bridge_deck' })
+  .straight(150, 2, 0, { canyonWidth: 30, wallHeight: 26, feature: 'normal' })
+  .straight(200, 2, -4, { canyonWidth: 30, wallHeight: 28, feature: 'overhang_gate' })
+  .straight(220, 2, -6, { canyonWidth: 28, wallHeight: 16, feature: 'bridge_deck' })
   .build();
 
 const lastOpener = opener.stations[opener.stations.length - 1].pos;
@@ -126,25 +126,25 @@ const finale = new CourseBuilder({
   bankingDeg: 0,
   feature: 'normal',
 })
-  .arc(-17, 224, 2, -6, {
+  .arc(-17, 170, 2, -6, {
     canyonWidth: 32,
     wallHeight: 24,
     bankingDeg: 6,
     endBankingDeg: 0,
     feature: 'normal',
   })
-  .straight(211, 2, -8, {
+  .straight(160, 2, -8, {
     canyonWidth: 32,
     wallHeight: 24,
     feature: 'humpback_crest',
   })
-  .straight(290, 2, -10, {
+  .straight(220, 2, -10, {
     canyonWidth: 34,
     wallHeight: 24,
     feature: 'normal',
     checkpointAtEnd: true,
   })
-  .straight(422, 3, -6, {
+  .straight(320, 3, -6, {
     canyonWidth: 36,
     wallHeight: 22,
     feature: 'finish_basin',

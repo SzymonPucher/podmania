@@ -24,45 +24,45 @@ export const MAP35_REDROCK_APEX_GP: MapDefinition = {
   stations: [
     // Start/Finish straight heading -Z
     { pos: [0, 0, 0], canyonWidth: 34, wallHeight: 24, bankingDeg: 0, feature: 'finish_basin' },
-    { pos: [0, 0, -103.5], canyonWidth: 34, wallHeight: 24, bankingDeg: 0, feature: 'normal' },
+    { pos: [0, 0, -90], canyonWidth: 34, wallHeight: 24, bankingDeg: 0, feature: 'normal' },
 
     // Climbing 90 deg left Wallride Bowl onto upper skybridge
-    { pos: [-34.5, 8, -201.2], canyonWidth: 36, wallHeight: 30, bankingDeg: 20, feature: 'wallride_bowl' },
-    { pos: [-115, 16, -270.2], canyonWidth: 36, wallHeight: 30, bankingDeg: 24, feature: 'wallride_bowl' },
-    { pos: [-218.5, 24, -293.2], canyonWidth: 34, wallHeight: 26, bankingDeg: 14, feature: 'wallride_bowl', checkpoint: true },
+    { pos: [-30, 8, -175], canyonWidth: 36, wallHeight: 30, bankingDeg: 20, feature: 'wallride_bowl' },
+    { pos: [-100, 16, -235], canyonWidth: 36, wallHeight: 30, bankingDeg: 24, feature: 'wallride_bowl' },
+    { pos: [-190, 24, -255], canyonWidth: 34, wallHeight: 26, bankingDeg: 14, feature: 'wallride_bowl', checkpoint: true },
 
     // Elevated Bridge Deck Overpass crossing 40m ABOVE (-320, -14, -255)
-    { pos: [-316.2, 26, -293.2], canyonWidth: 30, wallHeight: 16, bankingDeg: 0, feature: 'bridge_deck' },
-    { pos: [-419.7, 26, -293.2], canyonWidth: 30, wallHeight: 16, bankingDeg: 0, feature: 'bridge_deck' },
-    { pos: [-517.5, 24, -293.2], canyonWidth: 32, wallHeight: 18, bankingDeg: 0, feature: 'bridge_deck' },
+    { pos: [-275, 26, -255], canyonWidth: 30, wallHeight: 16, bankingDeg: 0, feature: 'bridge_deck' },
+    { pos: [-365, 26, -255], canyonWidth: 30, wallHeight: 16, bankingDeg: 0, feature: 'bridge_deck' },
+    { pos: [-450, 24, -255], canyonWidth: 32, wallHeight: 18, bankingDeg: 0, feature: 'bridge_deck' },
 
     // Downhill Humpback Crest + 165m straight visible landing runout
-    { pos: [-603.7, 18, -293.2], canyonWidth: 34, wallHeight: 24, bankingDeg: 0, feature: 'humpback_crest' },
-    { pos: [-690, 10, -293.2], canyonWidth: 34, wallHeight: 24, bankingDeg: 0, feature: 'humpback_crest' },
-    { pos: [-787.7, 4, -293.2], canyonWidth: 34, wallHeight: 24, bankingDeg: 0, feature: 'normal' },
-    { pos: [-868.2, 0, -322], canyonWidth: 32, wallHeight: 24, bankingDeg: -10, feature: 'normal', checkpoint: true },
+    { pos: [-525, 18, -255], canyonWidth: 34, wallHeight: 24, bankingDeg: 0, feature: 'humpback_crest' },
+    { pos: [-600, 10, -255], canyonWidth: 34, wallHeight: 24, bankingDeg: 0, feature: 'humpback_crest' },
+    { pos: [-685, 4, -255], canyonWidth: 34, wallHeight: 24, bankingDeg: 0, feature: 'normal' },
+    { pos: [-755, 0, -280], canyonWidth: 32, wallHeight: 24, bankingDeg: -10, feature: 'normal', checkpoint: true },
 
     // Clockwise 180 deg turnaround into steep-walled Chicane Apron
-    { pos: [-902.7, -4, -419.7], canyonWidth: 30, wallHeight: 24, bankingDeg: -14, feature: 'normal' },
-    { pos: [-845.2, -8, -511.7], canyonWidth: 30, wallHeight: 24, bankingDeg: -14, feature: 'normal' },
-    { pos: [-747.5, -10, -557.7], canyonWidth: 32, wallHeight: 20, bankingDeg: -6, feature: 'normal' },
+    { pos: [-785, -4, -365], canyonWidth: 30, wallHeight: 24, bankingDeg: -14, feature: 'normal' },
+    { pos: [-735, -8, -445], canyonWidth: 30, wallHeight: 24, bankingDeg: -14, feature: 'normal' },
+    { pos: [-650, -10, -485], canyonWidth: 32, wallHeight: 20, bankingDeg: -6, feature: 'normal' },
 
     // Steep-walled 20m Chicane Apron heading +X across upper loop
-    { pos: [-638.2, -12, -557.7], canyonWidth: 32, wallHeight: 20, bankingDeg: 0, feature: 'chicane_apron' },
-    { pos: [-534.7, -13, -557.7], canyonWidth: 32, wallHeight: 20, bankingDeg: 0, feature: 'chicane_apron' },
-    { pos: [-442.7, -14, -554.3], canyonWidth: 32, wallHeight: 20, bankingDeg: -4, feature: 'chicane_apron' },
+    { pos: [-555, -12, -485], canyonWidth: 32, wallHeight: 20, bankingDeg: 0, feature: 'chicane_apron' },
+    { pos: [-465, -13, -485], canyonWidth: 32, wallHeight: 20, bankingDeg: 0, feature: 'chicane_apron' },
+    { pos: [-385, -14, -482], canyonWidth: 32, wallHeight: 20, bankingDeg: -4, feature: 'chicane_apron' },
 
     // Smooth sweeping 90 deg right turn out of chicane onto +Z Underpass straight (wallHeight <= 18)
-    { pos: [-373.7, -14, -506], canyonWidth: 32, wallHeight: 18, bankingDeg: -10, feature: 'normal', checkpoint: true },
-    { pos: [-365.7, -14, -408.2], canyonWidth: 32, wallHeight: 18, bankingDeg: -4, feature: 'normal' },
-    { pos: [-368, -14, -293.2], canyonWidth: 30, wallHeight: 18, bankingDeg: 0, feature: 'normal' },
-    { pos: [-365.7, -12, -166.7], canyonWidth: 34, wallHeight: 22, bankingDeg: 6, feature: 'normal' },
+    { pos: [-325, -14, -440], canyonWidth: 32, wallHeight: 18, bankingDeg: -10, feature: 'normal', checkpoint: true },
+    { pos: [-318, -14, -355], canyonWidth: 32, wallHeight: 18, bankingDeg: -4, feature: 'normal' },
+    { pos: [-320, -14, -255], canyonWidth: 30, wallHeight: 18, bankingDeg: 0, feature: 'normal' },
+    { pos: [-318, -12, -145], canyonWidth: 34, wallHeight: 22, bankingDeg: 6, feature: 'normal' },
 
     // Climbing Asymmetric Fork (-26%/s cooling blue left groove) closing into Start/Finish
-    { pos: [-327.7, -8, -46], canyonWidth: 44, wallHeight: 24, bankingDeg: 8, feature: 'asymmetric_fork' },
-    { pos: [-258.7, -4, 46], canyonWidth: 44, wallHeight: 24, bankingDeg: 10, feature: 'asymmetric_fork' },
-    { pos: [-161, -1, 109.2], canyonWidth: 42, wallHeight: 24, bankingDeg: 10, feature: 'asymmetric_fork' },
-    { pos: [-57.5, 0, 115], canyonWidth: 36, wallHeight: 24, bankingDeg: 8, feature: 'normal' },
-    { pos: [-4.6, 0, 78.2], canyonWidth: 34, wallHeight: 24, bankingDeg: 0, feature: 'finish_basin', checkpoint: true },
+    { pos: [-285, -8, -40], canyonWidth: 44, wallHeight: 24, bankingDeg: 8, feature: 'asymmetric_fork' },
+    { pos: [-225, -4, 40], canyonWidth: 44, wallHeight: 24, bankingDeg: 10, feature: 'asymmetric_fork' },
+    { pos: [-140, -1, 95], canyonWidth: 42, wallHeight: 24, bankingDeg: 10, feature: 'asymmetric_fork' },
+    { pos: [-50, 0, 100], canyonWidth: 36, wallHeight: 24, bankingDeg: 8, feature: 'normal' },
+    { pos: [-4, 0, 68], canyonWidth: 34, wallHeight: 24, bankingDeg: 0, feature: 'finish_basin', checkpoint: true },
   ],
 };

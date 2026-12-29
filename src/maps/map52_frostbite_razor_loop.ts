@@ -11,56 +11,56 @@ const built = new CourseBuilder({
   bankingDeg: 0,
   feature: 'finish_basin',
 })
-  .straight(90, 1, 0, { canyonWidth: 30, wallHeight: 24, feature: 'normal' })
-  .arc(-90, 302, 3, -14, {
+  .straight(80, 1, 0, { canyonWidth: 30, wallHeight: 24, feature: 'normal' })
+  .arc(-90, 270, 3, -14, {
     canyonWidth: 46,
     wallHeight: 22,
     bankingDeg: 6,
     endBankingDeg: 0,
     feature: 'ice_sheet',
   })
-  .straight(202, 2, 0, {
+  .straight(180, 2, 0, {
     canyonWidth: 28,
     wallHeight: 24,
     feature: 'normal',
     checkpointAtStart: true,
   })
-  .straight(291, 3, 0, {
+  .straight(260, 3, 0, {
     canyonWidth: 8,
     wallHeight: 14,
     feature: 'ice_bridge',
   })
-  .straight(202, 2, 0, {
+  .straight(180, 2, 0, {
     canyonWidth: 28,
     endWidth: 36,
     wallHeight: 24,
     feature: 'normal',
     checkpointAtEnd: true,
   })
-  .arc(-110, 291, 5, 0, {
+  .arc(-110, 260, 5, 0, {
     canyonWidth: 36,
     wallHeight: 24,
     bankingDeg: 0,
     feature: 'split_grip_curve',
   })
-  .straight(129, 2, 4, {
+  .straight(115, 2, 4, {
     canyonWidth: 28,
     wallHeight: 34,
     feature: 'normal',
   })
-  .arc(-85, 302, 3, 20, {
+  .arc(-85, 270, 3, 20, {
     canyonWidth: 24,
     wallHeight: 44,
     bankingDeg: 7,
     feature: 'rim_road',
     checkpointAtEnd: true,
   })
-  .straight(162, 2, 4, {
+  .straight(145, 2, 4, {
     canyonWidth: 32,
     wallHeight: 24,
     feature: 'humpback_crest',
   })
-  .straight(157, 2, -10, {
+  .straight(140, 2, -10, {
     canyonWidth: 32,
     wallHeight: 24,
     feature: 'normal',
