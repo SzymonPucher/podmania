@@ -100,9 +100,9 @@ export const MAP31_CRATER_HOP_BASIN: MapDefinition = {
   difficulty: 'easy',
   biome: 'badlands',
   medalsMs: {
-    gold: 25500,
-    silver: 29500,
-    bronze: 60000,
+    gold: 22000,
+    silver: 25500,
+    bronze: 51000,
   },
   stations: built.stations,
 };

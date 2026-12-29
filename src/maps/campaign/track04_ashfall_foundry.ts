@@ -67,7 +67,7 @@ export const CAMPAIGN_04_ASHFALL_FOUNDRY: MapDefinition = {
   biome: 'volcanic',
   isLoop: true,
   laps: 2,
-  medalsMs: { gold: 130000, silver: 145500, bronze: 169000 },
+  medalsMs: { gold: 113000, silver: 125000, bronze: 143500 },
   stations: built.stations,
   forks: built.forks,
 };

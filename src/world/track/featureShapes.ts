@@ -184,12 +184,13 @@ export function getCraterCrossingRadial(slice: SampledSlice, along: number, late
 
 /**
  * Fierce lateral crosswind gust acceleration (m/s^2 along `slice.right`) inside `crosswind_zone`.
- * Surges deterministically by track distance (52..92 m/s^2, avg 72 m/s^2) so players must crab into the gale.
+ * Scaled 1.3x to match the 1.3x rocket engine thrust (67.6..119.6 m/s^2, avg 93.6 m/s^2) so
+ * players must crab decisively into the gale even at higher speeds.
  */
 export function getCrosswindAccel(slice: SampledSlice): number {
   if (slice.feature !== 'crosswind_zone') return 0;
   const dir = slice.windDir ?? 1;
-  return dir * (72.0 + 20.0 * Math.sin(slice.distance * 0.028));
+  return dir * (72.0 + 20.0 * Math.sin(slice.distance * 0.028)) * 1.3;
 }
 
 /** True on bottomless void-gap slices (original `void_gap` or the chasm of `cave_mouth_jump`). */
@@ -221,12 +222,25 @@ export const CHICANE_APRON_WALL_HEIGHT_M = 20.0;
 
 /**
  * Precision Narrows (Hard/Expert): wide empty canyon opening closing sharply into a very slim
- * normal track section of exactly pod width (4.2m) + 2.0m = 6.2m (±3.1m), followed immediately
+ * normal track section of (pod width 4.2m + 2.0m) * 1.1 = 6.82m (±3.41m), followed immediately
  * by the next normal canyon section.
  */
-export const PRECISION_GATE_OPEN_HALF_W = POD_CONFIG.wallCollisionRadius + 1.0;
+export const PRECISION_GATE_OPEN_HALF_W = (POD_CONFIG.wallCollisionRadius + 1.0) * 1.1;
 export const PRECISION_GATE_SLIM_LEN_M = 40.0;
 export const PRECISION_GATE_CLOSE_LEN_M = 12.0;
+
+/**
+ * Tabletop Plateau Jump: raised plateau occupies the left 70% of the road width while the right
+ * 30% stays flat. Returns 1 on the left plateau, smoothly drops across a steep inner edge inside
+ * the 70% band, and returns 0 across the entire right 30% flat lane.
+ */
+export const TABLETOP_LEFT_WIDTH_FRAC = 0.7;
+
+export function tabletopLateralBlend(d: number, halfW: number): number {
+  const splitD = halfW * (TABLETOP_LEFT_WIDTH_FRAC * 2 - 1); // +0.4 * halfW (70% from left, 30% from right)
+  const faceW = Math.min(2.2, halfW * 0.16);
+  return smooth01((splitD - d) / Math.max(0.5, faceW));
+}
 
 /**
  * Newer elements that ride on an existing element's geometry and rules. The slice keeps the base

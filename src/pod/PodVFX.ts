@@ -765,14 +765,14 @@ export class PodVFX {
     // Overheated engine flame-spitting bursts (per engine)
     this.flameAccumLeft = this.updateEngineOverheatFlames(
       t,
-      -1.35,
+      -1.62,
       t.overheatedLeft,
       this.flameAccumLeft,
       dt
     );
     this.flameAccumRight = this.updateEngineOverheatFlames(
       t,
-      1.35,
+      1.62,
       t.overheatedRight,
       this.flameAccumRight,
       dt
@@ -781,14 +781,14 @@ export class PodVFX {
     // Dark smoke when engine heat is above 80%
     this.smokeAccumLeft = this.updateEngineHeatSmoke(
       t,
-      -1.35,
+      -1.62,
       t.heatLeft,
       this.smokeAccumLeft,
       dt
     );
     this.smokeAccumRight = this.updateEngineHeatSmoke(
       t,
-      1.35,
+      1.62,
       t.heatRight,
       this.smokeAccumRight,
       dt
@@ -805,7 +805,7 @@ export class PodVFX {
       const fwdZ = -Math.cos(t.yaw);
       while (this.coolantAccum >= 1) {
         this.coolantAccum -= 1;
-        for (const side of [-1.35, 1.35]) {
+        for (const side of [-1.62, 1.62]) {
           const p = this.coolantPool[this.coolantCursor];
           this.coolantCursor = (this.coolantCursor + 1) % COOLANT_COUNT;
           p.active = true;
@@ -836,7 +836,7 @@ export class PodVFX {
       const fwdZ = -Math.cos(t.yaw);
       while (this.nitroSparkAccum >= 1) {
         this.nitroSparkAccum -= 1;
-        const side = Math.random() < 0.5 ? -1.35 : 1.35;
+        const side = Math.random() < 0.5 ? -1.62 : 1.62;
         this.tmpSparkPos.set(
           t.pos.x + this.tmpRight.x * side - fwdX * 0.4,
           t.pos.y + (Math.random() - 0.5) * 0.3,
@@ -856,7 +856,7 @@ export class PodVFX {
       const fwdZ = -Math.cos(t.yaw);
       while (this.overloadSparkAccum >= 1) {
         this.overloadSparkAccum -= 1;
-        const side = Math.random() < 0.5 ? -1.35 : 1.35;
+        const side = Math.random() < 0.5 ? -1.62 : 1.62;
         this.tmpSparkPos.set(
           t.pos.x + this.tmpRight.x * side + fwdX * 1.5,
           t.pos.y + 0.2,
@@ -890,10 +890,10 @@ export class PodVFX {
     const fwdZ = -Math.cos(t.yaw);
 
     const proxLeft = computeEngineGroundProximity(
-      Math.max(0.15, t.clearance - 1.35 * sinR + t.engineLeftOffset.y)
+      Math.max(0.15, t.clearance - 1.62 * sinR + t.engineLeftOffset.y)
     );
     const proxRight = computeEngineGroundProximity(
-      Math.max(0.15, t.clearance + 1.35 * sinR + t.engineRightOffset.y)
+      Math.max(0.15, t.clearance + 1.62 * sinR + t.engineRightOffset.y)
     );
 
     if (t.speedMs > 8 && profile.dustMultiplier > 0.001) {
@@ -902,7 +902,7 @@ export class PodVFX {
         t,
         dt,
         distMoved,
-        -1.35 * cosR,
+        -1.62 * cosR,
         fwdX,
         fwdZ,
         proxLeft,
@@ -913,7 +913,7 @@ export class PodVFX {
         t,
         dt,
         distMoved,
-        1.35 * cosR,
+        1.62 * cosR,
         fwdX,
         fwdZ,
         proxRight,
@@ -930,8 +930,8 @@ export class PodVFX {
         t,
         dt,
         distMoved,
-        -1.35,
-        -1.35 * cosR,
+        -1.62,
+        -1.62 * cosR,
         fwdX,
         fwdZ,
         proxLeft,
@@ -941,8 +941,8 @@ export class PodVFX {
         t,
         dt,
         distMoved,
-        1.35,
-        1.35 * cosR,
+        1.62,
+        1.62 * cosR,
         fwdX,
         fwdZ,
         proxRight,
@@ -1350,7 +1350,7 @@ export class PodVFX {
     this.malfunctionSmokeAccum += dt * smokeRate;
     while (this.malfunctionSmokeAccum >= 1) {
       this.malfunctionSmokeAccum -= 1;
-      const sideX = Math.random() < 0.5 ? -1.35 : 1.35;
+      const sideX = Math.random() < 0.5 ? -1.62 : 1.62;
       const latOffset = sideX * cosR;
       const vertOffset = sideX * sinR;
       const zLocal = -0.35 - Math.random() * 1.4;
@@ -1378,7 +1378,7 @@ export class PodVFX {
     this.malfunctionSparkAccum += dt * sparkRate;
     while (this.malfunctionSparkAccum >= 1) {
       this.malfunctionSparkAccum -= 1;
-      const sideX = Math.random() < 0.5 ? -1.35 : 1.35;
+      const sideX = Math.random() < 0.5 ? -1.62 : 1.62;
       const latOffset = sideX * cosR;
       const vertOffset = sideX * sinR;
       const zLocal = -0.2 - Math.random() * 1.7;
@@ -1396,7 +1396,7 @@ export class PodVFX {
       this.malfunctionBackfireAccum += dt * backfireRate;
       while (this.malfunctionBackfireAccum >= 1) {
         this.malfunctionBackfireAccum -= 1;
-        const sideX = Math.random() < 0.5 ? -1.35 : 1.35;
+        const sideX = Math.random() < 0.5 ? -1.62 : 1.62;
         const latOffset = sideX * cosR;
         const vertOffset = sideX * sinR;
         const p = this.flamePool[this.flameCursor];

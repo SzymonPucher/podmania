@@ -98,9 +98,9 @@ export const MAP27_MIRAGE_DELTA: MapDefinition = {
   difficulty: 'easy',
   biome: 'desert',
   medalsMs: {
-    gold: 27000,
-    silver: 31500,
-    bronze: 63500,
+    gold: 23500,
+    silver: 27000,
+    bronze: 54000,
   },
   stations: built.stations,
 };

@@ -744,14 +744,14 @@ export class PodPhysics {
 
     const pC = track.sampleGround(s.pos.x, s.pos.y, s.pos.z);
     const pL = track.sampleGround(
-      s.pos.x - this.tmpRight.x * 1.35 + this.tmpForward.x * 1.8,
+      s.pos.x - this.tmpRight.x * 1.62 + this.tmpForward.x * 1.8,
       s.pos.y,
-      s.pos.z - this.tmpRight.z * 1.35 + this.tmpForward.z * 1.8
+      s.pos.z - this.tmpRight.z * 1.62 + this.tmpForward.z * 1.8
     );
     const pR = track.sampleGround(
-      s.pos.x + this.tmpRight.x * 1.35 + this.tmpForward.x * 1.8,
+      s.pos.x + this.tmpRight.x * 1.62 + this.tmpForward.x * 1.8,
       s.pos.y,
-      s.pos.z + this.tmpRight.z * 1.35 + this.tmpForward.z * 1.8
+      s.pos.z + this.tmpRight.z * 1.62 + this.tmpForward.z * 1.8
     );
     const pBack = track.sampleGround(
       s.pos.x - this.tmpForward.x * 3.2,

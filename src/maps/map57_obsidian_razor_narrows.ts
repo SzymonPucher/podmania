@@ -87,14 +87,14 @@ export const MAP57_OBSIDIAN_RAZOR_NARROWS: MapDefinition = {
   name: 'Obsidian Razor Narrows',
   subtitle: 'Sighted Narrows, Thermal-Glide & Trench',
   description:
-    'Starlight precision sprint opening with a well-lit 6.2m diagonal canyon narrows before a Cooled-vs-Flying rift split and slick pitch-dark obsidian S-bends.',
+    'Starlight precision sprint opening with a well-lit 6.8m diagonal canyon narrows before a Cooled-vs-Flying rift split and slick pitch-dark obsidian S-bends.',
   playable: true,
   difficulty: 'expert',
   biome: 'starlight',
   medalsMs: {
-    gold: 35500,
-    silver: 41000,
-    bronze: 94000,
+    gold: 31000,
+    silver: 35500,
+    bronze: 80000,
   },
   stations: built.stations,
   forks: built.forks,

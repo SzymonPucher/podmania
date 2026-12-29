@@ -14,6 +14,43 @@ export interface RecentUpdateEntry {
 
 export const RECENT_UPDATES: readonly RecentUpdateEntry[] = [
   {
+    id: 'rocket-thrust-cockpit-and-thrust-levels',
+    title: 'Rocket Thrust Tuning, First-Person View & Custom Thrust Levels',
+    date: 'Dec 29, 2026 · 10:09',
+    accent: 'cyan',
+    reason:
+      'Reason: Tested higher rocket-engine thrust with lighter hover drag to make throttle management more rewarding, added a cockpit camera for closer immersion, and opened up custom keyboard thrust settings.',
+    categories: [
+      {
+        title: 'Propulsion & Hover Drag',
+        items: [
+          'Raised base rocket engine thrust to 1.3× for punchier acceleration and sharper throttle control.',
+          'Reduced linear ground drag (0.12 → 0.025) so pods carry momentum more like hovering craft dominated by air drag (quadratic air drag and lateral grip remain unchanged).',
+          'Updated Stock Pod equilibrium speeds to ~276 km/h (30%), ~430 km/h (70%), and ~517 km/h (100%).',
+        ],
+      },
+      {
+        title: 'Pod Stance',
+        items: [
+          'Widened lateral engine spacing by 20% (±1.35 → ±1.62), updating ground probes, dust wakes, exhaust/damage VFX, and overheat blast origins to match.',
+        ],
+      },
+      {
+        title: 'First-Person Cockpit View',
+        items: [
+          'Added a selectable First-Person View in Settings with a custom cockpit interior, live speed/hull/thrust display, dual heat gauges, animated throttle levers, and a physics-driven charm.',
+          'Raised the pilot eye height so the dashboard covers less of the bottom of the screen and both engines stay clearly visible ahead.',
+        ],
+      },
+      {
+        title: 'Controls',
+        items: [
+          'Added configurable keyboard thrust levels and multi-key averaging.',
+        ],
+      },
+    ],
+  },
+  {
     id: 'original-music-and-countdown-pause',
     title: 'Original Music & Countdown Pause',
     date: 'Dec 10, 2026 · 17:00',

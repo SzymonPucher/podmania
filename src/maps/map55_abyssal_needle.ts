@@ -85,9 +85,9 @@ export const MAP55_ABYSSAL_NEEDLE: MapDefinition = {
   difficulty: 'expert',
   biome: 'badlands',
   medalsMs: {
-    gold: 32500,
-    silver: 37500,
-    bronze: 86000,
+    gold: 28500,
+    silver: 32500,
+    bronze: 73000,
   },
   stations: built.stations,
   forks: built.forks,

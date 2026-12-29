@@ -10,9 +10,9 @@ export const MAP23_CRYO_ABYSS_RUN: MapDefinition = {
   difficulty: 'expert',
   biome: 'glacier',
   medalsMs: {
-    gold: 34000,
-    silver: 40000,
-    bronze: 102000,
+    gold: 29500,
+    silver: 34500,
+    bronze: 86500,
   },
   stations: [
     // Sector 1: Crumbling Ice Causeway

@@ -10,9 +10,9 @@ export const MAP8_GLACIER_HALFPIPE: MapDefinition = {
   difficulty: 'easy',
   biome: 'glacier',
   medalsMs: {
-    gold: 28000,
-    silver: 33000,
-    bronze: 70000,
+    gold: 24500,
+    silver: 28500,
+    bronze: 59500,
   },
   stations: [
     // Sector 1: Steep Opening Chute

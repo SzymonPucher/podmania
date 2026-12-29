@@ -37,6 +37,7 @@ import {
 import { RECENT_UPDATES } from './RecentUpdatesData';
 import { getLanguage, getLocale, LANGUAGES, setLanguage, t, t as tr, tMap } from '../i18n';
 import type {
+  CameraView,
   EngineThrustLevels,
   GlobalStandingEntry,
   GoogleUserProfile,
@@ -106,6 +107,7 @@ export interface HudActions {
   onDismissNewPilotTip: () => void;
   onSfxVolumeChange: (volume: number) => void;
   onMusicVolumeChange: (volume: number) => void;
+  onCameraViewChange: (view: CameraView) => void;
   onKeyBindingChange: (action: KeyBindingAction, code: string) => void;
   onThrustLevelChange: (slotIndex: ThrustSlotIndex, valuePct: number) => void;
   onAverageThrustChange: (enabled: boolean) => void;
@@ -415,6 +417,7 @@ export class HudController {
 
     this.bindVolumeSliders('sfx', (vol) => this.actions.onSfxVolumeChange(vol));
     this.bindVolumeSliders('music', (vol) => this.actions.onMusicVolumeChange(vol));
+    this.bindCameraViewButtons();
     this.initKeyBindingsUi();
     this.renderRecentUpdatesUi();
     this.applyMinimalHud();
@@ -843,6 +846,23 @@ export class HudController {
     if (wreckRestartBtn) wreckRestartBtn.textContent = t('Restart Run ({key})', { key: restartLabel });
     const finishRetryBtn = document.getElementById('btn-finish-retry');
     if (finishRetryBtn) finishRetryBtn.textContent = t('Race Again ({key})', { key: restartLabel });
+  }
+
+  private bindCameraViewButtons(): void {
+    for (const btn of document.querySelectorAll<HTMLButtonElement>('[data-camera-view]')) {
+      btn.addEventListener('click', () => {
+        const view: CameraView = btn.dataset.cameraView === 'cockpit' ? 'cockpit' : 'chase';
+        this.setCameraView(view);
+        this.actions.onCameraViewChange(view);
+      });
+    }
+  }
+
+  /** Marks the active view in both the Options screen and the pause menu. */
+  public setCameraView(view: CameraView): void {
+    for (const btn of document.querySelectorAll<HTMLButtonElement>('[data-camera-view]')) {
+      btn.setAttribute('aria-checked', btn.dataset.cameraView === view ? 'true' : 'false');
+    }
   }
 
   private bindVolumeSliders(

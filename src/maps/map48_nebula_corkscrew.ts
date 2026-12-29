@@ -97,9 +97,9 @@ export const MAP48_NEBULA_CORKSCREW: MapDefinition = {
   difficulty: 'hard',
   biome: 'starlight',
   medalsMs: {
-    gold: 39000,
-    silver: 45000,
-    bronze: 99500,
+    gold: 34000,
+    silver: 38500,
+    bronze: 84500,
   },
   stations: built.stations,
 };

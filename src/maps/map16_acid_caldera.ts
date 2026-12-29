@@ -10,9 +10,9 @@ export const MAP16_ACID_CALDERA: MapDefinition = {
   difficulty: 'hard',
   biome: 'badlands',
   medalsMs: {
-    gold: 34000,
-    silver: 40000,
-    bronze: 89000,
+    gold: 29500,
+    silver: 34500,
+    bronze: 75500,
   },
   stations: [
     // Sector 1: Half-Rock Canyon & First Acid Basin

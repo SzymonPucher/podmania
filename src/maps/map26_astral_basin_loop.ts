@@ -77,9 +77,9 @@ export const MAP26_ASTRAL_BASIN_LOOP: MapDefinition = {
   isLoop: true,
   laps: 3,
   medalsMs: {
-    gold: 74500,
-    silver: 86500,
-    bronze: 175000,
+    gold: 65000,
+    silver: 74500,
+    bronze: 149000,
   },
   stations: built.stations,
 };

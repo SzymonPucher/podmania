@@ -75,6 +75,8 @@ function makeSlice(
   return {
     distance,
     center,
+    spineX: center.x,
+    spineZ: center.z,
     tangent,
     right,
     canyonWidth: props.canyonWidth,
@@ -616,34 +618,55 @@ export class TrackBuilder {
       (openEdge !== null && isOnOpenSide(openEdge, lateralDist)) ||
       (Math.abs(lateralDist) > corridor.canyonWidth * 0.5 && pos.y < corridor.centerY - 6.0);
 
-    if (!openDropEdge && Math.abs(lateralDist) > maxOffset) {
-      const sign = Math.sign(lateralDist) || 1;
-      const excess = Math.abs(lateralDist) - maxOffset;
+    const useExactWall = this.usesExactPolylineWalls(corridor.i0);
+    const slabDepth = options?.wallSlabDepthM ?? WALL_HITBOX_SLAB_DEPTH_M;
 
-      // Compute outward wall normal (pointing into wall), including width tapers & curved-centerline shifts
-      const fwdX = corridor.rightZ;
-      const fwdZ = -corridor.rightX;
-      const edgeSlope = corridor.halfWidthSlope + sign * corridor.centerShiftSlope;
-      let outX = corridor.rightX * sign - fwdX * edgeSlope;
-      let outZ = corridor.rightZ * sign - fwdZ * edgeSlope;
-      const outLen = Math.hypot(outX, outZ);
-      if (outLen > 1e-5) {
-        outX /= outLen;
-        outZ /= outLen;
+    if (!openDropEdge && (useExactWall || Math.abs(lateralDist) > maxOffset)) {
+      let sign = 0;
+      let outX = 0;
+      let outZ = 0;
+      let pushDist = 0;
+      let touchesWall = false;
+
+      if (useExactWall) {
+        const polyHit = this.resolvePolylineWall(pos, radius, corridor, lateralDist, slabDepth);
+        if (polyHit) {
+          sign = polyHit.sign;
+          outX = polyHit.outX;
+          outZ = polyHit.outZ;
+          pushDist = polyHit.pushDist;
+          touchesWall = polyHit.touchesWall;
+        }
       } else {
-        outX = corridor.rightX * sign;
-        outZ = corridor.rightZ * sign;
+        sign = Math.sign(lateralDist) || 1;
+        const excess = Math.abs(lateralDist) - maxOffset;
+
+        // Compute outward wall normal (pointing into wall), including width tapers & curved-centerline shifts
+        const fwdX = corridor.rightZ;
+        const fwdZ = -corridor.rightX;
+        const edgeSlope = corridor.halfWidthSlope + sign * corridor.centerShiftSlope;
+        outX = corridor.rightX * sign - fwdX * edgeSlope;
+        outZ = corridor.rightZ * sign - fwdZ * edgeSlope;
+        const outLen = Math.hypot(outX, outZ);
+        if (outLen > 1e-5) {
+          outX /= outLen;
+          outZ /= outLen;
+        } else {
+          outX = corridor.rightX * sign;
+          outZ = corridor.rightZ * sign;
+        }
+
+        // Push pod smoothly out along the true inward wall normal (prevents sideways squeezing on steep closing cliffs)
+        pushDist = excess * Math.abs(outX * corridor.rightX + outZ * corridor.rightZ);
+
+        // The hitbox is only as tall as the visible wall face: a body above the wall top flies over
+        // it, and one already well past the face (it came over the top) is outside the canyon.
+        const wallTopY = sign < 0 ? slice.wallTopL : slice.wallTopR;
+        const overWallTop = wallTopY !== undefined && pos.y - WALL_HITBOX_UNDERSIDE_M > wallTopY;
+        const outsideCanyon = pushDist > slabDepth;
+        touchesWall = !overWallTop && !outsideCanyon;
       }
 
-      // Push pod smoothly out along the true inward wall normal (prevents sideways squeezing on steep closing cliffs)
-      const pushDist = excess * Math.abs(outX * corridor.rightX + outZ * corridor.rightZ);
-
-      // The hitbox is only as tall as the visible wall face: a body above the wall top flies over
-      // it, and one already well past the face (it came over the top) is outside the canyon.
-      const wallTopY = sign < 0 ? slice.wallTopL : slice.wallTopR;
-      const overWallTop = wallTopY !== undefined && pos.y - WALL_HITBOX_UNDERSIDE_M > wallTopY;
-      const outsideCanyon = pushDist > (options?.wallSlabDepthM ?? WALL_HITBOX_SLAB_DEPTH_M);
-      const touchesWall = !overWallTop && !outsideCanyon;
       if (touchesWall) {
         pos.x -= outX * pushDist;
         pos.z -= outZ * pushDist;
@@ -810,6 +833,136 @@ export class TrackBuilder {
     };
   }
 
+  private usesExactPolylineWalls(i0: number): boolean {
+    const lo = Math.max(0, i0 - 3);
+    const hi = Math.min(this.slices.length - 1, i0 + 3);
+    for (let k = lo; k <= hi; k++) {
+      const f = this.slices[k].feature;
+      if (f === 'precision_gate' || f === 'chicane_apron') return true;
+    }
+    return false;
+  }
+
+  /**
+   * Exact 2D circle-vs-wall-polyline collision around sharp-walled laterally shifted spans
+   * (`precision_gate`, `chicane_apron`), testing the pod directly against the visual floor
+   * edge segments `L_k -> L_{k+1}` and `R_k -> R_{k+1}`.
+   */
+  private resolvePolylineWall(
+    pos: THREE.Vector3,
+    radius: number,
+    corridor: {
+      i0: number;
+      slice: SampledSlice;
+      canyonWidth: number;
+    },
+    lateralDist: number,
+    wallSlabDepthM: number
+  ): {
+    touchesWall: boolean;
+    sign: number;
+    outX: number;
+    outZ: number;
+    pushDist: number;
+  } | null {
+    const limit = this.isLoop ? this.slices.length - 1 : this.slices.length;
+    if (limit < 2) return null;
+    const halfW = corridor.canyonWidth * 0.5;
+    const kMin = Math.max(0, corridor.i0 - 6);
+    const kMax = Math.min(limit - 2, corridor.i0 + 6);
+
+    let bestPen = 0;
+    let bestSign = 0;
+    let bestOutX = 0;
+    let bestOutZ = 0;
+    let bestPush = 0;
+    let bestTouches = false;
+
+    for (const side of [-1, 1] as const) {
+      let minD2 = Infinity;
+      let bestQX = 0;
+      let bestQZ = 0;
+      let bestSegOutX = 0;
+      let bestSegOutZ = 0;
+      let bestSlice = corridor.slice;
+
+      for (let k = kMin; k <= kMax; k++) {
+        const sA = this.slices[k];
+        const sB = this.slices[k + 1];
+        const hwA = sA.canyonWidth * 0.5;
+        const hwB = sB.canyonWidth * 0.5;
+        const ax = sA.center.x + sA.right.x * side * hwA;
+        const az = sA.center.z + sA.right.z * side * hwA;
+        const bx = sB.center.x + sB.right.x * side * hwB;
+        const bz = sB.center.z + sB.right.z * side * hwB;
+
+        const ex = bx - ax;
+        const ez = bz - az;
+        const eLenSq = ex * ex + ez * ez;
+        const u =
+          eLenSq > 1e-8
+            ? THREE.MathUtils.clamp(((pos.x - ax) * ex + (pos.z - az) * ez) / eLenSq, 0, 1)
+            : 0;
+        const qx = ax + ex * u;
+        const qz = az + ez * u;
+        const dx = pos.x - qx;
+        const dz = pos.z - qz;
+        const d2 = dx * dx + dz * dz;
+        if (d2 < minD2) {
+          minD2 = d2;
+          bestQX = qx;
+          bestQZ = qz;
+          const eLen = Math.sqrt(eLenSq) || 1;
+          bestSegOutX = (-side * ez) / eLen;
+          bestSegOutZ = (side * ex) / eLen;
+          bestSlice = u < 0.5 ? sA : sB;
+        }
+      }
+
+      const dist = Math.sqrt(minD2);
+      const isPast = side < 0 ? lateralDist < -halfW : lateralDist > halfW;
+      if (!isPast && dist >= radius) continue;
+
+      const pen = isPast ? dist + radius : radius - dist;
+      if (pen <= bestPen) continue;
+
+      let outX: number;
+      let outZ: number;
+      if (dist > 1e-4) {
+        if (isPast) {
+          outX = (pos.x - bestQX) / dist;
+          outZ = (pos.z - bestQZ) / dist;
+        } else {
+          outX = (bestQX - pos.x) / dist;
+          outZ = (bestQZ - pos.z) / dist;
+        }
+      } else {
+        outX = bestSegOutX;
+        outZ = bestSegOutZ;
+      }
+
+      const wallTopY = side < 0 ? bestSlice.wallTopL : bestSlice.wallTopR;
+      const overWallTop = wallTopY !== undefined && pos.y - WALL_HITBOX_UNDERSIDE_M > wallTopY;
+      const outsideCanyon = isPast && dist > wallSlabDepthM;
+
+      bestPen = pen;
+      bestSign = side;
+      bestOutX = outX;
+      bestOutZ = outZ;
+      bestPush = pen;
+      bestTouches = !overWallTop && !outsideCanyon;
+    }
+
+    if (bestSign === 0) return null;
+    return {
+      touchesWall: bestTouches,
+      sign: bestSign,
+      outX: bestOutX,
+      outZ: bestOutZ,
+      pushDist: bestPush,
+    };
+  }
+
   public findNearestSlice(x: number, z: number, y?: number): SampledSlice {
     const idx = this.findNearestSliceIndex(x, z, y);
     if (this.branches.length === 0) return this.slices[idx];
@@ -838,8 +991,8 @@ export class TrackBuilder {
       for (let i = 0; i < candidates.length; i++) {
         const idx = candidates[i];
         const s = this.slices[idx];
-        const dx = x - s.center.x;
-        const dz = z - s.center.z;
+        const dx = x - s.spineX;
+        const dz = z - s.spineZ;
         const dy = y !== undefined ? y - s.center.y : 0;
         const d2 = dx * dx + dz * dz + dy * dy * 3.5;
         if (d2 < bestD2) {
@@ -859,8 +1012,8 @@ export class TrackBuilder {
     const limit = this.isLoop ? this.slices.length - 1 : this.slices.length;
     for (let i = 0; i < limit; i++) {
       const s = this.slices[i];
-      const dx = x - s.center.x;
-      const dz = z - s.center.z;
+      const dx = x - s.spineX;
+      const dz = z - s.spineZ;
       const dy = y !== undefined ? y - s.center.y : 0;
       const d2 = dx * dx + dz * dz + dy * dy * 3.5;
       if (d2 < bestD2) {
@@ -877,6 +1030,7 @@ export class TrackBuilder {
     z: number,
     y?: number
   ): {
+    i0: number;
     slice: SampledSlice;
     centerX: number;
     centerY: number;
@@ -894,6 +1048,7 @@ export class TrackBuilder {
 
     if (limit < 2) {
       return {
+        i0: idx,
         slice: s,
         centerX: s.center.x,
         centerY: s.center.y,
@@ -910,8 +1065,8 @@ export class TrackBuilder {
     const prevIdx = idx > 0 ? idx - 1 : this.isLoop ? limit - 1 : -1;
     const nextIdx = idx < limit - 1 ? idx + 1 : this.isLoop ? 0 : -1;
 
-    const dx = x - s.center.x;
-    const dz = z - s.center.z;
+    const dx = x - s.spineX;
+    const dz = z - s.spineZ;
     const fwdDot = dx * s.tangent.x + dz * s.tangent.z;
 
     let i0 = idx;
@@ -929,13 +1084,13 @@ export class TrackBuilder {
 
     const s0 = this.slices[i0];
     const s1 = this.slices[i1];
-    const segX = s1.center.x - s0.center.x;
-    const segZ = s1.center.z - s0.center.z;
-    const segLenSq = segX * segX + segZ * segZ;
+    const spineSegX = s1.spineX - s0.spineX;
+    const spineSegZ = s1.spineZ - s0.spineZ;
+    const spineSegLenSq = spineSegX * spineSegX + spineSegZ * spineSegZ;
     const t =
-      segLenSq > 1e-6
+      spineSegLenSq > 1e-6
         ? THREE.MathUtils.clamp(
-            ((x - s0.center.x) * segX + (z - s0.center.z) * segZ) / segLenSq,
+            ((x - s0.spineX) * spineSegX + (z - s0.spineZ) * spineSegZ) / spineSegLenSq,
             0,
             1
           )
@@ -957,24 +1112,38 @@ export class TrackBuilder {
     }
 
     const canyonWidth = lerp(s0.canyonWidth, s1.canyonWidth, t);
-    const segLen = Math.sqrt(segLenSq);
-    const maxSlope =
-      s0.feature === 'precision_gate' || s1.feature === 'precision_gate' ? 8.0 : 0.5;
+    const segX = s1.center.x - s0.center.x;
+    const segZ = s1.center.z - s0.center.z;
+    const fwdX = rightZ;
+    const fwdZ = -rightX;
+    const fwdLen = Math.abs(spineSegX * fwdX + spineSegZ * fwdZ);
+    const isSharpWalled =
+      s0.feature === 'precision_gate' ||
+      s1.feature === 'precision_gate' ||
+      s0.feature === 'chicane_apron' ||
+      s1.feature === 'chicane_apron';
+    const maxSlope = isSharpWalled ? 20.0 : 0.5;
+    const maxShiftSlope = isSharpWalled ? 20.0 : 0.65;
     const halfWidthSlope =
-      segLen > 1e-3
+      fwdLen > 1e-3
         ? THREE.MathUtils.clamp(
-            ((s1.canyonWidth - s0.canyonWidth) * 0.5) / segLen,
+            ((s1.canyonWidth - s0.canyonWidth) * 0.5) / fwdLen,
             -maxSlope,
             maxSlope
           )
         : 0;
     const centerShiftSlope =
-      segLen > 1e-3
-        ? THREE.MathUtils.clamp((segX * rightX + segZ * rightZ) / segLen, -0.65, 0.65)
+      fwdLen > 1e-3
+        ? THREE.MathUtils.clamp(
+            (segX * rightX + segZ * rightZ) / fwdLen,
+            -maxShiftSlope,
+            maxShiftSlope
+          )
         : 0;
     const alongDist = lerp(s0.distance, s1.distance, t);
 
     return {
+      i0,
       slice: t < 0.5 ? s0 : s1,
       centerX,
       centerY,
@@ -1109,11 +1278,12 @@ export class TrackBuilder {
     const limit = this.isLoop ? this.slices.length - 1 : this.slices.length;
     for (let i = 0; i < limit; i++) {
       const s = this.slices[i];
-      const pad = s.canyonWidth * 0.5 + SLICE_GRID_PAD;
-      const minX = Math.floor((s.center.x - pad) / SLICE_CELL_SIZE);
-      const maxX = Math.floor((s.center.x + pad) / SLICE_CELL_SIZE);
-      const minZ = Math.floor((s.center.z - pad) / SLICE_CELL_SIZE);
-      const maxZ = Math.floor((s.center.z + pad) / SLICE_CELL_SIZE);
+      const shift = Math.hypot(s.center.x - s.spineX, s.center.z - s.spineZ);
+      const pad = s.canyonWidth * 0.5 + shift + SLICE_GRID_PAD;
+      const minX = Math.floor((s.spineX - pad) / SLICE_CELL_SIZE);
+      const maxX = Math.floor((s.spineX + pad) / SLICE_CELL_SIZE);
+      const minZ = Math.floor((s.spineZ - pad) / SLICE_CELL_SIZE);
+      const maxZ = Math.floor((s.spineZ + pad) / SLICE_CELL_SIZE);
       for (let gx = minX; gx <= maxX; gx++) {
         for (let gz = minZ; gz <= maxZ; gz++) {
           const key = packCellKey(gx, gz);

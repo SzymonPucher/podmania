@@ -10,9 +10,9 @@ export const MAP3_FROSTSPIRE: MapDefinition = {
   difficulty: 'medium',
   biome: 'glacier',
   medalsMs: {
-    gold: 34000,
-    silver: 40000,
-    bronze: 72000,
+    gold: 29500,
+    silver: 34500,
+    bronze: 61000,
   },
   stations: [
     // Sector 1: Glacial Downhill Chute (0 - 380m) — steep long drop to build opening speed

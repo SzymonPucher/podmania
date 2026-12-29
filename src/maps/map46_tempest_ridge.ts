@@ -75,9 +75,9 @@ export const MAP46_TEMPEST_RIDGE: MapDefinition = {
   difficulty: 'hard',
   biome: 'badlands',
   medalsMs: {
-    gold: 38500,
-    silver: 44500,
-    bronze: 98000,
+    gold: 33500,
+    silver: 38500,
+    bronze: 83500,
   },
   stations: built.stations,
   forks: built.forks,

@@ -105,7 +105,7 @@ export const CAMPAIGN_10_CROWNFALL_MERIDIAN: MapDefinition = {
   biome: 'starlight',
   isLoop: true,
   laps: 3,
-  medalsMs: { gold: 204000, silver: 228500, bronze: 265000 },
+  medalsMs: { gold: 177500, silver: 196500, bronze: 225500 },
   stations: built.stations,
   forks: built.forks,
 };

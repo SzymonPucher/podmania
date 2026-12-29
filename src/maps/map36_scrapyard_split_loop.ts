@@ -58,9 +58,9 @@ export const MAP36_SCRAPYARD_SPLIT_LOOP: MapDefinition = {
   isLoop: true,
   laps: 3,
   medalsMs: {
-    gold: 96000,
-    silver: 111500,
-    bronze: 235000,
+    gold: 83500,
+    silver: 96000,
+    bronze: 200000,
   },
   stations: built.stations,
   forks: built.forks,

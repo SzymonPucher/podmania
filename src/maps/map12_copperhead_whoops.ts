@@ -10,9 +10,9 @@ export const MAP12_COPPERHEAD_WHOOPS: MapDefinition = {
   difficulty: 'medium',
   biome: 'badlands',
   medalsMs: {
-    gold: 31000,
-    silver: 36000,
-    bronze: 77000,
+    gold: 27000,
+    silver: 31000,
+    bronze: 65500,
   },
   stations: [
     // Sector 1: Badlands Washboard Launch

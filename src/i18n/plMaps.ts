@@ -233,7 +233,7 @@ export const PL_MAPS: Record<string, { subtitle: string; description: string }> 
   map47_eclipse_precision_rift: {
     subtitle: 'Precyzyjny przesmyk i dwa mosty nad otchłanią',
     description:
-      'Gwiezdna próba precyzji: dobrze oświetlony 6,2-metrowy przesmyk w kanionie, grzbiety księżycowych kraterów i kilometrowa przeprawa po dwóch skalnych mostach nad otchłanią.',
+      'Gwiezdna próba precyzji: dobrze oświetlony 6,8-metrowy przesmyk w kanionie, grzbiety księżycowych kraterów i kilometrowa przeprawa po dwóch skalnych mostach nad otchłanią.',
   },
   map48_nebula_corkscrew: {
     subtitle: 'Brama pod nawisem, korkociąg i lewy wiatr',
@@ -283,7 +283,7 @@ export const PL_MAPS: Record<string, { subtitle: string; description: string }> 
   map57_obsidian_razor_narrows: {
     subtitle: 'Przesmyk, termika kontra lot i rów',
     description:
-      'Gwiezdny sprint precyzji: dobrze oświetlony 6,2-metrowy ukośny przesmyk, rozwidlenie chłodzonych kontra lotnych i śliskie obsydianowe esy w zupełnej ciemności.',
+      'Gwiezdny sprint precyzji: dobrze oświetlony 6,8-metrowy ukośny przesmyk, rozwidlenie chłodzonych kontra lotnych i śliskie obsydianowe esy w zupełnej ciemności.',
   },
   map58_magma_trench_reckoning: {
     subtitle: 'Nawrót magmy, przeszkody i skrót przez zagrożenie',

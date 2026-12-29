@@ -12,9 +12,9 @@ export const MAP11_CINDER_BOWL_LOOP: MapDefinition = {
   isLoop: true,
   laps: 3,
   medalsMs: {
-    gold: 68000,
-    silver: 80000,
-    bronze: 167000,
+    gold: 59000,
+    silver: 69000,
+    bronze: 142000,
   },
   stations: [
     // Start/Finish Straight (heading -Z at y=0)

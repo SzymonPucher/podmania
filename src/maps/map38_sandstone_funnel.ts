@@ -113,9 +113,9 @@ export const MAP38_SANDSTONE_FUNNEL: MapDefinition = {
   difficulty: 'medium',
   biome: 'desert',
   medalsMs: {
-    gold: 32500,
-    silver: 37500,
-    bronze: 79500,
+    gold: 28500,
+    silver: 32500,
+    bronze: 67500,
   },
   stations: built.stations,
 };

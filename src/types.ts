@@ -223,6 +223,9 @@ export interface SaveData {
   musicVolume?: number;
 }
 
+/** Race camera: behind the pod, or from the pilot's seat. */
+export type CameraView = 'chase' | 'cockpit';
+
 export type KeyBindingAction =
   | 'leftRev'
   | 'left30'

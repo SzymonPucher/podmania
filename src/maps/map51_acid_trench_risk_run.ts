@@ -80,9 +80,9 @@ export const MAP51_ACID_TRENCH_RISK_RUN: MapDefinition = {
   difficulty: 'hard',
   biome: 'badlands',
   medalsMs: {
-    gold: 36500,
-    silver: 42500,
-    bronze: 93000,
+    gold: 32000,
+    silver: 36500,
+    bronze: 79000,
   },
   stations: built.stations,
   forks: built.forks,

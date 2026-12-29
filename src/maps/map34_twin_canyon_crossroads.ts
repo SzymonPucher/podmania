@@ -77,9 +77,9 @@ export const MAP34_TWIN_CANYON_CROSSROADS: MapDefinition = {
   difficulty: 'easy',
   biome: 'desert_geode',
   medalsMs: {
-    gold: 31000,
-    silver: 36000,
-    bronze: 73000,
+    gold: 27000,
+    silver: 31000,
+    bronze: 62000,
   },
   stations: built.stations,
   forks: built.forks,

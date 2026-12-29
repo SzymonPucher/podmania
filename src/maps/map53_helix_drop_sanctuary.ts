@@ -161,9 +161,9 @@ export const MAP53_HELIX_DROP_SANCTUARY: MapDefinition = {
   difficulty: 'expert',
   biome: 'skyway',
   medalsMs: {
-    gold: 39500,
-    silver: 46000,
-    bronze: 104500,
+    gold: 34500,
+    silver: 39500,
+    bronze: 89000,
   },
   stations: [...opener.stations, ...corkscrewAndDrop, ...finale.stations.slice(1)],
 };

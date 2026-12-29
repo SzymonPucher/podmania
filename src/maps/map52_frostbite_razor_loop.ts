@@ -89,9 +89,9 @@ export const MAP52_FROSTBITE_RAZOR_LOOP: MapDefinition = {
   isLoop: true,
   laps: 3,
   medalsMs: {
-    gold: 79500,
-    silver: 92000,
-    bronze: 210500,
+    gold: 69000,
+    silver: 79000,
+    bronze: 179000,
   },
   stations: built.stations,
 };

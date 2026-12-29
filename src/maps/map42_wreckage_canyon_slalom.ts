@@ -83,9 +83,9 @@ export const MAP42_WRECKAGE_CANYON_SLALOM: MapDefinition = {
   difficulty: 'medium',
   biome: 'badlands',
   medalsMs: {
-    gold: 34000,
-    silver: 39500,
-    bronze: 83500,
+    gold: 29500,
+    silver: 34000,
+    bronze: 71000,
   },
   stations: built.stations,
 };

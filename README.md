@@ -139,7 +139,7 @@ podmania/
 │   ├── maps/            # 25 track definitions and map registry
 │   ├── pod/             # Physics simulation, pod mesh builder, VFX, disassembly
 │   ├── ui/              # HUD controller and animated How-To-Play modal
-│   └── world/           # Track builder, biome textures, chase camera, checkpoints
+│   └── world/           # Track builder, biome textures, race cameras, checkpoints
 ├── index.html           # Application shell and HUD styling
 ├── package.json         # Dependencies and npm scripts
 └── vite.config.ts       # Vite configuration and semantic version injection

@@ -12,9 +12,9 @@ export const MAP17_REACTOR_GATES_LOOP: MapDefinition = {
   isLoop: true,
   laps: 3,
   medalsMs: {
-    gold: 76000,
-    silver: 88000,
-    bronze: 181000,
+    gold: 66000,
+    silver: 75500,
+    bronze: 154000,
   },
   stations: [
     // Start/Finish Straight (heading -Z at y=0)

@@ -75,9 +75,9 @@ export const MAP58_MAGMA_TRENCH_RECKONING: MapDefinition = {
   difficulty: 'expert',
   biome: 'volcanic',
   medalsMs: {
-    gold: 31500,
-    silver: 36500,
-    bronze: 83500,
+    gold: 27500,
+    silver: 31500,
+    bronze: 71000,
   },
   stations: built.stations,
   forks: built.forks,

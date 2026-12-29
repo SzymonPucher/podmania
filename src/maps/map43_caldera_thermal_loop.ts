@@ -68,9 +68,9 @@ export const MAP43_CALDERA_THERMAL_LOOP: MapDefinition = {
   isLoop: true,
   laps: 3,
   medalsMs: {
-    gold: 95000,
-    silver: 110000,
-    bronze: 242500,
+    gold: 82500,
+    silver: 94500,
+    bronze: 206000,
   },
   stations: built.stations,
   forks: built.forks,

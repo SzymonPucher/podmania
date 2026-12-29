@@ -82,9 +82,9 @@ export const MAP59_CREVASSE_TWIN_SPAN: MapDefinition = {
   difficulty: 'expert',
   biome: 'glacier',
   medalsMs: {
-    gold: 39500,
-    silver: 46000,
-    bronze: 104500,
+    gold: 34500,
+    silver: 39500,
+    bronze: 89000,
   },
   stations: built.stations,
   forks: built.forks,

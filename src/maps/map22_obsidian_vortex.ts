@@ -10,9 +10,9 @@ export const MAP22_OBSIDIAN_VORTEX: MapDefinition = {
   difficulty: 'expert',
   biome: 'starlight',
   medalsMs: {
-    gold: 39000,
-    silver: 45000,
-    bronze: 105000,
+    gold: 34000,
+    silver: 38500,
+    bronze: 89500,
   },
   stations: [
     // Sector 1: Barrier Chicane Launch

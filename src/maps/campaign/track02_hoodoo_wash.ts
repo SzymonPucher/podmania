@@ -71,7 +71,7 @@ export const CAMPAIGN_02_HOODOO_WASH: MapDefinition = {
   biome: 'badlands',
   isLoop: true,
   laps: 2,
-  medalsMs: { gold: 134000, silver: 150000, bronze: 174000 },
+  medalsMs: { gold: 116500, silver: 129000, bronze: 148000 },
   stations: built.stations,
   forks: built.forks,
 };

@@ -10,9 +10,9 @@ export const MAP10_AMBER_MESA: MapDefinition = {
   difficulty: 'easy',
   biome: 'desert',
   medalsMs: {
-    gold: 29000,
-    silver: 34000,
-    bronze: 72000,
+    gold: 25000,
+    silver: 29000,
+    bronze: 61000,
   },
   stations: [
     // Sector 1: Redrock Opening & Dunes

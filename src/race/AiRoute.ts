@@ -53,7 +53,7 @@ const CORRIDOR_TOL = 0.12;
 const LEDGE_STEP_M = 1.5;
 
 /** Speed profile limits. */
-const V_MAX = 165;
+const V_MAX = 210;
 const V_MIN = 22;
 /** Usable differential thrust for steady cornering (1 = one engine idle, the other full). */
 const TURN_DIFF = 1.2;
@@ -626,7 +626,7 @@ export class AiRoute {
       const allVoid = withFloor === 0;
       if (allVoid) flags |= ROUTE_FLAG_GAP;
 
-      // Narrow walled gates (e.g. precision_gate, hw = 3.1 m < WALL_MARGIN = 3.7 m) still need
+      // Narrow walled gates (e.g. precision_gate, hw = 3.41 m < WALL_MARGIN = 3.7 m) still need
       // an unblocked centre lane so Viterbi & alignSlits thread the slit instead of giving up.
       const wallMargin = Math.min(WALL_MARGIN, Math.max(POD_R + 0.25, hw - 0.5));
       const edgeSteps = Math.ceil(OPEN_EDGE_MARGIN / step);
