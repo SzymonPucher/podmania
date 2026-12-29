@@ -98,7 +98,7 @@ const DATA_CONDUIT_RADIUS = 0.014;
 const COCKPIT_BASE_Z = 5.325;
 const COCKPIT_SCALE = 0.72;
 /** Pilot's eye in the cockpit's local frame; scripts/blender/build_cockpit_interior.py uses the same point. */
-const PILOT_EYE = new THREE.Vector3(0, 0.5, 0.3);
+const PILOT_EYE = new THREE.Vector3(0, 0.63, 0.3);
 /** In the first person view the hull is cut off here: everything behind it is inside the cabin. */
 const NOSE_CUT_Z = -0.56;
 const CABLE_MOUNT_US = [0.055, 0.2, 0.35, 0.5, 0.65, 0.8, 0.935] as const;

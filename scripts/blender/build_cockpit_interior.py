@@ -27,7 +27,7 @@ ap.add_argument("--size", type=int, default=2048)
 ap.add_argument("--samples", type=int, default=6)
 args = ap.parse_args(sys.argv[sys.argv.index("--") + 1:])
 
-EYE = (0.0, 0.50, 0.30)
+EYE = (0.0, 0.63, 0.30)
 # Instrument panel plane (contract): origin at the top edge, tilted to face the eye.
 PANEL = T(0, 0.246, -0.338) @ R("X", -0.50)
 DISPLAY = (0.0, -0.072, 0.300, 0.0927)  # x, y on the panel, width, height (contract)
