@@ -236,7 +236,7 @@ export const PL: Record<string, string> = {
     'Wykorzystaj niski opór w locie, by przekroczyć prędkość maksymalną z ziemi',
   'No 0.2s engine cut needed before landing (keep engines on to land safely)':
     'Bez wyłączania silników na 0,2s przed lądowaniem (ląduj bezpiecznie z włączonymi)',
-  '-5% base acceleration & max speed': '-5% przyspieszenia i prędkości maks.',
+  '-8% base acceleration & max speed': '-8% przyspieszenia i prędkości maks.',
   'No speed boost on proper landing': 'Brak przyspieszenia przy poprawnym lądowaniu',
 
   // --- Leaderboards --------------------------------------------------------
@@ -433,8 +433,8 @@ export const PL: Record<string, string> = {
     '<strong>Uszkodzenia w locie:</strong> Używanie zwykłych silników powyżej <strong>{highAir}m</strong> (po {grace}s od wybicia) stale niszczy kadłub i zeruje odliczanie <strong>{coast}s</strong>.',
   '<strong>Missed {flare} ms Flare:</strong> Landing without both boosters active (or before the {coast}s cooldown finishes) causes <strong>-6% to -55%</strong> hull damage and scrubs <strong>35%</strong> speed.':
     '<strong>Spóźnione odpalenie ({flare} ms):</strong> Lądowanie bez obu włączonych silników (lub przed upływem {coast}s) zabiera <strong>od -6% do -55%</strong> kadłuba i <strong>35%</strong> prędkości.',
-  '<strong class="htp-bonus">Zero Weight Penalty:</strong> <span class="htp-bonus">Full <strong>100%</strong> base acceleration &amp; top speed (~396 km/h) — fastest baseline of all pods.</span>':
-    '<strong class="htp-bonus">Bez kary za wagę:</strong> <span class="htp-bonus">Pełne <strong>100%</strong> przyspieszenia i prędkości maksymalnej (~396 km/h) — najszybsza baza ze wszystkich ścigaczy.</span>',
+  '<strong class="htp-bonus">Zero Weight Penalty:</strong> <span class="htp-bonus">Full <strong>100%</strong> base acceleration &amp; top speed (~517 km/h) — fastest baseline of all pods.</span>':
+    '<strong class="htp-bonus">Bez kary za wagę:</strong> <span class="htp-bonus">Pełne <strong>100%</strong> przyspieszenia i prędkości maksymalnej (~517 km/h) — najszybsza baza ze wszystkich ścigaczy.</span>',
   '<strong class="htp-bonus">Full Vector Boost:</strong> <span class="htp-bonus">Executing a clean 0.2s mid-air cut + pre-touchdown flare grants <strong>100% Vector Landing Boost</strong>.</span>':
     '<strong class="htp-bonus">Pełny wektorowy boost:</strong> <span class="htp-bonus">Czyste wyłączenie na 0,2s w locie i odpalenie tuż przed lądowaniem daje <strong>100% wektorowego boostu</strong>.</span>',
   '<strong class="htp-tradeoff">Trade-off:</strong> <span class="htp-tradeoff">No <kbd>Space</kbd> / <kbd>RB</kbd> mod tank, and standard engines take airborne overload damage above <strong>{highAir}m</strong>.</span>':
@@ -461,8 +461,8 @@ export const PL: Record<string, string> = {
     '<strong class="htp-bonus">Zysk prędkości w locie:</strong> <span class="htp-bonus">Niski opór w powietrzu pozwala na długich skokach przekroczyć prędkość maksymalną z ziemi.</span>',
   '<strong class="htp-bonus">No {coast}s Cooldown Needed:</strong> <span class="htp-bonus">Keep boosters on through jumps and land safely without cutting engines.</span>':
     '<strong class="htp-bonus">Bez odliczania {coast}s:</strong> <span class="htp-bonus">Trzymaj silniki włączone podczas skoków i ląduj bezpiecznie bez ich wyłączania.</span>',
-  '<strong class="htp-tradeoff">Trade-off — Speed &amp; Landings:</strong> <span class="htp-tradeoff"><strong>-{flyWeight}%</strong> base accel &amp; top speed (~376 km/h) and disables <strong>Vector Landing Boost</strong> on touchdown.</span>':
-    '<strong class="htp-tradeoff">Wada — prędkość i lądowania:</strong> <span class="htp-tradeoff"><strong>-{flyWeight}%</strong> przyspieszenia i prędkości maks. (~376 km/h) oraz brak <strong>wektorowego boostu</strong> przy lądowaniu.</span>',
+  '<strong class="htp-tradeoff">Trade-off — Speed &amp; Landings:</strong> <span class="htp-tradeoff"><strong>-{flyWeight}%</strong> base accel &amp; top speed (~476 km/h) and disables <strong>Vector Landing Boost</strong> on touchdown.</span>':
+    '<strong class="htp-tradeoff">Wada — prędkość i lądowania:</strong> <span class="htp-tradeoff"><strong>-{flyWeight}%</strong> przyspieszenia i prędkości maks. (~476 km/h) oraz brak <strong>wektorowego boostu</strong> przy lądowaniu.</span>',
 
   // --- How to Play: animation captions -------------------------------------
   'FULL THRUST: F + K': 'PEŁNY CIĄG: F + K',

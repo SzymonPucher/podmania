@@ -28,6 +28,10 @@ export const RECENT_UPDATES: readonly RecentUpdateEntry[] = [
           'It disappears once you have earned gold on the track.',
         ],
       },
+      {
+        title: 'Flying Engines',
+        items: ['Base acceleration and top speed are now 8% below the Stock Pod (was 5%), to balance the new uplift and handling.'],
+      },
     ],
   },
   {
