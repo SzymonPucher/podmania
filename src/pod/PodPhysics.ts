@@ -689,7 +689,10 @@ export class PodPhysics {
     const speedFactor =
       1 / (1 + (horizSpeed / 80) * (1 - POD_CONFIG.highSpeedTurnScale));
     const diff = effRight - effLeft; // + => turns LEFT (+yaw), - => turns RIGHT (-yaw)
-    const turnAuthority = s.isGrounded ? 1.0 : POD_CONFIG.airborneTurnScale;
+    const groundCornerMult = isFlyingMod ? POD_CONFIG.flyingGroundCorneringMult : 1.0;
+    const turnAuthority = s.isGrounded
+      ? groundCornerMult
+      : POD_CONFIG.airborneTurnScale * (isFlyingMod ? POD_CONFIG.flyingAirborneTurnMult : 1.0);
     const yawDamp = s.isGrounded
       ? POD_CONFIG.yawDampingGrounded
       : POD_CONFIG.yawDampingAirborne;
@@ -1057,6 +1060,7 @@ export class PodPhysics {
       const gripRate =
         (POD_CONFIG.dirtLateralGrip +
           Math.abs(Math.sin(s.roll)) * POD_CONFIG.bankCarveBonus) *
+        groundCornerMult *
         terrainGripMult *
         wallGripMult;
 
@@ -1075,8 +1079,9 @@ export class PodPhysics {
         POD_CONFIG.linearDrag * POD_CONFIG.airborneLinearDragMult +
         quadDragBase * POD_CONFIG.airborneQuadDragMult * airSpeed;
       const airLatDragRate =
-        POD_CONFIG.airborneLateralLinearDrag +
-        quadDragBase * POD_CONFIG.airborneLateralQuadDragMult * airSpeed;
+        (POD_CONFIG.airborneLateralLinearDrag +
+          quadDragBase * POD_CONFIG.airborneLateralQuadDragMult * airSpeed) *
+        (isFlyingMod ? POD_CONFIG.flyingAirborneLateralGripMult : 1.0);
 
       vFwd *= Math.exp(-airFwdDragRate * dt);
       vLat *= Math.exp(-airLatDragRate * dt);
@@ -1308,7 +1313,13 @@ export class PodPhysics {
       }
     }
 
-    s.vel.y += (aHover + aVectoredLift - POD_CONFIG.gravity) * dt;
+    // Flying Engines: forward thrust also generates lift in the air (always below gravity)
+    const aUplift =
+      isFlyingMod && !s.isGrounded
+        ? POD_CONFIG.flyingUpliftAccel * (Math.max(0, effLeft) + Math.max(0, effRight)) * 0.5
+        : 0;
+
+    s.vel.y += (aHover + aVectoredLift + aUplift - POD_CONFIG.gravity) * dt;
 
     // Integrate position
     s.pos.addScaledVector(s.vel, dt);

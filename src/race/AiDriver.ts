@@ -56,6 +56,9 @@ function wrapAngle(a: number): number {
   return a - Math.round(a / (Math.PI * 2)) * (Math.PI * 2);
 }
 
+/** Flying Engines: speed (m/s) over the line's at the landing point that makes a rival cut its lift. */
+const GLIDE_OVERSPEED = 30;
+
 /** Splits a base throttle and a steering differential (right - left) into the two engines. */
 function mixEngines(base: number, diff: number, out: { left: number; right: number }): void {
   let left = base - diff * 0.5;
@@ -243,6 +246,8 @@ export class AiDriver {
   private readonly aft: LinePoint = newLinePoint();
   private readonly mix = { left: 0, right: 0 };
   private readonly modScale: number;
+  /** Flying Engines: cut thrust to shed lift for the rest of this look-ahead tick. */
+  private cutLift = false;
   private landT = 1;
   private landCalcTimer = 0;
   private justTookOff = true;
@@ -419,6 +424,7 @@ export class AiDriver {
     const alpha = wrapAngle(Math.atan2(-dx, -dz) - heading);
     // Avoid zero-torque equilibrium when spun near 180 deg: saturate steering past 90 deg.
     const sinA = Math.abs(alpha) > Math.PI * 0.5 ? (alpha >= 0 ? 1 : -1) : Math.sin(alpha);
+    const cornerMult = this.mod === 'flying' ? POD_CONFIG.flyingGroundCorneringMult : 1;
     let omegaDes = (2 * Math.max(v, 8) * sinA) / dist;
     if (this.wobbleTimer > 0) {
       omegaDes += Math.sin(this.wobblePhase + this.wobbleTimer * 9) * 0.35;
@@ -439,7 +445,7 @@ export class AiDriver {
       const gust = route.windAccel[wi];
       if (gust !== 0) {
         const push = gust * (0.35 + 0.65 * clamp(v / 28, 0, 1));
-        const grip = POD_CONFIG.dirtLateralGrip * CROSSWIND_GRIP;
+        const grip = POD_CONFIG.dirtLateralGrip * CROSSWIND_GRIP * cornerMult;
         const crab = clamp(push / (POD_CONFIG.maxForwardAccel * 0.8 + grip * v), -0.45, 0.45) * this.crosswindKeep;
         const slip = wrapAngle(st.yaw - heading);
         omegaDes += (crab - slip) * CRAB_GAIN * this.crosswindKeep;
@@ -451,7 +457,8 @@ export class AiDriver {
     omegaDes = clamp(omegaDes, -2.4, 2.4);
 
     const sf = 1 / (1 + v / SF_K);
-    const auth = st.isGrounded ? 1 : POD_CONFIG.airborneTurnScale;
+    const airAuth = POD_CONFIG.airborneTurnScale * (this.mod === 'flying' ? POD_CONFIG.flyingAirborneTurnMult : 1);
+    const auth = st.isGrounded ? cornerMult : airAuth;
     const damp = st.isGrounded ? POD_CONFIG.yawDampingGrounded : POD_CONFIG.yawDampingAirborne;
     const k = POD_CONFIG.baseTurnAccel * sf * auth;
     let diff = (omegaDes * damp) / k + (omegaDes - st.omegaYaw) * YAW_RATE_GAIN;
@@ -600,7 +607,12 @@ export class AiDriver {
       this.landCalcTimer -= dt;
       if (this.landCalcTimer <= 0 || this.justTookOff) {
         this.landCalcTimer = 0.05;
-        this.landT = this.estimateLanding(st, course);
+        const uplift =
+          this.mod === 'flying'
+            ? POD_CONFIG.flyingUpliftAccel * (Math.max(0, st.pLeft) + Math.max(0, st.pRight)) * 0.5
+            : 0;
+        this.landT = this.estimateLanding(st, course, uplift);
+        this.cutLift = this.mod === 'flying' && line.gapNeed[idx] <= 0 && this.glideOvershoots(st, course, nav, v);
       } else {
         this.landT = Math.max(0, this.landT - dt);
       }
@@ -622,13 +634,14 @@ export class AiDriver {
       const wChord = clamp((tl - 0.5) / 0.8, 0, 1);
       const hDes = hLand + wrapAngle(chord - hLand) * wChord;
       const yawErr = wrapAngle(hDes - st.yaw);
-      const kA = POD_CONFIG.baseTurnAccel * sf * POD_CONFIG.airborneTurnScale;
+      const kA = POD_CONFIG.baseTurnAccel * sf * airAuth;
       const wDes = clamp(yawErr * AIR_YAW_GAIN, -1.6, 1.6);
       const dAir = clamp((wDes * POD_CONFIG.yawDampingAirborne) / kA + (wDes - st.omegaYaw) * 0.3, -MAX_DIFF, MAX_DIFF);
 
       if (this.mod === 'flying') {
         // Flying engines: thrust and steer freely through the air, land engines-on (damped).
-        mixEngines(Math.max(base, 0.2), dAir, this.mix);
+        // Lift that would carry the pod past a corner is dumped by cutting the engines.
+        mixEngines(this.cutLift ? 0 : Math.max(base, 0.2), dAir, this.mix);
         left = this.mix.left;
         right = this.mix.right;
         if (tl < 0.35) {
@@ -688,9 +701,19 @@ export class AiDriver {
     return lat - base;
   }
 
-  /** Seconds until the pod comes down on the floor below its ballistic path. */
-  private estimateLanding(st: PodTelemetry, course: AiCourse): number {
-    const g = POD_CONFIG.gravity;
+  /** Whether gliding on at full lift would land too fast for the line there, or off the track. */
+  private glideOvershoots(st: PodTelemetry, course: AiCourse, nav: CourseNav, v: number): boolean {
+    const t = this.estimateLanding(st, course, POD_CONFIG.flyingUpliftAccel);
+    course.lineAhead(nav, Math.max(8, v * t), this.profile, this.aft);
+    if (v > this.aft.speed + GLIDE_OVERSPEED) return true;
+    const r = this.aft.route;
+    const i = this.aft.idx;
+    return Math.abs(r.lateralOf(i, st.pos.x + st.vel.x * t, st.pos.z + st.vel.z * t)) > r.halfWidth[i] - 3;
+  }
+
+  /** Seconds until the pod comes down on the floor below its flight path, given its lift (m/s²). */
+  private estimateLanding(st: PodTelemetry, course: AiCourse, uplift: number): number {
+    const g = POD_CONFIG.gravity - uplift;
     const touch = POD_CONFIG.hoverHeight * 1.22;
     const track = course.track;
     const dtStep = 0.05;
