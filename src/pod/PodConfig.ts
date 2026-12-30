@@ -74,6 +74,9 @@ export const POD_CONFIG = {
   nitroWeightScale: 0.95, // -5% acceleration and max speed from base
   cooledWeightScale: 0.97, // -3% acceleration and max speed from base
   flyingSpeedScale: 0.95, // -5% from new base (preserves exact legacy Flying Engines performance)
+  flyingUpliftAccel: 7.0, // airborne lift (m/s²) at full thrust on both engines (~27% of gravity); none when cut
+  flyingAirborneTurnMult: 1.35, // +35% yaw authority in the air
+  flyingAirborneLateralGripMult: 1.8, // sideways drift bleeds off faster, so the flight path follows the nose
   nitroTankSec: 10.0,
   nitroPowerMult: 2.0, // 2x applied forward engine power (e.g. 200% at 100%, 140% at 70%)
   nitroOverheatRate: 14.0, // +14% heat/s regardless of applied power
@@ -161,6 +164,8 @@ export const POD_MODIFICATIONS: PodModificationDef[] = [
     accentColor: '#34d399',
     summary: 'Stabilized aero-turbines built to fire safely and cleanly through big air.',
     bonuses: [
+      'Aero uplift: engine thrust carries you up to 27% of gravity in the air for longer jumps (cut engines to drop faster)',
+      '35% stronger steering in mid-air, with less sideways drift',
       'Zero airborne engine damage — fire thrusters freely to steer & accelerate mid-air',
       'Utilize low-drag airborne speed gains to push well past grounded top speed in mid-air',
       'No 0.2s engine cut needed before landing (keep engines on to land safely)',
