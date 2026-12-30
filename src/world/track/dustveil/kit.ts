@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 import kitUrl from '../../../assets/models/environment/dustveil.glb?url';
 
-const kinds = ['needle', 'tower', 'mesa', 'shale'] as const;
+const kinds = ['needle', 'tower', 'fin', 'mesa', 'ridge', 'shale'] as const;
 export type Formation = typeof kinds[number];
 
 export interface RockKit {
   models: Map<Formation, THREE.BufferGeometry[]>;
   stone: THREE.MeshStandardMaterial;
+  weathered: THREE.MeshStandardMaterial;
   sand: THREE.MeshStandardMaterial;
   dispose(): void;
 }
@@ -60,8 +61,9 @@ function unpack(scene: THREE.Group): RockKit {
   }
   const stone = materials.get('sandstone');
   const sand = materials.get('sand');
-  if (!stone || !sand) throw new Error('Missing Dustveil material');
-  return { models, stone, sand, dispose: () => release(scene) };
+  const weathered = materials.get('weathered');
+  if (!stone || !sand || !weathered) throw new Error('Missing Dustveil material');
+  return { models, stone, sand, weathered, dispose: () => release(scene) };
 }
 
 export async function loadRockKit(): Promise<RockKit | undefined> {

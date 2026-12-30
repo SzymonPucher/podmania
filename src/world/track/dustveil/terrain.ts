@@ -6,6 +6,11 @@ import type { RockKit } from './kit';
 
 export const SUN = new THREE.Vector3(-91, 81, -42);
 export const SANDSTONE = 0xffae76;
+const FLOOR_STEPS = 28;
+const BANK_STEPS = 4;
+const BANK_COLS = 12;
+const WALL_COLS = 39;
+
 export interface Pillar {
   foot: THREE.Vector3;
   radius: number;
@@ -18,24 +23,128 @@ export function floorY(s: SampledSlice, d: number): number {
   return s.center.y + bank + (s.feature === 'cliff_drop' ? 0 : 1.4 * edge * edge);
 }
 
+// Low, windblown banks and occasional rockfalls. Fragments and the surface
+// share the same envelope, including in the procedural fallback.
+function bankProfile(s: SampledSlice, side: number) {
+  const t = s.distance;
+  const mass = smooth01(.48 + 1.05 * fbm2D(t / 17, side * 4) + .28 * fbm2D(t / 5, side * 49));
+  const width = s.canyonWidth * BANK_STEPS / FLOOR_STEPS;
+  const spread = Math.min(width, 1.25 + 4.7 * mass);
+  const height = .54 + 1.68 * mass + .32 * fbm2D(t * .22, side * 21);
+  return { mass, width, spread, height };
+}
+
+type Profile = ReturnType<typeof bankProfile>;
+
+function bankRise(inset: number, profile: Profile): number {
+  const t = Math.max(0, 1 - inset / profile.spread);
+  return profile.height * (1 - Math.sqrt(Math.max(0, 1 - t * t)));
+}
+
+// One greyscale atlas for both edges. Bake soft contact shade once while
+// placing the scree, including on the side facing away from the sun.
+function contactMap(material: THREE.MeshStandardMaterial, length: number) {
+  const width = 64, height = 4096;
+  const data = new Uint8Array(2 * width * height).fill(255);
+  const map = new THREE.DataTexture(data, width * 2, height, THREE.RedFormat);
+  map.channel = 1;
+  map.minFilter = map.magFilter = THREE.LinearFilter;
+  map.needsUpdate = true;
+  material.aoMap = map;
+  material.addEventListener('dispose', () => map.dispose());
+  return (side: number, along: number, fraction: number, bankWidth: number, radius: number) => {
+    if (radius < .22) return;
+    const offset = side < 0 ? 0 : width;
+    const cx = fraction * width - .5, cy = along * height - .5;
+    const rx = 2 * radius * width / bankWidth, ry = Math.max(1, 2 * radius * height / length);
+    // Leave the outer texels clear at the wall and floor joins.
+    for (let y = Math.max(0, Math.ceil(cy - ry)); y <= Math.min(height - 1, cy + ry); y++) {
+      for (let x = Math.max(1, Math.ceil(cx - rx)); x <= Math.min(width - 2, cx + rx); x++) {
+        const d2 = ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2;
+        const index = y * width * 2 + offset + x;
+        data[index] = Math.min(data[index], 56 + 199 * smooth01(d2));
+      }
+    }
+  };
+}
+
+// Sample the rendered bank triangles for the debris, independently of the
+// smooth flight surface. Only needed while placing instances at load time.
+function bankSurface(positions: Float32Array, profiles: Profile[], side: number, shade: ReturnType<typeof contactMap>) {
+  const tmp = new THREE.Vector3();
+  function anchor(out: THREE.Vector3, row: number, along: number, inset: number, radius: number) {
+    const width = profiles[row].width;
+    const fraction = Math.min(1, inset / width);
+    shade(side, (row + along) / (profiles.length - 1), fraction, width, radius);
+    const u = 1 - Math.sqrt(fraction);
+    const col = u * (BANK_COLS - 1);
+    const j = Math.min(BANK_COLS - 2, Math.floor(col));
+    const a = row * BANK_COLS + j;
+    const x = col - j, y = along;
+    const upper = x + y > 1;
+    out.fromArray(positions, (upper ? a + BANK_COLS + 1 : a) * 3).multiplyScalar(Math.abs(1 - x - y));
+    out.addScaledVector(tmp.fromArray(positions, (a + 1) * 3), upper ? 1 - y : x);
+    out.addScaledVector(tmp.fromArray(positions, (a + BANK_COLS) * 3), upper ? 1 - x : y);
+  }
+  return { profiles, anchor };
+}
+
+// Only the banks need both texture sets. Keep the two tangent frames separate
+// so the sand grain continues across the join even on the opposite bank.
+function blendSediment(mat: THREE.MeshStandardMaterial, sand: THREE.MeshStandardMaterial): void {
+  mat.onBeforeCompile = shader => {
+    shader.uniforms.sandMap = { value: sand.map };
+    shader.uniforms.sandNormal = { value: sand.normalMap };
+    shader.uniforms.sandScale = { value: sand.normalScale };
+    shader.vertexShader = `
+      attribute vec3 sediment;
+      varying vec3 vSediment;
+    ` + shader.vertexShader.replace('#include <uv_vertex>', `
+      #include <uv_vertex>
+      vSediment = sediment;
+    `);
+    shader.fragmentShader = `
+      varying vec3 vSediment;
+      uniform sampler2D sandMap, sandNormal;
+      uniform vec2 sandScale;
+    ` + shader.fragmentShader.replace('#include <map_fragment>', `
+      vec4 grains = texture2D(sandMap, vSediment.xy);
+      vec4 bed = texture2D(map, vMapUv);
+      float dust = smoothstep(0., 1., vSediment.z + .7 * (grains.r - bed.r - .1));
+      diffuseColor *= mix(bed, grains, dust);
+    `).replace('#include <normal_fragment_maps>', `
+      mat3 sandFrame = getTangentFrame(-vViewPosition, normal, vSediment.xy);
+      vec3 grainNormal = texture2D(sandNormal, vSediment.xy).xyz * 2. - 1.;
+      grainNormal.xy *= sandScale * faceDirection;
+      #include <normal_fragment_maps>
+      normal = normalize(mix(normal, normalize(sandFrame * grainNormal), dust));
+    `);
+  };
+}
+
 // Sweep an indexed grid. Keep the cross-section continuous when splitting it
 // into independently culled chunks, including the normals on both sides.
 function strip(
   ctx: TrackBuilder, start: number, end: number, cols: number, mat: THREE.Material,
-  surface: 'sand' | 'rock' | 'roof' | 'outcrop', flip: boolean,
-  write: (s: SampledSlice, i: number, u: number, p: THREE.Vector3, uv: THREE.Vector2, tint: THREE.Color) => void
-): void {
+  surface: 'sand' | 'rock' | 'roof' | 'bank' | 'outcrop', flip: boolean,
+  write: (s: SampledSlice, i: number, u: number, p: THREE.Vector3, uv: THREE.Vector2,
+          tint: THREE.Color, sediment: THREE.Vector3) => void,
+  edges?: { floor: THREE.BufferAttribute, wall: THREE.BufferAttribute, floorColumn: number }
+) {
   const n = (end - start + 1) * cols;
   const positions = new Float32Array(n * 3);
   const uvs = new Float32Array(n * 2);
   const colors = new Float32Array(n * 3);
+  const layer = surface === 'bank' ? new Float32Array(n * 3) : null;
+  const sediment = new THREE.Vector3();
   const indices: number[] = [];
   const p = new THREE.Vector3(), uv = new THREE.Vector2(), tint = new THREE.Color();
   const grid = surface === 'sand' ? ctx.groundGrid : surface === 'roof' ? ctx.ceilingGrid : null;
   for (let i = start; i <= end; i++) {
     for (let j = 0; j < cols; j++) {
       const a = (i - start) * cols + j;
-      write(ctx.slices[i], i, j / (cols - 1), p, uv, tint);
+      write(ctx.slices[i], i, j / (cols - 1), p, uv, tint, sediment);
+      if (layer) sediment.toArray(layer, a * 3);
       p.toArray(positions, a * 3);
       uv.toArray(uvs, a * 2);
       tint.toArray(colors, a * 3);
@@ -54,8 +163,29 @@ function strip(
   full.setAttribute('position', new THREE.BufferAttribute(positions, 3));
   full.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
   full.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  if (layer) full.setAttribute('sediment', new THREE.BufferAttribute(layer, 3));
   full.setIndex(indices);
   full.computeVertexNormals();
+  const normals = full.getAttribute('normal') as THREE.BufferAttribute;
+  if (edges) {
+    const uv1 = new THREE.BufferAttribute(new Float32Array(n * 2), 2);
+    for (let i = 0; i <= end - start; i++) {
+      normals.copyAt(i * cols, edges.floor, i * (FLOOR_STEPS + 1) + edges.floorColumn);
+      normals.copyAt(i * cols + cols - 1, edges.wall, i * WALL_COLS);
+      for (let j = 0; j < cols; j++) {
+        const inset = (1 - j / (cols - 1)) ** 2;
+        uv1.setXY(i * cols + j, (flip ? 0 : .5) + .5 * inset, i / (end - start));
+      }
+    }
+    full.setAttribute('uv1', uv1);
+  }
+  // Keep the entire original collision floor. Replace its outer columns
+  // visually with the curved banks, without overlapping coplanar triangles.
+  const trim = surface === 'sand' ? BANK_STEPS : 0;
+  const renderIndices = trim ? indices.filter((_, i) => {
+    const col = Math.floor(i / 6) % (cols - 1);
+    return col >= trim && col < cols - 1 - trim;
+  }) : indices;
   for (let row = 0; row < end - start; row += CHUNK_SLICES) {
     const next = Math.min(row + CHUNK_SLICES, end - start);
     const geo = ctx.trackGeo(new THREE.BufferGeometry());
@@ -64,15 +194,16 @@ function strip(
       const values = attr.array.slice(row * cols * size, (next + 1) * cols * size);
       geo.setAttribute(name, new THREE.BufferAttribute(values, size));
     }
-    const stride = (cols - 1) * 6;
-    geo.setIndex(indices.slice(row * stride, next * stride).map(k => k - row * cols));
+    const stride = (cols - 1 - trim * 2) * 6;
+    geo.setIndex(renderIndices.slice(row * stride, next * stride).map(k => k - row * cols));
     const mesh = new THREE.Mesh(geo, mat);
     geo.computeBoundingSphere();
     mesh.name = 'dustveil-' + surface;
-    mesh.receiveShadow = surface === 'sand';
+    mesh.receiveShadow = surface === 'sand' || surface === 'bank';
     ctx.group.add(mesh);
   }
   full.dispose();
+  return { positions, normals };
 }
 
 function rockHeight(s: SampledSlice, side: number): number {
@@ -84,7 +215,7 @@ function rockHeight(s: SampledSlice, side: number): number {
   return Math.max(s.feature === 'cave' ? 24 : 5, s.wallHeight * erosion * (1 - low * .65));
 }
 
-export function buildTerrain(ctx: TrackBuilder, pillar: Pillar, kit?: RockKit): THREE.Mesh[] {
+export function buildTerrain(ctx: TrackBuilder, pillar: Pillar, kit?: RockKit) {
   const firstMesh = ctx.group.children.length;
   const sand = ctx.trackMat(kit?.sand.clone() ?? new THREE.MeshStandardMaterial());
   sand.vertexColors = true;
@@ -95,6 +226,8 @@ export function buildTerrain(ctx: TrackBuilder, pillar: Pillar, kit?: RockKit): 
   rock.roughness = .96;
   rock.normalScale.setScalar(.68);
   rock.side = THREE.DoubleSide;
+  const bank = ctx.trackMat(rock.clone());
+  if (kit) blendSediment(bank, sand);
   const rows = ctx.slices;
   const last = rows.length - 1;
   const mouth = rows.findIndex(s => s.feature === 'cave');
@@ -119,7 +252,7 @@ export function buildTerrain(ctx: TrackBuilder, pillar: Pillar, kit?: RockKit): 
   const base = new THREE.Color(0xb87556);
   const caveTint = new THREE.Color(0x9c92b6);
 
-  strip(ctx, 0, last, 29, sand, 'sand', false, (s, i, u, p, uv, tint) => {
+  function ground(s: SampledSlice, i: number, u: number, p: THREE.Vector3, uv: THREE.Vector2, tint: THREE.Color) {
     const d = (u - .5) * s.canyonWidth;
     p.copy(s.center).addScaledVector(s.right, d);
     p.y = floorY(s, d);
@@ -136,26 +269,33 @@ export function buildTerrain(ctx: TrackBuilder, pillar: Pillar, kit?: RockKit): 
       lit *= smooth01((r - pillar.radius * (1.1 - .73 * h / pillar.height)) / 3);
     }
     tint.copy(cool).lerp(warm, lit).lerp(caveTint, 1 - outside(i));
-    tint.lerp(base, .65 * smooth01((edge - .67) * 3 + .24 * ripple));
+    const inset = (1 - edge) * s.canyonWidth * .5;
+    const dust = smooth01(1 - inset / 5 + .31 * ripple);
+    tint.lerp(base, dust * (.16 + .3 * lit));
     const wash = Math.sin(d * 2.1 + drift * 12) * .045 + fbm2D(d / 10, s.distance / 23) * .075;
-    tint.multiplyScalar((.85 + .19 * ripple + wash) * (1 - .54 * edge ** 12));
-  });
+    tint.multiplyScalar((.85 + .19 * ripple + wash) * (1 - .32 * dust));
+  }
+  const floor = strip(ctx, 0, last, FLOOR_STEPS + 1, sand, 'sand', false, ground);
 
+  const banks = new Map<number, ReturnType<typeof bankSurface>>();
+  const shade = contactMap(bank, ctx.totalLength);
   for (const side of [-1, 1]) {
-    strip(ctx, 0, last, 39, rock, 'rock', side < 0, (s, i, u, p, uv, tint) => {
+    const profiles = rows.map(s => bankProfile(s, side));
+    function wall(s: SampledSlice, i: number, u: number, p: THREE.Vector3, uv: THREE.Vector2, tint: THREE.Color) {
       const t = s.distance;
       const border = side * s.canyonWidth / 2;
       const foot = floorY(s, border);
       const height = (side < 0 ? s.wallTopL! : s.wallTopR!) - foot;
       // Wind-carved cavities change depth and direction along the route.
-      // Keep the first metre against the exact physics boundary.
-      const h = height * (u * .6 + u * u * .4);
+      // Start on the physics boundary just above the bank.
+      const start = profiles[i].height;
+      const h = start + (height - start) * (u * .6 + u * u * .4);
       const drift = 1.8 * Math.sin(t * .059 + side) + 1.7 * Math.sin(t * .113 + h * .16);
       const beds = h + drift + .58 * fbm2D(t / 18, h / 8 + side * 66);
       const fold = .5 + .5 * Math.cos(.55 * beds + .82 * side);
       const shelf = .5 + .5 * Math.sin(1.61 * beds + .05 * t);
       const flute = fbm2D(t / 13 + 19 * side, h / 21);
-      const depth = smooth01((h - 1.2) / 4) * (.7 + (1.7 + flute) * 2.48 * fold +
+      const depth = smooth01((h - Math.max(start, 1.2)) / 4) * (.7 + (1.7 + flute) * 2.48 * fold +
         .89 * shelf ** 3 + 2.4 * flute + .48 * u);
       const d = border + side * THREE.MathUtils.clamp(depth, 0, 7.7);
       p.copy(s.center).addScaledVector(s.right, d);
@@ -169,20 +309,29 @@ export function buildTerrain(ctx: TrackBuilder, pillar: Pillar, kit?: RockKit): 
       tint.lerp(caveTint, .24 * (1 - open));
       const ledge = .58 + .28 * shelf - .25 * fold + .24 * flute;
       tint.multiplyScalar(ledge * (.72 + .49 * u + .45 * sun + .55 * rim) * (1 - .49 * Math.exp(-h)));
-    });
+    }
+    const cliff = strip(ctx, 0, last, WALL_COLS, rock, 'rock', side < 0, wall);
 
-    // A fractured apron interrupts the straight wall/floor seam, below the
-    // hovering engines. Its inside edge is buried in the sampled surface.
-    strip(ctx, 0, last, 5, rock, 'outcrop', side < 0, (s, _i, u, p, uv, tint) => {
-      const t = s.distance;
-      const noise = fbm2D(t * .16, 51 * side + u * 2);
-      const scale = smooth01(.4 + fbm2D(t / 15, side * 4));
-      const d = side * (s.canyonWidth * .5 - (1 - u) * (1.2 + noise) * scale + .03);
-      p.copy(s.center).addScaledVector(s.right, d);
-      p.y = floorY(s, d) + scale * u * (.91 + .47 * noise) - .1;
-      uv.set(t / 5, -p.y / 5);
-      tint.copy(recess).lerp(base, daylight(s, d, p.y)).multiplyScalar(.39 + .32 * noise);
-    });
+    // Sample the very same UVs, positions and colours at both boundaries.
+    // Concentrate vertices at the toe where the sand curves into a cliff.
+    const rockTint = new THREE.Color(), sandUv = new THREE.Vector2();
+    const floorColumn = side < 0 ? BANK_STEPS : FLOOR_STEPS - BANK_STEPS;
+    const apron = strip(ctx, 0, last, BANK_COLS, bank, 'bank', side < 0, (s, i, u, p, uv, tint, sediment) => {
+      const profile = profiles[i];
+      const inset = profile.width * (1 - u) ** 2;
+      const rise = bankRise(inset, profile);
+      const rough = fbm2D(s.distance * .24, side * 18 + inset * 1.7);
+      const exposure = 1 - inset / profile.spread + .46 * rough;
+      wall(s, i, 0, p, uv, rockTint);
+      ground(s, i, u === 0 ? floorColumn / FLOOR_STEPS : .5 + side * (.5 - inset / s.canyonWidth), p, sandUv, tint);
+      p.y += rise;
+      uv.y += (profile.height - rise + .5 * inset) / 13;
+      sandUv.x += side * rise / 9;
+      const blend = smooth01((exposure - .23) * 1.15 + .7 * rise / profile.height) * smooth01(u * 3);
+      sediment.set(sandUv.x, sandUv.y, 1.75 - 2.5 * blend);
+      tint.lerp(rockTint, blend).multiplyScalar(1 + (.79 * rough - .24 * profile.mass) * (4 * u * (1 - u)));
+    }, { floor: floor.normals, wall: cliff.normals, floorColumn });
+    banks.set(side, bankSurface(apron.positions, profiles, side, shade));
   }
 
   // Continue the sand behind the chequered gate so the end of the gameplay
@@ -223,5 +372,5 @@ export function buildTerrain(ctx: TrackBuilder, pillar: Pillar, kit?: RockKit): 
       tint.copy(base).lerp(strata, rise).multiplyScalar(.45 + .62 * rise);
     });
   }
-  return ctx.group.children.slice(firstMesh) as THREE.Mesh[];
+  return { meshes: ctx.group.children.slice(firstMesh) as THREE.Mesh[], banks };
 }

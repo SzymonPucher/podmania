@@ -65,6 +65,40 @@ try {
       assert(b.sub(a).cross(c.sub(a)).y > 0, 'Folded floor at ' + a.toArray());
     }
   }
+  // Both ends of every bank row must match a *drawn* vertex, including
+  // at chunk boundaries. Coinciding positions alone still leave a light seam.
+  const joins = new Map();
+  const vertexKey = (p, i) => [p.getX(i), p.getY(i), p.getZ(i)].join(',');
+  for (const { geometry: g } of track.group.children.filter(m => m.name === 'dustveil-bank')) {
+    const { position, sediment, uv, color, normal } = g.attributes;
+    const stride = Math.max(g.index.getX(1), g.index.getX(2));
+    for (let i = 0; i < position.count; i += stride) {
+      for (const j of [i, i + stride - 1]) {
+        const sand = j === i;
+        assert(sand ? sediment.getZ(j) >= 1.7 : sediment.getZ(j) <= -.7);
+        joins.set(vertexKey(position, j), { sand, j, color, normal, uv: sand ? sediment : uv });
+      }
+    }
+  }
+  assert.equal(joins.size, rows.length * 4);
+  for (const { name, geometry: g } of track.group.children) {
+    if (name !== 'dustveil-sand' && name !== 'dustveil-rock') continue;
+    for (const i of new Set(g.index.array)) {
+      const key = vertexKey(g.attributes.position, i);
+      const match = joins.get(key);
+      if (!match) continue;
+      assert.equal(match.sand, name === 'dustveil-sand');
+      for (const attr of ['normal', 'color', 'uv']) {
+        const ref = g.attributes[attr];
+        for (let c = 0; c < ref.itemSize; c++) {
+          assert(Math.abs(ref.getComponent(i, c) - match[attr].getComponent(match.j, c)) < 1e-5,
+            'Mismatched ' + attr + ' at ' + key);
+        }
+      }
+      joins.delete(key);
+    }
+  }
+  assert.equal(joins.size, 0, 'Unmatched terrain edges');
   const point = new Vector3();
   for (let i = 1; i < rows.length - 1; i++) {
     const row = rows[i];

@@ -4,6 +4,8 @@ import type { MapBiome } from '../types';
 import { BIOME_LIGHTING } from './BiomeTextures';
 import { SUN } from './track/dustveil/terrain';
 
+const DUSTVEIL_FOG_DENSITY = .00118;
+
 interface BiomeAtmosphere {
   topColor: number;
   horizonColor: number;
@@ -391,9 +393,9 @@ export class EnvironmentSetup {
       this.skyMat.uniforms.horizonColor.value.setHex(0xacd1ff);
       this.skyMat.uniforms.uCloudDensity.value = .44;
       this.skyMat.uniforms.uPlanetStrength.value = 0;
-      this.baseFogColor.setHex(0xc4a5a2);
+      this.baseFogColor.setHex(0xbaabbc);
       this.fog.color.copy(this.baseFogColor);
-      this.fog.density = .00155;
+      this.fog.density = DUSTVEIL_FOG_DENSITY;
       this.hemiLight.color.setHex(0x83aaff);
       this.hemiLight.groundColor.setHex(0xf2835b);
       this.sunLight.color.setHex(0xffdcaf);
@@ -412,7 +414,7 @@ export class EnvironmentSetup {
     this.scene.environmentIntensity = THREE.MathUtils.lerp(this.isDustveil ? .35 : lighting.envIntensity, 0.24, this.caveBlend);
     this.fog.color.copy(this.baseFogColor).lerp(this.caveFogColor, this.caveBlend * (this.isDustveil ? .46 : 1));
     this.fog.density = this.isDustveil
-      ? THREE.MathUtils.lerp(.00155, .004, this.caveBlend)
+      ? THREE.MathUtils.lerp(DUSTVEIL_FOG_DENSITY, .004, this.caveBlend)
       : THREE.MathUtils.lerp(cfg.fogDensity, 0.0014, this.caveBlend);
 
     this.skyMat.uniforms.uTime.value = elapsedTime;
