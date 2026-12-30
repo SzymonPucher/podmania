@@ -53,6 +53,8 @@ export interface AiRaceSetup {
   seed?: number;
   /** Record per-cause damage spots and fork logs (enabled by the dev harness). */
   diagnostics?: boolean;
+  /** Routes to take at forks (by fork id) instead of letting the rivals choose. */
+  forkPlan?: Readonly<Record<string, 'main' | 'branch'>>;
 }
 
 export type AiRaceEventKind = 'start' | 'pass' | 'passed' | 'wreck' | 'signature' | 'win' | 'out' | 'sabotage';
@@ -338,6 +340,12 @@ export class AiRaceManager {
   /** Knockout: the last pod over the line on this lap is out (none on the final lap). */
   public get lastOneOut(): boolean {
     return this.format === 'knockout' && this.racersLeft > 2 && this.knockoutLap < this.laps;
+  }
+
+  /** Live parts of one rival, for headless runs that place and time a single pod (GoldGhostSim). */
+  public racerParts(index: number): { physics: PodPhysics; driver: AiDriver; nav: CourseNav } {
+    const { physics, driver, nav } = this.racers[index];
+    return { physics, driver, nav };
   }
 
   /** Remembers the player's physics so rivals can race (and collide with) it. */
@@ -1243,6 +1251,12 @@ export class AiRaceManager {
       if (!r.planNeedsNitro || !noNitro || out[0] < FORK_LINEUP_M + 40) return;
     }
     const f = this.course.forks[fi];
+    const forced = this.setup.forkPlan?.[f.id];
+    if (forced) {
+      r.planNeedsNitro = false;
+      r.nav.plan[fi] = forced === 'branch' ? FORK_BRANCH : FORK_MAIN;
+      return;
+    }
     const t = r.driver.traits;
     const score = (favor: ForkRouteHint, len: number, otherLen: number): number => {
       // A shorter route is worth a little on its own.

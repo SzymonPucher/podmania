@@ -71,6 +71,7 @@ import {
   type AiHarnessOptions,
 } from './race/AiHarness';
 import { findMapById } from './maps/mapLookup';
+import { GoldGhost } from './race/ghost/GoldGhost';
 import { getRival, type RivalModelId } from './race/RivalRoster';
 import { getRivalSculpt } from './race/pods/RivalSculpt';
 import { loadRivalSculpts, rivalSculptsSettled } from './race/pods/rivalSculptLoader';
@@ -88,6 +89,9 @@ const RIVAL_MODEL_TIMEOUT_MS = 8000;
 
 /** Longest the loading screen waits for the first person cabin before racing without it. */
 const INTERIOR_TIMEOUT_MS = 8000;
+
+/** Longest the loading screen waits for the gold time ghost; later it just joins the race. */
+const GHOST_TIMEOUT_MS = 5000;
 
 /** Near plane outside the pod, and closer in for the dashboard and levers. */
 const CAMERA_NEAR_M = 0.2;
@@ -158,6 +162,8 @@ class PodManiaApp {
   /** Campaign event or Free Race the current AI race came from. */
   private aiRaceRequest: AiRaceRequest | null = null;
   private readonly campaignUi: CampaignUi;
+  /** Hologram driving the gold time in time trials the player has not won gold on yet. */
+  private readonly goldGhost: GoldGhost;
   /** Seconds the player's engines stay locked after a false start in an AI race. */
   private engineLockSec = 0;
   /** Seconds a knocked-out player still rolls before the results show (0 = not knocked out). */
@@ -232,7 +238,9 @@ class PodManiaApp {
     this.env = new EnvironmentSetup(this.scene, this.renderer);
     this.scene.add(this.podMesh.podRoot);
     // The procedural pod stays in place if the sculpted model can't be loaded.
-    PlayerPodModel.load()
+    const playerPod = PlayerPodModel.load();
+    this.goldGhost = new GoldGhost(this.scene, () => playerPod);
+    playerPod
       .then((model) => this.podMesh.applySculptedModel(model))
       .catch((err) => console.warn('Player pod model unavailable, using the built-in pod', err));
     this.scene.add(this.disassembly.group);
@@ -602,6 +610,10 @@ class PodManiaApp {
       ]);
       if (this.activeMap.id !== mapId || !this.track) this.loadMapScene(mapId);
       else this.syncAiRace();
+      await Promise.race([
+        this.syncGoldGhost(),
+        new Promise((resolve) => window.setTimeout(resolve, GHOST_TIMEOUT_MS)),
+      ]);
 
       this.setRaceLoaderStatus(t('Warming up turbines'));
       this.updateRaceCamera(this.physics.state, 0.016);
@@ -767,6 +779,7 @@ class PodManiaApp {
     }
     (document.activeElement as HTMLElement | null)?.blur();
     this.syncAiRace();
+    void this.syncGoldGhost();
     this.resetPodToStart();
     this.aiRace?.resetGrid(this.physics.state.pos);
     this.hud.setRacePosition(this.aiRace ? `P${this.aiRace.getPlayerPosition()} / ${this.aiRace.totalRacers}` : null);
@@ -810,6 +823,16 @@ class PodManiaApp {
     this.fullscreen.setWakeLockActive(true);
     this.audio.playCountdownBeep(false);
     this.audio.resumeRaceMusic();
+  }
+
+  /** Shows the gold ghost in time trials until the player's best time is worth gold. */
+  private syncGoldGhost(): Promise<void> {
+    const wanted =
+      this.aiRace === null &&
+      !this.isDevMap &&
+      !isCampaignMap(this.activeMap.id) &&
+      this.storage.getMapBestStars(this.activeMap.id) < 3;
+    return this.goldGhost.setMap(wanted ? this.activeMap : null);
   }
 
   /** Creates or removes the AI opponents to match the requested mode and the loaded track. */
@@ -1806,6 +1829,13 @@ class PodManiaApp {
           distance: nearSlice.distance,
         });
         this.updateRaceCamera(renderSt, dt);
+        // The pod is drawn between its last two physics ticks: same moment for the ghost
+        this.goldGhost.update(
+          this.raceTimeMs - (FIXED_DT - this.accumulator) * 1000,
+          this.elapsedTime,
+          renderSt.pos,
+          this.camera.position
+        );
         const inCave = nearSlice.feature === 'cave' || nearSlice.feature === 'stalactite_corridor';
         this.track.update(renderSt.pos, this.elapsedTime);
         this.env.update(renderSt.pos, inCave, this.elapsedTime, dt);
@@ -1874,6 +1904,7 @@ class PodManiaApp {
         this.updateAiRaceHud(dt);
       }
 
+      this.goldGhost.update(this.raceTimeMs, this.elapsedTime, st.pos, this.camera.position);
       this.podVfx.stepParticlesOnly(dt);
       this.disassembly.getFocusTarget(this.tmpWreckFocusPos, this.tmpWreckFocusVel);
 

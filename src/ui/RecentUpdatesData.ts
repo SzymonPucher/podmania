@@ -14,6 +14,23 @@ export interface RecentUpdateEntry {
 
 export const RECENT_UPDATES: readonly RecentUpdateEntry[] = [
   {
+    id: 'gold-time-ghost',
+    title: 'Gold Time Ghost',
+    date: 'Dec 30, 2026 · 20:15',
+    accent: 'cyan',
+    reason: 'Reason: A gold time is easier to chase when you can see it on the track.',
+    categories: [
+      {
+        title: 'Time Trial',
+        items: [
+          'Every track you have not won gold on now has a hologram pod that finishes in exactly the gold time. Beat it to the line and gold is yours.',
+          'The ghost flies the fastest pod modification for each track and follows the same physics as you.',
+          'It disappears once you have earned gold on the track.',
+        ],
+      },
+    ],
+  },
+  {
     id: 'rocket-thrust-cockpit-and-thrust-levels',
     title: 'Rocket Thrust Tuning, First-Person View & Custom Thrust Levels',
     date: 'Dec 29, 2026 · 10:09',

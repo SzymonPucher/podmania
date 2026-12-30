@@ -180,6 +180,12 @@ export class AiDriver {
   // ---- Set by the race manager every tick ----
   /** Lateral offset from the racing line for passing / defending (m). */
   public desiredShift = 0;
+  /** Extra offset from the racing line (m), for headless runs that try other lanes (GoldGhostSim). */
+  public lineBias = 0;
+  /** Extra multiplier on the line's speed, the same way. */
+  public speedBias = 1;
+  /** Speed (m/s) never aimed above, not even on the run-up to a jump. */
+  public speedCap = Infinity;
   /** Pace manager multiplier (catch-up), 1 = neutral. */
   public paceScale = 1;
   /** Do not drive faster than this (following a pod that cannot be passed). */
@@ -410,8 +416,8 @@ export class AiDriver {
     course.lineAhead(nav, look, this.profile, this.tgt);
     const tRoute = this.tgt.route;
     const sh = this.clampShift(tRoute, this.tgt.idx, this.tgt.offset, this.shift);
-    const tx = this.tgt.x + this.tgt.rx * sh;
-    const tz = this.tgt.z + this.tgt.rz * sh;
+    const tx = this.tgt.x + this.tgt.rx * (sh + this.lineBias);
+    const tz = this.tgt.z + this.tgt.rz * (sh + this.lineBias);
     const dx = tx - st.pos.x;
     const dz = tz - st.pos.z;
     const dist = Math.max(6, Math.hypot(dx, dz));
@@ -470,7 +476,7 @@ export class AiDriver {
     if (this.turnInSpeed < Infinity) {
       lineSpeed = Math.min(lineSpeed, brakingSpeed(this.turnInSpeed, Math.max(0, this.turnInDist - speedLook)));
     }
-    let vt = lineSpeed * this.traits.pace * this.paceMul * this.paceScale;
+    let vt = lineSpeed * this.traits.pace * this.paceMul * this.paceScale * this.speedBias;
     if (this.lateBrakeTimer > 0) vt *= 1.07;
     const cruise = this.cruiseSpeed * this.paceScale;
     const cruising = vt > cruise;
@@ -488,6 +494,7 @@ export class AiDriver {
       if (gapDist <= runwayLength(v, targetGapSpeed, perfMult, power) + GAP_RUNWAY_MARGIN_M) gapNeed = rawGapNeed;
     }
     if (gapNeed > 0) vt = Math.max(vt, targetGapSpeed);
+    vt = Math.min(vt, this.speedCap);
     // Gap ahead: arrive cool enough to afford a full-power (or nitro) take-off run.
     let prepRate = Infinity;
     let prepBoost = false;
