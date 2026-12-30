@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { TrackBuilder } from '../../TrackBuilder';
-import { CHUNK_SLICES, fbm2D, smooth01 } from '../trackMath';
+import { CHUNK_SLICES, fbm2D, lerp, smooth01 } from '../trackMath';
 import type { SampledSlice } from '../trackTypes';
 import type { RockKit } from './kit';
 
@@ -9,7 +9,11 @@ export const SANDSTONE = 0xffae76;
 const FLOOR_STEPS = 28;
 const BANK_STEPS = 4;
 const BANK_COLS = 12;
-const WALL_COLS = 39;
+const FACE_STEPS = 38;
+// Metres out from the last sculpted point. The crown shares the wall mesh
+// so its edge, lighting and visibility always agree with the cliff below.
+const RIM_OFFSETS = [.8, 2.4, 5, 10, 17, 26, 38, 51];
+const WALL_COLS = FACE_STEPS + 1 + RIM_OFFSETS.length;
 
 export interface Pillar {
   foot: THREE.Vector3;
@@ -215,6 +219,83 @@ function rockHeight(s: SampledSlice, side: number): number {
   return Math.max(s.feature === 'cave' ? 24 : 5, s.wallHeight * erosion * (1 - low * .65));
 }
 
+// A single low-resolution sheet beneath the mesas. Keep the inner grid
+// regular, then spread its outer rows into the haze beyond the course.
+function buildDesert(ctx: TrackBuilder, sand: THREE.MeshStandardMaterial) {
+  const bounds = new THREE.Box3();
+  for (const s of ctx.slices) bounds.expandByPoint(s.center);
+  const step = 28;
+  const margin = 10;
+  const fringe = 8;
+  const nx = Math.ceil((bounds.max.x - bounds.min.x) / step) + 2 * (margin + fringe);
+  const nz = Math.ceil((bounds.max.z - bounds.min.z) / step) + 2 * (margin + fringe);
+  const x0 = bounds.min.x - step * (margin + fringe);
+  const z0 = bounds.min.z - step * (margin + fringe);
+  const geo = ctx.trackGeo(new THREE.PlaneGeometry(1, 1, nx, nz));
+  const { position, uv } = geo.attributes;
+  const colors = new THREE.BufferAttribute(new Float32Array(position.count * 3), 3);
+  const sandstone = new THREE.Color(0xcf866b), dust = new THREE.Color(0xffc492);
+  const tint = new THREE.Color();
+  const stretch = (i: number, n: number) =>
+    26 * (Math.max(0, i - n + fringe) ** 2 - Math.max(0, fringe - i) ** 2);
+  const end = ctx.slices[ctx.slices.length - 1];
+  // Align the grain with the last straight so the runout can fade into
+  // the same sand without a visible change of texture direction.
+  function sandAt(x: number, z: number, color: THREE.Color, tex: THREE.Vector2) {
+    const hills = fbm2D(x / 190, z / 220);
+    const wash = fbm2D(x / 63, z / 70);
+    const dx = x - end.center.x, dz = z - end.center.z;
+    tex.set((dx * end.right.x + dz * end.right.z) / 15 + .45 * wash,
+      -end.distance / 19 - (dx * end.tangent.x + dz * end.tangent.z) / 25 + hills);
+    color.copy(sandstone).lerp(dust, smooth01(.6 - hills + wash * .7)).multiplyScalar(.78 + .21 * wash);
+    return 6 + 34 * hills + 10 * wash;
+  }
+  const tex = new THREE.Vector2();
+  for (let j = 0; j <= nz; j++) {
+    const z = z0 + step * j + stretch(j, nz);
+    const valley = lerp(ctx.startSlice.center.y, end.center.y, smooth01((end.center.z + 1080 - z) / 650));
+    for (let i = 0; i <= nx; i++) {
+      const x = x0 + step * i + stretch(i, nx);
+      const k = j * (nx + 1) + i;
+      position.setXYZ(k, x, valley + sandAt(x, z, tint, tex), z);
+      uv.setXY(k, tex.x, tex.y);
+      colors.setXYZ(k, tint.r, tint.g, tint.b);
+    }
+  }
+  // Carve below every slice, allowing a full cell diagonal so even the
+  // steep drops have no triangles crossing the playable floor.
+  for (const s of ctx.slices) {
+    const cx = Math.round((s.center.x - x0) / step), cz = Math.round((s.center.z - z0) / step);
+    const half = s.canyonWidth * .5;
+    const bottom = s.center.y - Math.abs(Math.tan(s.bankingRad)) * half - 4;
+    for (let j = cz - 8; j <= cz + 8; j++) {
+      for (let i = cx - 8; i <= cx + 8; i++) {
+        const k = j * (nx + 1) + i;
+        const d = Math.hypot(position.getX(k) - s.center.x, position.getZ(k) - s.center.z);
+        const limit = bottom + Math.max(0, d - half - step * Math.SQRT2) * .68;
+        position.setY(k, Math.min(position.getY(k), limit));
+      }
+    }
+  }
+  geo.setAttribute('color', colors);
+  geo.computeVertexNormals();
+  geo.computeBoundingSphere();
+  const mesh = new THREE.Mesh(geo, sand);
+  mesh.name = 'dustveil-desert';
+  ctx.group.add(mesh);
+
+  // The shelves and finish runout only sample the regular part of the grid.
+  function heightAt(x: number, z: number) {
+    const u = (x - x0) / step, v = (z - z0) / step;
+    const i = Math.floor(u), j = Math.floor(v), a = j * (nx + 1) + i;
+    const dx = u - i, dz = v - j;
+    const b = position.getY(a + 1), c = position.getY(a + nx + 1);
+    if (dx + dz <= 1) return position.getY(a) * (1 - dx - dz) + b * dx + c * dz;
+    return position.getY(a + nx + 2) * (dx + dz - 1) + b * (1 - dz) + c * (1 - dx);
+  }
+  return { heightAt, sandAt };
+}
+
 export function buildTerrain(ctx: TrackBuilder, pillar: Pillar, kit?: RockKit) {
   const firstMesh = ctx.group.children.length;
   const sand = ctx.trackMat(kit?.sand.clone() ?? new THREE.MeshStandardMaterial());
@@ -276,6 +357,14 @@ export function buildTerrain(ctx: TrackBuilder, pillar: Pillar, kit?: RockKit) {
     tint.multiplyScalar((.85 + .19 * ripple + wash) * (1 - .32 * dust));
   }
   const floor = strip(ctx, 0, last, FLOOR_STEPS + 1, sand, 'sand', false, ground);
+  const desert = buildDesert(ctx, sand);
+  const rimColor = new THREE.Color(0xe69362);
+  // Fan out along a longer chord to avoid folding the outer rows across
+  // one another on the insides of tight turns.
+  const rimRight = rows.map((_, i) => {
+    const a = rows[Math.max(i - 28, 0)].center, b = rows[Math.min(i + 28, last)].center;
+    return new THREE.Vector3(a.z - b.z, 0, b.x - a.x).normalize();
+  });
 
   const banks = new Map<number, ReturnType<typeof bankSurface>>();
   const shade = contactMap(bank, ctx.totalLength);
@@ -297,7 +386,8 @@ export function buildTerrain(ctx: TrackBuilder, pillar: Pillar, kit?: RockKit) {
       const flute = fbm2D(t / 13 + 19 * side, h / 21);
       const depth = smooth01((h - Math.max(start, 1.2)) / 4) * (.7 + (1.7 + flute) * 2.48 * fold +
         .89 * shelf ** 3 + 2.4 * flute + .48 * u);
-      const d = border + side * THREE.MathUtils.clamp(depth, 0, 7.7);
+      const crown = smooth01((u - .88) / .12);
+      const d = border + side * lerp(THREE.MathUtils.clamp(depth, 0, 7.7), 5 + 2.5 * flute, crown);
       p.copy(s.center).addScaledVector(s.right, d);
       p.y = foot + h;
       uv.set(side * t / 16, -(foot + beds * .74 + h * .26) / 13);
@@ -310,7 +400,24 @@ export function buildTerrain(ctx: TrackBuilder, pillar: Pillar, kit?: RockKit) {
       const ledge = .58 + .28 * shelf - .25 * fold + .24 * flute;
       tint.multiplyScalar(ledge * (.72 + .49 * u + .45 * sun + .55 * rim) * (1 - .49 * Math.exp(-h)));
     }
-    const cliff = strip(ctx, 0, last, WALL_COLS, rock, 'rock', side < 0, wall);
+    const cliff = strip(ctx, 0, last, WALL_COLS, rock, 'rock', side < 0, (s, i, u, p, uv, tint) => {
+      const col = Math.round(u * (WALL_COLS - 1));
+      wall(s, i, Math.min(1, col / FACE_STEPS), p, uv, tint);
+      if (col <= FACE_STEPS) return;
+      const run = RIM_OFFSETS[col - FACE_STEPS - 1];
+      p.addScaledVector(rimRight[i], run * side);
+      const ridge = fbm2D(p.x / 34, p.z / 39);
+      const grit = fbm2D(p.x / 9, p.z / 10);
+      const shelf = smooth01(run / 6);
+      const fall = smooth01((run - 8 + 8 * ridge) / 35);
+      const rise = (1 - Math.exp(-run / 1.7)) * (1.1 + 1.25 * ridge)
+        + shelf * (4 * ridge + 1.9 * grit);
+      const top = p.y;
+      p.y = lerp(top + rise, desert.heightAt(p.x, p.z) - 4, fall);
+      uv.x += shelf * (.35 * grit + .54 * ridge);
+      uv.y -= (run + .45 * Math.abs(top - p.y)) / 12;
+      tint.lerp(rimColor, .83 * shelf).multiplyScalar(1 + shelf * (.52 * grit + .43 * ridge - .2 * fall));
+    });
 
     // Sample the very same UVs, positions and colours at both boundaries.
     // Concentrate vertices at the toe where the sand curves into a cliff.
@@ -337,12 +444,18 @@ export function buildTerrain(ctx: TrackBuilder, pillar: Pillar, kit?: RockKit) {
   // Continue the sand behind the chequered gate so the end of the gameplay
   // spline never reads as a drop into empty sky.
   const end = rows[last];
-  strip(ctx, 0, 12, 23, sand, 'outcrop', false, (_s, i, u, p, uv, tint) => {
+  const dune = new THREE.Color(), duneUv = new THREE.Vector2();
+  strip(ctx, 0, 9, FLOOR_STEPS + 1, sand, 'outcrop', false, (_s, i, u, p, uv, tint) => {
+    ground(end, last, u, p, uv, tint);
+    if (!i) return;
     const d = (u - .5) * (end.canyonWidth + 18 * i);
+    const slope = p.y + i * (1.2 + fbm2D(i / 4, u * 7));
     p.copy(end.center).addScaledVector(end.right, d).addScaledVector(end.tangent, i * 19);
-    p.y = floorY(end, (u - .5) * end.canyonWidth) + i * (1.7 + fbm2D(i / 4, u * 7));
-    uv.set(d / 9, -(end.distance + i * 19) / 19);
-    tint.copy(warm).multiplyScalar(.85);
+    const blend = smooth01(i / 8 + Math.abs(u * 2 - 1) ** 4 * smooth01(i / 2));
+    p.y = lerp(slope, desert.heightAt(p.x, p.z) - 3, blend);
+    desert.sandAt(p.x, p.z, dune, duneUv);
+    tint.lerp(dune, smooth01(i / 4));
+    uv.copy(duneUv);
   });
 
   // The actual ceiling triangles supply collision queries. Extend the arch

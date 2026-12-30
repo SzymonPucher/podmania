@@ -99,6 +99,40 @@ try {
     }
   }
   assert.equal(joins.size, 0, 'Unmatched terrain edges');
+  // The added terrain is scenery. Check the original 38 wall segments
+  // continue into upward-facing shelves on both sides, even in the hairpin.
+  const desert = track.group.getObjectByName('dustveil-desert');
+  assert(desert?.isMesh);
+  const down = new Raycaster(new Vector3(), new Vector3(0, -1, 0));
+  function desertHeight(at) {
+    down.ray.origin.set(at.x, 200, at.z);
+    const hit = down.intersectObject(desert, false)[0];
+    assert(hit, 'Missing desert at ' + at.toArray());
+    return hit.point.y;
+  }
+  let rimSegments = 0;
+  for (const { geometry: g } of track.group.children.filter(m => m.name === 'dustveil-rock')) {
+    const p = g.attributes.position;
+    const cols = Math.max(g.index.getX(1), g.index.getX(2));
+    if (cols <= 39) continue; // Cave portals
+    for (let row = 0; row < p.count / cols - 1; row++) {
+      rimSegments++;
+      for (let col = 38; col < cols - 1; col++) {
+        const k = 6 * (row * (cols - 1) + col);
+        for (const i of [k, k + 3]) {
+          a.fromBufferAttribute(p, g.index.getX(i));
+          b.fromBufferAttribute(p, g.index.getX(i + 1));
+          c.fromBufferAttribute(p, g.index.getX(i + 2));
+          assert(b.sub(a).cross(c.sub(a)).y > 0, 'Folded shelf at ' + a.toArray());
+        }
+      }
+      if (row % 12 === 0) {
+        a.fromBufferAttribute(p, (row + 1) * cols - 1);
+        assert(a.y < desertHeight(a), 'Exposed end of shelf at ' + a.toArray());
+      }
+    }
+  }
+  assert.equal(rimSegments, 2 * (rows.length - 1));
   const point = new Vector3();
   for (let i = 1; i < rows.length - 1; i++) {
     const row = rows[i];
@@ -106,6 +140,7 @@ try {
       point.copy(row.center).addScaledVector(row.right, row.canyonWidth * fraction / 2);
       const ground = track.sampleGround(point.x, point.y + 10, point.z);
       assert(ground.found, 'No floor at ' + row.distance);
+      if (i % 6 === 0) assert(desertHeight(point) < ground.groundY, 'Desert clips the course at ' + row.distance);
       if (row.feature === 'cave' && rows[i - 1].feature === 'cave' && rows[i + 1].feature === 'cave') {
         const roof = track.sampleCeiling(point.x, point.z);
         assert(roof !== null && roof - ground.groundY > 6, 'Missing or low cave at ' + row.distance);
