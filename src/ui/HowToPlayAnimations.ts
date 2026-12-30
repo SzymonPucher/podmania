@@ -198,6 +198,7 @@ export const HOW_TO_PLAY_TOPICS: HowToPlayTopic[] = [
       ],
       configs_flying: [
         '<strong class="htp-bonus">Aero Uplift &amp; Air Control:</strong> <span class="htp-bonus">Engine thrust generates lift for longer jumps, with <strong>35%</strong> stronger mid-air steering and less sideways drift. Cut engines to drop faster.</span>',
+        '<strong class="htp-bonus">Wing Grip:</strong> <span class="htp-bonus"><strong>10%</strong> better steering and grip when cornering on the ground.</span>',
         '<strong class="htp-bonus">Zero Mid-Air Damage:</strong> <span class="htp-bonus">Stabilized aero-turbines let you fire thrusters freely in mid-air to steer and accelerate with <strong>0%</strong> overload damage.</span>',
         '<strong class="htp-bonus">Airborne Speed Gains:</strong> <span class="htp-bonus">Allows you to utilize low-drag airborne acceleration to push well past grounded top speed through big air.</span>',
         '<strong class="htp-bonus">No {coast}s Cooldown Needed:</strong> <span class="htp-bonus">Keep boosters on through jumps and land safely without cutting engines.</span>',

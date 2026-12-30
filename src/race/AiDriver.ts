@@ -424,6 +424,7 @@ export class AiDriver {
     const alpha = wrapAngle(Math.atan2(-dx, -dz) - heading);
     // Avoid zero-torque equilibrium when spun near 180 deg: saturate steering past 90 deg.
     const sinA = Math.abs(alpha) > Math.PI * 0.5 ? (alpha >= 0 ? 1 : -1) : Math.sin(alpha);
+    const cornerMult = this.mod === 'flying' ? POD_CONFIG.flyingGroundCorneringMult : 1;
     let omegaDes = (2 * Math.max(v, 8) * sinA) / dist;
     if (this.wobbleTimer > 0) {
       omegaDes += Math.sin(this.wobblePhase + this.wobbleTimer * 9) * 0.35;
@@ -444,7 +445,7 @@ export class AiDriver {
       const gust = route.windAccel[wi];
       if (gust !== 0) {
         const push = gust * (0.35 + 0.65 * clamp(v / 28, 0, 1));
-        const grip = POD_CONFIG.dirtLateralGrip * CROSSWIND_GRIP;
+        const grip = POD_CONFIG.dirtLateralGrip * CROSSWIND_GRIP * cornerMult;
         const crab = clamp(push / (POD_CONFIG.maxForwardAccel * 0.8 + grip * v), -0.45, 0.45) * this.crosswindKeep;
         const slip = wrapAngle(st.yaw - heading);
         omegaDes += (crab - slip) * CRAB_GAIN * this.crosswindKeep;
@@ -457,7 +458,7 @@ export class AiDriver {
 
     const sf = 1 / (1 + v / SF_K);
     const airAuth = POD_CONFIG.airborneTurnScale * (this.mod === 'flying' ? POD_CONFIG.flyingAirborneTurnMult : 1);
-    const auth = st.isGrounded ? 1 : airAuth;
+    const auth = st.isGrounded ? cornerMult : airAuth;
     const damp = st.isGrounded ? POD_CONFIG.yawDampingGrounded : POD_CONFIG.yawDampingAirborne;
     const k = POD_CONFIG.baseTurnAccel * sf * auth;
     let diff = (omegaDes * damp) / k + (omegaDes - st.omegaYaw) * YAW_RATE_GAIN;

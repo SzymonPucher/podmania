@@ -689,8 +689,9 @@ export class PodPhysics {
     const speedFactor =
       1 / (1 + (horizSpeed / 80) * (1 - POD_CONFIG.highSpeedTurnScale));
     const diff = effRight - effLeft; // + => turns LEFT (+yaw), - => turns RIGHT (-yaw)
+    const groundCornerMult = isFlyingMod ? POD_CONFIG.flyingGroundCorneringMult : 1.0;
     const turnAuthority = s.isGrounded
-      ? 1.0
+      ? groundCornerMult
       : POD_CONFIG.airborneTurnScale * (isFlyingMod ? POD_CONFIG.flyingAirborneTurnMult : 1.0);
     const yawDamp = s.isGrounded
       ? POD_CONFIG.yawDampingGrounded
@@ -1059,6 +1060,7 @@ export class PodPhysics {
       const gripRate =
         (POD_CONFIG.dirtLateralGrip +
           Math.abs(Math.sin(s.roll)) * POD_CONFIG.bankCarveBonus) *
+        groundCornerMult *
         terrainGripMult *
         wallGripMult;
 

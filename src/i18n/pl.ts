@@ -228,6 +228,8 @@ export const PL: Record<string, string> = {
     'Siła nośna: ciąg silników równoważy w locie do 27% grawitacji i wydłuża skoki (wyłącz silniki, by opaść szybciej)',
   '35% stronger steering in mid-air, with less sideways drift':
     '35% silniejsze skręcanie w powietrzu i mniejszy dryf na boki',
+  'Wings: 10% better steering and grip when cornering on the ground':
+    'Skrzydła: 10% lepsze skręcanie i przyczepność w zakrętach na ziemi',
   'Zero airborne engine damage — fire thrusters freely to steer & accelerate mid-air':
     'Zero uszkodzeń silników w powietrzu — swobodnie skręcaj i przyspieszaj w locie',
   'Utilize low-drag airborne speed gains to push well past grounded top speed in mid-air':
@@ -451,6 +453,8 @@ export const PL: Record<string, string> = {
     '<strong class="htp-tradeoff">Wada — waga i lądowania:</strong> <span class="htp-tradeoff"><strong>-{coolWeight}%</strong> przyspieszenia i prędkości maks. oraz tylko <strong>{coolVector}%</strong> wektorowego boostu.</span>',
   '<strong class="htp-bonus">Aero Uplift &amp; Air Control:</strong> <span class="htp-bonus">Engine thrust generates lift for longer jumps, with <strong>35%</strong> stronger mid-air steering and less sideways drift. Cut engines to drop faster.</span>':
     '<strong class="htp-bonus">Siła nośna i sterowność:</strong> <span class="htp-bonus">Ciąg silników wytwarza siłę nośną i wydłuża skoki, a skręcanie w locie jest o <strong>35%</strong> silniejsze, z mniejszym dryfem na boki. Wyłącz silniki, by opaść szybciej.</span>',
+  '<strong class="htp-bonus">Wing Grip:</strong> <span class="htp-bonus"><strong>10%</strong> better steering and grip when cornering on the ground.</span>':
+    '<strong class="htp-bonus">Przyczepność dzięki skrzydłom:</strong> <span class="htp-bonus">O <strong>10%</strong> lepsze skręcanie i przyczepność w zakrętach na ziemi.</span>',
   '<strong class="htp-bonus">Zero Mid-Air Damage:</strong> <span class="htp-bonus">Stabilized aero-turbines let you fire thrusters freely in mid-air to steer and accelerate with <strong>0%</strong> overload damage.</span>':
     '<strong class="htp-bonus">Zero uszkodzeń w locie:</strong> <span class="htp-bonus">Stabilizowane aeroturbiny pozwalają swobodnie skręcać i przyspieszać w powietrzu przy <strong>0%</strong> uszkodzeń.</span>',
   '<strong class="htp-bonus">Airborne Speed Gains:</strong> <span class="htp-bonus">Allows you to utilize low-drag airborne acceleration to push well past grounded top speed through big air.</span>':
