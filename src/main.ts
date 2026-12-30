@@ -493,7 +493,7 @@ class PodManiaApp {
       onAnyInteraction: () => this.audio.unlock(),
     });
 
-    this.renderer.setAnimationLoop((t) => this.loop(t));
+    this.renderer.setAnimationLoop((t, frame) => this.loop(t, frame));
   }
 
   private loadMapScene(mapId: string): void {
@@ -1549,7 +1549,7 @@ class PodManiaApp {
     }
   }
 
-  private loop(now: number): void {
+  private loop(now: number, xrFrame?: XRFrame): void {
     const rawDt = (now - this.lastFrameTime) / 1000;
     this.lastFrameTime = now;
     const dt = Math.min(0.05, Math.max(0.0001, rawDt));
@@ -1568,7 +1568,7 @@ class PodManiaApp {
       }
     }
 
-    this.input.setVrInput(this.vr.pollControllers());
+    this.input.setVrInput(this.vr.pollControllers(xrFrame));
     const inputSnap = this.input.getSnapshot();
     this.gamepadMenu.update(now, dt, this.input.getActiveGamepad());
 

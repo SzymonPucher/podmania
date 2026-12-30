@@ -3,16 +3,24 @@ import type { PodModificationId, PodTelemetry, RaceState, VrInputState } from '.
 
 /** Comfortable partial pitch/roll follow in VR so the horizon stays calm and avoids motion sickness. */
 const VR_PITCH_ROLL_FOLLOW = 0.3;
-const VR_TRIGGER_DEADZONE = 0.05;
-const VR_STICK_DEADZONE = 0.16;
-const VR_STICK_SATURATION = 0.92;
+/** Minimum hand travel (m) from the grip anchor before throttle engages. */
+const VR_LEVER_DEADZONE_M = 0.015;
+/** Pulling the hand backward by this distance (m) reaches 100% forward thrust. */
+const VR_LEVER_PULL_MAX_M = 0.19;
+/** Pushing the hand forward by this distance (m) reaches -30% reverse thrust. */
+const VR_LEVER_PUSH_MAX_M = 0.095;
 
 /** Standard `xr-standard` Meta Quest 2 / Oculus Touch button indices. */
-const XR_BTN_TRIGGER = 0; // Index trigger -> forward thrust 0..100%
-const XR_BTN_GRIP = 1; // Side grip / squeeze -> reverse -30%
+const XR_BTN_GRIP = 1; // Side grip / squeeze -> grab virtual throttle lever
 const XR_BTN_THUMBSTICK = 3; // Stick press (Left = Pause/Resume, Right = Restart)
 const XR_BTN_PRIMARY = 4; // X (left) / A (right) -> Nitro / Coolant
 const XR_BTN_SECONDARY = 5; // Y (left) -> Recenter VR, B (right) -> Respawn CP
+
+interface VrLeverGrabState {
+  grabbing: boolean;
+  anchorZ: number;
+  lastLimitHit: -1 | 0 | 1;
+}
 
 export interface VrCallbacks {
   onSupportChange?: (supported: boolean) => void;
@@ -40,20 +48,16 @@ export interface VrHudSnapshot {
   statusBanner: string;
 }
 
-function mapVrTrigger(raw: number): number {
-  if (raw <= VR_TRIGGER_DEADZONE) return 0;
-  return Math.min(1, (raw - VR_TRIGGER_DEADZONE) / (1 - VR_TRIGGER_DEADZONE));
-}
-
-function mapVrStickY(rawAxisY: number): number {
-  const up = -rawAxisY;
-  const mag = Math.abs(up);
-  if (mag <= VR_STICK_DEADZONE) return 0;
-  const norm = Math.min(
-    1,
-    (mag - VR_STICK_DEADZONE) / (VR_STICK_SATURATION - VR_STICK_DEADZONE)
-  );
-  return up > 0 ? norm : -0.3 * norm;
+function pulseHaptic(gp: Gamepad, intensity: number, durationMs: number): void {
+  const actuators = (
+    gp as Gamepad & {
+      hapticActuators?: readonly { pulse?: (value: number, duration: number) => Promise<boolean> }[];
+    }
+  ).hapticActuators;
+  const actuator = actuators?.[0];
+  if (actuator && typeof actuator.pulse === 'function') {
+    void actuator.pulse(intensity, durationMs).catch(() => {});
+  }
 }
 
 function formatVrTime(ms: number): string {
@@ -93,6 +97,18 @@ export class VrManager {
   private readonly tmpHeadForward = new THREE.Vector3();
   private readonly tmpHeadPos = new THREE.Vector3();
   private readonly tmpEyePos = new THREE.Vector3();
+  private readonly tmpHandPos = new THREE.Vector3();
+
+  private readonly leftLever: VrLeverGrabState = {
+    grabbing: false,
+    anchorZ: 0,
+    lastLimitHit: 0,
+  };
+  private readonly rightLever: VrLeverGrabState = {
+    grabbing: false,
+    anchorZ: 0,
+    lastLimitHit: 0,
+  };
 
   // Edge-trigger state for Oculus Touch buttons
   private prevRespawnPressed = false;
@@ -176,6 +192,14 @@ export class VrManager {
 
   public recenter(): void {
     this.needsRecenter = true;
+    this.resetLevers();
+  }
+
+  private resetLevers(): void {
+    this.leftLever.grabbing = false;
+    this.leftLever.lastLimitHit = 0;
+    this.rightLever.grabbing = false;
+    this.rightLever.lastLimitHit = 0;
   }
 
   public showBanner(text: string, durationMs = 2200): void {
@@ -226,6 +250,7 @@ export class VrManager {
       this.prevRecenterPressed = false;
       this.prevPausePressed = false;
       this.prevRestartPressed = false;
+      this.resetLevers();
 
       // Mount camera inside the seated cockpit VR rig
       this.recenterGroup.position.set(0, 0, 0);
@@ -236,7 +261,7 @@ export class VrManager {
       this.hudMesh.visible = true;
 
       this.callbacks.onSessionStart?.();
-      this.showBanner('VR READY • L2/R2 THRUST • GRIP REV • A/X BOOST • Y RECENTER', 4000);
+      this.showBanner('GRIP LEVERS: PULL BACK = THRUST • PUSH FWD = REV • A/X BOOST • Y RECENTER', 4500);
       return true;
     } catch (err) {
       console.warn('Failed to start WebXR immersive-vr session:', err);
@@ -263,6 +288,7 @@ export class VrManager {
     this.inputState.leftThrottle = 0;
     this.inputState.rightThrottle = 0;
     this.inputState.abilityHeld = false;
+    this.resetLevers();
 
     if (this.camera.parent === this.recenterGroup) {
       this.recenterGroup.remove(this.camera);
@@ -272,9 +298,11 @@ export class VrManager {
   }
 
   /**
-   * Polls Meta Quest 2 / WebXR `xr-standard` Touch controllers and returns thrust/ability state.
+   * Polls Meta Quest 2 / WebXR `xr-standard` Touch controllers.
+   * Engine control: hold Grip (side squeeze) to grab the virtual throttle lever;
+   * pull hand backward to increase thrust (0..100%), push forward to decrease and reverse (-30%).
    */
-  public pollControllers(): VrInputState {
+  public pollControllers(frame?: XRFrame): VrInputState {
     if (!this.presenting || !this.session) {
       this.inputState.active = false;
       this.inputState.leftThrottle = 0;
@@ -282,6 +310,9 @@ export class VrManager {
       this.inputState.abilityHeld = false;
       return this.inputState;
     }
+
+    const xrFrame = frame ?? this.renderer.xr.getFrame();
+    const refSpace = this.renderer.xr.getReferenceSpace();
 
     let leftThrottle = 0;
     let rightThrottle = 0;
@@ -298,21 +329,64 @@ export class VrManager {
 
       if (source.handedness === 'left' || source.handedness === 'right') {
         hasController = true;
-        const triggerBtn = gp.buttons[XR_BTN_TRIGGER];
         const gripBtn = gp.buttons[XR_BTN_GRIP];
         const stickBtn = gp.buttons[XR_BTN_THUMBSTICK];
         const primaryBtn = gp.buttons[XR_BTN_PRIMARY];
         const secondaryBtn = gp.buttons[XR_BTN_SECONDARY];
 
         const gripHeld = Boolean(gripBtn && (gripBtn.pressed || gripBtn.value > 0.5));
-        const triggerVal = mapVrTrigger(triggerBtn ? triggerBtn.value : 0);
-        // On xr-standard Quest 2 Touch controllers, thumbstick is axes[2] (X) and axes[3] (Y)
-        const stickY = gp.axes.length >= 4 ? gp.axes[3] : gp.axes[1] ?? 0;
-        const throttle = gripHeld
-          ? -0.3
-          : triggerVal > 0
-            ? triggerVal
-            : mapVrStickY(stickY);
+        const lever = source.handedness === 'left' ? this.leftLever : this.rightLever;
+        let throttle = 0;
+
+        if (gripHeld) {
+          const space = source.gripSpace ?? source.targetRaySpace;
+          const pose = xrFrame && refSpace && space ? xrFrame.getPose(space, refSpace) : null;
+          if (pose) {
+            const p = pose.transform.position;
+            // Rotate into recentered cockpit space: +Z is backward (toward pilot), -Z is forward
+            this.tmpHandPos.set(p.x, p.y, p.z).applyQuaternion(this.recenterGroup.quaternion);
+            const handZ = this.tmpHandPos.z;
+
+            if (!lever.grabbing) {
+              lever.grabbing = true;
+              lever.anchorZ = handZ;
+              lever.lastLimitHit = 0;
+              pulseHaptic(gp, 0.35, 22);
+            }
+
+            const deltaZ = handZ - lever.anchorZ;
+            if (deltaZ > VR_LEVER_DEADZONE_M) {
+              const norm = Math.min(
+                1,
+                (deltaZ - VR_LEVER_DEADZONE_M) / (VR_LEVER_PULL_MAX_M - VR_LEVER_DEADZONE_M)
+              );
+              throttle = norm;
+              if (norm >= 0.99 && lever.lastLimitHit !== 1) {
+                lever.lastLimitHit = 1;
+                pulseHaptic(gp, 0.25, 18);
+              } else if (norm < 0.95 && lever.lastLimitHit === 1) {
+                lever.lastLimitHit = 0;
+              }
+            } else if (deltaZ < -VR_LEVER_DEADZONE_M) {
+              const norm = Math.min(
+                1,
+                (-deltaZ - VR_LEVER_DEADZONE_M) / (VR_LEVER_PUSH_MAX_M - VR_LEVER_DEADZONE_M)
+              );
+              throttle = -0.3 * norm;
+              if (norm >= 0.99 && lever.lastLimitHit !== -1) {
+                lever.lastLimitHit = -1;
+                pulseHaptic(gp, 0.25, 18);
+              } else if (norm < 0.95 && lever.lastLimitHit === -1) {
+                lever.lastLimitHit = 0;
+              }
+            } else {
+              lever.lastLimitHit = 0;
+            }
+          }
+        } else {
+          lever.grabbing = false;
+          lever.lastLimitHit = 0;
+        }
 
         if (source.handedness === 'left') {
           leftThrottle = throttle;

@@ -645,8 +645,8 @@ export const PL: Record<string, string> = {
   "🥽 Enter VR (First Person)": "🥽 Wejdź w VR (Pierwsza osoba)",
   "🥽 Enter VR": "🥽 Wejdź w VR",
   "🥽 Exit VR": "🥽 Wyjdź z VR",
-  "WebXR VR ready! Launches directly into the first-person cockpit. Press Y to recenter.":
-    "WebXR VR gotowe! Uruchamia bezpośrednio widok z kokpitu w pierwszej osobie. Naciśnij Y, aby wyśrodkować widok.",
+  "WebXR VR ready! Hold Grip to grab levers: pull back for thrust, push forward for reverse. Press Y to recenter.":
+    "WebXR VR gotowe! Przytrzymaj Grip, aby złapać dźwignie: ruch w tył = gaz, w przód = hamowanie/wstecz. Y wyśrodkowuje widok.",
   "Open PodMania in Meta Quest Browser to race in first-person WebXR VR.":
     "Otwórz PodManię w przeglądarce Meta Quest, aby ścigać się w pierwszoosobowym WebXR VR.",
 };
