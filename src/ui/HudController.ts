@@ -1129,7 +1129,7 @@ export class HudController {
     }
     if (hintEl) {
       hintEl.textContent = isSupported
-        ? t('WebXR VR ready! Hold Grip to grab levers: push forward for thrust, pull back for reverse. Press Y to recenter.')
+        ? t('WebXR VR ready! Hold Grip to grab levers: pull back for thrust, push forward for reverse. Press Y to recenter.')
         : t('Open PodMania in Meta Quest Browser to race in first-person WebXR VR.');
     }
   }
