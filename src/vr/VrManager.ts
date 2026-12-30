@@ -5,10 +5,10 @@ import type { PodModificationId, PodTelemetry, RaceState, VrInputState } from '.
 const VR_PITCH_ROLL_FOLLOW = 0.3;
 /** Minimum hand travel (m) from the grip anchor before throttle engages. */
 const VR_LEVER_DEADZONE_M = 0.015;
-/** Pulling the hand backward by this distance (m) reaches 100% forward thrust. */
-const VR_LEVER_PULL_MAX_M = 0.19;
-/** Pushing the hand forward by this distance (m) reaches -30% reverse thrust. */
-const VR_LEVER_PUSH_MAX_M = 0.095;
+/** Pushing the hand forward by this distance (m) reaches 100% forward thrust. */
+const VR_LEVER_PUSH_MAX_M = 0.19;
+/** Pulling the hand backward by this distance (m) reaches -30% reverse thrust. */
+const VR_LEVER_PULL_MAX_M = 0.095;
 
 /** Standard `xr-standard` Meta Quest 2 / Oculus Touch button indices. */
 const XR_BTN_GRIP = 1; // Side grip / squeeze -> grab virtual throttle lever
@@ -261,7 +261,7 @@ export class VrManager {
       this.hudMesh.visible = true;
 
       this.callbacks.onSessionStart?.();
-      this.showBanner('GRIP LEVERS: PULL BACK = THRUST • PUSH FWD = REV • A/X BOOST • Y RECENTER', 4500);
+      this.showBanner('GRIP LEVERS: PUSH FWD = THRUST • PULL BACK = REV • A/X BOOST • Y RECENTER', 4500);
       return true;
     } catch (err) {
       console.warn('Failed to start WebXR immersive-vr session:', err);
@@ -354,11 +354,11 @@ export class VrManager {
               pulseHaptic(gp, 0.35, 22);
             }
 
-            const deltaZ = handZ - lever.anchorZ;
-            if (deltaZ > VR_LEVER_DEADZONE_M) {
+            const deltaForward = lever.anchorZ - handZ;
+            if (deltaForward > VR_LEVER_DEADZONE_M) {
               const norm = Math.min(
                 1,
-                (deltaZ - VR_LEVER_DEADZONE_M) / (VR_LEVER_PULL_MAX_M - VR_LEVER_DEADZONE_M)
+                (deltaForward - VR_LEVER_DEADZONE_M) / (VR_LEVER_PUSH_MAX_M - VR_LEVER_DEADZONE_M)
               );
               throttle = norm;
               if (norm >= 0.99 && lever.lastLimitHit !== 1) {
@@ -367,10 +367,10 @@ export class VrManager {
               } else if (norm < 0.95 && lever.lastLimitHit === 1) {
                 lever.lastLimitHit = 0;
               }
-            } else if (deltaZ < -VR_LEVER_DEADZONE_M) {
+            } else if (deltaForward < -VR_LEVER_DEADZONE_M) {
               const norm = Math.min(
                 1,
-                (-deltaZ - VR_LEVER_DEADZONE_M) / (VR_LEVER_PUSH_MAX_M - VR_LEVER_DEADZONE_M)
+                (-deltaForward - VR_LEVER_DEADZONE_M) / (VR_LEVER_PULL_MAX_M - VR_LEVER_DEADZONE_M)
               );
               throttle = -0.3 * norm;
               if (norm >= 0.99 && lever.lastLimitHit !== -1) {
