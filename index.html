@@ -6530,6 +6530,7 @@
               <button type="button" class="btn btn-primary btn-menu-home btn-menu-trials" id="btn-menu-start"><span class="btn-menu-main">Start Time Trials</span> <span class="btn-menu-sub">Against other players</span></button>
               <button type="button" class="btn btn-secondary btn-menu-home btn-menu-campaign" id="btn-menu-campaign">🏆 Canyon Crown Campaign</button>
               <button type="button" class="btn btn-secondary btn-menu-home btn-home-fullscreen" id="btn-home-fullscreen" aria-pressed="false">⛶ Enable Fullscreen</button>
+              <button type="button" class="btn btn-secondary btn-menu-home hidden" id="btn-home-vr" aria-pressed="false">🥽 Enter VR (Quest 2)</button>
               <button type="button" class="btn btn-secondary btn-menu-home" id="btn-menu-leaderboards">Leaderboards</button>
               <button type="button" class="btn btn-secondary btn-menu-home" id="btn-menu-htp">How to Play</button>
               <button type="button" class="btn btn-secondary btn-menu-home" id="btn-menu-updates">Updates</button>
@@ -6601,8 +6602,16 @@
               <div class="view-switch" role="radiogroup" aria-label="Gamepad Controls">
                 <button type="button" class="view-switch-btn" role="radio" aria-checked="true" data-gamepad-scheme="sticks">Sticks (LS / RS)</button>
                 <button type="button" class="view-switch-btn" role="radio" aria-checked="false" data-gamepad-scheme="triggers">Triggers (L2 / R2)</button>
+                <button type="button" class="view-switch-btn" role="radio" aria-checked="false" data-gamepad-scheme="quest2">Meta Quest 2</button>
               </div>
-              <p class="view-switch-hint">Triggers: L2/R2 thrust, L1/R1 reverse (-30%), X for Nitro / Coolant.</p>
+              <p class="view-switch-hint" id="gamepad-scheme-hint">Triggers: L2/R2 thrust, L1/R1 reverse (-30%), X for Nitro / Coolant. Meta Quest 2: Triggers thrust, Grips reverse (-30%), A/X Nitro/Coolant, B Respawn, Y Recenter VR.</p>
+            </div>
+            <div class="audio-settings-panel">
+              <div class="menu-section-title" style="margin-bottom: 10px;">VR Mode (Meta Quest 2)</div>
+              <div class="modal-actions" style="justify-content: flex-start; margin-top: 0;">
+                <button type="button" class="btn btn-secondary" id="btn-options-vr" aria-pressed="false" disabled>🥽 Enter VR (First Person)</button>
+              </div>
+              <p class="view-switch-hint" id="vr-support-hint">Open PodMania in Meta Quest Browser to race in first-person WebXR VR.</p>
             </div>
             <div class="audio-settings-panel keybinds-panel">
               <div class="keybinds-header-row">
@@ -6759,6 +6768,7 @@
             <button type="button" class="btn btn-primary" id="btn-resume">Resume</button>
             <button type="button" class="btn btn-secondary" id="btn-pause-restart">Restart (R)</button>
             <button type="button" class="btn btn-secondary" id="btn-pause-fullscreen" aria-pressed="false">Fullscreen</button>
+            <button type="button" class="btn btn-secondary hidden" id="btn-pause-vr" aria-pressed="false">🥽 Enter VR</button>
             <button type="button" class="btn btn-secondary" id="btn-pause-hud">HUD: Full (H)</button>
             <button type="button" class="btn btn-secondary" id="btn-pause-htp">How to Play</button>
             <button type="button" class="btn btn-secondary" id="btn-pause-menu">Main Menu</button>

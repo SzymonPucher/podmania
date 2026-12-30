@@ -311,7 +311,9 @@ export class StorageManager {
   /** The gamepad control scheme is device-wide, like the camera view and audio volumes. */
   public getGamepadScheme(): GamepadControlScheme {
     try {
-      return window.localStorage.getItem(GAMEPAD_SCHEME_KEY) === 'triggers' ? 'triggers' : 'sticks';
+      const saved = window.localStorage.getItem(GAMEPAD_SCHEME_KEY);
+      if (saved === 'triggers' || saved === 'quest2') return saved;
+      return 'sticks';
     } catch {
       return 'sticks';
     }

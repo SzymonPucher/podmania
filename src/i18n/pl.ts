@@ -634,6 +634,21 @@ export const PL: Record<string, string> = {
   "Best lap": "Najlepsze okr.",
   "Final lap": "Ostatnie okrążenie",
   "🏆 Canyon Crown Campaign": "🏆 Kampania Korona Kanionu",
+  "Gamepad Controls": "Sterowanie padem",
+  "Sticks (LS / RS)": "Gałki (LS / RS)",
+  "Triggers (L2 / R2)": "Spusty (L2 / R2)",
+  "Meta Quest 2": "Meta Quest 2",
+  "Triggers: L2/R2 thrust, L1/R1 reverse (-30%), X for Nitro / Coolant. Meta Quest 2: Triggers thrust, Grips reverse (-30%), A/X Nitro/Coolant, B Respawn, Y Recenter VR.":
+    "Spusty: L2/R2 gaz, L1/R1 wstecz (-30%), X Nitro / Chłodziwo. Meta Quest 2: Spusty gaz, Gripy wstecz (-30%), A/X Nitro/Chłodziwo, B Respawn, Y Wyśrodkuj VR.",
+  "VR Mode (Meta Quest 2)": "Tryb VR (Meta Quest 2)",
+  "🥽 Enter VR (Quest 2)": "🥽 Wejdź w VR (Quest 2)",
+  "🥽 Enter VR (First Person)": "🥽 Wejdź w VR (Pierwsza osoba)",
+  "🥽 Enter VR": "🥽 Wejdź w VR",
+  "🥽 Exit VR": "🥽 Wyjdź z VR",
+  "WebXR VR ready! Launches directly into the first-person cockpit. Press Y to recenter.":
+    "WebXR VR gotowe! Uruchamia bezpośrednio widok z kokpitu w pierwszej osobie. Naciśnij Y, aby wyśrodkować widok.",
+  "Open PodMania in Meta Quest Browser to race in first-person WebXR VR.":
+    "Otwórz PodManię w przeglądarce Meta Quest, aby ścigać się w pierwszoosobowym WebXR VR.",
 };
 
 /** Rich static blocks in index.html (marked with data-i18n="key"). */

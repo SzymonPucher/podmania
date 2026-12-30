@@ -110,6 +110,7 @@ export interface HudActions {
   onMusicVolumeChange: (volume: number) => void;
   onCameraViewChange: (view: CameraView) => void;
   onGamepadSchemeChange: (scheme: GamepadControlScheme) => void;
+  onToggleVr: () => void;
   onKeyBindingChange: (action: KeyBindingAction, code: string) => void;
   onThrustLevelChange: (slotIndex: ThrustSlotIndex, valuePct: number) => void;
   onAverageThrustChange: (enabled: boolean) => void;
@@ -283,6 +284,8 @@ export class HudController {
   private currentMod: PodModificationId = 'none';
   private lastGamepadConnected = false;
   private gamepadScheme: GamepadControlScheme = 'sticks';
+  private isVrPresenting = false;
+  private isVrSupported = false;
   private activeLbTab: 'track' | 'global' = 'global';
   private activeMenuScreen: MenuScreen = 'home';
   private lbReturnScreen: 'home' | 'map' = 'home';
@@ -322,6 +325,9 @@ export class HudController {
     document.getElementById('btn-hud-fullscreen')?.addEventListener('click', () => this.actions.onToggleFullscreen());
     document.getElementById('btn-pause-fullscreen')?.addEventListener('click', () => this.actions.onToggleFullscreen());
     document.getElementById('btn-menu-fullscreen')?.addEventListener('click', () => this.actions.onToggleFullscreen());
+    document.getElementById('btn-home-vr')?.addEventListener('click', () => this.actions.onToggleVr());
+    document.getElementById('btn-pause-vr')?.addEventListener('click', () => this.actions.onToggleVr());
+    document.getElementById('btn-options-vr')?.addEventListener('click', () => this.actions.onToggleVr());
     document.getElementById('btn-home-fullscreen')?.addEventListener('click', () => this.actions.onToggleFullscreen());
     document.getElementById('btn-hud-fs-prompt-enter')?.addEventListener('click', () => {
       this.hideMobileFullscreenPrompt();
@@ -455,6 +461,7 @@ export class HudController {
     this.renderKeyBindingsUi();
     this.syncDynamicKeyLabels();
     this.setFullscreenState(this.isFullscreen, this.isFullscreenSupported);
+    this.setVrState(this.isVrPresenting, this.isVrSupported);
     if (this.lastStorage) {
       this.renderMapMenu(this.lastStorage, this.currentMod);
     }
@@ -872,8 +879,9 @@ export class HudController {
   private bindGamepadSchemeButtons(): void {
     for (const btn of document.querySelectorAll<HTMLButtonElement>('[data-gamepad-scheme]')) {
       btn.addEventListener('click', () => {
+        const raw = btn.dataset.gamepadScheme;
         const scheme: GamepadControlScheme =
-          btn.dataset.gamepadScheme === 'triggers' ? 'triggers' : 'sticks';
+          raw === 'triggers' ? 'triggers' : raw === 'quest2' ? 'quest2' : 'sticks';
         this.setGamepadScheme(scheme);
         this.actions.onGamepadSchemeChange(scheme);
       });
@@ -1091,6 +1099,39 @@ export class HudController {
       this.fsPromptTimeout = null;
     }
     this.mobileFsPromptEl?.classList.add('hidden');
+  }
+
+  public setVrState(isPresenting: boolean, isSupported: boolean): void {
+    this.isVrPresenting = isPresenting;
+    this.isVrSupported = isSupported;
+
+    const homeBtn = document.getElementById('btn-home-vr') as HTMLButtonElement | null;
+    const pauseBtn = document.getElementById('btn-pause-vr') as HTMLButtonElement | null;
+    const optionsBtn = document.getElementById('btn-options-vr') as HTMLButtonElement | null;
+    const hintEl = document.getElementById('vr-support-hint');
+
+    if (homeBtn) {
+      homeBtn.classList.toggle('hidden', !isSupported);
+      homeBtn.setAttribute('aria-pressed', isPresenting ? 'true' : 'false');
+      homeBtn.textContent = isPresenting ? t('🥽 Exit VR') : t('🥽 Enter VR (Quest 2)');
+    }
+    if (pauseBtn) {
+      pauseBtn.classList.toggle('hidden', !isSupported);
+      pauseBtn.setAttribute('aria-pressed', isPresenting ? 'true' : 'false');
+      pauseBtn.textContent = isPresenting ? t('🥽 Exit VR') : t('🥽 Enter VR');
+    }
+    if (optionsBtn) {
+      optionsBtn.disabled = !isSupported;
+      optionsBtn.setAttribute('aria-pressed', isPresenting ? 'true' : 'false');
+      optionsBtn.textContent = isPresenting
+        ? t('🥽 Exit VR')
+        : t('🥽 Enter VR (First Person)');
+    }
+    if (hintEl) {
+      hintEl.textContent = isSupported
+        ? t('WebXR VR ready! Launches directly into the first-person cockpit. Press Y to recenter.')
+        : t('Open PodMania in Meta Quest Browser to race in first-person WebXR VR.');
+    }
   }
 
   public setFullscreenState(isFullscreen: boolean, isSupported: boolean): void {
@@ -1548,9 +1589,11 @@ export class HudController {
 
   private updateModTankLabel(): void {
     const keyHint = this.lastGamepadConnected
-      ? this.gamepadScheme === 'triggers'
-        ? 'X'
-        : 'RB'
+      ? this.gamepadScheme === 'quest2'
+        ? 'A / X'
+        : this.gamepadScheme === 'triggers'
+          ? 'X'
+          : 'RB'
       : formatKeyCode(this.keyBindings.ability);
     if (this.currentMod === 'nitro') {
       this.modTankLabelEl.textContent = `${t('Nitro')} [${keyHint}]`;
