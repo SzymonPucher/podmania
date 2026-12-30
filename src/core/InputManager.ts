@@ -1,5 +1,6 @@
 import type {
   EngineThrustLevels,
+  GamepadControlScheme,
   GamepadControlsState,
   InputSnapshot,
   KeyBindings,
@@ -36,12 +37,24 @@ export const TOUCH_SLIDER_PORTRAIT_FULL_FRAC =
 export const TOUCH_MID_LEFT_THRESHOLD = 0.28;
 export const TOUCH_MID_RIGHT_THRESHOLD = 0.72;
 
-/** Xbox / Standard Gamepad stick calibration */
+/** Xbox / Standard Gamepad stick & trigger calibration */
 export const GAMEPAD_STICK_DEADZONE = 0.14;
 export const GAMEPAD_STICK_SATURATION = 0.92;
-const GAMEPAD_BUTTON_R1 = 5; // RB / R1 (Right Bumper) -> Ability (Nitro / Coolant)
+export const GAMEPAD_TRIGGER_DEADZONE = 0.05;
+const GAMEPAD_BUTTON_X = 2; // X (Xbox) / Square (PS) -> Ability (Nitro / Coolant) in triggers scheme
+const GAMEPAD_BUTTON_L1 = 4; // LB / L1 (Left Bumper) -> Left Engine Reverse (-30%) in triggers scheme
+const GAMEPAD_BUTTON_R1 = 5; // RB / R1 (Right Bumper) -> Ability (sticks) or Right Engine Reverse (triggers)
+const GAMEPAD_BUTTON_L2 = 6; // LT / L2 (Left Trigger) -> Left Engine Forward (0..100%) in triggers scheme
+const GAMEPAD_BUTTON_R2 = 7; // RT / R2 (Right Trigger) -> Right Engine Forward (0..100%) in triggers scheme
 const GAMEPAD_BUTTON_VIEW = 8; // View / Back -> Respawn at Checkpoint
 const GAMEPAD_BUTTON_MENU = 9; // Menu / Start -> Pause / Resume
+
+function mapTriggerValueToThrottle(rawValue: number): number {
+  if (rawValue <= GAMEPAD_TRIGGER_DEADZONE) {
+    return 0;
+  }
+  return Math.min(1, (rawValue - GAMEPAD_TRIGGER_DEADZONE) / (1 - GAMEPAD_TRIGGER_DEADZONE));
+}
 
 function mapStickAxisToThrottle(rawAxisY: number): number {
   const up = -rawAxisY; // Standard Gamepad Y axis: -1 is UP (forward), +1 is DOWN (reverse)
@@ -102,6 +115,7 @@ export class InputManager {
   };
 
   private activeGamepadIndex: number | null = null;
+  private gamepadScheme: GamepadControlScheme = 'sticks';
   private prevGamepadMenuPressed = false;
   private prevGamepadViewPressed = false;
   private readonly gamepadState: GamepadControlsState = {
@@ -269,6 +283,14 @@ export class InputManager {
 
   public getGamepadState(): GamepadControlsState {
     return this.gamepadState;
+  }
+
+  public setGamepadScheme(scheme: GamepadControlScheme): void {
+    this.gamepadScheme = scheme;
+  }
+
+  public getGamepadScheme(): GamepadControlScheme {
+    return this.gamepadScheme;
   }
 
   public getActiveGamepad(): Gamepad | null {
@@ -445,13 +467,33 @@ export class InputManager {
     this.gamepadState.connected = true;
     this.gamepadState.id = gp.id;
 
-    // Left stick Y (axes[1]) controls Left Engine; Right stick Y (axes[3]) controls Right Engine
-    const leftThrottle = mapStickAxisToThrottle(gp.axes[1] ?? 0);
-    const rightThrottle = mapStickAxisToThrottle(gp.axes[3] ?? 0);
+    let leftThrottle = 0;
+    let rightThrottle = 0;
+    let abilityHeld = false;
 
-    // R1 / RB (buttons[5]) activates Nitro or Engine Coolant if equipped
-    const r1Btn = gp.buttons[GAMEPAD_BUTTON_R1];
-    const abilityHeld = Boolean(r1Btn && (r1Btn.pressed || r1Btn.value > 0.5));
+    if (this.gamepadScheme === 'triggers') {
+      // L2/R2 analog triggers control forward thrust; L1/R1 override with 30% reverse; X activates Nitro/Coolant
+      const l1Btn = gp.buttons[GAMEPAD_BUTTON_L1];
+      const r1Btn = gp.buttons[GAMEPAD_BUTTON_R1];
+      const l2Btn = gp.buttons[GAMEPAD_BUTTON_L2];
+      const r2Btn = gp.buttons[GAMEPAD_BUTTON_R2];
+      const xBtn = gp.buttons[GAMEPAD_BUTTON_X];
+
+      const l1Pressed = Boolean(l1Btn && (l1Btn.pressed || l1Btn.value > 0.5));
+      const r1Pressed = Boolean(r1Btn && (r1Btn.pressed || r1Btn.value > 0.5));
+
+      leftThrottle = l1Pressed ? -0.3 : mapTriggerValueToThrottle(l2Btn ? l2Btn.value : 0);
+      rightThrottle = r1Pressed ? -0.3 : mapTriggerValueToThrottle(r2Btn ? r2Btn.value : 0);
+      abilityHeld = Boolean(xBtn && (xBtn.pressed || xBtn.value > 0.5));
+    } else {
+      // Left stick Y (axes[1]) controls Left Engine; Right stick Y (axes[3]) controls Right Engine
+      leftThrottle = mapStickAxisToThrottle(gp.axes[1] ?? 0);
+      rightThrottle = mapStickAxisToThrottle(gp.axes[3] ?? 0);
+
+      // R1 / RB (buttons[5]) activates Nitro or Engine Coolant if equipped
+      const r1Btn = gp.buttons[GAMEPAD_BUTTON_R1];
+      abilityHeld = Boolean(r1Btn && (r1Btn.pressed || r1Btn.value > 0.5));
+    }
 
     this.gamepadState.leftThrottle = leftThrottle;
     this.gamepadState.rightThrottle = rightThrottle;

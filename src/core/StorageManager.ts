@@ -16,6 +16,7 @@ import {
 } from './Scoring';
 import type {
   CameraView,
+  GamepadControlScheme,
   MapRecord,
   MasteryStars,
   PodModificationId,
@@ -27,6 +28,7 @@ const VALID_MODS = new Set<PodModificationId>(['none', 'nitro', 'cooled', 'flyin
 const STORAGE_KEY = 'podmania_save_v2';
 const AUDIO_PREFS_KEY = 'podmania_audio_v1';
 const CAMERA_VIEW_KEY = 'podmania_camera_view';
+const GAMEPAD_SCHEME_KEY = 'podmania_gamepad_scheme';
 const DEFAULT_SFX_VOLUME = 0.8;
 const DEFAULT_MUSIC_VOLUME = 0.5;
 
@@ -301,6 +303,23 @@ export class StorageManager {
   public setCameraView(view: CameraView): void {
     try {
       window.localStorage.setItem(CAMERA_VIEW_KEY, view);
+    } catch {
+      /* the choice still applies until the page is closed */
+    }
+  }
+
+  /** The gamepad control scheme is device-wide, like the camera view and audio volumes. */
+  public getGamepadScheme(): GamepadControlScheme {
+    try {
+      return window.localStorage.getItem(GAMEPAD_SCHEME_KEY) === 'triggers' ? 'triggers' : 'sticks';
+    } catch {
+      return 'sticks';
+    }
+  }
+
+  public setGamepadScheme(scheme: GamepadControlScheme): void {
+    try {
+      window.localStorage.setItem(GAMEPAD_SCHEME_KEY, scheme);
     } catch {
       /* the choice still applies until the page is closed */
     }

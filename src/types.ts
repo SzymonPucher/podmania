@@ -226,6 +226,9 @@ export interface SaveData {
 /** Race camera: behind the pod, or from the pilot's seat. */
 export type CameraView = 'chase' | 'cockpit';
 
+/** Gamepad control scheme: analog sticks (default) or L2/R2 triggers + L1/R1 reverse + X ability. */
+export type GamepadControlScheme = 'sticks' | 'triggers';
+
 export type KeyBindingAction =
   | 'leftRev'
   | 'left30'

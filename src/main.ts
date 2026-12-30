@@ -42,6 +42,7 @@ import { PodPhysics } from './pod/PodPhysics';
 import { PodVFX } from './pod/PodVFX';
 import type {
   CameraView,
+  GamepadControlScheme,
   GoogleUserProfile,
   KeyBindingAction,
   KeyboardControlSettings,
@@ -133,6 +134,7 @@ class PodManiaApp {
   private readonly chaseCam = new ChaseCamera();
   private readonly cockpitCam = new CockpitCamera();
   private cameraView: CameraView = 'chase';
+  private gamepadScheme: GamepadControlScheme = 'sticks';
   /** The first person cabin, loaded the first time that view is used. */
   private interiorLoad: Promise<void> | null = null;
 
@@ -333,6 +335,7 @@ class PodManiaApp {
         this.storage.setMusicVolume(volume);
       },
       onCameraViewChange: (view) => this.changeCameraView(view),
+      onGamepadSchemeChange: (scheme) => this.changeGamepadScheme(scheme),
       onKeyBindingChange: (action, code) => this.handleKeyBindingChange(action, code),
       onThrustLevelChange: (slotIndex, valuePct) =>
         this.handleThrustLevelChange(slotIndex, valuePct),
@@ -367,6 +370,9 @@ class PodManiaApp {
     this.hud.setAudioVolumes(savedSfxVolume, savedMusicVolume);
     this.cameraView = this.storage.getCameraView();
     this.hud.setCameraView(this.cameraView);
+    this.gamepadScheme = this.storage.getGamepadScheme();
+    this.input.setGamepadScheme(this.gamepadScheme);
+    this.hud.setGamepadScheme(this.gamepadScheme);
     this.syncCockpitView();
     this.hud.setKeyboardControls(this.keyboardControls);
     this.hud.setFullscreenState(
@@ -619,6 +625,14 @@ class PodManiaApp {
     this.storage.setCameraView(view);
     this.syncCockpitView();
     if (this.raceState === 'PAUSED') this.refreshPausedView();
+  }
+
+  private changeGamepadScheme(scheme: GamepadControlScheme): void {
+    if (scheme === this.gamepadScheme) return;
+    this.gamepadScheme = scheme;
+    this.storage.setGamepadScheme(scheme);
+    this.input.setGamepadScheme(scheme);
+    this.hud.setGamepadScheme(scheme);
   }
 
   /** Shows the pod from inside or outside, loading the cabin the first time it is needed. */

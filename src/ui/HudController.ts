@@ -38,6 +38,7 @@ import { RECENT_UPDATES } from './RecentUpdatesData';
 import { getLanguage, getLocale, LANGUAGES, setLanguage, t, t as tr, tMap } from '../i18n';
 import type {
   CameraView,
+  GamepadControlScheme,
   EngineThrustLevels,
   GlobalStandingEntry,
   GoogleUserProfile,
@@ -108,6 +109,7 @@ export interface HudActions {
   onSfxVolumeChange: (volume: number) => void;
   onMusicVolumeChange: (volume: number) => void;
   onCameraViewChange: (view: CameraView) => void;
+  onGamepadSchemeChange: (scheme: GamepadControlScheme) => void;
   onKeyBindingChange: (action: KeyBindingAction, code: string) => void;
   onThrustLevelChange: (slotIndex: ThrustSlotIndex, valuePct: number) => void;
   onAverageThrustChange: (enabled: boolean) => void;
@@ -280,6 +282,7 @@ export class HudController {
   private lastWreckQuipIdx = -1;
   private currentMod: PodModificationId = 'none';
   private lastGamepadConnected = false;
+  private gamepadScheme: GamepadControlScheme = 'sticks';
   private activeLbTab: 'track' | 'global' = 'global';
   private activeMenuScreen: MenuScreen = 'home';
   private lbReturnScreen: 'home' | 'map' = 'home';
@@ -418,6 +421,7 @@ export class HudController {
     this.bindVolumeSliders('sfx', (vol) => this.actions.onSfxVolumeChange(vol));
     this.bindVolumeSliders('music', (vol) => this.actions.onMusicVolumeChange(vol));
     this.bindCameraViewButtons();
+    this.bindGamepadSchemeButtons();
     this.initKeyBindingsUi();
     this.renderRecentUpdatesUi();
     this.applyMinimalHud();
@@ -863,6 +867,25 @@ export class HudController {
     for (const btn of document.querySelectorAll<HTMLButtonElement>('[data-camera-view]')) {
       btn.setAttribute('aria-checked', btn.dataset.cameraView === view ? 'true' : 'false');
     }
+  }
+
+  private bindGamepadSchemeButtons(): void {
+    for (const btn of document.querySelectorAll<HTMLButtonElement>('[data-gamepad-scheme]')) {
+      btn.addEventListener('click', () => {
+        const scheme: GamepadControlScheme =
+          btn.dataset.gamepadScheme === 'triggers' ? 'triggers' : 'sticks';
+        this.setGamepadScheme(scheme);
+        this.actions.onGamepadSchemeChange(scheme);
+      });
+    }
+  }
+
+  public setGamepadScheme(scheme: GamepadControlScheme): void {
+    this.gamepadScheme = scheme;
+    for (const btn of document.querySelectorAll<HTMLButtonElement>('[data-gamepad-scheme]')) {
+      btn.setAttribute('aria-checked', btn.dataset.gamepadScheme === scheme ? 'true' : 'false');
+    }
+    this.updateModTankLabel();
   }
 
   private bindVolumeSliders(
@@ -1525,7 +1548,9 @@ export class HudController {
 
   private updateModTankLabel(): void {
     const keyHint = this.lastGamepadConnected
-      ? 'RB'
+      ? this.gamepadScheme === 'triggers'
+        ? 'X'
+        : 'RB'
       : formatKeyCode(this.keyBindings.ability);
     if (this.currentMod === 'nitro') {
       this.modTankLabelEl.textContent = `${t('Nitro')} [${keyHint}]`;
