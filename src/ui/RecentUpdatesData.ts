@@ -14,6 +14,19 @@ export interface RecentUpdateEntry {
 
 export const RECENT_UPDATES: readonly RecentUpdateEntry[] = [
   {
+    id: 'pod-balance-and-air-drag',
+    title: 'Pod Balance & Air Drag',
+    date: 'Jan 2, 2027 · 00:06',
+    accent: 'cyan',
+    reason: 'Reason: Every pod should be the fastest choice on its own share of tracks.',
+    categories: [
+      {
+        title: 'Flying Engines',
+        items: ['Base acceleration and top speed are now 8% below the Stock Pod (was 5%), to balance the new uplift and handling.'],
+      },
+    ],
+  },
+  {
     id: 'rocket-thrust-cockpit-and-thrust-levels',
     title: 'Rocket Thrust Tuning, First-Person View & Custom Thrust Levels',
     date: 'Dec 29, 2026 · 10:09',

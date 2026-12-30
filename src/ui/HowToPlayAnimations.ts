@@ -182,7 +182,7 @@ export const HOW_TO_PLAY_TOPICS: HowToPlayTopic[] = [
     ],
     takeaways: {
       configs_stock: [
-        '<strong class="htp-bonus">Zero Weight Penalty:</strong> <span class="htp-bonus">Full <strong>100%</strong> base acceleration &amp; top speed (~396 km/h) — fastest baseline of all pods.</span>',
+        '<strong class="htp-bonus">Zero Weight Penalty:</strong> <span class="htp-bonus">Full <strong>100%</strong> base acceleration &amp; top speed (~517 km/h) — fastest baseline of all pods.</span>',
         '<strong class="htp-bonus">Full Vector Boost:</strong> <span class="htp-bonus">Executing a clean 0.2s mid-air cut + pre-touchdown flare grants <strong>100% Vector Landing Boost</strong>.</span>',
         '<strong class="htp-tradeoff">Trade-off:</strong> <span class="htp-tradeoff">No <kbd>Space</kbd> / <kbd>RB</kbd> mod tank, and standard engines take airborne overload damage above <strong>{highAir}m</strong>.</span>',
       ],
@@ -202,7 +202,7 @@ export const HOW_TO_PLAY_TOPICS: HowToPlayTopic[] = [
         '<strong class="htp-bonus">Zero Mid-Air Damage:</strong> <span class="htp-bonus">Stabilized aero-turbines let you fire thrusters freely in mid-air to steer and accelerate with <strong>0%</strong> overload damage.</span>',
         '<strong class="htp-bonus">Airborne Speed Gains:</strong> <span class="htp-bonus">Allows you to utilize low-drag airborne acceleration to push well past grounded top speed through big air.</span>',
         '<strong class="htp-bonus">No {coast}s Cooldown Needed:</strong> <span class="htp-bonus">Keep boosters on through jumps and land safely without cutting engines.</span>',
-        '<strong class="htp-tradeoff">Trade-off — Speed &amp; Landings:</strong> <span class="htp-tradeoff"><strong>-{flyWeight}%</strong> base accel &amp; top speed (~376 km/h) and disables <strong>Vector Landing Boost</strong> on touchdown.</span>',
+        '<strong class="htp-tradeoff">Trade-off — Speed &amp; Landings:</strong> <span class="htp-tradeoff"><strong>-{flyWeight}%</strong> base accel &amp; top speed (~476 km/h) and disables <strong>Vector Landing Boost</strong> on touchdown.</span>',
       ],
     },
   },

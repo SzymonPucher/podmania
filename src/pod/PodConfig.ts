@@ -73,7 +73,7 @@ export const POD_CONFIG = {
   // Pod Modifications
   nitroWeightScale: 0.95, // -5% acceleration and max speed from base
   cooledWeightScale: 0.97, // -3% acceleration and max speed from base
-  flyingSpeedScale: 0.95, // -5% from new base (preserves exact legacy Flying Engines performance)
+  flyingSpeedScale: 0.92, // -8% acceleration and max speed from base
   flyingGroundCorneringMult: 1.1, // wings: +10% steering authority and lateral grip on the ground
   flyingUpliftAccel: 7.0, // airborne lift (m/s²) at full thrust on both engines (~27% of gravity); none when cut
   flyingAirborneTurnMult: 1.35, // +35% yaw authority in the air
@@ -173,7 +173,7 @@ export const POD_MODIFICATIONS: PodModificationDef[] = [
       'No 0.2s engine cut needed before landing (keep engines on to land safely)',
     ],
     drawbacks: [
-      '-5% base acceleration & max speed',
+      '-8% base acceleration & max speed',
       'No speed boost on proper landing',
     ],
     usesSpace: false,
