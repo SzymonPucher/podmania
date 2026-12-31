@@ -1692,10 +1692,10 @@ export class PodPhysics {
       latAccel * 0.014 +
       curLatSpeed * 0.024 +
       diff * 0.28;
-    const targetCockpitLat = 1.42 * Math.tanh(rawLatForce / 1.15);
+    const targetCockpitLat = 1.1 * Math.tanh(rawLatForce / 1.15);
 
     const wLat = THREE.MathUtils.lerp(3.1, 5.4, Math.min(1, tetherTension));
-    const zLat = s.isGrounded ? 0.34 : 0.26;
+    const zLat = s.isGrounded ? 0.48 : 0.38;
     const latSpringAccel =
       wLat * wLat * (targetCockpitLat - s.cockpitLatOffset) -
       2 * zLat * wLat * this.cockpitLatVel;
@@ -1710,14 +1710,14 @@ export class PodPhysics {
     const tetherAlignYaw = Math.atan2(s.cockpitLatOffset, 5.4);
     const targetCockpitYaw = THREE.MathUtils.clamp(
       tetherAlignYaw * 1.15 +
-        this.cockpitLatVel * 0.055 +
+        this.cockpitLatVel * 0.042 +
         s.omegaYaw * 0.06 -
         angAccel * 0.012,
       -0.44,
       0.44
     );
     const wYaw = 5.4;
-    const zYaw = 0.36;
+    const zYaw = 0.5;
     this.cockpitYawVel +=
       (wYaw * wYaw * (targetCockpitYaw - s.cockpitYawOffset) -
         2 * zYaw * wYaw * this.cockpitYawVel) *
@@ -1727,16 +1727,16 @@ export class PodPhysics {
 
     // 8c. Decoupled Hammock / Pendulum Roll (lags behind engine bank + tilts with lateral swing)
     const targetCockpitRoll = THREE.MathUtils.clamp(
-      -s.roll * 0.46 -
-        this.rollVel * 0.14 +
-        s.cockpitLatOffset * 0.22 +
-        this.cockpitLatVel * 0.065 -
+      -s.roll * 0.36 -
+        this.rollVel * 0.105 +
+        s.cockpitLatOffset * 0.19 +
+        this.cockpitLatVel * 0.048 -
         diff * 0.12,
       -0.62,
       0.62
     );
     const wRoll = 4.3;
-    const zRoll = 0.33;
+    const zRoll = 0.48;
     this.cockpitRollVel +=
       (wRoll * wRoll * (targetCockpitRoll - s.cockpitRollOffset) -
         2 * zRoll * wRoll * this.cockpitRollVel) *
@@ -1748,12 +1748,12 @@ export class PodPhysics {
     const gravitySag = THREE.MathUtils.lerp(-0.28, 0.08, Math.min(1, tetherTension));
     const airFloat = !s.isGrounded ? THREE.MathUtils.clamp(-s.vel.y * 0.018, -0.15, 0.38) : 0;
     const targetCockpitVert = THREE.MathUtils.clamp(
-      gravitySag + airFloat - vertAccel * 0.013 - this.pitchVel * 0.42,
+      gravitySag + airFloat - vertAccel * 0.01 - this.pitchVel * 0.32,
       -0.78,
       0.92
     );
     const wVert = s.isGrounded ? 5.2 : 3.6;
-    const zVert = s.isGrounded ? 0.34 : 0.28;
+    const zVert = s.isGrounded ? 0.48 : 0.4;
     this.cockpitVertVel +=
       (wVert * wVert * (targetCockpitVert - s.cockpitVertOffset) -
         2 * zVert * wVert * this.cockpitVertVel) *
@@ -1772,14 +1772,14 @@ export class PodPhysics {
     // 8e. Nose-Tethered Pitch (tail sags when cabin drops low, lifts when floating, lags engine pitch)
     const targetCockpitPitch = THREE.MathUtils.clamp(
       -s.cockpitVertOffset * 0.26 -
-        this.cockpitVertVel * 0.035 -
-        this.pitchVel * 0.28 +
+        this.cockpitVertVel * 0.026 -
+        this.pitchVel * 0.21 +
         fwdAccel * 0.0022,
       -0.36,
       0.38
     );
     const wPitch = 5.3;
-    const zPitch = 0.36;
+    const zPitch = 0.5;
     this.cockpitPitchVel +=
       (wPitch * wPitch * (targetCockpitPitch - s.cockpitPitchOffset) -
         2 * zPitch * wPitch * this.cockpitPitchVel) *

@@ -464,10 +464,12 @@ export class PodMeshBuilder {
     const buffetScale =
       aeroWeight * (0.016 + t.landingBoost * 0.014 + (t.nitroActive ? 0.016 : 0)) +
       revEnergy * 0.008;
-    const aeroBuffetX = Math.sin(elapsedTime * 17.3) * buffetScale;
-    const aeroBuffetY = Math.cos(elapsedTime * 21.7) * buffetScale * 0.9;
-    const aeroBuffetRoll = Math.sin(elapsedTime * 14.9) * buffetScale * 1.1;
-    const aeroBuffetPitch = Math.cos(elapsedTime * 16.1) * buffetScale * 0.65;
+    // From the pilot's seat the buzz moves the eye itself, so it is toned down there
+    const cabinBuffet = buffetScale * (this.cockpitView ? 0.55 : 1);
+    const aeroBuffetX = Math.sin(elapsedTime * 17.3) * cabinBuffet;
+    const aeroBuffetY = Math.cos(elapsedTime * 21.7) * cabinBuffet * 0.9;
+    const aeroBuffetRoll = Math.sin(elapsedTime * 14.9) * cabinBuffet * 1.1;
+    const aeroBuffetPitch = Math.cos(elapsedTime * 16.1) * cabinBuffet * 0.65;
 
     // Independent per-engine elastic motion (~50% of cabin dangle + out-of-phase hover float)
     const engL = t.engineLeftOffset;
