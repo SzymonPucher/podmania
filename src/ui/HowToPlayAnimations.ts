@@ -66,6 +66,7 @@ export const HOW_TO_PLAY_PARAMS: Record<string, number> = {
   coolCool: Math.round((POD_CONFIG.cooledPassiveCoolRateMult - 1) * 100),
   coolTank: POD_CONFIG.coolantTankSec,
   coolantRate: POD_CONFIG.coolantCoolRate,
+  coolPower: Math.round((POD_CONFIG.coolantPowerMult - 1) * 100),
   coolWeight: Math.round((1 - POD_CONFIG.cooledWeightScale) * 100),
   coolVector: Math.round(POD_CONFIG.cooledVectorBoostScale * 100),
   flyWeight: Math.round((1 - POD_CONFIG.flyingSpeedScale) * 100),
@@ -193,7 +194,7 @@ export const HOW_TO_PLAY_TOPICS: HowToPlayTopic[] = [
       ],
       configs_cooled: [
         '<strong class="htp-bonus">Passive Thermal Shielding:</strong> <span class="htp-bonus"><strong>-{coolHeat}%</strong> slower heat buildup and <strong>+{coolCool}%</strong> faster passive cooling at all times.</span>',
-        '<strong class="htp-bonus">{coolTank}s Cryo-Coolant Tank (Lap Refill):</strong> <span class="htp-bonus">Hold <kbd>Space</kbd> (or <kbd>RB</kbd> / center mod zone) for <strong>-{coolantRate}%/s</strong> heat on both engines. Refills on each new lap.</span>',
+        '<strong class="htp-bonus">{coolTank}s Cryo-Coolant Tank (Lap Refill):</strong> <span class="htp-bonus">Hold <kbd>Space</kbd> (or <kbd>RB</kbd> / center mod zone) for <strong>-{coolantRate}%/s</strong> heat on both engines and an overdrive of <strong>+{coolPower}%</strong> engine power. Refills on each new lap.</span>',
         '<strong class="htp-tradeoff">Trade-off — Weight &amp; Landings:</strong> <span class="htp-tradeoff"><strong>-{coolWeight}%</strong> base acceleration &amp; top speed and <strong>{coolVector}%</strong> Vector Landing Boost.</span>',
       ],
       configs_flying: [
@@ -2440,9 +2441,9 @@ function renderConfigsCooled(
   ctx.textAlign = 'left';
   ctx.font = '800 10px "Segoe UI", system-ui, sans-serif';
   ctx.fillStyle = C.lightGreen;
-  ctx.fillText(tr('✓ -30%/s HEAT'), bx, h * 0.66);
+  ctx.fillText(tr('✓ -30%/s HEAT, +20% POWER'), bx, h * 0.66);
   ctx.fillStyle = C.lightRed;
-  ctx.fillText(tr('✗ -5% SPEED'), bx, h * 0.75);
+  ctx.fillText(tr('✗ -3% SPEED'), bx, h * 0.75);
 
   return {
     phaseText: '',
