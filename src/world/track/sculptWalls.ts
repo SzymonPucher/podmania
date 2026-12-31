@@ -36,12 +36,12 @@ export function sculptWalls(ctx: TrackBuilder, cols: number, xyz: Float32Array,
   mat.side = THREE.DoubleSide;
   mat.vertexColors = true;
   const steps = biome === 'glacier' ? 8 : 1;
-  mat.normalScale.setScalar(biome === 'glacier' ? .42 : .8);
+  mat.normalScale.setScalar(biome === 'glacier' ? .42 : biome === 'starlight' ? .54 : .8);
   mat.roughness = biome === 'glacier' ? .72 : .92;
   const bank = ctx.trackMat(mat.clone());
   if (rockKit) {
     const grains = ctx.trackMat(rockKit.sand.clone());
-    grains.normalScale.setScalar(.45);
+    grains.normalScale.setScalar(biome === 'starlight' ? .57 : .45);
     blendSediment(bank, grains);
   }
   if (biome === 'starlight') applyStarlightSeams(bank, rockKit, true);
@@ -189,10 +189,21 @@ export function sculptWalls(ctx: TrackBuilder, cols: number, xyz: Float32Array,
           pos[v * 3] = lerp(xyz[inner * 3], x, f);
           pos[v * 3 + 1] = lerp(base, lip, f * (1 - weight)) + weight * f * f * rise;
           pos[v * 3 + 2] = lerp(xyz[inner * 3 + 2], z, f);
-          tint.fromArray(rgb, inner * 3).lerp(shadow, .65 * f * weight);
+          tint.fromArray(rgb, inner * 3).lerp(shadow, (lunar ? .27 : .65) * f * weight);
           sediment[v * 3] = lerp(roadUV[inner * 2], roadUV[start * 2], f);
           sediment[v * 3 + 1] = roadUV[inner * 2 + 1];
-          sediment[v * 3 + 2] = 1.8 - 2.6 * f * weight;
+          sediment[v * 3 + 2] = lunar ? 1.45 - .42 * f : 1.8 - 2.6 * f * weight;
+        } else if (lunar) {
+          // Carry the shoulder texture around the bend and up the rock face.
+          // Wind deposits more dust on low ledges and in sheltered folds.
+          const inner = start - side * bankCols;
+          const rise = h - (.6 + mass * .54);
+          const edge = curb.fromArray(rgb, inner * 3).lerp(shadow, .27);
+          const cover = 1 - smooth01(rise / (6.2 + 2.4 * mass + 1.6 * crack));
+          tint.lerp(dust, .22).lerp(edge, cover * .94);
+          sediment[v * 3] = roadUV[start * 2] + side * (rise + run * .5) / 16;
+          sediment[v * 3 + 1] = roadUV[start * 2 + 1];
+          sediment[v * 3 + 2] = .18 + .85 * cover + (1 - cover) * (.16 * fold + .18 * crack);
         } else {
           sediment[v * 3 + 2] = -1;
           if (weight < 1) tint.lerp(curb.fromArray(rgb, old * 3), smooth01(1 - weight));

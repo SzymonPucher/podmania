@@ -847,7 +847,11 @@ export function buildTerrainMesh(ctx: TrackBuilder): void {
         if (!openEdge && !shelfOpenCol && !isRockSpanRow && !isChasm) {
           if (absN > .55) {
             const exposure = smooth01(height / Math.max(1, s.wallHeight));
-            tmpCol.copy(shadow).lerp(stone, .28 + .58 * exposure + .34 * macroFbm);
+            // Include vertical distance so the dust keeps its scale on steep faces.
+            uvs[uvIdx] += Math.sign(d) * height / 16;
+            const deposit = 1 - smooth01(height / (6.2 + 2.4 * macroFbm));
+            tmpCol.copy(shadow).lerp(stone, .28 + .58 * exposure + .34 * macroFbm)
+              .lerp(dust, .22 + .34 * deposit);
             lunar[idx + 2] = smooth01(height / 3) * (1 - smooth01((wallFrac - .52) * 4)) * (1 - vBlend);
           } else if (s.feature !== 'ion_conduit' && s.feature !== 'obsidian_trench') {
             tmpCol.lerp(dust, .73).multiplyScalar(1 - .38 * smooth01((absN - .38) / .17));
