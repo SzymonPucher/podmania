@@ -46,7 +46,28 @@ def bake(biome, surface, size):
     height = .38*grit + .11*grain
     tint = (1, .985, .965)
 
-    if not road:
+    if biome == 'starlight' and road:
+        # Loose angular chips of different sizes pressed into fine lunar dust.
+        chips = np.zeros_like(x)
+        for count, radius in [(9600, 3), (2400, 6), (420, 13)]:
+            v, u = np.mgrid[-radius:radius+1, -radius:radius+1] / radius
+            for i, j in rng.integers(0, size, (count, 2)):
+                angle = rng.uniform(0, tau)
+                a = u*np.cos(angle) + v*np.sin(angle)
+                b = (v*np.cos(angle) - u*np.sin(angle))*rng.uniform(1, 2)
+                chip = np.clip(1 - np.maximum.reduce([abs(a), abs(b), .76*abs(a+b)]), 0, 1)
+                patch = np.ix_(np.arange(i-radius, i+radius+1)%size, np.arange(j-radius, j+radius+1)%size)
+                chips[patch] = np.maximum(chips[patch], np.sqrt(chip)*radius)
+        shadow = np.roll(chips, 2, 1) - chips
+        value = .68 + .085*cloud + .065*wind + .052*grit + .05*grain - .14*shadow - .13*joint
+        height = .54*grit + .17*grain + .31*wind + chips*1.35 - joint
+    elif biome == 'starlight':
+        # Intersecting faults and fine splinters in the exposed basalt.
+        split, block = fractures(flow + .014*cloud + .003*grit, bed + .009*grit, 12, 9, rng)
+        fault = np.exp(-dist*16) + np.exp(-split*31)*np.clip(.6+cloud, .1, 1)
+        value = .75 + .11*cloud + .066*grit + .032*grain + .12*facet + .06*block - .49*fault
+        height = .96*grit + .18*grain + 2.8*facet + 1.4*block - 5.8*fault + .4*lamina
+    elif not road:
         # Long strata, cooling joints, ice fractures or polished mineral planes.
         relief = {'desert': 1.5, 'badlands': 2., 'glacier': .52, 'volcanic': .19,
                   'desert_geode': .55, 'starlight': .32, 'skyway': .8}[biome]
@@ -84,11 +105,6 @@ def bake(biome, surface, size):
         pores = np.maximum(0, grit-1.6)
         value += .05*wind - .36*joint + .09*facet - .23*pores
         height += .36*wind - 3*joint + 1.2*facet - 2*pores
-    elif biome == 'starlight':
-        pits = np.exp(-np.abs(facet+.26)*22) * np.clip(cloud+.4, 0, 1)
-        value += .08*facet + .22*joint - .23*pits + .054*wind
-        height += .9*facet - 1.3*joint - 2*pits
-        tint = (.91, .94, 1.)
     else:
         ripple = np.sin(tau*(24*bed + 1.7*cloud))
         pebbles = np.maximum(0, grit-1.48)

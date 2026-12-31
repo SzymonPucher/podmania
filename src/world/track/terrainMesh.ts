@@ -978,7 +978,10 @@ export function buildTerrainMesh(ctx: TrackBuilder): void {
     })
   );
 
-  if (lunar) applyStarlightSeams(mat, ctx.rockKit);
+  if (ctx.biome === 'starlight') {
+    mat.normalScale.setScalar(.57);
+    applyStarlightSeams(mat, ctx.rockKit, false, !!cliffs);
+  }
 
   // Split terrain into spatial chunks of CHUNK_SLICES for frustum culling & Uint16 indices
   for (let startR = 0; startR < rows - 1; startR += CHUNK_SLICES) {

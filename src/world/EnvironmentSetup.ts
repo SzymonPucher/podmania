@@ -158,6 +158,7 @@ export class EnvironmentSetup {
         uTime: { value: 0 },
         uSunDir: { value: sunDir },
         uEclipse: { value: false },
+        uLunar: { value: false },
         uHorizonExponent: { value: .55 },
         uSunColor: { value: new THREE.Color(0xfff1d6) },
         uCloudColor: { value: new THREE.Color(0xfff3dd) },
@@ -182,6 +183,7 @@ export class EnvironmentSetup {
         uniform float uTime;
         uniform vec3 uSunDir;
         uniform bool uEclipse;
+        uniform bool uLunar;
         uniform float uHorizonExponent;
         uniform vec3 uSunColor;
         uniform vec3 uCloudColor;
@@ -255,6 +257,30 @@ export class EnvironmentSetup {
             col += mix(vec3(0.22, 0.14, 0.52), vec3(0.08, 0.42, 0.65), neb) * nebBand * 0.42;
           }
 
+          if (uLunar) {
+            vec2 q = vec2(dir.x + .62*dir.z, h - .44*dir.x);
+            float wisps = fbm3(q*6. + fbm3(q*13.)) + .31*fbm3(q*45.);
+            float dust = smoothstep(.34,.86,wisps) * exp(-abs(q.y-.29)*5.);
+            col += mix(vec3(.17,.14,.245),vec3(.02,.47,.49),smoothstep(-.92,-.27,q.x))*dust;
+            vec2 scatter = dir.xz/(abs(h)+.46)*154.;
+            float bright = hash2(floor(scatter));
+            col += vec3(.7,.88,1.)*smoothstep(.962,1.,bright)
+              * (1.-smoothstep(.025,.25,length(fract(scatter)-.5)));
+          }
+
+          // A small satellite just outside the rings.
+          if (uLunar) {
+            vec3 moonDir = normalize(vec3(-.334,.344,-.904));
+            vec3 delta = (dir - moonDir) / .019;
+            float radius = length(delta);
+            if (radius < 1.) {
+              vec3 n = normalize(delta - moonDir*sqrt(1.-radius*radius));
+              float light = max(0.,dot(n,normalize(vec3(.91,.34,-.42))));
+              vec3 moon = vec3(.064,.094,.14) + vec3(.49,.54,.61)*light*(.63+.38*fbm2(n.xy*9.));
+              col = mix(col,moon,1.-smoothstep(.88,1.,radius));
+            }
+          }
+
           // Ringed alien planet in upper opposite quadrant
           if (uPlanetStrength > 0.01 && h > 0.02) {
             vec3 pDir = normalize(vec3(-0.52, 0.34, -0.78));
@@ -262,7 +288,7 @@ export class EnvironmentSetup {
             vec3 pUp = cross(pDir, pRight);
             vec2 pLocal = vec2(dot(dir, pRight), dot(dir, pUp));
             float pDist = length(pLocal);
-            float pRad = 0.095;
+            float pRad = uLunar ? .131 : .095;
 
             // Planet body
             if (pDist < pRad && dot(dir, pDir) > 0.0) {
@@ -272,6 +298,11 @@ export class EnvironmentSetup {
               float bands = 0.5 + 0.5 * sin(pLocal.y * 95.0 + fbm2(pLocal * 22.0) * 3.0);
               vec3 pCol = mix(horizonColor, topColor, 0.45) * (0.7 + 0.4 * bands) * lit;
               float rim = pow(1.0 - max(0.0, dot(nrm, pDir)), 2.5);
+              if (uLunar) {
+                float phase = smoothstep(-.15,.88,dot(nrm,normalize(vec3(.94,.31,-.41))));
+                pCol = mix(vec3(.043,.08,.113),vec3(.61,.71,.79),phase*phase)
+                  * (.64+.36*bands+.19*fbm3(pLocal*91.));
+              }
               pCol += uSunColor * rim * 0.35;
               col = mix(col, pCol, uPlanetStrength * smoothstep(pRad, pRad - 0.004, pDist));
             }
@@ -381,6 +412,7 @@ export class EnvironmentSetup {
   public setBiome(biome: MapBiome = 'desert', dustveil = false, detailed = false): void {
     detailed ||= biome === 'starlight';
     this.detailed = detailed;
+    this.skyMat.uniforms.uLunar.value = biome === 'starlight';
     this.skyMat.uniforms.uEclipse.value = detailed && biome === 'desert_geode';
     dustveil ||= detailed && biome === 'desert';
     this.isDustveil = dustveil;
@@ -424,6 +456,18 @@ export class EnvironmentSetup {
     if (detailed && !dustveil) {
       this.skyMat.uniforms.uHorizonExponent.value = .34;
       this.skyMat.uniforms.uSunDir.value.copy(SUN).normalize();
+      if (biome === 'starlight') {
+        const sky = this.skyMat.uniforms;
+        sky.topColor.value.setHex(0x243449);
+        sky.horizonColor.value.setHex(0x62798c);
+        sky.uSunHaloStrength.value = .08;
+        sky.uAuroraStrength.value = .11;
+        sky.uSunColor.value.setHex(0xd0e5f4);
+        this.baseFogColor.setHex(0x547283);
+        this.hemiLight.color.setHex(0x99b7e5);
+        this.hemiLight.groundColor.setHex(0x675a77);
+        this.sunLight.color.setHex(0xe3e1ff);
+      }
       if (biome === 'desert_geode') {
         const sky = this.skyMat.uniforms;
         sky.topColor.value.setHex(0x08838e);

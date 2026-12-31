@@ -1,3 +1,4 @@
+import { buildLunarMist } from './lunarMist';
 import * as THREE from 'three';
 import type { TrackBuilder } from '../TrackBuilder';
 import type { Formation } from './dustveil/kit';
@@ -51,6 +52,7 @@ export class BiomeLandscape {
   constructor(private readonly ctx: TrackBuilder) {
     const { biome, slices, rockKit } = ctx;
     if (biome === 'skyway') buildSkywayDeck(ctx);
+    if (biome === 'starlight') buildLunarMist(ctx);
     const [shadow, stone, mineral] = strata[biome];
     const obj = new THREE.Object3D();
     const cache = new Map<Kind, { models: THREE.BufferGeometry[], mat: THREE.MeshStandardMaterial }>();
@@ -90,6 +92,16 @@ export class BiomeLandscape {
             if (Math.abs(floor - foot) > 3) continue;
             add('shale', i, p.x, floor - .51 * size, p.z, size, size * (.6 + rand(41 + j)),
               size * 1.3, rand(51 + j) * 6, j % 3 ? stone : shadow, .22);
+          }
+          if (biome === 'starlight') {
+            for (let j = 0; j < 12; j++) {
+              const d = side * half * rand(221+j);
+              const p = s.center.clone().addScaledVector(s.right, d).addScaledVector(s.tangent, rand(245+j)*4);
+              const y = ctx.sampleGroundY(p.x, foot, p.z);
+              if (y == null || Math.abs(y-foot) > 5) continue;
+              const r = .05 + .37 * rand(270+j)**3;
+              add('shale', i, p.x, y - .12*r, p.z, r, r*.91, r*1.24, j, stone);
+            }
           }
           // Grow small amber fans out of the rim, leaving clear windows to the sky.
           if (biome === 'desert_geode' && s.feature !== 'cave' && rand(3) < .13) {
@@ -132,7 +144,15 @@ export class BiomeLandscape {
             if (biome === 'skyway') {
               add('ridge', i, x, y, z, radius, h, radius, angle, 0x8885a2, Math.PI);
               add('mesa', i, x, y - 3, z, radius, h * .21, radius, angle, stone);
-            } else add('moon', i, x, y, z, radius, radius * 1.7, radius, angle, stone, angle);
+            } else {
+              add('moon', i, x, y, z, radius, radius * 1.7, radius, angle, stone, angle);
+              for (let j = 0; j < 19; j++) {
+                const drift = (rand(130+j) - .5) * radius * 5;
+                const r = radius * (.009 + .082 * rand(160+j) ** 3);
+                add('moon', i, x + Math.cos(angle)*drift, y + .33*drift + radius*(rand(190+j)-.5),
+                  z + Math.sin(angle)*drift, r, r*1.6, r, angle+j, stone, j);
+              }
+            }
           } else if (biome === 'badlands' && !far) {
             add('hoodoos', i, x, base, z, radius, h, radius * .78, angle, stone);
           } else {
@@ -149,6 +169,17 @@ export class BiomeLandscape {
         const mat = ctx.trackMat(rockKit?.weathered.clone() ?? new THREE.MeshStandardMaterial());
         mat.flatShading = ['basalt', 'prism', 'moon'].includes(kind);
         mat.vertexColors = true;
+        if (biome === 'starlight') {
+          mat.normalScale.setScalar(1.3);
+          // Let light catch the mineral fragments even in the shade of the rim.
+          mat.onBeforeCompile = shader => {
+            shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', `
+              #include <emissivemap_fragment>
+              float crystal = smoothstep(.16,.42,vColor.g-vColor.r);
+              totalEmissiveRadiance += crystal*vec3(.021,.54,.63)*diffuseColor.g;
+            `);
+          };
+        }
         if (kind === 'prism') {
           mat.roughness = .24;
           mat.normalScale.setScalar(.08);

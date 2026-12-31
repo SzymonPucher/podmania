@@ -1,3 +1,4 @@
+import { applyStarlightSeams } from './starlightSeams';
 import { carveGlacier } from './glacierFace';
 import * as THREE from 'three';
 import type { TrackBuilder } from '../TrackBuilder';
@@ -14,7 +15,7 @@ export const strata = {
   desert_geode: [0x10252d, 0x419589, 0xffc44d, 0x65bca1],
   badlands: [0x672e30, 0xef8951, 0xffcb89, 0xd5905f],
   skyway: [0x525583, 0xffedd4, 0xffc478, 0xadc2db],
-  starlight: [0x28204b, 0x9184ce, 0x5cedff, 0x9387bd],
+  starlight: [0x242435, 0x9390a4, 0x45e6eb, 0x84808e],
 };
 
 const FACE = 36;
@@ -43,6 +44,7 @@ export function sculptWalls(ctx: TrackBuilder, cols: number, xyz: Float32Array,
     grains.normalScale.setScalar(.45);
     blendSediment(bank, grains);
   }
+  if (biome === 'starlight') applyStarlightSeams(bank, rockKit, true);
   const tint = new THREE.Color();
   const curb = new THREE.Color();
   const last = slices.length - 1;
@@ -65,6 +67,7 @@ export function sculptWalls(ctx: TrackBuilder, cols: number, xyz: Float32Array,
     const color = new Float32Array(pos.length);
     const sediment = new Float32Array(pos.length);
     const uv = new Float32Array(slices.length * WIDTH * 2);
+    const lunar = biome === 'starlight' ? new Float32Array(pos.length) : undefined;
     const indices: number[] = [];
     const offsets: number[] = [];
     for (let i = 0; i <= last; i++) {
@@ -150,7 +153,12 @@ export function sculptWalls(ctx: TrackBuilder, cols: number, xyz: Float32Array,
             break;
           case 'starlight':
             cut = 2 + 2.8 * Math.sin(t * .21 - h * .25) + crack + 2 * u;
-            vein = .76 * Math.max(0, 1 - Math.abs(Math.sin(.41 * beds + .053 * t)) * 5);
+            vein = 0;
+            if (lunar) {
+              lunar[v*3] = t * repeatsPerMeter;
+              lunar[v*3+1] = h;
+              lunar[v*3+2] = smooth01((k - BANK) / 2) * (1 - smooth01((u - .91) / .09));
+            }
             break;
           case 'skyway':
             cut = 1 + .6 * fold + 4 * u + 2 * crack;
@@ -235,6 +243,7 @@ export function sculptWalls(ctx: TrackBuilder, cols: number, xyz: Float32Array,
       const end = Math.min(last, i + CHUNK_SLICES);
       const a = i * steps * WIDTH, b = (end * steps + 1) * WIDTH;
       const geo = ctx.trackGeo(new THREE.BufferGeometry());
+      if (lunar) geo.setAttribute('lunar', new THREE.BufferAttribute(lunar.subarray(a * 3, b * 3), 3));
       geo.setAttribute('position', new THREE.BufferAttribute(face.pos.subarray(a * 3, b * 3), 3));
       geo.setAttribute('normal', new THREE.BufferAttribute(full.attributes.normal.array.subarray(a * 3, b * 3), 3));
       geo.setAttribute('color', new THREE.BufferAttribute(face.color.subarray(a * 3, b * 3), 3));
