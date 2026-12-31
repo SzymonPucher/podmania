@@ -1,3 +1,4 @@
+import { carveGlacier } from './glacierFace';
 import * as THREE from 'three';
 import type { TrackBuilder } from '../TrackBuilder';
 import { CHUNK_SLICES, fbm2D, lerp, smooth01 } from './trackMath';
@@ -9,7 +10,7 @@ import { blendSediment, SUN } from './dustveil/terrain';
 export const strata = {
   desert: [0x86413e, 0xffae72, 0xffdb94, 0xf6bf81],
   volcanic: [0x342b42, 0x918899, 0xff5223, 0x776979],
-  glacier: [0x145383, 0xd4faff, 0x66ecff, 0xb5e0fc],
+  glacier: [0x739ab9, 0xe7f5ff, 0xb4d5e8, 0xb5e0fc],
   desert_geode: [0x10252d, 0x419589, 0xffc44d, 0x65bca1],
   badlands: [0x672e30, 0xef8951, 0xffcb89, 0xd5905f],
   skyway: [0x525583, 0xffedd4, 0xffc478, 0xadc2db],
@@ -33,8 +34,9 @@ export function sculptWalls(ctx: TrackBuilder, cols: number, xyz: Float32Array,
   const mat = ctx.trackMat(rockKit?.stone.clone() ?? new THREE.MeshStandardMaterial());
   mat.side = THREE.DoubleSide;
   mat.vertexColors = true;
-  mat.normalScale.setScalar(.8);
-  mat.roughness = biome === 'glacier' ? .38 : .92;
+  const steps = biome === 'glacier' ? 8 : 1;
+  mat.normalScale.setScalar(biome === 'glacier' ? .42 : .8);
+  mat.roughness = biome === 'glacier' ? .72 : .92;
   const bank = ctx.trackMat(mat.clone());
   if (rockKit) {
     const grains = ctx.trackMat(rockKit.sand.clone());
@@ -221,24 +223,29 @@ export function sculptWalls(ctx: TrackBuilder, cols: number, xyz: Float32Array,
         uv[v * 2 + 1] -= lift / 12;
       }
     }
+    const surface = { pos, color, sediment, uv, indices, offsets };
+    const face = steps === 1 ? surface
+      : carveGlacier(slices, side, surface, WIDTH, BANK, BANK + FACE, steps);
     const full = new THREE.BufferGeometry();
-    full.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    full.setIndex(indices);
+    full.setAttribute('position', new THREE.BufferAttribute(face.pos, 3));
+    full.setIndex(Array.isArray(face.indices) ? face.indices : new THREE.BufferAttribute(face.indices, 1));
     full.computeVertexNormals();
-    strips.push({ pos, color, uv, normal: full.attributes.normal.array });
+    strips.push({ pos: face.pos, color: face.color, uv: face.uv, normal: full.attributes.normal.array });
     for (let i = 0; i < last; i += CHUNK_SLICES) {
       const end = Math.min(last, i + CHUNK_SLICES);
-      const a = i * WIDTH, b = (end + 1) * WIDTH;
+      const a = i * steps * WIDTH, b = (end * steps + 1) * WIDTH;
       const geo = ctx.trackGeo(new THREE.BufferGeometry());
-      geo.setAttribute('position', new THREE.BufferAttribute(pos.subarray(a * 3, b * 3), 3));
+      geo.setAttribute('position', new THREE.BufferAttribute(face.pos.subarray(a * 3, b * 3), 3));
       geo.setAttribute('normal', new THREE.BufferAttribute(full.attributes.normal.array.subarray(a * 3, b * 3), 3));
-      geo.setAttribute('color', new THREE.BufferAttribute(color.subarray(a * 3, b * 3), 3));
-      geo.setAttribute('sediment', new THREE.BufferAttribute(sediment.subarray(a * 3, b * 3), 3));
-      geo.setAttribute('uv', new THREE.BufferAttribute(uv.subarray(a * 2, b * 2), 2));
-      geo.setIndex(indices.slice(offsets[i], offsets[end]).map(j => j - a));
+      geo.setAttribute('color', new THREE.BufferAttribute(face.color.subarray(a * 3, b * 3), 3));
+      geo.setAttribute('sediment', new THREE.BufferAttribute(face.sediment.subarray(a * 3, b * 3), 3));
+      geo.setAttribute('uv', new THREE.BufferAttribute(face.uv.subarray(a * 2, b * 2), 2));
+      const local = new Uint16Array(face.offsets[end] - face.offsets[i]);
+      for (let k = 0; k < local.length; k++) local[k] = face.indices[face.offsets[i] + k] - a;
+      geo.setIndex(new THREE.BufferAttribute(local, 1));
       const mesh = new THREE.Mesh(geo, bank);
       mesh.name = 'biome-cliff';
-      mesh.userData = { side, startRow: i, width: WIDTH, crest: BANK + FACE };
+      mesh.userData = { side, startRow: i, steps, width: WIDTH, crest: BANK + FACE };
       mesh.receiveShadow = true;
       meshes.push(mesh);
     }
@@ -252,7 +259,7 @@ export function sculptWalls(ctx: TrackBuilder, cols: number, xyz: Float32Array,
     for (const [j, strip] of strips.entries()) {
       for (let r = 0; r <= last; r++) {
         const src = (r * cols + mid + (j ? roadEdge : -roadEdge)) * 3;
-        const dst = r * WIDTH * 3;
+        const dst = r * steps * WIDTH * 3;
         // Carry the road's filtered tint and lighting into the same bank
         // vertices, feathering the correction out before the cliff face.
         for (let k = BANK - 1; k > 0; k--) {
@@ -268,6 +275,15 @@ export function sculptWalls(ctx: TrackBuilder, cols: number, xyz: Float32Array,
         }
         strip.color.set(rgb.subarray(src, src + 3), dst);
         strip.normal.set(normals.subarray(src, src + 3), dst);
+        // Keep the subdivided snow apron on the same shading gradient as the road.
+        for (let sub = 1; r > 0 && sub < steps; sub++) {
+          const prev = dst - steps * WIDTH * 3;
+          for (const attr of [strip.normal, strip.color]) {
+            for (let c = 0; c < BANK * 3; c++) {
+              attr[prev + sub * WIDTH * 3 + c] = lerp(attr[prev + c], attr[dst + c], sub / steps);
+            }
+          }
+        }
       }
     }
   }

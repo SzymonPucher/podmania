@@ -7,7 +7,7 @@ import { buildSkywayDeck } from './elements/skywayDeck';
 import { strata } from './sculptWalls';
 import { fbm2D, hash2D } from './trackMath';
 
-type Kind = Formation | 'prism' | 'basalt' | 'ice' | 'hoodoos' | 'moon';
+type Kind = Formation | 'prism' | 'basalt' | 'hoodoos' | 'moon';
 interface Batch {
   mesh: THREE.InstancedMesh;
   models: THREE.BufferGeometry[];
@@ -19,7 +19,6 @@ function formation(kind: Kind, ctx: TrackBuilder): THREE.BufferGeometry[] {
   const profiles = {
     prism: [[.74, 0], [1, .2], [.91, .76], [.85, .79], [.02, 1]],
     basalt: [[1, 0], [.98, .39], [.91, .4], [.96, .41], [.89, .93], [.76, .99], [.57, 1]],
-    ice: [[1, 0], [.89, .28], [.64, .48], [.59, .71], [.27, .93], [.04, 1]],
     hoodoos: [[1, 0], [.88, .18], [.54, .31], [.39, .55], [.47, .61], [.32, .78],
       [.38, .82], [.78, .85], [.83, .91], [.68, .99], [.46, 1]],
     moon: [[.1, 0], [.79, .19], [.97, .44], [.91, .6], [.64, .88], [.17, 1]],
@@ -101,18 +100,12 @@ export class BiomeLandscape {
                 yaw + Math.PI / 2, j % 2 ? 0xff8a30 : mineral, j * .34 + rand(40 + j) * .17);
             }
           }
-          if (biome === 'volcanic' || (biome === 'glacier' && rand(3) < .24)) {
-            const basalt = biome === 'volcanic';
-            const count = basalt ? 2 : 5;
-            for (let j = 0; j < count; j++) {
-              const radius = basalt ? 2.2 : .58 + rand(60 + j) * 2.1;
+          if (biome === 'volcanic') {
+            for (let j = 0; j < 2; j++) {
               const h = (top - foot) * (.44 + rand(71 + j) * 1.35);
-              const p = edge.clone().addScaledVector(s.right, side * (radius + .5 + rand(j) * 2))
-                .addScaledVector(s.tangent, (j - count / 2) * 2);
-              add(basalt ? 'basalt' : 'ice', i,
-                p.x, foot - 2, p.z, radius, h, radius, yaw + side * .17,
-                basalt ? (j ? stone : 0x645669) : (j % 2 ? mineral : stone),
-                basalt ? 0 : -side * rand(88 + j) * .54);
+              const p = edge.clone().addScaledVector(s.right, side * (2.7 + rand(j) * 2))
+                .addScaledVector(s.tangent, (j - 1) * 2);
+              add('basalt', i, p.x, foot - 2, p.z, 2.2, h, 2.2, yaw + side * .17, j ? stone : 0x645669);
             }
           }
         }
@@ -151,17 +144,13 @@ export class BiomeLandscape {
       if (!entry) {
         const models = formation(kind, ctx);
         const mat = ctx.trackMat(rockKit?.weathered.clone() ?? new THREE.MeshStandardMaterial());
-        mat.flatShading = ['basalt', 'ice', 'prism', 'moon'].includes(kind);
+        mat.flatShading = ['basalt', 'prism', 'moon'].includes(kind);
         mat.vertexColors = true;
-        if (kind === 'prism' || kind === 'ice') {
+        if (kind === 'prism') {
           mat.roughness = .24;
-          mat.emissive.setHex(mineral).multiplyScalar(.16);
-          mat.normalScale.setScalar(.25);
-          if (kind === 'prism') {
-            mat.normalScale.setScalar(.08);
-            mat.metalness = .33;
-            mat.emissive.setHex(0xff6a0a).multiplyScalar(.31);
-          }
+          mat.normalScale.setScalar(.08);
+          mat.metalness = .33;
+          mat.emissive.setHex(0xff6a0a).multiplyScalar(.31);
         }
         for (const geo of models) {
           const p = geo.attributes.position;

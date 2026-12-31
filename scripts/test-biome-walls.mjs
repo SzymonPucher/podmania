@@ -63,11 +63,11 @@ try {
     const faces = after.group.children.filter(mesh => mesh.name === 'biome-cliff');
     assert.equal(faces.length, 2 * Math.ceil((after.slices.length - 1) / CHUNK_SLICES));
     for (const face of faces) {
-      const { side, startRow, width, crest } = face.userData;
+      const { side, startRow, width, crest, steps } = face.userData;
       const { position, normal, uv } = face.geometry.attributes;
       for (const attr of [position, normal, uv]) assert(attr.array.every(Number.isFinite));
-      for (let r = 0; r < position.count / width; r++) {
-        const row = after.slices[startRow + r];
+      for (let r = 0; r < position.count / width; r += steps) {
+        const row = after.slices[startRow + r / steps];
         if (row.feature === 'bridge_deck') continue;
         assert.equal(position.getY(r * width + crest), side < 0 ? row.wallTopL : row.wallTopR);
       }
@@ -120,7 +120,7 @@ try {
         for (let r = 0; r <= count; r++) {
           for (const key of ['position', 'normal', 'color']) {
             const v = (r * cols + c) * 3;
-            const w = r * face.userData.width * 3;
+            const w = r * face.userData.steps * face.userData.width * 3;
             assert.deepEqual(road.attributes[key].array.subarray(v, v+3),
               face.geometry.attributes[key].array.subarray(w, w+3));
           }
