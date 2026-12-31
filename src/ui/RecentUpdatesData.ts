@@ -32,6 +32,13 @@ export const RECENT_UPDATES: readonly RecentUpdateEntry[] = [
         title: 'Flying Engines',
         items: ['Base acceleration and top speed are now 8% below the Stock Pod (was 5%), to balance the new uplift and handling.'],
       },
+      {
+        title: 'Cooled Engines',
+        items: [
+          'New overdrive: +20% engine power while the coolant flows.',
+          'Vector Landing Boost raised from 50% to 80%.',
+        ],
+      },
     ],
   },
   {

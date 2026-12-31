@@ -57,7 +57,7 @@ export const POD_CONFIG = {
   vectorBoostBigJumpAddMs: 24.0,
   vectorBoostDurationSec: 2.5,
   vectorBoostExtraAccel: 38.0,
-  cooledVectorBoostScale: 0.5, // Cooled Engines receive 50% of Stock's Vector Landing Boost
+  cooledVectorBoostScale: 0.8, // Cooled Engines receive 80% of Stock's Vector Landing Boost
   nitroVectorBoostScale: 0.3, // Nitro Boosters receive 30% of Stock's Vector Landing Boost
   damagePerExcessSpeedSq: 0.24,
   // Engine Overheat & Cooldown (% per second on 0..100 scale)
@@ -84,6 +84,7 @@ export const POD_CONFIG = {
   nitroHullDamageRate: 2.5, // 2.5% hull/s (up to 25% for full 10s tank)
   coolantTankSec: 10.0,
   coolantCoolRate: 30.0, // -30% heat/s stacked on top of engine power modifiers
+  coolantPowerMult: 1.2, // overdrive: +20% engine power while the coolant flows
   cooledPassiveHeatRateMult: 0.90, // -10% passive heat buildup
   cooledPassiveCoolRateMult: 1.10, // +10% passive cooling rate
 
@@ -149,7 +150,8 @@ export const POD_MODIFICATIONS: PodModificationDef[] = [
     bonuses: [
       'Passive: 10% slower heat buildup & 10% faster engine cooling',
       'Hold Space (10s tank, multi-burst): -30%/s heat on both engines (refills on new lap)',
-      '50% Vector Landing Boost on proper landing',
+      'Overdrive: +20% engine power while the coolant flows',
+      '80% Vector Landing Boost on proper landing',
     ],
     drawbacks: [
       '-3% overall acceleration & max speed (weight)',

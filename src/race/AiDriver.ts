@@ -36,6 +36,8 @@ const PREP_HEAT_BOOST = 34;
 const PREP_HEAT_FULL = 56;
 /** Fastest planned cool-down (%/s): about 70% power, so the pod keeps most of its speed. */
 const PREP_MAX_COOL = -6;
+/** Coolant (s) kept back for hot stretches when it is spent on the overdrive. */
+const OVERDRIVE_RESERVE_SEC = 2;
 /** Below this hull (%), nitro is never lit: the burn would wreck the pod. */
 export const NITRO_HULL_MIN = 12;
 /** Flights longer than this count as big jumps, where even a botched landing gets some flare (s). */
@@ -562,10 +564,12 @@ export class AiDriver {
       const veryHot = heat > 62 && surfHeat > 8;
       // Cooling down for a gap's take-off run: coolant instead of lifting.
       const prepping = prepRate < 0 && heat > PREP_HEAT_FULL - 4;
+      // Flat out with coolant to spare: spend it on the overdrive.
+      const overdrive = base > (this.coolantOn ? 0.75 : 0.9) && st.modTankSec > OVERDRIVE_RESERVE_SEC;
       this.coolantOn =
         st.isGrounded &&
         st.modTankSec > 0.05 &&
-        (hot || veryHot || prepping || (this.coolantOn && heat > 55));
+        (hot || veryHot || prepping || overdrive || (this.coolantOn && heat > 55));
       if (this.coolantOn) {
         space = true;
         coolant = POD_CONFIG.coolantCoolRate * this.coolantEffMul;

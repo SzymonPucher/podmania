@@ -218,7 +218,8 @@ export const PL: Record<string, string> = {
     'Pasywnie: 10% wolniejsze nagrzewanie i 10% szybsze chłodzenie silników',
   'Hold Space (10s tank, multi-burst): -30%/s heat on both engines (refills on new lap)':
     'Przytrzymaj Spację (zbiornik 10s, wiele serii): -30%/s temperatury obu silników (uzupełnia się co okrążenie)',
-  '50% Vector Landing Boost on proper landing': '50% wektorowego boostu przy poprawnym lądowaniu',
+  'Overdrive: +20% engine power while the coolant flows': 'Overdrive: +20% mocy silników, gdy płynie chłodziwo',
+  '80% Vector Landing Boost on proper landing': '80% wektorowego boostu przy poprawnym lądowaniu',
   '-3% overall acceleration & max speed (weight)': '-3% przyspieszenia i prędkości maks. (waga)',
   'Flying Engines': 'Silniki lotne',
   'Mod 03 · Passive': 'Moduł 03 · Pasywny',
@@ -447,8 +448,8 @@ export const PL: Record<string, string> = {
     '<strong class="htp-tradeoff">Wada — przypalanie kadłuba:</strong> <span class="htp-tradeoff">Nitro zabiera <strong>-{nitroHull}%/s</strong> kadłuba (do <strong>-{nitroHullFull}%</strong> na pełny zbiornik) — używaj krótkimi seriami.</span>',
   '<strong class="htp-bonus">Passive Thermal Shielding:</strong> <span class="htp-bonus"><strong>-{coolHeat}%</strong> slower heat buildup and <strong>+{coolCool}%</strong> faster passive cooling at all times.</span>':
     '<strong class="htp-bonus">Pasywna osłona termiczna:</strong> <span class="htp-bonus">Zawsze <strong>-{coolHeat}%</strong> wolniejsze nagrzewanie i <strong>+{coolCool}%</strong> szybsze chłodzenie.</span>',
-  '<strong class="htp-bonus">{coolTank}s Cryo-Coolant Tank (Lap Refill):</strong> <span class="htp-bonus">Hold <kbd>Space</kbd> (or <kbd>RB</kbd> / center mod zone) for <strong>-{coolantRate}%/s</strong> heat on both engines. Refills on each new lap.</span>':
-    '<strong class="htp-bonus">Zbiornik kriochłodziwa {coolTank}s (uzupełniany co okrążenie):</strong> <span class="htp-bonus">Przytrzymaj <kbd>Spację</kbd> (lub <kbd>RB</kbd> / środkową strefę), aby mieć <strong>-{coolantRate}%/s</strong> temperatury obu silników. Uzupełnia się na każdym okrążeniu.</span>',
+  '<strong class="htp-bonus">{coolTank}s Cryo-Coolant Tank (Lap Refill):</strong> <span class="htp-bonus">Hold <kbd>Space</kbd> (or <kbd>RB</kbd> / center mod zone) for <strong>-{coolantRate}%/s</strong> heat on both engines and an overdrive of <strong>+{coolPower}%</strong> engine power. Refills on each new lap.</span>':
+    '<strong class="htp-bonus">Zbiornik kriochłodziwa {coolTank}s (uzupełniany co okrążenie):</strong> <span class="htp-bonus">Przytrzymaj <kbd>Spację</kbd> (lub <kbd>RB</kbd> / środkową strefę), aby mieć <strong>-{coolantRate}%/s</strong> temperatury obu silników i overdrive: <strong>+{coolPower}%</strong> mocy. Uzupełnia się na każdym okrążeniu.</span>',
   '<strong class="htp-tradeoff">Trade-off — Weight &amp; Landings:</strong> <span class="htp-tradeoff"><strong>-{coolWeight}%</strong> base acceleration &amp; top speed and <strong>{coolVector}%</strong> Vector Landing Boost.</span>':
     '<strong class="htp-tradeoff">Wada — waga i lądowania:</strong> <span class="htp-tradeoff"><strong>-{coolWeight}%</strong> przyspieszenia i prędkości maks. oraz tylko <strong>{coolVector}%</strong> wektorowego boostu.</span>',
   '<strong class="htp-bonus">Aero Uplift &amp; Air Control:</strong> <span class="htp-bonus">Engine thrust generates lift for longer jumps, with <strong>35%</strong> stronger mid-air steering and less sideways drift. Cut engines to drop faster.</span>':
@@ -529,8 +530,9 @@ export const PL: Record<string, string> = {
   '✗ NO MOD TANK': '✗ BRAK ZBIORNIKA',
   '✓ +50% POWER': '✓ +50% MOCY',
   '✗ -5% SPEED': '✗ -5% PRĘDKOŚCI',
+  '✗ -3% SPEED': '✗ -3% PRĘDKOŚCI',
   '✗ 20%/s NITRO HULL BURN': '✗ NITRO PALI KADŁUB 20%/s',
-  '✓ -30%/s HEAT': '✓ -30%/s TEMPERATURY',
+  '✓ -30%/s HEAT, +20% POWER': '✓ -30%/s TEMP., +20% MOCY',
   'HIGH AIR (>{highAir}m) · 0% DMG': 'WYSOKO (>{highAir}m) · 0% USZK.',
   '✓ 0% AIR DMG': '✓ 0% USZK. W LOCIE',
   '✗ NO VECTOR BOOST': '✗ BRAK WEKTOROWEGO BOOSTU',

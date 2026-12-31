@@ -818,6 +818,7 @@ export class PodPhysics {
       0.5 *
       (POD_CONFIG.maxForwardAccel * perfMult) *
       (s.isGrounded ? 1.0 : POD_CONFIG.airborneDriveScale);
+    if (coolantFrac > 0) driveAccel *= 1 + (POD_CONFIG.coolantPowerMult - 1) * coolantFrac;
     if (inWash) driveAccel *= 1 - this.wash.powerLoss;
 
     if (s.landingBoost > 0 && s.isGrounded && driveEnabled) {
@@ -1221,7 +1222,7 @@ export class PodPhysics {
           }
         } else if (s.coastReady && effectiveIgnitionThrust > 0) {
           // Coasted with both engines off >= 0.2s and activated both right before ground:
-          // Stock = 100% Vector Boost, Cooled = 50% Vector Boost, Nitro = 30% Vector Boost.
+          // Stock = 100% Vector Boost, Cooled = 80% Vector Boost, Nitro = 30% Vector Boost.
           const boostModScale = isNitroMod
             ? POD_CONFIG.nitroVectorBoostScale
             : isCooledMod
