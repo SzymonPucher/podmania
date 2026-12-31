@@ -17,7 +17,7 @@ SHAPES = {
     'desert': (1., 0, [1, .84, .66, .72, .57, .46, .54, .38, .26]),
     'volcanic': (.44, 6, [1, .96, .91, .86, .88, .8, .83, .8, .69]),
     'glacier': (.64, 5, [1, .89, .83, .71, .53, .47, .28, .23, .04]),
-    'desert_geode': (.29, 6, [1, .83, .76, .74, .69, .65, .61, .32, .03]),
+    'desert_geode': (.44, 8, [1, .94, .72, .67, .69, .4, .45, .34, .27]),
     'badlands': (.73, 0, [1, .71, .58, .48, .37, .33, .36, .72, .58]),
     'skyway': (.67, 8, [1, .89, .74, .72, .61, .66, .58, .51, .42]),
     'starlight': (.52, 4, [1, .94, .72, .57, .62, .41, .36, .25, .16]),
@@ -56,6 +56,16 @@ def bake(biome, surface, size):
         if biome in ('glacier', 'starlight', 'desert_geode'):
             value += .24*np.exp(-dist*72)
             tint = (.91, .98, 1.)
+    elif biome == 'desert_geode':
+        # The arena floor is polished malachite with pale concentric growth
+        # bands interrupted by irregular inclusions and hairline gold seams.
+        bands = np.sin(tau*(3*flow + 2*bed + 1.7*cloud + .05*grit))
+        seam = np.exp(-dist*44)
+        veins = np.maximum(0, bands)**8
+        value = .79 + .064*cloud + .04*wind + .022*grit + .05*facet + .013*grain
+        tint = np.stack([.75 + .2*veins + 1.7*seam, .94 + .12*bands + .46*seam,
+                         .9 + .09*bands - .37*seam], axis=-1)
+        height = .18*grit + .28*wind - 1.2*seam + .34*veins + .035*grain
     elif biome == 'skyway':
         # Brushed alloy panels, paired brass expansion strips and recessed fasteners.
         dx, dy = np.abs((x*4+.5) % 1-.5), np.abs((y*2+.5) % 1-.5)
@@ -87,9 +97,6 @@ def bake(biome, surface, size):
         if biome == 'badlands':
             value += .058*facet - .26*joint
             height -= 2.8*joint
-        elif biome == 'desert_geode':
-            value += .18*np.maximum(0, grain-1.9) + .10*joint
-            height += .46*facet
         tint = (1., .96, .91)
 
     normal = np.stack([np.roll(height, 1, i) - np.roll(height, -1, i) for i in [1, 0]]
@@ -106,7 +113,8 @@ def build(biome):
         spread = {'mesa': .32, 'ridge': .14, 'needle': -.12}.get(kind, 0)
         profiles[kind] = [(i/8, max(.035, radius + spread*i/8)) for i, radius in enumerate(shape)]
     with tempfile.TemporaryDirectory() as directory:
-        mats = {key: material(key, directory, bake(biome, key, 1024 if key == 'sand' else 640))
+        road, cliff = (1024, 640) if biome == 'desert' else (1280, 1024)
+        mats = {key: material(key, directory, bake(biome, key, road if key == 'sand' else cliff))
                 for key in ('sand', 'sandstone', 'weathered')}
         nodes = {}
         for kind in profiles:
@@ -114,8 +122,10 @@ def build(biome):
             for level in range(3):
                 obj = sculpt(kind, level, mat, profiles, relief, facets)
                 nodes[obj.name] = obj
-        export_glb(nodes, f'src/assets/models/environment/{biome}.glb', quality=89)
+        export_glb(nodes, f'src/assets/models/environment/{biome}.glb', quality=89 if biome == 'desert' else 94)
 
 
-for name in SHAPES:
-    build(name)
+if __name__ == '__main__':
+    targets = sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else SHAPES
+    for name in targets:
+        build(name)
