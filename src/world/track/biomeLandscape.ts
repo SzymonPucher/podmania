@@ -78,7 +78,8 @@ export class BiomeLandscape {
         const foot = s.center.y + half * side * Math.tan(s.bankingRad);
         const yaw = Math.atan2(-s.right.z, s.right.x);
         const deck = s.feature === 'bridge_deck';
-        if (!deck && top > foot + 4) {
+        const rockyEdge = ctx.sculptedWalls || s.feature === 'normal' || s.feature === 'ion_conduit';
+        if (rockyEdge && !deck && top > foot + 4) {
           // Low fragments are partially buried, with the largest pieces against the wall.
           for (let j = 0; j < 2 + 5 * rand(18); j++) {
             const spread = rand(11 + j) ** 2;
@@ -113,6 +114,8 @@ export class BiomeLandscape {
         // Bring the near skyline down into the cliff and layer a second range
         // behind it. Reject placements crossing another arm of a tight bend.
         for (const far of [false, true]) {
+          // Original circuits have their own roadside props. Add only distant moons.
+          if (!ctx.sculptedWalls && !far) continue;
           if (far && rand(94) > .42) continue;
           const floating = biome === 'skyway' || (biome === 'starlight' && far);
           const radius = (far ? 38 : 10) + rand(95) * (far ? 43 : 12);

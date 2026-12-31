@@ -559,7 +559,8 @@ class PodManiaApp {
       await waitForPaint();
       const needsTrack = this.activeMap.id !== mapId || !this.track;
       const [kit] = await Promise.all([
-        needsTrack && (map.dustveil || map.sculptedWalls) ? loadRockKit(map.sculptedWalls ? map.biome : undefined) : undefined,
+        needsTrack && (map.dustveil || map.sculptedWalls || map.biome === 'starlight')
+          ? loadRockKit(map.dustveil ? undefined : map.biome) : undefined,
         loadRivalSculpts(this.rivalModelsFor(mapId), RIVAL_MODEL_TIMEOUT_MS),
         this.interiorLoad &&
           Promise.race([

@@ -278,7 +278,7 @@ export class TrackBuilder {
       this.initCaveLightPool();
     } else {
       this.finishBuild();
-      if (this.sculptedWalls) this.landscape = new BiomeLandscape(this);
+      if (this.sculptedWalls || this.biome === 'starlight') this.landscape = new BiomeLandscape(this);
     }
     if (this.branches.length > 0) {
       buildForkPylons(this);
@@ -312,7 +312,8 @@ export class TrackBuilder {
       const branch = new TrackBuilder(
         { ...map, isLoop: false, laps: undefined, forks: undefined, stations },
         this,
-        { prevPos: prevStation?.pos, nextPos: nextStation?.pos }
+        { prevPos: prevStation?.pos, nextPos: nextStation?.pos },
+        this.rockKit
       );
       branch.forkDef = fork;
       this.branches.push(branch);
