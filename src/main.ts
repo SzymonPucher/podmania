@@ -338,6 +338,10 @@ class PodManiaApp {
       },
       onCameraViewChange: (view) => this.changeCameraView(view),
       onGamepadSchemeChange: (scheme) => this.changeGamepadScheme(scheme),
+      onVrControlsChange: (settings) => {
+        this.storage.setVrControls(settings);
+        this.vr.setControls(settings);
+      },
       onToggleVr: () => void this.vr.toggleVr(),
       onKeyBindingChange: (action, code) => this.handleKeyBindingChange(action, code),
       onThrustLevelChange: (slotIndex, valuePct) =>
@@ -408,6 +412,9 @@ class PodManiaApp {
     this.gamepadScheme = this.storage.getGamepadScheme();
     this.input.setGamepadScheme(this.gamepadScheme);
     this.hud.setGamepadScheme(this.gamepadScheme);
+    const vrControls = this.storage.getVrControls();
+    this.vr.setControls(vrControls);
+    this.hud.setVrControls(vrControls);
     this.syncCockpitView();
     this.hud.setKeyboardControls(this.keyboardControls);
     this.hud.setFullscreenState(

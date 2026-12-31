@@ -36,9 +36,11 @@ import {
 } from '../pod/PodConfig';
 import { RECENT_UPDATES } from './RecentUpdatesData';
 import { getLanguage, getLocale, LANGUAGES, setLanguage, t, t as tr, tMap } from '../i18n';
+import { DEFAULT_VR_CONTROLS } from '../types';
 import type {
   CameraView,
   GamepadControlScheme,
+  VrControlSettings,
   EngineThrustLevels,
   GlobalStandingEntry,
   GoogleUserProfile,
@@ -110,6 +112,7 @@ export interface HudActions {
   onMusicVolumeChange: (volume: number) => void;
   onCameraViewChange: (view: CameraView) => void;
   onGamepadSchemeChange: (scheme: GamepadControlScheme) => void;
+  onVrControlsChange: (settings: VrControlSettings) => void;
   onToggleVr: () => void;
   onKeyBindingChange: (action: KeyBindingAction, code: string) => void;
   onThrustLevelChange: (slotIndex: ThrustSlotIndex, valuePct: number) => void;
@@ -284,6 +287,7 @@ export class HudController {
   private currentMod: PodModificationId = 'none';
   private lastGamepadConnected = false;
   private gamepadScheme: GamepadControlScheme = 'sticks';
+  private vrControls: VrControlSettings = { ...DEFAULT_VR_CONTROLS };
   private isVrPresenting = false;
   private isVrSupported = false;
   private activeLbTab: 'track' | 'global' = 'global';
@@ -428,6 +432,7 @@ export class HudController {
     this.bindVolumeSliders('music', (vol) => this.actions.onMusicVolumeChange(vol));
     this.bindCameraViewButtons();
     this.bindGamepadSchemeButtons();
+    this.bindVrControlToggles();
     this.initKeyBindingsUi();
     this.renderRecentUpdatesUi();
     this.applyMinimalHud();
@@ -896,6 +901,30 @@ export class HudController {
     this.updateModTankLabel();
   }
 
+  private bindVrControlToggles(): void {
+    const bind = (id: string, key: keyof VrControlSettings): void => {
+      document.getElementById(id)?.addEventListener('click', () => {
+        const next = { ...this.vrControls, [key]: !this.vrControls[key] };
+        this.setVrControls(next);
+        this.actions.onVrControlsChange(next);
+      });
+    };
+    bind('btn-vr-reverse-hands', 'reverseHands');
+    bind('btn-vr-push-forward', 'pushForward');
+  }
+
+  public setVrControls(settings: VrControlSettings): void {
+    this.vrControls = { ...settings };
+    document
+      .getElementById('btn-vr-reverse-hands')
+      ?.setAttribute('aria-checked', String(settings.reverseHands));
+    document
+      .getElementById('btn-vr-push-forward')
+      ?.setAttribute('aria-checked', String(settings.pushForward));
+    // The support hint describes the lever direction
+    this.setVrState(this.isVrPresenting, this.isVrSupported);
+  }
+
   private bindVolumeSliders(
     kind: 'sfx' | 'music',
     onChange: (volume: number) => void
@@ -1129,7 +1158,9 @@ export class HudController {
     }
     if (hintEl) {
       hintEl.textContent = isSupported
-        ? t('WebXR VR ready! Hold Grip to grab levers: pull back for thrust, push forward for reverse. Press Y to recenter.')
+        ? this.vrControls.pushForward
+          ? t('WebXR VR ready! Hold Grip to grab levers: push forward for thrust, pull back for reverse. Press Y to recenter.')
+          : t('WebXR VR ready! Hold Grip to grab levers: pull back for thrust, push forward for reverse. Press Y to recenter.')
         : t('Open PodMania in Meta Quest Browser to race in first-person WebXR VR.');
     }
   }

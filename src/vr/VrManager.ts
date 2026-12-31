@@ -1,14 +1,21 @@
 import * as THREE from 'three';
-import type { PodModificationId, PodTelemetry, RaceState, VrInputState } from '../types';
+import { DEFAULT_VR_CONTROLS } from '../types';
+import type {
+  PodModificationId,
+  PodTelemetry,
+  RaceState,
+  VrControlSettings,
+  VrInputState,
+} from '../types';
 
 /** Comfortable partial pitch/roll follow in VR so the horizon stays calm and avoids motion sickness. */
 const VR_PITCH_ROLL_FOLLOW = 0.3;
 /** Minimum hand travel (m) from the grip anchor before throttle engages. */
 const VR_LEVER_DEADZONE_M = 0.015;
-/** Pulling the hand backward by this distance (m) reaches 100% forward thrust. */
-const VR_LEVER_PULL_MAX_M = 0.19;
-/** Pushing the hand forward by this distance (m) reaches -30% reverse thrust. */
-const VR_LEVER_PUSH_MAX_M = 0.095;
+/** Hand travel (m) in the thrust direction that reaches 100% forward thrust. */
+const VR_LEVER_THRUST_MAX_M = 0.19;
+/** Hand travel (m) in the opposite direction that reaches -30% reverse thrust. */
+const VR_LEVER_REVERSE_MAX_M = 0.095;
 
 /** Standard `xr-standard` Meta Quest 2 / Oculus Touch button indices. */
 const XR_BTN_GRIP = 1; // Side grip / squeeze -> grab virtual throttle lever
@@ -110,6 +117,8 @@ export class VrManager {
     lastLimitHit: 0,
   };
 
+  private controls: VrControlSettings = { ...DEFAULT_VR_CONTROLS };
+
   // Edge-trigger state for Oculus Touch buttons
   private prevRespawnPressed = false;
   private prevRecenterPressed = false;
@@ -195,6 +204,12 @@ export class VrManager {
     this.resetLevers();
   }
 
+  public setControls(settings: VrControlSettings): void {
+    this.controls = { ...settings };
+    // Held levers must be grabbed again so thrust never flips mid-pull
+    this.resetLevers();
+  }
+
   private resetLevers(): void {
     this.leftLever.grabbing = false;
     this.leftLever.lastLimitHit = 0;
@@ -261,7 +276,10 @@ export class VrManager {
       this.hudMesh.visible = true;
 
       this.callbacks.onSessionStart?.();
-      this.showBanner('GRIP LEVERS: PULL BACK = THRUST • PUSH FWD = REV • A/X BOOST • Y RECENTER', 4500);
+      const leverHint = this.controls.pushForward
+        ? 'PUSH FWD = THRUST • PULL BACK = REV'
+        : 'PULL BACK = THRUST • PUSH FWD = REV';
+      this.showBanner(`GRIP LEVERS: ${leverHint} • A/X BOOST • Y RECENTER`, 4500);
       return true;
     } catch (err) {
       console.warn('Failed to start WebXR immersive-vr session:', err);
@@ -300,7 +318,8 @@ export class VrManager {
   /**
    * Polls Meta Quest 2 / WebXR `xr-standard` Touch controllers.
    * Engine control: hold Grip (side squeeze) to grab the virtual throttle lever;
-   * pull hand backward to increase thrust (0..100%), push forward to decrease and reverse (-30%).
+   * move the hand in the configured thrust direction for 0..100%, the other way for reverse (-30%).
+   * Which hand drives which engine is configurable too (see `VrControlSettings`).
    */
   public pollControllers(frame?: XRFrame): VrInputState {
     if (!this.presenting || !this.session) {
@@ -354,11 +373,14 @@ export class VrManager {
               pulseHaptic(gp, 0.35, 22);
             }
 
-            const deltaZ = handZ - lever.anchorZ;
-            if (deltaZ > VR_LEVER_DEADZONE_M) {
+            // Positive travel is always toward forward thrust
+            const travel = this.controls.pushForward
+              ? lever.anchorZ - handZ
+              : handZ - lever.anchorZ;
+            if (travel > VR_LEVER_DEADZONE_M) {
               const norm = Math.min(
                 1,
-                (deltaZ - VR_LEVER_DEADZONE_M) / (VR_LEVER_PULL_MAX_M - VR_LEVER_DEADZONE_M)
+                (travel - VR_LEVER_DEADZONE_M) / (VR_LEVER_THRUST_MAX_M - VR_LEVER_DEADZONE_M)
               );
               throttle = norm;
               if (norm >= 0.99 && lever.lastLimitHit !== 1) {
@@ -367,10 +389,10 @@ export class VrManager {
               } else if (norm < 0.95 && lever.lastLimitHit === 1) {
                 lever.lastLimitHit = 0;
               }
-            } else if (deltaZ < -VR_LEVER_DEADZONE_M) {
+            } else if (travel < -VR_LEVER_DEADZONE_M) {
               const norm = Math.min(
                 1,
-                (-deltaZ - VR_LEVER_DEADZONE_M) / (VR_LEVER_PUSH_MAX_M - VR_LEVER_DEADZONE_M)
+                (-travel - VR_LEVER_DEADZONE_M) / (VR_LEVER_REVERSE_MAX_M - VR_LEVER_DEADZONE_M)
               );
               throttle = -0.3 * norm;
               if (norm >= 0.99 && lever.lastLimitHit !== -1) {
@@ -388,9 +410,14 @@ export class VrManager {
           lever.lastLimitHit = 0;
         }
 
-        // Cross-mapped hands: pulling left hand drives right engine (turns left), right hand drives left engine (turns right)
-        if (source.handedness === 'left') {
+        const isLeftHand = source.handedness === 'left';
+        if (isLeftHand !== this.controls.reverseHands) {
+          leftThrottle = throttle;
+        } else {
           rightThrottle = throttle;
+        }
+
+        if (isLeftHand) {
           if (primaryBtn && (primaryBtn.pressed || primaryBtn.value > 0.5)) {
             abilityHeld = true;
           }
@@ -401,7 +428,6 @@ export class VrManager {
             pausePressed = true;
           }
         } else {
-          leftThrottle = throttle;
           if (primaryBtn && (primaryBtn.pressed || primaryBtn.value > 0.5)) {
             abilityHeld = true;
           }
