@@ -8,7 +8,6 @@ export const MAP9_CLOUDSPAN_CAUSEWAY: MapDefinition = {
     'Broad suspended skybridges with stone arch rib cages, gentle tabletop plateau jumps, a sweeping double-apex curve, and a wide funnel finish.',
   playable: true,
   difficulty: 'easy',
-  sculptedWalls: true,
   biome: 'skyway',
   medalsMs: {
     gold: 23500,

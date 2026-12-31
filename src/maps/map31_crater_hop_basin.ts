@@ -98,7 +98,6 @@ export const MAP31_CRATER_HOP_BASIN: MapDefinition = {
     'Snappy badlands rollercoaster chaining a blind humpback crest, V-gully compression dip, tabletop plateau, and a bent-entry meteoric crater crossing.',
   playable: true,
   difficulty: 'easy',
-  sculptedWalls: true,
   biome: 'badlands',
   medalsMs: {
     gold: 22000,

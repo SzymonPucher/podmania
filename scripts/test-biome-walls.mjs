@@ -17,6 +17,7 @@ const vite = await createServer({
 });
 try {
   const { MAP_REGISTRY } = await vite.ssrLoadModule('/src/maps/mapRegistry.ts');
+  const { getRemaster } = await vite.ssrLoadModule('/src/maps/remasters.ts');
   const { TrackBuilder } = await vite.ssrLoadModule('/src/world/TrackBuilder.ts');
   const { CHUNK_SLICES } = await vite.ssrLoadModule('/src/world/track/trackMath.ts');
   const { blendRoadShading, surfaceFade } = await vite.ssrLoadModule('/src/world/track/surfaceTransitions.ts');
@@ -45,12 +46,22 @@ try {
   }
   assert.deepEqual([0, 3, 6, 9, 12].map(i => surfaceFade(i, 13, 4)), [0, .5, 1, .5, 0]);
 
-  const maps = MAP_REGISTRY.filter(m => m.sculptedWalls);
+  // The registry holds the originals. Remasters are only ever derived from them.
+  for (const map of MAP_REGISTRY) {
+    assert(!map.sculptedWalls && !map.lunarDetail && !map.dustveil, map.id);
+    const remaster = getRemaster(map);
+    if (!remaster) continue;
+    assert.equal(remaster.id, map.id);
+    assert.equal(remaster, getRemaster(map));
+    assert.notEqual(remaster, map);
+    if (map.id !== 'map1_dustveil') assert.equal(remaster.stations, map.stations);
+  }
+  const maps = MAP_REGISTRY.map(getRemaster).filter(m => m?.sculptedWalls);
   assert.equal(maps.length, 7);
   assert.equal(new Set(maps.map(m => m.biome)).size, 7);
   for (const map of maps) {
     assert.equal(map.difficulty, 'easy');
-    const before = new TrackBuilder({ ...map, sculptedWalls: false });
+    const before = new TrackBuilder({ ...map, sculptedWalls: false, lunarDetail: false });
     const after = new TrackBuilder(map);
     assert.deepEqual(after.getObstacles(), before.getObstacles());
     const gates = track => track.checkpoints.map(({ canyonWidth, ...gate }) => gate);

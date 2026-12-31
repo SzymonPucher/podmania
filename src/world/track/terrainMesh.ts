@@ -73,7 +73,7 @@ export function buildTerrainMesh(ctx: TrackBuilder): void {
   const colors = new Float32Array(rows * cols * 3);
   const uvs = new Float32Array(rows * cols * 2);
 
-  const lunar = ctx.biome === 'starlight' && !ctx.sculptedWalls
+  const lunar = ctx.lunar && !ctx.sculptedWalls
     ? new Float32Array(rows * cols * 3) : undefined;
   const lunarScale = ctx.isLoop ? Math.round(ctx.totalLength / 14) / ctx.totalLength : 1 / 14;
   const [shadow, stone, , dust] = strata.starlight.map(c => new THREE.Color(c));
@@ -982,7 +982,7 @@ export function buildTerrainMesh(ctx: TrackBuilder): void {
     })
   );
 
-  if (ctx.biome === 'starlight') {
+  if (ctx.lunar) {
     mat.normalScale.setScalar(.57);
     applyStarlightSeams(mat, ctx.rockKit, false, !!cliffs);
   }

@@ -99,6 +99,12 @@ export const PL: Record<string, string> = {
   'Music Volume': 'Głośność muzyki',
   'Camera View': 'Widok kamery',
   'Behind the pod': 'Zza ścigacza',
+  'Track Version': 'Wersja tras',
+  Original: 'Oryginalna',
+  Remastered: 'Odświeżona',
+  'Remaster available': 'Jest odświeżona wersja',
+  'Remastered loads the rebuilt version of outlined tracks. All other tracks stay the same.':
+    'Odświeżona wczytuje przebudowaną wersję tras z obwódką. Pozostałe trasy się nie zmieniają.',
   'First person': 'Pierwsza osoba',
   "First person puts you in the pilot's seat, with both engines pulling ahead of you.":
     'Widok z pierwszej osoby sadza cię w fotelu pilota, a oba silniki ciągną cię od przodu.',

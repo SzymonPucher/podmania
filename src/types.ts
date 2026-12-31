@@ -163,7 +163,10 @@ export interface MapDefinition {
   playable: boolean;
   difficulty?: MapDifficulty;
   biome?: MapBiome;
+  /** Remaster: sculpted cliffs, scenery and an irregular road width. */
   sculptedWalls?: boolean;
+  /** Remaster of the starlight biome: basalt, mineral seams and a dusty sky. */
+  lunarDetail?: boolean;
   laps?: number;
   isLoop?: boolean;
   stations: TrackStationDef[];
@@ -231,6 +234,9 @@ export interface SaveData {
   sfxVolume?: number;
   musicVolume?: number;
 }
+
+/** Which version of a track to race when it also has a remaster. */
+export type TrackVersion = 'original' | 'remastered';
 
 /** Race camera: behind the pod, or from the pilot's seat. */
 export type CameraView = 'chase' | 'cockpit';

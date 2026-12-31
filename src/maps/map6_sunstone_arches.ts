@@ -8,7 +8,6 @@ export const MAP6_SUNSTONE_ARCHES: MapDefinition = {
     'Wide sunlit canyon spanned by natural sandstone arches, cooling river fords, a smooth half-pipe trough, and tabletop mesa ramps.',
   playable: true,
   difficulty: 'easy',
-  sculptedWalls: true,
   biome: 'desert',
   medalsMs: {
     gold: 24500,

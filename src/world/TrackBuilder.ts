@@ -109,6 +109,8 @@ export class TrackBuilder {
   public readonly totalLength: number;
   public readonly biome: MapBiome;
   public readonly sculptedWalls: boolean;
+  /** Remastered starlight surfaces. */
+  public readonly lunar: boolean;
   public readonly isLoop: boolean;
   /** @internal Shared with the builders in ./track/. */
   readonly sliceStepM: number;
@@ -178,6 +180,7 @@ export class TrackBuilder {
     this.rockKit = rockKit;
     this.biome = map.biome ?? 'desert';
     this.sculptedWalls = !!map.sculptedWalls;
+    this.lunar = !!map.lunarDetail;
     this.isLoop = Boolean(map.isLoop);
     this.parentTrack = branchOf ?? null;
 
@@ -278,7 +281,7 @@ export class TrackBuilder {
       this.initCaveLightPool();
     } else {
       this.finishBuild();
-      if (this.sculptedWalls || this.biome === 'starlight') this.landscape = new BiomeLandscape(this);
+      if (this.sculptedWalls || this.lunar) this.landscape = new BiomeLandscape(this);
     }
     if (this.branches.length > 0) {
       buildForkPylons(this);

@@ -94,7 +94,6 @@ export const MAP29_SUNBURST_MESA: MapDefinition = {
     'Choice-driven geode canyon pairing curved approaches into a spire-topped mesa island split and an off-axis tight-rim boulder bowl.',
   playable: true,
   difficulty: 'easy',
-  sculptedWalls: true,
   biome: 'desert_geode',
   medalsMs: {
     gold: 27500,

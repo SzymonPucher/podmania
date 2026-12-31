@@ -410,9 +410,8 @@ export class EnvironmentSetup {
   }
 
   public setBiome(biome: MapBiome = 'desert', dustveil = false, detailed = false): void {
-    detailed ||= biome === 'starlight';
     this.detailed = detailed;
-    this.skyMat.uniforms.uLunar.value = biome === 'starlight';
+    this.skyMat.uniforms.uLunar.value = detailed && biome === 'starlight';
     this.skyMat.uniforms.uEclipse.value = detailed && biome === 'desert_geode';
     dustveil ||= detailed && biome === 'desert';
     this.isDustveil = dustveil;

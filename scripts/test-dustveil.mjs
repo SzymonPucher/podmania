@@ -11,7 +11,7 @@ const vite = await createServer({
   optimizeDeps: { noDiscovery: true },
 });
 try {
-  const { MAP1_DUSTVEIL: map } = await vite.ssrLoadModule('/src/maps/map1_dustveil.ts');
+  const { MAP1_DUSTVEIL_REMASTERED: map } = await vite.ssrLoadModule('/src/maps/map1_dustveil_remastered.ts');
   const { TrackBuilder } = await vite.ssrLoadModule('/src/world/TrackBuilder.ts');
   const { POD_CONFIG } = await vite.ssrLoadModule('/src/pod/PodConfig.ts');
   const { PodPhysics } = await vite.ssrLoadModule('/src/pod/PodPhysics.ts');

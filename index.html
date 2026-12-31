@@ -2771,6 +2771,29 @@
         backdrop-filter: blur(6px);
       }
 
+      /* Tracks with a remastered version: thin outline, solid and glowing when it is switched on */
+      .map-card.has-remaster {
+        outline: 2px solid rgba(45, 212, 191, 0.6);
+        outline-offset: 2px;
+      }
+
+      .map-card.is-remaster {
+        outline-color: #2dd4bf;
+        box-shadow:
+          0 10px 26px rgba(0, 0, 0, 0.36),
+          0 0 24px rgba(45, 212, 191, 0.42);
+      }
+
+      .map-card .map-pill-remaster {
+        border-color: rgba(45, 212, 191, 0.75);
+        color: #5eead4;
+      }
+
+      .map-card.is-remaster .map-pill-remaster {
+        background: #2dd4bf;
+        color: #042f2e;
+      }
+
       .map-pill-biome {
         border-color: rgba(255, 255, 255, 0.24);
         color: #e2e8f0;
@@ -6688,6 +6711,14 @@
                 <button type="button" class="view-switch-btn" role="radio" aria-checked="false" data-camera-view="cockpit">First person</button>
               </div>
               <p class="view-switch-hint">First person puts you in the pilot's seat, with both engines pulling ahead of you.</p>
+            </div>
+            <div class="audio-settings-panel">
+              <span class="menu-section-title" id="menu-track-version-title">Track Version</span>
+              <div class="view-switch" role="radiogroup" aria-labelledby="menu-track-version-title">
+                <button type="button" class="view-switch-btn" role="radio" aria-checked="true" data-track-version="original">Original</button>
+                <button type="button" class="view-switch-btn" role="radio" aria-checked="false" data-track-version="remastered">Remastered</button>
+              </div>
+              <p class="view-switch-hint">Remastered loads the rebuilt version of outlined tracks. All other tracks stay the same.</p>
             </div>
             <div class="audio-settings-panel">
               <div class="menu-section-title" style="margin-bottom: 10px;">Gamepad Controls</div>
