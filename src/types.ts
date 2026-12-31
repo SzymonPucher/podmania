@@ -235,6 +235,29 @@ export interface SaveData {
 /** Race camera: behind the pod, or from the pilot's seat. */
 export type CameraView = 'chase' | 'cockpit';
 
+/** Gamepad control scheme: analog sticks (default), L2/R2 triggers, or Meta Quest 2 (Touch controllers). */
+export type GamepadControlScheme = 'sticks' | 'triggers' | 'quest2';
+
+/** Player-configurable VR lever controls. */
+export interface VrControlSettings {
+  /** True: left hand drives the right engine and vice versa. False: each hand drives its own side. */
+  reverseHands: boolean;
+  /** True: pushing a lever away drives forward. False: pulling it back drives forward. */
+  pushForward: boolean;
+}
+
+export const DEFAULT_VR_CONTROLS: Readonly<VrControlSettings> = {
+  reverseHands: true,
+  pushForward: false,
+};
+
+export interface VrInputState {
+  active: boolean;
+  leftThrottle: number;
+  rightThrottle: number;
+  abilityHeld: boolean;
+}
+
 export type KeyBindingAction =
   | 'leftRev'
   | 'left30'

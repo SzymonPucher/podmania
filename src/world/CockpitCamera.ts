@@ -62,7 +62,7 @@ export class CockpitCamera {
       // Smooth noise instead of per-frame jitter: a shaking horizon this close is hard to read
       this.shakeTime += dt;
       const s = this.shakeTime;
-      const amp = this.trauma * this.trauma * 0.05;
+      const amp = this.trauma * this.trauma * 0.038;
       shakePitch = amp * (Math.sin(s * 47) * 0.6 + Math.sin(s * 71 + 1.3) * 0.4);
       shakeYaw = amp * 0.7 * (Math.sin(s * 41 + 2.1) * 0.6 + Math.sin(s * 67 + 0.4) * 0.4);
       shakeRoll = amp * 0.8 * Math.sin(s * 37 + 0.9);

@@ -36,8 +36,11 @@ import {
 } from '../pod/PodConfig';
 import { RECENT_UPDATES } from './RecentUpdatesData';
 import { getLanguage, getLocale, LANGUAGES, setLanguage, t, t as tr, tMap } from '../i18n';
+import { DEFAULT_VR_CONTROLS } from '../types';
 import type {
   CameraView,
+  GamepadControlScheme,
+  VrControlSettings,
   EngineThrustLevels,
   GlobalStandingEntry,
   GoogleUserProfile,
@@ -108,6 +111,9 @@ export interface HudActions {
   onSfxVolumeChange: (volume: number) => void;
   onMusicVolumeChange: (volume: number) => void;
   onCameraViewChange: (view: CameraView) => void;
+  onGamepadSchemeChange: (scheme: GamepadControlScheme) => void;
+  onVrControlsChange: (settings: VrControlSettings) => void;
+  onToggleVr: () => void;
   onKeyBindingChange: (action: KeyBindingAction, code: string) => void;
   onThrustLevelChange: (slotIndex: ThrustSlotIndex, valuePct: number) => void;
   onAverageThrustChange: (enabled: boolean) => void;
@@ -280,6 +286,10 @@ export class HudController {
   private lastWreckQuipIdx = -1;
   private currentMod: PodModificationId = 'none';
   private lastGamepadConnected = false;
+  private gamepadScheme: GamepadControlScheme = 'sticks';
+  private vrControls: VrControlSettings = { ...DEFAULT_VR_CONTROLS };
+  private isVrPresenting = false;
+  private isVrSupported = false;
   private activeLbTab: 'track' | 'global' = 'global';
   private activeMenuScreen: MenuScreen = 'home';
   private lbReturnScreen: 'home' | 'map' = 'home';
@@ -319,6 +329,9 @@ export class HudController {
     document.getElementById('btn-hud-fullscreen')?.addEventListener('click', () => this.actions.onToggleFullscreen());
     document.getElementById('btn-pause-fullscreen')?.addEventListener('click', () => this.actions.onToggleFullscreen());
     document.getElementById('btn-menu-fullscreen')?.addEventListener('click', () => this.actions.onToggleFullscreen());
+    document.getElementById('btn-home-vr')?.addEventListener('click', () => this.actions.onToggleVr());
+    document.getElementById('btn-pause-vr')?.addEventListener('click', () => this.actions.onToggleVr());
+    document.getElementById('btn-options-vr')?.addEventListener('click', () => this.actions.onToggleVr());
     document.getElementById('btn-home-fullscreen')?.addEventListener('click', () => this.actions.onToggleFullscreen());
     document.getElementById('btn-hud-fs-prompt-enter')?.addEventListener('click', () => {
       this.hideMobileFullscreenPrompt();
@@ -418,6 +431,8 @@ export class HudController {
     this.bindVolumeSliders('sfx', (vol) => this.actions.onSfxVolumeChange(vol));
     this.bindVolumeSliders('music', (vol) => this.actions.onMusicVolumeChange(vol));
     this.bindCameraViewButtons();
+    this.bindGamepadSchemeButtons();
+    this.bindVrControlToggles();
     this.initKeyBindingsUi();
     this.renderRecentUpdatesUi();
     this.applyMinimalHud();
@@ -451,6 +466,7 @@ export class HudController {
     this.renderKeyBindingsUi();
     this.syncDynamicKeyLabels();
     this.setFullscreenState(this.isFullscreen, this.isFullscreenSupported);
+    this.setVrState(this.isVrPresenting, this.isVrSupported);
     if (this.lastStorage) {
       this.renderMapMenu(this.lastStorage, this.currentMod);
     }
@@ -865,6 +881,50 @@ export class HudController {
     }
   }
 
+  private bindGamepadSchemeButtons(): void {
+    for (const btn of document.querySelectorAll<HTMLButtonElement>('[data-gamepad-scheme]')) {
+      btn.addEventListener('click', () => {
+        const raw = btn.dataset.gamepadScheme;
+        const scheme: GamepadControlScheme =
+          raw === 'triggers' ? 'triggers' : raw === 'quest2' ? 'quest2' : 'sticks';
+        this.setGamepadScheme(scheme);
+        this.actions.onGamepadSchemeChange(scheme);
+      });
+    }
+  }
+
+  public setGamepadScheme(scheme: GamepadControlScheme): void {
+    this.gamepadScheme = scheme;
+    for (const btn of document.querySelectorAll<HTMLButtonElement>('[data-gamepad-scheme]')) {
+      btn.setAttribute('aria-checked', btn.dataset.gamepadScheme === scheme ? 'true' : 'false');
+    }
+    this.updateModTankLabel();
+  }
+
+  private bindVrControlToggles(): void {
+    const bind = (id: string, key: keyof VrControlSettings): void => {
+      document.getElementById(id)?.addEventListener('click', () => {
+        const next = { ...this.vrControls, [key]: !this.vrControls[key] };
+        this.setVrControls(next);
+        this.actions.onVrControlsChange(next);
+      });
+    };
+    bind('btn-vr-reverse-hands', 'reverseHands');
+    bind('btn-vr-push-forward', 'pushForward');
+  }
+
+  public setVrControls(settings: VrControlSettings): void {
+    this.vrControls = { ...settings };
+    document
+      .getElementById('btn-vr-reverse-hands')
+      ?.setAttribute('aria-checked', String(settings.reverseHands));
+    document
+      .getElementById('btn-vr-push-forward')
+      ?.setAttribute('aria-checked', String(settings.pushForward));
+    // The support hint describes the lever direction
+    this.setVrState(this.isVrPresenting, this.isVrSupported);
+  }
+
   private bindVolumeSliders(
     kind: 'sfx' | 'music',
     onChange: (volume: number) => void
@@ -1068,6 +1128,41 @@ export class HudController {
       this.fsPromptTimeout = null;
     }
     this.mobileFsPromptEl?.classList.add('hidden');
+  }
+
+  public setVrState(isPresenting: boolean, isSupported: boolean): void {
+    this.isVrPresenting = isPresenting;
+    this.isVrSupported = isSupported;
+
+    const homeBtn = document.getElementById('btn-home-vr') as HTMLButtonElement | null;
+    const pauseBtn = document.getElementById('btn-pause-vr') as HTMLButtonElement | null;
+    const optionsBtn = document.getElementById('btn-options-vr') as HTMLButtonElement | null;
+    const hintEl = document.getElementById('vr-support-hint');
+
+    if (homeBtn) {
+      homeBtn.classList.toggle('hidden', !isSupported);
+      homeBtn.setAttribute('aria-pressed', isPresenting ? 'true' : 'false');
+      homeBtn.textContent = isPresenting ? t('🥽 Exit VR') : t('🥽 Enter VR (Quest 2)');
+    }
+    if (pauseBtn) {
+      pauseBtn.classList.toggle('hidden', !isSupported);
+      pauseBtn.setAttribute('aria-pressed', isPresenting ? 'true' : 'false');
+      pauseBtn.textContent = isPresenting ? t('🥽 Exit VR') : t('🥽 Enter VR');
+    }
+    if (optionsBtn) {
+      optionsBtn.disabled = !isSupported;
+      optionsBtn.setAttribute('aria-pressed', isPresenting ? 'true' : 'false');
+      optionsBtn.textContent = isPresenting
+        ? t('🥽 Exit VR')
+        : t('🥽 Enter VR (First Person)');
+    }
+    if (hintEl) {
+      hintEl.textContent = isSupported
+        ? this.vrControls.pushForward
+          ? t('WebXR VR ready! Hold Grip to grab levers: push forward for thrust, pull back for reverse. Press Y to recenter.')
+          : t('WebXR VR ready! Hold Grip to grab levers: pull back for thrust, push forward for reverse. Press Y to recenter.')
+        : t('Open PodMania in Meta Quest Browser to race in first-person WebXR VR.');
+    }
   }
 
   public setFullscreenState(isFullscreen: boolean, isSupported: boolean): void {
@@ -1525,7 +1620,11 @@ export class HudController {
 
   private updateModTankLabel(): void {
     const keyHint = this.lastGamepadConnected
-      ? 'RB'
+      ? this.gamepadScheme === 'quest2'
+        ? 'A / X'
+        : this.gamepadScheme === 'triggers'
+          ? 'X'
+          : 'RB'
       : formatKeyCode(this.keyBindings.ability);
     if (this.currentMod === 'nitro') {
       this.modTankLabelEl.textContent = `${t('Nitro')} [${keyHint}]`;

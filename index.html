@@ -5200,6 +5200,22 @@
         pointer-events: none;
       }
 
+      .boot-error {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 14px;
+        max-width: 440px;
+        text-align: center;
+        line-height: 1.45;
+      }
+
+      #boot-loader.has-failed .boot-stage,
+      #boot-loader.has-failed .boot-bar-track,
+      #boot-loader.has-failed .boot-status {
+        display: none;
+      }
+
       /* Race Loading Screen (shown while a track is being built) */
       #race-loader {
         position: fixed;
@@ -5741,6 +5757,82 @@
         }
       }
     </style>
+    <script>
+      // Boot guard: runs without the app bundle, so a failed start never leaves an endless loading screen.
+      (function () {
+        var RELOAD_KEY = 'podmania_boot_reload';
+        var RELOAD_COOLDOWN_MS = 60000;
+
+        function bootLoader() {
+          var loader = document.getElementById('boot-loader');
+          return loader && !loader.classList.contains('is-ready') ? loader : null;
+        }
+
+        /** Reloads at most once per cooldown; false when the reload was already tried. */
+        function reloadOnce() {
+          try {
+            var last = Number(sessionStorage.getItem(RELOAD_KEY)) || 0;
+            if (Date.now() - last < RELOAD_COOLDOWN_MS) return false;
+            sessionStorage.setItem(RELOAD_KEY, String(Date.now()));
+          } catch (e) {
+            return false; // Without storage a reload loop could not be stopped
+          }
+          location.reload();
+          return true;
+        }
+
+        function isPolish() {
+          var saved = /(?:^|;\s*)pm_lang=(\w+)/.exec(document.cookie);
+          if (saved) return saved[1] === 'pl';
+          return (navigator.languages || [navigator.language]).some(function (l) {
+            return /^pl/i.test(l);
+          });
+        }
+
+        function showError(isWebGl) {
+          var loader = bootLoader();
+          if (!loader || loader.classList.contains('has-failed')) return;
+          var pl = isPolish();
+          var text = isWebGl
+            ? pl
+              ? 'Przeglądarka nie mogła uruchomić grafiki 3D (WebGL). Włącz akcelerację sprzętową w ustawieniach przeglądarki albo uruchom ją ponownie.'
+              : 'Your browser could not start 3D graphics (WebGL). Turn on hardware acceleration in the browser settings, or restart the browser.'
+            : pl
+              ? 'Nie udało się uruchomić PodManii. Sprawdź połączenie i spróbuj ponownie.'
+              : 'PodMania could not start. Check your connection and try again.';
+          var box = document.createElement('div');
+          box.className = 'boot-error';
+          box.setAttribute('role', 'alert');
+          var message = document.createElement('div');
+          message.textContent = text;
+          var button = document.createElement('button');
+          button.type = 'button';
+          button.className = 'btn btn-primary';
+          button.textContent = pl ? 'Spróbuj ponownie' : 'Try again';
+          button.addEventListener('click', function () {
+            location.reload();
+          });
+          box.append(message, button);
+          loader.classList.add('has-failed');
+          loader.append(box);
+        }
+
+        window.addEventListener(
+          'error',
+          function (event) {
+            if (!bootLoader()) return;
+            var target = event.target;
+            if (target instanceof HTMLScriptElement) {
+              // Usually a cached page asking for a bundle that a newer deploy replaced
+              if (!reloadOnce()) showError(false);
+            } else if (event instanceof ErrorEvent) {
+              showError(/webgl/i.test(event.message));
+            }
+          },
+          true
+        );
+      })();
+    </script>
   </head>
   <body>
     <div id="boot-loader" role="status" aria-live="polite" aria-label="Loading PodMania">
@@ -6530,6 +6622,7 @@
               <button type="button" class="btn btn-primary btn-menu-home btn-menu-trials" id="btn-menu-start"><span class="btn-menu-main">Start Time Trials</span> <span class="btn-menu-sub">Against other players</span></button>
               <button type="button" class="btn btn-secondary btn-menu-home btn-menu-campaign" id="btn-menu-campaign">🏆 Canyon Crown Campaign</button>
               <button type="button" class="btn btn-secondary btn-menu-home btn-home-fullscreen" id="btn-home-fullscreen" aria-pressed="false">⛶ Enable Fullscreen</button>
+              <button type="button" class="btn btn-secondary btn-menu-home hidden" id="btn-home-vr" aria-pressed="false">🥽 Enter VR (Quest 2)</button>
               <button type="button" class="btn btn-secondary btn-menu-home" id="btn-menu-leaderboards">Leaderboards</button>
               <button type="button" class="btn btn-secondary btn-menu-home" id="btn-menu-htp">How to Play</button>
               <button type="button" class="btn btn-secondary btn-menu-home" id="btn-menu-updates">Updates</button>
@@ -6595,6 +6688,40 @@
                 <button type="button" class="view-switch-btn" role="radio" aria-checked="false" data-camera-view="cockpit">First person</button>
               </div>
               <p class="view-switch-hint">First person puts you in the pilot's seat, with both engines pulling ahead of you.</p>
+            </div>
+            <div class="audio-settings-panel">
+              <div class="menu-section-title" style="margin-bottom: 10px;">Gamepad Controls</div>
+              <div class="view-switch" role="radiogroup" aria-label="Gamepad Controls">
+                <button type="button" class="view-switch-btn" role="radio" aria-checked="true" data-gamepad-scheme="sticks">Sticks (LS / RS)</button>
+                <button type="button" class="view-switch-btn" role="radio" aria-checked="false" data-gamepad-scheme="triggers">Triggers (L2 / R2)</button>
+                <button type="button" class="view-switch-btn" role="radio" aria-checked="false" data-gamepad-scheme="quest2">Meta Quest 2</button>
+              </div>
+              <p class="view-switch-hint" id="gamepad-scheme-hint">Triggers: L2/R2 thrust, L1/R1 reverse (-30%), X for Nitro / Coolant. Meta Quest 2: Triggers thrust, Grips reverse (-30%), A/X Nitro/Coolant, B Respawn, Y Recenter VR.</p>
+            </div>
+            <div class="audio-settings-panel">
+              <div class="menu-section-title" style="margin-bottom: 10px;">VR Mode (Meta Quest 2)</div>
+              <div class="modal-actions" style="justify-content: flex-start; margin-top: 0;">
+                <button type="button" class="btn btn-secondary" id="btn-options-vr" aria-pressed="false" disabled>🥽 Enter VR (First Person)</button>
+              </div>
+              <p class="view-switch-hint" id="vr-support-hint">Open PodMania in Meta Quest Browser to race in first-person WebXR VR.</p>
+              <div class="keybinds-toggle-row" style="margin-top: 14px;">
+                <div class="keybinds-toggle-copy">
+                  <div class="keybinds-toggle-title">Reverse Hand Assignment</div>
+                  <div class="keybinds-toggle-desc">On: left hand controls the right engine, right hand the left engine. Off: each hand controls the engine on its own side.</div>
+                </div>
+                <button type="button" class="keybinds-switch" id="btn-vr-reverse-hands" role="switch" aria-checked="true" aria-label="Reverse Hand Assignment">
+                  <span class="keybinds-switch-thumb" aria-hidden="true"></span>
+                </button>
+              </div>
+              <div class="keybinds-toggle-row" style="margin-top: 14px;">
+                <div class="keybinds-toggle-copy">
+                  <div class="keybinds-toggle-title">Push Levers to Go Forward</div>
+                  <div class="keybinds-toggle-desc">On: push levers for thrust, pull for reverse. Off: pull levers for thrust, push for reverse.</div>
+                </div>
+                <button type="button" class="keybinds-switch" id="btn-vr-push-forward" role="switch" aria-checked="false" aria-label="Push Levers to Go Forward">
+                  <span class="keybinds-switch-thumb" aria-hidden="true"></span>
+                </button>
+              </div>
             </div>
             <div class="audio-settings-panel keybinds-panel">
               <div class="keybinds-header-row">
@@ -6751,6 +6878,7 @@
             <button type="button" class="btn btn-primary" id="btn-resume">Resume</button>
             <button type="button" class="btn btn-secondary" id="btn-pause-restart">Restart (R)</button>
             <button type="button" class="btn btn-secondary" id="btn-pause-fullscreen" aria-pressed="false">Fullscreen</button>
+            <button type="button" class="btn btn-secondary hidden" id="btn-pause-vr" aria-pressed="false">🥽 Enter VR</button>
             <button type="button" class="btn btn-secondary" id="btn-pause-hud">HUD: Full (H)</button>
             <button type="button" class="btn btn-secondary" id="btn-pause-htp">How to Play</button>
             <button type="button" class="btn btn-secondary" id="btn-pause-menu">Main Menu</button>

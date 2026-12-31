@@ -42,6 +42,7 @@ import { PodPhysics } from './pod/PodPhysics';
 import { PodVFX } from './pod/PodVFX';
 import type {
   CameraView,
+  GamepadControlScheme,
   GoogleUserProfile,
   KeyBindingAction,
   KeyboardControlSettings,
@@ -59,6 +60,7 @@ import { CheckpointSystem } from './world/CheckpointSystem';
 import { EnvironmentSetup } from './world/EnvironmentSetup';
 import { TrackBuilder } from './world/TrackBuilder';
 import { loadRockKit, type RockKit } from './world/track/dustveil/kit';
+import { VrManager } from './vr/VrManager';
 import { AiRaceManager, type AiRaceSetup } from './race/AiRaceManager';
 import type { AiCourse } from './race/AiCourse';
 import { CampaignUi, type AiRaceRequest } from './ui/CampaignUi';
@@ -133,7 +135,9 @@ class PodManiaApp {
   private readonly disassembly = new PodDisassembly();
   private readonly chaseCam = new ChaseCamera();
   private readonly cockpitCam = new CockpitCamera();
+  private readonly vr: VrManager;
   private cameraView: CameraView = 'chase';
+  private gamepadScheme: GamepadControlScheme = 'sticks';
   /** The first person cabin, loaded the first time that view is used. */
   private interiorLoad: Promise<void> | null = null;
 
@@ -337,6 +341,12 @@ class PodManiaApp {
         this.storage.setMusicVolume(volume);
       },
       onCameraViewChange: (view) => this.changeCameraView(view),
+      onGamepadSchemeChange: (scheme) => this.changeGamepadScheme(scheme),
+      onVrControlsChange: (settings) => {
+        this.storage.setVrControls(settings);
+        this.vr.setControls(settings);
+      },
+      onToggleVr: () => void this.vr.toggleVr(),
       onKeyBindingChange: (action, code) => this.handleKeyBindingChange(action, code),
       onThrustLevelChange: (slotIndex, valuePct) =>
         this.handleThrustLevelChange(slotIndex, valuePct),
@@ -369,8 +379,46 @@ class PodManiaApp {
     this.audio.setSfxVolume(savedSfxVolume);
     this.audio.setMusicVolume(savedMusicVolume);
     this.hud.setAudioVolumes(savedSfxVolume, savedMusicVolume);
+    this.vr = new VrManager(this.renderer, this.scene, this.camera, {
+      onSupportChange: (supported) => {
+        this.hud.setVrState(this.vr.isPresenting(), supported);
+      },
+      onSessionStart: () => {
+        this.hud.setVrState(true, this.vr.isSupported());
+        this.syncCockpitView();
+        this.vr.snap();
+        if (this.raceState === 'MENU' && !this.isLoadingMap) {
+          void this.loadAndStartMap(this.activeMap.id);
+        } else if (this.raceState === 'PAUSED') {
+          this.resumeRace();
+        }
+      },
+      onSessionEnd: () => {
+        this.hud.setVrState(false, this.vr.isSupported());
+        this.syncCockpitView();
+        this.onResize();
+        if (this.raceState === 'RACING' || this.raceState === 'COUNTDOWN') {
+          this.pauseRace();
+        }
+      },
+      onRespawn: () => {
+        if (!this.campaignUi.isOpen()) this.respawnAtCheckpoint();
+      },
+      onRestart: () => {
+        if (this.raceState !== 'MENU' && !this.campaignUi.isOpen()) this.startCountdown();
+      },
+      onPauseToggle: () => this.handleEscape(),
+      onAnyInteraction: () => this.audio.unlock(),
+    });
+
     this.cameraView = this.storage.getCameraView();
     this.hud.setCameraView(this.cameraView);
+    this.gamepadScheme = this.storage.getGamepadScheme();
+    this.input.setGamepadScheme(this.gamepadScheme);
+    this.hud.setGamepadScheme(this.gamepadScheme);
+    const vrControls = this.storage.getVrControls();
+    this.vr.setControls(vrControls);
+    this.hud.setVrControls(vrControls);
     this.syncCockpitView();
     this.hud.setKeyboardControls(this.keyboardControls);
     this.hud.setFullscreenState(
@@ -455,7 +503,8 @@ class PodManiaApp {
         course: (mapId: string) => buildAiCourse(mapId, findMapById),
       };
     }
-    requestAnimationFrame((t) => this.loop(t));
+
+    this.renderer.setAnimationLoop((t, frame) => this.loop(t, frame));
   }
 
   private loadMapScene(mapId: string, kit?: RockKit): void {
@@ -581,7 +630,11 @@ class PodManiaApp {
       }
 
       // Render a warmup frame (texture uploads) while the race loader is still covering the screen.
-      this.composer.render();
+      if (this.vr.isPresenting()) {
+        this.renderer.render(this.scene, this.camera);
+      } else {
+        this.composer.render();
+      }
       await waitForPaint();
       await waitForPaint();
 
@@ -631,9 +684,17 @@ class PodManiaApp {
     if (this.raceState === 'PAUSED') this.refreshPausedView();
   }
 
+  private changeGamepadScheme(scheme: GamepadControlScheme): void {
+    if (scheme === this.gamepadScheme) return;
+    this.gamepadScheme = scheme;
+    this.storage.setGamepadScheme(scheme);
+    this.input.setGamepadScheme(scheme);
+    this.hud.setGamepadScheme(scheme);
+  }
+
   /** Shows the pod from inside or outside, loading the cabin the first time it is needed. */
   private syncCockpitView(): void {
-    const inside = this.cameraView === 'cockpit';
+    const inside = this.cameraView === 'cockpit' || Boolean(this.vr?.isPresenting());
     this.setInsideCockpit(inside && !this.disassembly.isActive);
     if (!inside || this.interiorLoad) return;
     this.interiorLoad = CockpitInterior.load()
@@ -663,7 +724,9 @@ class PodManiaApp {
   }
 
   private updateRaceCamera(t: PodTelemetry, dt: number): void {
-    if (this.cameraView === 'cockpit') {
+    if (this.vr.isPresenting()) {
+      this.vr.updateCockpitRig(this.podMesh.pilotEye, t, dt);
+    } else if (this.cameraView === 'cockpit') {
       this.cockpitCam.update(this.camera, this.podMesh.pilotEye, t, dt);
     } else {
       this.chaseCam.update(this.camera, t, dt);
@@ -675,6 +738,7 @@ class PodManiaApp {
     this.syncCockpitView();
     this.chaseCam.snapToPod(this.physics.state);
     this.cockpitCam.snap();
+    this.vr.snap();
   }
 
   private shakeCamera(amount: number): void {
@@ -1502,7 +1566,7 @@ class PodManiaApp {
     }
   }
 
-  private loop(now: number): void {
+  private loop(now: number, xrFrame?: XRFrame): void {
     const rawDt = (now - this.lastFrameTime) / 1000;
     this.lastFrameTime = now;
     if (this.raceState === 'MENU' && !this.isLoadingMap && rawDt > 0 && rawDt < .05) {
@@ -1528,6 +1592,7 @@ class PodManiaApp {
       }
     }
 
+    this.input.setVrInput(this.vr.pollControllers(xrFrame));
     const inputSnap = this.input.getSnapshot();
     this.gamepadMenu.update(now, dt, this.input.getActiveGamepad());
 
@@ -1842,14 +1907,18 @@ class PodManiaApp {
 
       const wreckElapsed =
         WRECK_ANIM_DURATION_SEC - Math.max(0, this.wreckTimerSec);
-      this.chaseCam.updateWreckCamera(
-        this.camera,
-        this.tmpWreckFocusPos,
-        this.tmpWreckFocusVel,
-        this.track,
-        wreckElapsed,
-        dt
-      );
+      if (this.vr.isPresenting()) {
+        this.vr.updateWreckRig(this.tmpWreckFocusPos);
+      } else {
+        this.chaseCam.updateWreckCamera(
+          this.camera,
+          this.tmpWreckFocusPos,
+          this.tmpWreckFocusVel,
+          this.track,
+          wreckElapsed,
+          dt
+        );
+      }
 
       const nearFeat = this.track.findNearestSlice(
         this.tmpWreckFocusPos.x,
@@ -1890,14 +1959,31 @@ class PodManiaApp {
     }
 
     this.updateRivalSound();
-    if (this.raceState !== 'MENU') {
+    if (this.vr.isPresenting()) {
+      const st = this.physics.state;
+      this.vr.updateVrHud(now, {
+        raceState: this.raceState,
+        speedKmh: st.speedKmh,
+        raceTimeMs: this.raceTimeMs,
+        countdownSec: this.countdownSec,
+        cpNum: this.checkpoints ? this.checkpoints.getCurrentCpNumber() : 0,
+        totalCps: this.checkpoints ? this.checkpoints.totalCheckpoints : 0,
+        lap: this.checkpoints ? this.checkpoints.getCurrentLap() : 1,
+        totalLaps: this.checkpoints ? this.checkpoints.totalLaps : 1,
+        hullIntegrity: st.hullIntegrity,
+        mod: this.selectedMod,
+        modTankSec: st.modTankSec,
+        modTankMaxSec: st.modTankMaxSec,
+        statusBanner: '',
+      });
+      this.renderer.render(this.scene, this.camera);
+    } else if (this.raceState !== 'MENU') {
       this.composer.render();
     }
     if (!this.bootLoaderDismissed) {
       this.bootLoaderDismissed = true;
       requestAnimationFrame(() => this.dismissBootLoader());
     }
-    requestAnimationFrame((t) => this.loop(t));
   }
 
   /** Rival engines around the camera: heard while the race runs, also during the player's own wreck. */
@@ -1958,6 +2044,7 @@ class PodManiaApp {
   }
 
   private onResize(): void {
+    if (this.vr?.isPresenting()) return;
     const { width: w, height: h } = this.getViewportSize();
     const quality = this.track?.landscape?.quality;
     this.bloomPass.enabled = (quality?.level ?? 0) < 3;

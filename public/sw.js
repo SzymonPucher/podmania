@@ -77,8 +77,12 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  // Always revalidate the page: a stale index.html points at bundles a newer deploy has removed
+  const network =
+    request.mode === 'navigate' ? fetch(request, { cache: 'no-cache' }) : fetch(request);
+
   event.respondWith(
-    fetch(request)
+    network
       .then((response) => {
         if (response && response.status === 200 && response.type === 'basic') {
           const copy = response.clone();
