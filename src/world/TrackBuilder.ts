@@ -49,6 +49,7 @@ import { computeFeatureProfiles } from './track/featureProfiles';
 import { buildTerrainMesh } from './track/terrainMesh';
 import { buildCaveCeilings } from './track/elements/caves';
 import { buildDecorativeProps, buildFeatureProps } from './track/elements/featureProps';
+import { buildOutcrops } from './track/sculptWalls';
 import { DustveilLandscape } from './track/dustveil/landscape';
 import type { RockKit } from './track/dustveil/kit';
 
@@ -104,6 +105,7 @@ export class TrackBuilder {
   public readonly startSlice!: SampledSlice;
   public readonly totalLength: number;
   public readonly biome: MapBiome;
+  public readonly sculptedWalls: boolean;
   public readonly isLoop: boolean;
   /** @internal Shared with the builders in ./track/. */
   readonly sliceStepM: number;
@@ -171,6 +173,7 @@ export class TrackBuilder {
     rockKit?: RockKit
   ) {
     this.biome = map.biome ?? 'desert';
+    this.sculptedWalls = !!map.sculptedWalls;
     this.isLoop = Boolean(map.isLoop);
     this.parentTrack = branchOf ?? null;
 
@@ -285,6 +288,7 @@ export class TrackBuilder {
     this.initCaveLightPool();
     buildFeatureProps(this);
     buildDecorativeProps(this);
+    if (this.sculptedWalls) buildOutcrops(this);
   }
 
   /** Split-route forks: builds the second route of each fork and marks where the routes meet. */
@@ -627,7 +631,7 @@ export class TrackBuilder {
       (openEdge !== null && isOnOpenSide(openEdge, lateralDist)) ||
       (Math.abs(lateralDist) > corridor.canyonWidth * 0.5 && pos.y < corridor.centerY - 6.0);
 
-    const useExactWall = this.usesExactPolylineWalls(corridor.i0);
+    const useExactWall = this.sculptedWalls || this.usesExactPolylineWalls(corridor.i0);
     const slabDepth = options?.wallSlabDepthM ?? WALL_HITBOX_SLAB_DEPTH_M;
 
     if (!openDropEdge && (useExactWall || Math.abs(lateralDist) > maxOffset)) {
@@ -853,7 +857,7 @@ export class TrackBuilder {
   }
 
   /**
-   * Exact 2D circle-vs-wall-polyline collision around sharp-walled laterally shifted spans
+   * Exact 2D circle-vs-wall-polyline collision for sculpted walls and sharp shifted spans
    * (`precision_gate`, `chicane_apron`), testing the pod directly against the visual floor
    * edge segments `L_k -> L_{k+1}` and `R_k -> R_{k+1}`.
    */
@@ -877,8 +881,9 @@ export class TrackBuilder {
     const limit = this.isLoop ? this.slices.length - 1 : this.slices.length;
     if (limit < 2) return null;
     const halfW = corridor.canyonWidth * 0.5;
-    const kMin = Math.max(0, corridor.i0 - 6);
-    const kMax = Math.min(limit - 2, corridor.i0 + 6);
+    const wrap = this.isLoop && this.sculptedWalls;
+    const kMin = wrap ? corridor.i0 - 6 : Math.max(0, corridor.i0 - 6);
+    const kMax = wrap ? corridor.i0 + 6 : Math.min(limit - 2, corridor.i0 + 6);
 
     let bestPen = 0;
     let bestSign = 0;
@@ -893,11 +898,13 @@ export class TrackBuilder {
       let bestQZ = 0;
       let bestSegOutX = 0;
       let bestSegOutZ = 0;
-      let bestSlice = corridor.slice;
+      const top = side < 0 ? 'wallTopL' : 'wallTopR';
+      let wallTopY = corridor.slice[top];
 
       for (let k = kMin; k <= kMax; k++) {
-        const sA = this.slices[k];
-        const sB = this.slices[k + 1];
+        const index = wrap ? (k + limit) % limit : k;
+        const sA = this.slices[index];
+        const sB = this.slices[index + 1];
         const hwA = sA.canyonWidth * 0.5;
         const hwB = sB.canyonWidth * 0.5;
         const ax = sA.center.x + sA.right.x * side * hwA;
@@ -924,12 +931,16 @@ export class TrackBuilder {
           const eLen = Math.sqrt(eLenSq) || 1;
           bestSegOutX = (-side * ez) / eLen;
           bestSegOutZ = (side * ex) / eLen;
-          bestSlice = u < 0.5 ? sA : sB;
+          wallTopY = this.sculptedWalls
+            ? lerp(sA[top]!, sB[top]!, u)
+            : (u < 0.5 ? sA : sB)[top];
         }
       }
 
       const dist = Math.sqrt(minD2);
-      const isPast = side < 0 ? lateralDist < -halfW : lateralDist > halfW;
+      const isPast = this.sculptedWalls
+        ? (pos.x - bestQX) * bestSegOutX + (pos.z - bestQZ) * bestSegOutZ > 0
+        : side * lateralDist > halfW;
       if (!isPast && dist >= radius) continue;
 
       const pen = isPast ? dist + radius : radius - dist;
@@ -950,7 +961,6 @@ export class TrackBuilder {
         outZ = bestSegOutZ;
       }
 
-      const wallTopY = side < 0 ? bestSlice.wallTopL : bestSlice.wallTopR;
       const overWallTop = wallTopY !== undefined && pos.y - WALL_HITBOX_UNDERSIDE_M > wallTopY;
       const outsideCanyon = isPast && dist > wallSlabDepthM;
 

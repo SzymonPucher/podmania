@@ -163,6 +163,7 @@ export interface MapDefinition {
   playable: boolean;
   difficulty?: MapDifficulty;
   biome?: MapBiome;
+  sculptedWalls?: boolean;
   laps?: number;
   isLoop?: boolean;
   stations: TrackStationDef[];

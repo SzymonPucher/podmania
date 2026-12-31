@@ -101,6 +101,7 @@ export const MAP28_ALPINE_SKI_JUMP: MapDefinition = {
     'Winding glacier mountainside descent built around progressive no-flare-safe ski jumps, snowcross kicker rollers, and a smooth compression gully.',
   playable: true,
   difficulty: 'easy',
+  sculptedWalls: true,
   biome: 'glacier',
   medalsMs: {
     gold: 24000,

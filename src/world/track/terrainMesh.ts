@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { sculptWalls } from './sculptWalls';
 import {
   BIOME_PALETTES,
   getBiomeGravelColor,
@@ -850,6 +851,7 @@ export function buildTerrainMesh(ctx: TrackBuilder): void {
   }
 
   computeWallTops(ctx, positions, cols, lateralSteps);
+  if (ctx.sculptedWalls) sculptWalls(ctx, cols, positions, colors, uvs, viaductBlend);
 
   // Rock Bridge Pair: the floor strip of these rows is an open chasm (the spans are built
   // separately), so its quads are neither drawn nor collidable.

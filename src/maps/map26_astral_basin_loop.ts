@@ -73,6 +73,7 @@ export const MAP26_ASTRAL_BASIN_LOOP: MapDefinition = {
     'Counter-clockwise midnight circuit uniting a climbing 500 km/h ion conduit rail, a sweeping starlight half-pipe, and rim-surfing lunar craters.',
   playable: true,
   difficulty: 'easy',
+  sculptedWalls: true,
   biome: 'starlight',
   isLoop: true,
   laps: 3,
