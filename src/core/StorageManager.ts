@@ -14,6 +14,7 @@ import {
   computeStarsAndScore,
   computeTotalScore,
 } from './Scoring';
+import { DEFAULT_VR_CONTROLS } from '../types';
 import type {
   CameraView,
   GamepadControlScheme,
@@ -21,6 +22,7 @@ import type {
   MasteryStars,
   PodModificationId,
   SaveData,
+  VrControlSettings,
 } from '../types';
 
 const VALID_MODS = new Set<PodModificationId>(['none', 'nitro', 'cooled', 'flying']);
@@ -29,6 +31,7 @@ const STORAGE_KEY = 'podmania_save_v2';
 const AUDIO_PREFS_KEY = 'podmania_audio_v1';
 const CAMERA_VIEW_KEY = 'podmania_camera_view';
 const GAMEPAD_SCHEME_KEY = 'podmania_gamepad_scheme';
+const VR_CONTROLS_KEY = 'podmania_vr_controls';
 const DEFAULT_SFX_VOLUME = 0.8;
 const DEFAULT_MUSIC_VOLUME = 0.5;
 
@@ -322,6 +325,28 @@ export class StorageManager {
   public setGamepadScheme(scheme: GamepadControlScheme): void {
     try {
       window.localStorage.setItem(GAMEPAD_SCHEME_KEY, scheme);
+    } catch {
+      /* the choice still applies until the page is closed */
+    }
+  }
+
+  /** VR lever controls are device-wide, like the gamepad scheme. */
+  public getVrControls(): VrControlSettings {
+    const settings = { ...DEFAULT_VR_CONTROLS };
+    try {
+      const raw = window.localStorage.getItem(VR_CONTROLS_KEY);
+      const saved = raw ? (JSON.parse(raw) as Partial<VrControlSettings> | null) : null;
+      if (typeof saved?.reverseHands === 'boolean') settings.reverseHands = saved.reverseHands;
+      if (typeof saved?.pushForward === 'boolean') settings.pushForward = saved.pushForward;
+    } catch {
+      /* fall back to the defaults */
+    }
+    return settings;
+  }
+
+  public setVrControls(settings: VrControlSettings): void {
+    try {
+      window.localStorage.setItem(VR_CONTROLS_KEY, JSON.stringify(settings));
     } catch {
       /* the choice still applies until the page is closed */
     }

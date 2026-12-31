@@ -657,6 +657,14 @@ export const PL: Record<string, string> = {
   "🥽 Exit VR": "🥽 Wyjdź z VR",
   "WebXR VR ready! Hold Grip to grab levers: pull back for thrust, push forward for reverse. Press Y to recenter.":
     "WebXR VR gotowe! Przytrzymaj Grip, aby złapać dźwignie: ruch w tył = gaz, w przód = hamowanie/wstecz. Y wyśrodkowuje widok.",
+  "WebXR VR ready! Hold Grip to grab levers: push forward for thrust, pull back for reverse. Press Y to recenter.":
+    "WebXR VR gotowe! Przytrzymaj Grip, aby złapać dźwignie: ruch w przód = gaz, w tył = hamowanie/wstecz. Y wyśrodkowuje widok.",
+  "Reverse Hand Assignment": "Odwrócone przypisanie rąk",
+  "On: left hand controls the right engine, right hand the left engine. Off: each hand controls the engine on its own side.":
+    "Wł.: lewa ręka steruje prawym silnikiem, a prawa lewym. Wył.: każda ręka steruje silnikiem po swojej stronie.",
+  "Push Levers to Go Forward": "Pchnij dźwignie, aby jechać do przodu",
+  "On: push levers for thrust, pull for reverse. Off: pull levers for thrust, push for reverse.":
+    "Wł.: pchanie dźwigni = gaz, ciągnięcie = wstecz. Wył.: ciągnięcie dźwigni = gaz, pchanie = wstecz.",
   "Open PodMania in Meta Quest Browser to race in first-person WebXR VR.":
     "Otwórz PodManię w przeglądarce Meta Quest, aby ścigać się w pierwszoosobowym WebXR VR.",
 };
