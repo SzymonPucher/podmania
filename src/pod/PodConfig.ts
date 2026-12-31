@@ -173,7 +173,7 @@ export const POD_MODIFICATIONS: PodModificationDef[] = [
       'No 0.2s engine cut needed before landing (keep engines on to land safely)',
     ],
     drawbacks: [
-      '-8% base acceleration & max speed',
+      '-8% overall acceleration & max speed (weight)',
       'No speed boost on proper landing',
     ],
     usesSpace: false,

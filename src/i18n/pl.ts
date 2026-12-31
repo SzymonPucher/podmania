@@ -236,7 +236,7 @@ export const PL: Record<string, string> = {
     'Wykorzystaj niski opór w locie, by przekroczyć prędkość maksymalną z ziemi',
   'No 0.2s engine cut needed before landing (keep engines on to land safely)':
     'Bez wyłączania silników na 0,2s przed lądowaniem (ląduj bezpiecznie z włączonymi)',
-  '-8% base acceleration & max speed': '-8% przyspieszenia i prędkości maks.',
+  '-8% overall acceleration & max speed (weight)': '-8% przyspieszenia i prędkości maks. (waga)',
   'No speed boost on proper landing': 'Brak przyspieszenia przy poprawnym lądowaniu',
 
   // --- Leaderboards --------------------------------------------------------
