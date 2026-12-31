@@ -1,175 +1,175 @@
 import * as THREE from 'three';
-import type { MapBiome } from '../../types';
 import type { TrackBuilder } from '../TrackBuilder';
-import { hash2D, lerp, smooth01 } from './trackMath';
+import { CHUNK_SLICES, fbm2D, lerp, smooth01 } from './trackMath';
+import { SUN } from './dustveil/terrain';
 
-interface Geology {
-  base: number;
-  cap: number;
-  seam: number;
-  beds: number;
-  relief: number;
-  // Radius at successive heights of the skyline formations, from foot to crown.
-  profile: [number, number][];
-  sides: number;
-  slenderness: number;
-}
-
-const geology: Record<MapBiome, Geology> = {
-  desert: {
-    base: 0x98482c, cap: 0xffcd86, seam: 0xf59652, beds: 5, relief: .2,
-    profile: [[0, 1], [.28, .76], [.64, .69], [.71, .8], [.94, .72], [1, .53]],
-    sides: 10, slenderness: 1.5,
-  },
-  volcanic: {
-    base: 0x292639, cap: 0x80727a, seam: 0xff6122, beds: 2, relief: .32,
-    profile: [[0, 1], [.9, .92], [1, .74]], sides: 6, slenderness: 4,
-  },
-  glacier: {
-    base: 0x266098, cap: 0xf1ffff, seam: 0x77f6ff, beds: 3, relief: .32,
-    profile: [[0, 1], [.56, .73], [.85, .42], [1, .08]], sides: 5, slenderness: 3,
-  },
-  desert_geode: {
-    base: 0x763e44, cap: 0xffc694, seam: 0xe68aff, beds: 4, relief: .25,
-    profile: [[0, .74], [.72, .82], [1, .01]], sides: 6, slenderness: 3.6,
-  },
-  badlands: {
-    base: 0x66332d, cap: 0xe49859, seam: 0xffc97e, beds: 7, relief: .26,
-    profile: [[0, 1], [.36, .51], [.78, .35], [.83, .67], [.97, .65], [1, .52]],
-    sides: 8, slenderness: 2.5,
-  },
-  skyway: {
-    base: 0x536889, cap: 0xfff5dc, seam: 0xffce70, beds: 3, relief: .18,
-    profile: [[0, .03], [.55, .62], [.83, 1], [.96, .93], [1, .7]],
-    sides: 7, slenderness: 1.7,
-  },
-  starlight: {
-    base: 0x29244e, cap: 0x8977cc, seam: 0x64edff, beds: 2, relief: .24,
-    profile: [[0, .04], [.4, .94], [.63, 1], [1, .12]], sides: 5, slenderness: 2,
-  },
+// Shadow, exposed stone, mineral inclusions and dry road. All shades are
+// modulated by relief, sky visibility and the baked sediment maps.
+export const strata = {
+  desert: [0x86413e, 0xffae72, 0xffdb94, 0xf6bf81],
+  volcanic: [0x342b42, 0x918899, 0xff5223, 0x776979],
+  glacier: [0x145383, 0xd4faff, 0x66ecff, 0xb5e0fc],
+  desert_geode: [0x73384f, 0xfda867, 0xd396ff, 0xffba86],
+  badlands: [0x672e30, 0xef8951, 0xffcb89, 0xd5905f],
+  skyway: [0x525583, 0xffedd4, 0xffc478, 0xadc2db],
+  starlight: [0x28204b, 0x9184ce, 0x5cedff, 0x9387bd],
 };
 
-/** Reshape only the outside strips, before normals and ground triangles are built. */
-export function sculptWalls(
-  ctx: TrackBuilder, cols: number, xyz: Float32Array, rgb: Float32Array,
-  uv: Float32Array, deckBlend: Float32Array,
-): void {
-  const style = geology[ctx.biome];
-  const base = new THREE.Color(style.base);
-  const cap = new THREE.Color(style.cap);
-  const seam = new THREE.Color(style.seam);
-  const color = new THREE.Color();
-  const original = new THREE.Color();
-  const middle = (cols - 1) / 2;
-  // Leave the entire last road triangle intact, including its outboard vertex.
-  const foot = Math.floor(middle * .55) + 1;
-  const faceSteps = Math.min(7, middle - foot - 2);
-  const rows = ctx.slices;
-  for (let r = 0; r < rows.length; r++) {
-    const s = rows[r];
-    const weight = 1 - deckBlend[r];
-    if (!weight) continue;
-    // Wind-scoured streaks along the shoulders. Keep feature markings and overlays intact.
-    if (s.feature === 'normal' || s.feature === 'finish_basin') {
-      for (let c = 1 - foot; c < foot; c++) {
-        const j = (r * cols + middle + c) * 3;
-        const shoulder = smooth01(Math.abs(c) / foot);
-        const drift = Math.sin(c * 1.7 + xyz[j] * .041 + xyz[j + 2] * .028);
-        color.fromArray(rgb, j).lerp(base, shoulder * .28 * weight);
-        color.multiplyScalar(1 + weight * (.055 * drift - .16 * shoulder ** 3));
-        color.toArray(rgb, j);
-      }
-    }
-    for (const side of [-1, 1]) {
-      const start = r * cols + middle + side * foot;
-      const x = xyz[start * 3], y = xyz[start * 3 + 1], z = xyz[start * 3 + 2];
-      const wave = Math.sin(x * .042 + z * .063) + .5 * Math.cos(x * .16 - z * .09);
-      const fluting = hash2D(Math.floor(x / 8), Math.floor(z / 8));
-      const shape = ctx.biome === 'volcanic' ? 2 * fluting - 1 : wave;
-      const height = s.wallHeight * (1 + style.relief * shape);
-      let faceTop = y;
-      for (let k = 1; k <= middle - foot; k++) {
-        const v = start + side * k;
-        const j = v * 3;
-        const h = Math.min(1, k / faceSteps);
-        const outer = (k - faceSteps) / (middle - foot - faceSteps);
-        if (k <= faceSteps) {
-          // The contact face runs straight up from the road edge. Fold the upper
-          // layers back slightly, keeping the lip within a fraction of a metre.
-          const setback = h * h * (.16 + .26 * fluting);
-          xyz[j] = lerp(xyz[j], x + side * s.right.x * setback, weight);
-          xyz[j + 2] = lerp(xyz[j + 2], z + side * s.right.z * setback, weight);
-          xyz[j + 1] = lerp(xyz[j + 1], y + h * height, weight);
-          faceTop = Math.max(faceTop, xyz[j + 1]);
-        } else {
-          // A broken terrace continues into the existing rim and underside.
-          const slope = smooth01(outer);
-          const shelf = y + height + 2 * Math.sin(outer * 10 + wave) * (1 - slope);
-          xyz[j + 1] = lerp(xyz[j + 1], shelf, weight * (1 - slope));
-        }
-        const bed = Math.sin(h * style.beds * Math.PI + wave * .68);
-        color.copy(base).lerp(cap, .08 + .78 * h * h);
-        color.lerp(seam, Math.pow(Math.max(0, bed), 4) * .52);
-        color.multiplyScalar((.83 + .19 * fluting) * (k === faceSteps ? 1.18 : 1));
-        if (outer > 0) color.multiplyScalar(.88 + .15 * Math.cos(13 * outer));
-        if (weight < 1) color.lerp(original.fromArray(rgb, j), 1 - weight);
-        color.toArray(rgb, j);
-        // Unwrap by height so that the ground texture also resolves on vertical faces.
-        uv[v * 2] += side * weight * h * height / 16;
-      }
-      const top = side < 0 ? 'wallTopL' : 'wallTopR';
-      s[top] = faceTop;
-    }
-  }
-}
+const FACE = 36;
+const BANK = 4;
+const WIDTH = BANK + FACE + 9;
 
-/** One instanced draw for clustered basalt columns, ice spires, hoodoos or floating islands. */
-export function buildOutcrops(ctx: TrackBuilder): void {
-  const style = geology[ctx.biome];
-  const { profile, sides } = style;
-  const rings = profile.map(([h, radius]) => new THREE.Vector2(radius, h));
-  rings.unshift(new THREE.Vector2(0, 0));
-  rings.push(new THREE.Vector2(0, 1));
-  const geo = ctx.trackGeo(new THREE.LatheGeometry(rings, sides));
-  const colors: number[] = [];
-  const cap = new THREE.Color(ctx.biome === 'desert_geode' ? style.seam : style.cap);
-  for (let i = 0; i < geo.attributes.position.count; i++) {
-    const h = geo.attributes.position.getY(i);
-    new THREE.Color(style.base).lerp(cap, h ** 2).toArray(colors, 3 * i);
-  }
-  geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-  const mat = ctx.trackMat(new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true }));
-  const floating = ctx.biome === 'skyway' || ctx.biome === 'starlight';
-  const cluster = ctx.biome === 'volcanic' ? 9 : 4;
-  const transforms: THREE.Matrix4[] = [];
-  const obj = new THREE.Object3D();
-  for (let i = 8; i < ctx.slices.length - 4; i += 17) {
-    const s = ctx.slices[i];
-    if (s.feature === 'cave') continue;
-    const side = hash2D(i, 8) < .5 ? -1 : 1;
-    const distance = s.canyonWidth / 2 + (floating ? 65 : 28) + hash2D(i, 9) * 20;
-    for (let k = 0; k < cluster; k++) {
-      const radius = (ctx.biome === 'volcanic' ? 5 : 12) * (.6 + hash2D(i, k + 21));
-      const height = radius * style.slenderness * (.85 + .8 * hash2D(i, k + 43));
-      const along = (k - cluster / 2) * (ctx.biome === 'volcanic' ? 7 : 12);
-      const x = s.center.x + side * s.right.x * distance + along * s.tangent.x;
-      const z = s.center.z + side * s.right.z * distance + along * s.tangent.z;
-      // Protect the opposite side of a bend and the return leg of the circuit.
-      const tilt = ctx.biome === 'desert_geode' ? (k - 1.5) * .18 : 0;
-      const clearance = radius + height * Math.abs(Math.sin(tilt)) + 6;
-      if (ctx.slices.some(row =>
-        (x - row.center.x) ** 2 + (z - row.center.z) ** 2 < (row.canyonWidth / 2 + clearance) ** 2
-      )) continue;
-      const y = s.center.y + (floating ? hash2D(i, 7) * 52 - 18 : s.wallHeight * .42);
-      obj.position.set(x, y, z);
-      obj.rotation.set(0, hash2D(i, k) * Math.PI, tilt);
-      obj.scale.set(radius, height, radius);
-      obj.updateMatrix();
-      transforms.push(obj.matrix.clone());
+/** The road retains its original tessellation. Each side has its own dense,
+ * continuous cross section from the first outboard vertex to the underside. */
+export function sculptWalls(ctx: TrackBuilder, cols: number, xyz: Float32Array,
+                            rgb: Float32Array, deck: Float32Array) {
+  const { slices, biome, rockKit } = ctx;
+  const [shadow, rock, mineral, dust] = strata[biome].map(c => new THREE.Color(c));
+  const mid = (cols - 1) / 2;
+  const foot = Math.floor(mid * .55) + 1;
+  const meshes: THREE.Mesh[] = [];
+  const mat = ctx.trackMat(rockKit?.stone.clone() ?? new THREE.MeshStandardMaterial());
+  mat.side = THREE.DoubleSide;
+  mat.vertexColors = true;
+  mat.normalScale.setScalar(.8);
+  mat.roughness = biome === 'glacier' ? .38 : .92;
+  const tint = new THREE.Color();
+  const last = slices.length - 1;
+  for (const side of [-1, 1]) {
+    const pos = new Float32Array(slices.length * WIDTH * 3);
+    const color = new Float32Array(pos.length);
+    const uv = new Float32Array(slices.length * WIDTH * 2);
+    const indices: number[] = [];
+    for (let i = 0; i <= last; i++) {
+      const row = slices[i];
+      const start = i * cols + mid + side * foot;
+      const x = xyz[start * 3], z = xyz[start * 3 + 2];
+      const y = row.center.y + side * row.canyonWidth * .5 * Math.tan(row.bankingRad) + 1.4;
+      const t = ctx.isLoop && i === last ? 0 : row.distance;
+      const seed = side * 331;
+      const mass = fbm2D(t / 49, seed);
+      const fracture = fbm2D(t / 13, seed + 9);
+      const facing = smooth01(.48 - .65 * side * SUN.dot(row.right) / SUN.y);
+      const height = row.wallHeight * Math.max(.31, .62 + .5 * mass + .27 * fracture);
+      const bankCols = Math.min(4, Math.floor(foot * .22));
+      const weight = 1 - deck[i];
+      const top = side < 0 ? 'wallTopL' : 'wallTopR';
+
+      // Bake contact shade and the leeward shadow of the rim into the road.
+      for (let c = side < 0 ? 0 : 1; c <= foot; c++) {
+        const j = (start - side * (foot - c)) * 3;
+        const inset = (1 - c / foot) * row.canyonWidth * .5;
+        const drift = fbm2D(t / 27, inset * .7 + seed);
+        const edge = smooth01(1 - inset / (5 + 2 * mass));
+        const shade = smooth01((height * .63 * (1 - facing) - inset + drift + 2) / 5);
+        tint.fromArray(rgb, j);
+        if (biome === 'badlands' || !['water_ford', 'thermal_stream', 'ion_conduit', 'bridge_deck'].includes(row.feature)) {
+          tint.lerp(dust, biome === 'badlands' ? .9 : .73);
+        }
+        tint.lerp(shadow, edge * .47 * weight);
+        tint.multiplyScalar(1 + weight * (.17 * drift - .32 * edge - .34 * shade));
+        tint.toArray(rgb, j);
+      }
+
+      for (let k = 0; k < WIDTH; k++) {
+        const v = i * WIDTH + k;
+        const u = THREE.MathUtils.clamp((k - BANK) / FACE, 0, 1);
+        const h = lerp(.6 + mass * .54, height, u);
+        const crack = fbm2D(t / 16 + seed, h / 8);
+        const beds = h + 1.4 * Math.sin(t * .043 + side) + .67 * Math.sin(.085 * t + .18 * h) + crack;
+        const ledge = .5 + .5 * Math.sin(beds * 1.48);
+        const fold = .5 + .5 * Math.sin(beds * .62);
+        let cut = 4 * fold + ledge ** 3 + 2 * crack;
+        let vein = .24 * ledge ** 4;
+        switch (biome) {
+          case 'volcanic':
+            cut = 2 + 3 * fracture + .6 * crack + .8 * Math.floor(u * 3);
+            vein = Math.max(0, 1 - Math.abs(crack + .13 * beds) * 4);
+            break;
+          case 'glacier':
+            cut = 2 + 3 * Math.sin(t * .39 + h * .16) + 1.4 * crack + 3 * u;
+            vein = smooth01(.72 - Math.abs(crack + .23 * Math.cos(.27 * beds)) * 3);
+            break;
+          case 'badlands':
+            cut = .8 + Math.floor(u * 4) + 1.6 * Math.floor(fold * 1.35) + crack;
+            vein = .62 * smooth01((ledge - .72) * 5);
+            break;
+          case 'desert_geode':
+            cut += 3 * smooth01(.5 + crack * 2);
+            vein = smooth01((.31 - Math.abs(crack + .21 * beds % 1)) * 4);
+            break;
+          case 'starlight':
+            cut = 2 + 2.8 * Math.sin(t * .21 - h * .25) + crack + 2 * u;
+            vein = .76 * Math.max(0, 1 - Math.abs(Math.sin(.41 * beds + .053 * t)) * 5);
+            break;
+          case 'skyway':
+            cut = 1 + .6 * fold + 4 * u + 2 * crack;
+            vein = .5 * ledge ** 5;
+        }
+        const rim = Math.max(0, (k - BANK - FACE) / 8);
+        const depth = smooth01((h - 1) / 4) * THREE.MathUtils.clamp(cut * .68 + .46, .08, 5);
+        const old = start + side * Math.round(Math.max(0, k - BANK) / (WIDTH - BANK - 1) * (mid - foot));
+        const blend = weight * (1 - smooth01((rim - .65) / .35));
+        const run = depth + 53 * rim ** 1.6;
+        pos[v * 3] = lerp(xyz[old * 3], x + side * row.right.x * run, blend);
+        pos[v * 3 + 1] = lerp(xyz[old * 3 + 1], y + h + rim * (5 + 5 * mass), blend);
+        pos[v * 3 + 2] = lerp(xyz[old * 3 + 2], z + side * row.right.z * run, blend);
+        if (k === BANK + FACE && weight) row[top] = pos[v * 3 + 1];
+        const light = (.37 + .52 * facing + .43 * u) * (.8 + .26 * ledge - .24 * fold + .31 * crack);
+        tint.copy(shadow).lerp(rock, .26 + .49 * u + .24 * facing).multiplyScalar(light);
+        tint.lerp(mineral, vein);
+        if (biome === 'glacier') tint.lerp(rock, smooth01((u - .78) * 6));
+        if (k <= BANK) {
+          // Follow the underlying road along a narrow talus apron. Its outer
+          // edge rises into the cliff and its inner edge dies into the floor.
+          const f = k / BANK;
+          const inner = start - side * bankCols;
+          const rise = f * f * (.65 + mass * .54 + y - xyz[start * 3 + 1]);
+          for (let axis = 0; axis < 3; axis++) {
+            const anchor = xyz[start * 3 + axis];
+            pos[v * 3 + axis] = lerp(anchor, xyz[inner * 3 + axis], (1 - f) * weight);
+          }
+          pos[v * 3 + 1] += weight * (rise - .05);
+          tint.fromArray(rgb, inner * 3).lerp(shadow, .65 * f);
+        }
+        if (!weight) tint.fromArray(rgb, old * 3);
+        tint.toArray(color, v * 3);
+        uv[v * 2] = side * row.distance / 14;
+        const apron = Math.max(0, 1 - k / BANK) * bankCols * row.canyonWidth / (2 * foot);
+        uv[v * 2 + 1] = -(y + .7 * h + .3 * beds + run * .48 - apron) / 12;
+        if (i < last && k < WIDTH - 1) {
+          const b = v + 1, d = v + WIDTH;
+          if (side > 0) indices.push(v, b, d, b, d + 1, d);
+          else indices.push(v, d, b, b, d, d + 1);
+        }
+      }
+      // Sample the same cross section for the coarse ground grid outside the road.
+      if (weight) for (let c = 1; c < mid - foot; c++) {
+        const v = i * WIDTH + BANK + Math.round(c * (WIDTH - BANK - 1) / (mid - foot));
+        xyz.set(pos.subarray(v * 3, v * 3 + 3), (start + side * c) * 3);
+      }
     }
+    const full = new THREE.BufferGeometry();
+    full.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    full.setIndex(indices);
+    full.computeVertexNormals();
+    const stride = (WIDTH - 1) * 6;
+    for (let i = 0; i < last; i += CHUNK_SLICES) {
+      const end = Math.min(last, i + CHUNK_SLICES);
+      const a = i * WIDTH, b = (end + 1) * WIDTH;
+      const geo = ctx.trackGeo(new THREE.BufferGeometry());
+      geo.setAttribute('position', new THREE.BufferAttribute(pos.subarray(a * 3, b * 3), 3));
+      geo.setAttribute('normal', new THREE.BufferAttribute(full.attributes.normal.array.subarray(a * 3, b * 3), 3));
+      geo.setAttribute('color', new THREE.BufferAttribute(color.subarray(a * 3, b * 3), 3));
+      geo.setAttribute('uv', new THREE.BufferAttribute(uv.subarray(a * 2, b * 2), 2));
+      geo.setIndex(indices.slice(i * stride, end * stride).map(j => j - a));
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.name = 'biome-cliff';
+      mesh.userData = { side, startRow: i, width: WIDTH, crest: BANK + FACE };
+      mesh.receiveShadow = true;
+      meshes.push(mesh);
+    }
+    full.dispose();
   }
-  const mesh = new THREE.InstancedMesh(geo, mat, transforms.length);
-  transforms.forEach((m, i) => mesh.setMatrixAt(i, m));
-  mesh.name = 'biome-outcrops';
-  ctx.group.add(mesh);
+  return { foot, meshes };
 }

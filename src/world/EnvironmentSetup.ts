@@ -116,6 +116,7 @@ const BIOME_ATMOSPHERES: Record<MapBiome, BiomeAtmosphere> = {
 
 export class EnvironmentSetup {
   private isDustveil = false;
+  private detailed = false;
   public readonly sunLight: THREE.DirectionalLight;
   private readonly scene: THREE.Scene;
   private readonly hemiLight: THREE.HemisphereLight;
@@ -361,7 +362,9 @@ export class EnvironmentSetup {
     shadow.map = null;
   }
 
-  public setBiome(biome: MapBiome = 'desert', dustveil = false): void {
+  public setBiome(biome: MapBiome = 'desert', dustveil = false, detailed = false): void {
+    this.detailed = detailed;
+    dustveil ||= detailed && biome === 'desert';
     this.isDustveil = dustveil;
     this.currentBiome = biome;
     this.caveBlend = 0;
@@ -400,6 +403,19 @@ export class EnvironmentSetup {
       this.hemiLight.groundColor.setHex(0xf2835b);
       this.sunLight.color.setHex(0xffdcaf);
     }
+    if (detailed && !dustveil) {
+      this.skyMat.uniforms.uHorizonExponent.value = .34;
+      this.skyMat.uniforms.uSunDir.value.copy(SUN).normalize();
+      if (biome === 'badlands' || biome === 'skyway') {
+        this.skyMat.uniforms.topColor.value.setHex(biome === 'skyway' ? 0x174cba : 0x306685);
+        this.skyMat.uniforms.horizonColor.value.setHex(biome === 'skyway' ? 0xc3eeff : 0xffc899);
+        this.baseFogColor.setHex(biome === 'skyway' ? 0xb6cbe6 : 0xd79c81);
+        this.skyMat.uniforms.uCloudColor.value.setHex(0xffe6d3);
+        this.hemiLight.color.setHex(0x9abaff);
+        this.hemiLight.groundColor.setHex(0xec8856);
+        this.sunLight.color.setHex(0xffdfb6);
+      }
+    }
     this.scene.environmentIntensity = lighting.envIntensity;
   }
 
@@ -417,6 +433,13 @@ export class EnvironmentSetup {
       ? THREE.MathUtils.lerp(DUSTVEIL_FOG_DENSITY, .004, this.caveBlend)
       : THREE.MathUtils.lerp(cfg.fogDensity, 0.0014, this.caveBlend);
 
+    if (this.detailed && !this.isDustveil) {
+      const night = this.currentBiome === 'starlight' || this.currentBiome === 'volcanic';
+      this.sunLight.intensity = THREE.MathUtils.lerp(night ? 1.65 : 3.15, .18, this.caveBlend);
+      this.hemiLight.intensity = THREE.MathUtils.lerp(night ? .64 : .93, .3, this.caveBlend);
+      this.scene.environmentIntensity = night ? .24 : .36;
+      this.fog.density = THREE.MathUtils.lerp(.00195, .004, this.caveBlend);
+    }
     this.skyMat.uniforms.uTime.value = elapsedTime;
     // Keep sky dome centered on pod
     this.skyMesh.position.set(podPos.x, 0, podPos.z);
@@ -428,7 +451,7 @@ export class EnvironmentSetup {
     const sz = Math.round(podPos.z / snap) * snap;
 
     this.sunLight.target.position.set(sx, sy, sz);
-    if (this.isDustveil) this.sunLight.position.copy(this.sunLight.target.position).add(SUN);
+    if (this.isDustveil || this.detailed) this.sunLight.position.copy(this.sunLight.target.position).add(SUN);
     else this.sunLight.position.set(sx + 65, sy + 95, sz + 45);
     this.sunLight.target.updateMatrixWorld();
   }

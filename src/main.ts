@@ -478,7 +478,7 @@ class PodManiaApp {
     this.activeMap = devMap ?? findMapById(mapId) ?? getMapById(mapId);
     this.isDevMap = devMap !== null;
     const biome = this.activeMap.biome ?? 'desert';
-    this.env.setBiome(biome, Boolean(this.activeMap.dustveil));
+    this.env.setBiome(biome, Boolean(this.activeMap.dustveil), !!this.activeMap.sculptedWalls);
     this.bloomPass.threshold = this.activeMap.dustveil ? 1.75 : 1.05;
     this.bloomPass.strength = this.activeMap.dustveil ? .18 : .35;
     this.podVfx.setBiomeDustColor(biome);
@@ -559,7 +559,7 @@ class PodManiaApp {
       await waitForPaint();
       const needsTrack = this.activeMap.id !== mapId || !this.track;
       const [kit] = await Promise.all([
-        needsTrack && map.dustveil ? loadRockKit() : undefined,
+        needsTrack && (map.dustveil || map.sculptedWalls) ? loadRockKit() : undefined,
         loadRivalSculpts(this.rivalModelsFor(mapId), RIVAL_MODEL_TIMEOUT_MS),
         this.interiorLoad &&
           Promise.race([

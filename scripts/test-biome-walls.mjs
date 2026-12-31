@@ -1,4 +1,4 @@
-// node scripts/test-biome-walls.mjs ? use production geometry without browser canvas textures.
+// node scripts/test-biome-walls.mjs - use production geometry without browser canvas textures.
 import assert from 'node:assert/strict';
 import { createServer } from 'vite';
 
@@ -30,6 +30,18 @@ try {
     assert.deepEqual(after.checkpoints, before.checkpoints);
     assert.equal(after.totalLength, before.totalLength);
     assert(after.group.getObjectByName('biome-outcrops').count > 0);
+    const faces = after.group.children.filter(mesh => mesh.name === 'biome-cliff');
+    assert.equal(faces.length, 2 * Math.ceil((after.slices.length - 1) / CHUNK_SLICES));
+    for (const face of faces) {
+      const { side, startRow, width, crest } = face.userData;
+      const { position, normal, uv } = face.geometry.attributes;
+      for (const attr of [position, normal, uv]) assert(attr.array.every(Number.isFinite));
+      for (let r = 0; r < position.count / width; r++) {
+        const row = after.slices[startRow + r];
+        if (row.feature === 'bridge_deck') continue;
+        assert.equal(position.getY(r * width + crest), side < 0 ? row.wallTopL : row.wallTopR);
+      }
+    }
     // Terrain chunks precede props. Compare all floor triangles, including the
     // vertex just beyond the road edge shared with the foot of the wall.
     let rows = 0;

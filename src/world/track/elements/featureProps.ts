@@ -281,12 +281,14 @@ export function buildFeatureProps(ctx: TrackBuilder): void {
     const archTex = getBiomeGroundTextures(ctx.biome);
     const archMat = ctx.trackMat(
       new THREE.MeshStandardMaterial({
-        color: pal.sandstone,
-        map: archTex.map,
+        color: ctx.sculptedWalls ? (ctx.biome === 'skyway' ? 0xfff4df : 0xffae76) : pal.sandstone,
+        map: ctx.rockKit?.weathered.map ?? archTex.map,
+        normalMap: ctx.rockKit?.weathered.normalMap ?? null,
+        vertexColors: ctx.sculptedWalls,
         roughnessMap: archTex.roughnessMap,
         bumpMap: archTex.bumpMap,
         bumpScale: pal.bumpScale,
-        flatShading: true,
+        flatShading: !ctx.sculptedWalls,
         roughness: pal.roughness,
         metalness: pal.metalness,
       })
@@ -432,6 +434,28 @@ export function pushPylonInstance(
 }
 
 export function createSculptedArchGeometry(ctx: TrackBuilder, radius: number, tube: number): THREE.BufferGeometry {
+  if (ctx.sculptedWalls) {
+    const arch = ctx.trackGeo(new THREE.TorusGeometry(radius, tube, 28, 72, Math.PI));
+    const { position: p, uv } = arch.attributes;
+    const colors = new THREE.BufferAttribute(new Float32Array(p.count * 3), 3);
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+      const n = fbm2D(x * .42 + z, y * .53);
+      const bed = Math.sin(y * 3 + n + x * .26);
+      const scale = ctx.biome === 'skyway'
+        ? 1 + .055 * n + .14 * Math.cos(24 * Math.atan2(y, x))
+        : 1.13 + .32 * n + .15 * bed;
+      const r = Math.hypot(x, y);
+      const d = (radius + (r - radius) * scale) / r;
+      p.setXYZ(i, x * d, y * d, z * scale + n * .56);
+      uv.setXY(i, uv.getX(i) * 5, uv.getY(i) * 1.4);
+      const light = (.93 + .23 * n + .14 * bed) * (1 + .21 * (r - radius) / tube);
+      colors.setXYZ(i, light, light * .85, light * .78);
+    }
+    arch.setAttribute('color', colors);
+    arch.computeVertexNormals();
+    return arch;
+  }
   const geo = ctx.trackGeo(new THREE.TorusGeometry(radius, tube, 7, 16, Math.PI));
   const pos = geo.getAttribute('position') as THREE.BufferAttribute;
   for (let v = 0; v < pos.count; v++) {

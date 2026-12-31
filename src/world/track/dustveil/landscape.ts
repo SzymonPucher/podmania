@@ -27,7 +27,7 @@ type Basin = NonNullable<MapDefinition['dustveil']>;
 
 // Keep the flared foot and ledges readable even when the network times out.
 // The same radial profile is shared by every instance of a formation.
-function fallbackRock(kind: Formation): THREE.BufferGeometry {
+export function fallbackRock(kind: Formation): THREE.BufferGeometry {
   const profile = {
     tower:  [1, .84, .68, .73, .62, .55, .48, .43, .26],
     needle: [1, .85, .62, .52, .47, .34, .35, .22, .1],

@@ -851,7 +851,7 @@ export function buildTerrainMesh(ctx: TrackBuilder): void {
   }
 
   computeWallTops(ctx, positions, cols, lateralSteps);
-  if (ctx.sculptedWalls) sculptWalls(ctx, cols, positions, colors, uvs, viaductBlend);
+  const cliffs = ctx.sculptedWalls ? sculptWalls(ctx, cols, positions, colors, viaductBlend) : undefined;
 
   // Rock Bridge Pair: the floor strip of these rows is an open chasm (the spans are built
   // separately), so its quads are neither drawn nor collidable.
@@ -935,9 +935,11 @@ export function buildTerrainMesh(ctx: TrackBuilder): void {
   const mat = ctx.trackMat(
     new THREE.MeshStandardMaterial({
       vertexColors: true,
-      map: groundTex.map,
-      roughnessMap: groundTex.roughnessMap,
-      bumpMap: groundTex.bumpMap,
+      map: ctx.rockKit?.sand.map ?? groundTex.map,
+      normalMap: ctx.rockKit?.sand.normalMap ?? null,
+      normalScale: new THREE.Vector2(.45, .45),
+      roughnessMap: ctx.rockKit ? null : groundTex.roughnessMap,
+      bumpMap: ctx.rockKit ? null : groundTex.bumpMap,
       bumpScale: pal.bumpScale,
       flatShading: false,
       roughness: pal.roughness,
@@ -964,6 +966,7 @@ export function buildTerrainMesh(ctx: TrackBuilder): void {
 
       for (let c = 0; c < cols - 1; c++) {
         if (isChasmQuad(globalR, c)) continue;
+        if (cliffs && Math.abs(c + .5 - lateralSteps / 2) > cliffs.foot) continue;
         const a = lr * cols + c;
         const b = a + 1;
         const d = (lr + 1) * cols + c;
@@ -993,6 +996,7 @@ export function buildTerrainMesh(ctx: TrackBuilder): void {
   if (ctx.parentTrack !== null || ctx.branches.length > 0) {
     ctx.terrainMeshPositions = positions;
   }
+  if (cliffs) ctx.group.add(...cliffs.meshes);
   buildUndersideTerrain(ctx, positions, cols, viaductBlend);
   buildRockTwinSpans(ctx, positions, cols, lateralSteps);
 }

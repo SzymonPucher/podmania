@@ -20,6 +20,7 @@ import type {
 } from './track/trackTypes';
 import {
   CELL_SIZE,
+  fbm2D,
   hash2D,
   lerp,
   MAX_CAVE_LIGHTS,
@@ -49,7 +50,7 @@ import { computeFeatureProfiles } from './track/featureProfiles';
 import { buildTerrainMesh } from './track/terrainMesh';
 import { buildCaveCeilings } from './track/elements/caves';
 import { buildDecorativeProps, buildFeatureProps } from './track/elements/featureProps';
-import { buildOutcrops } from './track/sculptWalls';
+import { BiomeLandscape } from './track/biomeLandscape';
 import { DustveilLandscape } from './track/dustveil/landscape';
 import type { RockKit } from './track/dustveil/kit';
 
@@ -99,7 +100,8 @@ function makeSlice(
 
 export class TrackBuilder {
   public readonly group = new THREE.Group();
-  public readonly landscape?: DustveilLandscape;
+  public readonly landscape?: DustveilLandscape | BiomeLandscape;
+  readonly rockKit?: RockKit;
   public readonly slices: SampledSlice[] = [];
   public readonly checkpoints: CheckpointMarkerData[] = [];
   public readonly startSlice!: SampledSlice;
@@ -172,6 +174,7 @@ export class TrackBuilder {
     },
     rockKit?: RockKit
   ) {
+    this.rockKit = rockKit;
     this.biome = map.biome ?? 'desert';
     this.sculptedWalls = !!map.sculptedWalls;
     this.isLoop = Boolean(map.isLoop);
@@ -273,6 +276,7 @@ export class TrackBuilder {
       this.initCaveLightPool();
     } else {
       this.finishBuild();
+      if (this.sculptedWalls) this.landscape = new BiomeLandscape(this);
     }
     if (this.branches.length > 0) {
       buildForkPylons(this);
@@ -287,8 +291,7 @@ export class TrackBuilder {
     buildCaveCeilings(this);
     this.initCaveLightPool();
     buildFeatureProps(this);
-    buildDecorativeProps(this);
-    if (this.sculptedWalls) buildOutcrops(this);
+    if (!this.sculptedWalls) buildDecorativeProps(this);
   }
 
   /** Split-route forks: builds the second route of each fork and marks where the routes meet. */
@@ -1491,13 +1494,15 @@ export class TrackBuilder {
   /** @internal Shared with the builders in ./track/. */
   createRockVariants(): THREE.BufferGeometry[] {
     return [0, 1, 2].map((variant) => {
-      const geo = this.trackGeo(new THREE.DodecahedronGeometry(1, 1));
+      const geo = this.trackGeo(new THREE.DodecahedronGeometry(1, this.sculptedWalls ? 3 : 1));
       const posAttr = geo.getAttribute('position') as THREE.BufferAttribute;
       for (let v = 0; v < posAttr.count; v++) {
         const vx = posAttr.getX(v);
         const vy = posAttr.getY(v);
         const vz = posAttr.getZ(v);
-        const n = 0.72 + hash2D(vx * 3.1 + variant * 17, vz * 3.1 + vy * 2.3) * 0.52;
+        const n = this.sculptedWalls
+          ? .98 + .23 * fbm2D(vx * 3.1 + variant * 17, vz * 3.1 + vy * 2.3)
+          : 0.72 + hash2D(vx * 3.1 + variant * 17, vz * 3.1 + vy * 2.3) * 0.52;
         posAttr.setXYZ(v, vx * n, vy * (vy > 0 ? n * 1.15 : 0.85), vz * n);
       }
       geo.computeVertexNormals();
@@ -1532,6 +1537,8 @@ export class TrackBuilder {
     const rockMat = this.trackMat(
       new THREE.MeshStandardMaterial({
         color: 0xffffff,
+        map: this.rockKit?.weathered.map ?? null,
+        normalMap: this.rockKit?.weathered.normalMap ?? null,
         flatShading: true,
         roughness: 0.93,
       })
