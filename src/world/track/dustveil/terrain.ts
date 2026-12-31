@@ -95,7 +95,7 @@ function bankSurface(positions: Float32Array, profiles: Profile[], side: number,
 
 // Only the banks need both texture sets. Keep the two tangent frames separate
 // so the sand grain continues across the join even on the opposite bank.
-function blendSediment(mat: THREE.MeshStandardMaterial, sand: THREE.MeshStandardMaterial): void {
+export function blendSediment(mat: THREE.MeshStandardMaterial, sand: THREE.MeshStandardMaterial): void {
   mat.onBeforeCompile = shader => {
     shader.uniforms.sandMap = { value: sand.map };
     shader.uniforms.sandNormal = { value: sand.normalMap };

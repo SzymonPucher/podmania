@@ -3,6 +3,7 @@ import type { TrackBuilder } from '../TrackBuilder';
 import type { Formation } from './dustveil/kit';
 import { fallbackRock } from './dustveil/landscape';
 import { DustveilQuality } from './dustveil/quality';
+import { buildSkywayDeck } from './elements/skywayDeck';
 import { strata } from './sculptWalls';
 import { fbm2D, hash2D } from './trackMath';
 
@@ -50,6 +51,7 @@ export class BiomeLandscape {
 
   constructor(private readonly ctx: TrackBuilder) {
     const { biome, slices, rockKit } = ctx;
+    if (biome === 'skyway') buildSkywayDeck(ctx);
     const [shadow, stone, mineral] = strata[biome];
     const obj = new THREE.Object3D();
     const cache = new Map<Kind, { models: THREE.BufferGeometry[], mat: THREE.MeshStandardMaterial }>();

@@ -1,6 +1,16 @@
 import * as THREE from 'three';
+import type { MapBiome } from '../../../types';
 import kitUrl from '../../../assets/models/environment/dustveil.glb?url';
 
+import desert from '../../../assets/models/environment/desert.glb?url';
+import volcanic from '../../../assets/models/environment/volcanic.glb?url';
+import glacier from '../../../assets/models/environment/glacier.glb?url';
+import desert_geode from '../../../assets/models/environment/desert_geode.glb?url';
+import badlands from '../../../assets/models/environment/badlands.glb?url';
+import skyway from '../../../assets/models/environment/skyway.glb?url';
+import starlight from '../../../assets/models/environment/starlight.glb?url';
+
+const kits = { desert, volcanic, glacier, desert_geode, badlands, skyway, starlight };
 const kinds = ['needle', 'tower', 'fin', 'mesa', 'ridge', 'shale'] as const;
 export type Formation = typeof kinds[number];
 
@@ -41,13 +51,13 @@ function unpack(scene: THREE.Group): RockKit {
     const levels = [0, 1, 2].map(level => {
       const obj = scene.getObjectByName(kind + '_lod' + level);
       if (!(obj instanceof THREE.Mesh) || !(obj.material instanceof THREE.MeshStandardMaterial))
-        throw new Error('Missing Dustveil mesh: ' + kind);
+        throw new Error('Missing environment mesh: ' + kind);
       const geo: THREE.BufferGeometry = obj.geometry;
       geo.computeBoundingBox();
       const bounds = geo.boundingBox!;
       if (!geo.hasAttribute('uv') || !geo.hasAttribute('normal') ||
           Math.abs(bounds.min.y) > 0.02 || Math.abs(bounds.max.y - 1) > 0.1)
-        throw new Error('Invalid Dustveil scale or vertex data');
+        throw new Error('Invalid environment scale or vertex data');
       const mat = obj.material;
       if (!mat.map || !mat.normalMap) throw new Error('Missing sediment maps');
       for (const tex of [mat.map, mat.normalMap]) {
@@ -66,15 +76,15 @@ function unpack(scene: THREE.Group): RockKit {
   return { models, stone, sand, weathered, dispose: () => release(scene) };
 }
 
-export async function loadRockKit(): Promise<RockKit | undefined> {
+export async function loadRockKit(biome?: MapBiome): Promise<RockKit | undefined> {
   const controller = new AbortController();
   const timeout = window.setTimeout(() => controller.abort(), 6500);
   try {
     const [{ GLTFLoader }, { MeshoptDecoder }, data] = await Promise.all([
       import('three/examples/jsm/loaders/GLTFLoader.js'),
       import('three/examples/jsm/libs/meshopt_decoder.module.js'),
-      fetch(kitUrl, { signal: controller.signal }).then(r => {
-        if (!r.ok) throw new Error('Dustveil GLB HTTP ' + r.status);
+      fetch(biome ? kits[biome] : kitUrl, { signal: controller.signal }).then(r => {
+        if (!r.ok) throw new Error('Environment GLB HTTP ' + r.status);
         return r.arrayBuffer();
       }),
     ]);
@@ -86,7 +96,7 @@ export async function loadRockKit(): Promise<RockKit | undefined> {
       throw error;
     }
   } catch (error) {
-    console.warn('Using procedural Dustveil rock silhouettes', error);
+    console.warn('Using procedural rock silhouettes', error);
     return undefined;
   } finally {
     window.clearTimeout(timeout);

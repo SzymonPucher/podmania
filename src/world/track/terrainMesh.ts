@@ -851,7 +851,7 @@ export function buildTerrainMesh(ctx: TrackBuilder): void {
   }
 
   computeWallTops(ctx, positions, cols, lateralSteps);
-  const cliffs = ctx.sculptedWalls ? sculptWalls(ctx, cols, positions, colors, viaductBlend) : undefined;
+  const cliffs = ctx.sculptedWalls ? sculptWalls(ctx, cols, positions, colors, uvs, viaductBlend) : undefined;
 
   // Rock Bridge Pair: the floor strip of these rows is an open chasm (the spans are built
   // separately), so its quads are neither drawn nor collidable.
@@ -931,6 +931,7 @@ export function buildTerrainMesh(ctx: TrackBuilder): void {
     }
   }
 
+  if (cliffs) cliffs.joinNormals(normals);
   const groundTex = getBiomeGroundTextures(ctx.biome);
   const mat = ctx.trackMat(
     new THREE.MeshStandardMaterial({

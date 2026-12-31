@@ -50,6 +50,7 @@ import { computeFeatureProfiles } from './track/featureProfiles';
 import { buildTerrainMesh } from './track/terrainMesh';
 import { buildCaveCeilings } from './track/elements/caves';
 import { buildDecorativeProps, buildFeatureProps } from './track/elements/featureProps';
+import { shapeCorridor } from './track/shapeCorridor';
 import { BiomeLandscape } from './track/biomeLandscape';
 import { DustveilLandscape } from './track/dustveil/landscape';
 import type { RockKit } from './track/dustveil/kit';
@@ -267,6 +268,7 @@ export class TrackBuilder {
     this.startSlice = this.slices[2];
     if (branchOf) return;
     this.buildCheckpointList(map.stations, curve, approxLen);
+    if (this.sculptedWalls) shapeCorridor(this);
     if (map.forks && map.forks.length > 0) {
       this.buildForkBranches(map, map.forks);
     }

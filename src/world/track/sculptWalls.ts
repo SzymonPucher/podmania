@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import type { TrackBuilder } from '../TrackBuilder';
 import { CHUNK_SLICES, fbm2D, lerp, smooth01 } from './trackMath';
-import { SUN } from './dustveil/terrain';
+import { archLayout, type CliffStrip } from './cliffArches';
+import { blendSediment, SUN } from './dustveil/terrain';
 
 // Shadow, exposed stone, mineral inclusions and dry road. All shades are
 // modulated by relief, sky visibility and the baked sediment maps.
@@ -22,25 +23,48 @@ const WIDTH = BANK + FACE + 9;
 /** The road retains its original tessellation. Each side has its own dense,
  * continuous cross section from the first outboard vertex to the underside. */
 export function sculptWalls(ctx: TrackBuilder, cols: number, xyz: Float32Array,
-                            rgb: Float32Array, deck: Float32Array) {
+                            rgb: Float32Array, roadUV: Float32Array, deck: Float32Array) {
   const { slices, biome, rockKit } = ctx;
   const [shadow, rock, mineral, dust] = strata[biome].map(c => new THREE.Color(c));
   const mid = (cols - 1) / 2;
   const foot = Math.floor(mid * .55) + 1;
+  const bankCols = Math.min(BANK, Math.floor(foot * .22));
   const meshes: THREE.Mesh[] = [];
   const mat = ctx.trackMat(rockKit?.stone.clone() ?? new THREE.MeshStandardMaterial());
   mat.side = THREE.DoubleSide;
   mat.vertexColors = true;
   mat.normalScale.setScalar(.8);
   mat.roughness = biome === 'glacier' ? .38 : .92;
+  const bank = ctx.trackMat(mat.clone());
+  if (rockKit) {
+    const grains = ctx.trackMat(rockKit.sand.clone());
+    grains.normalScale.setScalar(.45);
+    blendSediment(bank, grains);
+  }
   const tint = new THREE.Color();
   const last = slices.length - 1;
+  // Feather the wet bed and the light falloff at a cave mouth over several rows.
+  const blendSpan = (i: number, kind: string) => {
+    let strength = 0;
+    for (let k = -5; k <= 5; k++) {
+      if (slices[i+k]?.feature === kind) strength += (6 - Math.abs(k)) / 36;
+    }
+    return strength;
+  };
+  const arches = archLayout(ctx, WIDTH, BANK + FACE);
+  const strips: CliffStrip[] = [];
+  const deckColor = new THREE.Color(0x768699);
+  const pool = new THREE.Color(0x267d89);
+  const edgeColor = new THREE.Color(0xffad48);
   for (const side of [-1, 1]) {
     const pos = new Float32Array(slices.length * WIDTH * 3);
     const color = new Float32Array(pos.length);
+    const sediment = new Float32Array(pos.length);
     const uv = new Float32Array(slices.length * WIDTH * 2);
     const indices: number[] = [];
+    const offsets: number[] = [];
     for (let i = 0; i <= last; i++) {
+      offsets.push(indices.length);
       const row = slices[i];
       const start = i * cols + mid + side * foot;
       const x = xyz[start * 3], z = xyz[start * 3 + 2];
@@ -50,9 +74,12 @@ export function sculptWalls(ctx: TrackBuilder, cols: number, xyz: Float32Array,
       const mass = fbm2D(t / 49, seed);
       const fracture = fbm2D(t / 13, seed + 9);
       const facing = smooth01(.48 - .65 * side * SUN.dot(row.right) / SUN.y);
-      const height = row.wallHeight * Math.max(.31, .62 + .5 * mass + .27 * fracture);
-      const bankCols = Math.min(4, Math.floor(foot * .22));
-      const weight = 1 - deck[i];
+      const natural = row.wallHeight * Math.max(.31, .62 + .5 * mass + .27 * fracture);
+      const height = lerp(natural, 19 + 3 * mass, arches.influence[i]);
+
+      const weight = lerp(1 - deck[i], 1, arches.influence[i]);
+      const wet = blendSpan(i, 'water_ford');
+      const cave = blendSpan(i, 'cave');
       const top = side < 0 ? 'wallTopL' : 'wallTopR';
 
       // Bake contact shade and the leeward shadow of the rim into the road.
@@ -63,9 +90,23 @@ export function sculptWalls(ctx: TrackBuilder, cols: number, xyz: Float32Array,
         const edge = smooth01(1 - inset / (5 + 2 * mass));
         const shade = smooth01((height * .63 * (1 - facing) - inset + drift + 2) / 5);
         tint.fromArray(rgb, j);
-        if (biome === 'badlands' || !['water_ford', 'thermal_stream', 'ion_conduit', 'bridge_deck'].includes(row.feature)) {
+        if (biome === 'badlands' || !['thermal_stream', 'ion_conduit', 'bridge_deck'].includes(row.feature)) {
           tint.lerp(dust, biome === 'badlands' ? .9 : .73);
         }
+        if (wet > 0) {
+          const shore = smooth01(wet + .17 * drift - .14 * edge);
+          tint.lerp(dust, 1 - shore).lerp(pool, shore * .85);
+        }
+        tint.multiplyScalar(1 - .38 * cave);
+        if (biome === 'skyway') {
+          const metal = smooth01(deck[i]);
+          tint.lerp(dust, .7).lerp(deckColor, metal);
+          tint.lerp(edgeColor, metal * smooth01((c / foot - .84) * 10));
+        }
+        // Windblown dust gathers outside the polished pair of running lines.
+        const lateral = (c / foot) * row.canyonWidth * .5;
+        const wear = Math.exp(-((lateral - 2.5 - .65 * drift) ** 2) / 2.8);
+        tint.multiplyScalar(1 - .13 * wear * weight - .33 * arches.influence[i]);
         tint.lerp(shadow, edge * .47 * weight);
         tint.multiplyScalar(1 + weight * (.17 * drift - .32 * edge - .34 * shade));
         tint.toArray(rgb, j);
@@ -118,26 +159,32 @@ export function sculptWalls(ctx: TrackBuilder, cols: number, xyz: Float32Array,
         const light = (.37 + .52 * facing + .43 * u) * (.8 + .26 * ledge - .24 * fold + .31 * crack);
         tint.copy(shadow).lerp(rock, .26 + .49 * u + .24 * facing).multiplyScalar(light);
         tint.lerp(mineral, vein);
+        tint.multiplyScalar(1 - .36 * cave - .44 * wet * Math.exp(-h / 2));
         if (biome === 'glacier') tint.lerp(rock, smooth01((u - .78) * 6));
         if (k <= BANK) {
-          // Follow the underlying road along a narrow talus apron. Its outer
-          // edge rises into the cliff and its inner edge dies into the floor.
+          // A single shared boundary with the road. No overlapping apron or
+          // buried vertical strip between the last drivable row and the wall.
           const f = k / BANK;
           const inner = start - side * bankCols;
-          const rise = f * f * (.65 + mass * .54 + y - xyz[start * 3 + 1]);
-          for (let axis = 0; axis < 3; axis++) {
-            const anchor = xyz[start * 3 + axis];
-            pos[v * 3 + axis] = lerp(anchor, xyz[inner * 3 + axis], (1 - f) * weight);
-          }
-          pos[v * 3 + 1] += weight * (rise - .05);
-          tint.fromArray(rgb, inner * 3).lerp(shadow, .65 * f);
+          const base = xyz[inner * 3 + 1];
+          const rise = Math.max(.18, y + .6 + mass * .54 - base);
+          const lip = xyz[start * 3 + 1];
+          pos[v * 3] = lerp(xyz[inner * 3], x, f);
+          pos[v * 3 + 1] = lerp(base, lip, f * (1 - weight)) + weight * f * f * rise;
+          pos[v * 3 + 2] = lerp(xyz[inner * 3 + 2], z, f);
+          tint.fromArray(rgb, inner * 3).lerp(shadow, .65 * f * weight);
+          sediment[v * 3] = lerp(roadUV[inner * 2], roadUV[start * 2], f);
+          sediment[v * 3 + 1] = roadUV[inner * 2 + 1];
+          sediment[v * 3 + 2] = 1.8 - 2.6 * f * weight;
+        } else {
+          sediment[v * 3 + 2] = -1;
+          if (!weight) tint.fromArray(rgb, old * 3);
         }
-        if (!weight) tint.fromArray(rgb, old * 3);
         tint.toArray(color, v * 3);
         uv[v * 2] = side * row.distance / 14;
         const apron = Math.max(0, 1 - k / BANK) * bankCols * row.canyonWidth / (2 * foot);
         uv[v * 2 + 1] = -(y + .7 * h + .3 * beds + run * .48 - apron) / 12;
-        if (i < last && k < WIDTH - 1) {
+        if (i < last && k < WIDTH - 1 && !arches.cut(i, k)) {
           const b = v + 1, d = v + WIDTH;
           if (side > 0) indices.push(v, b, d, b, d + 1, d);
           else indices.push(v, d, b, b, d, d + 1);
@@ -153,7 +200,7 @@ export function sculptWalls(ctx: TrackBuilder, cols: number, xyz: Float32Array,
     full.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     full.setIndex(indices);
     full.computeVertexNormals();
-    const stride = (WIDTH - 1) * 6;
+    strips.push({ pos, color, uv, normal: full.attributes.normal.array });
     for (let i = 0; i < last; i += CHUNK_SLICES) {
       const end = Math.min(last, i + CHUNK_SLICES);
       const a = i * WIDTH, b = (end + 1) * WIDTH;
@@ -161,9 +208,10 @@ export function sculptWalls(ctx: TrackBuilder, cols: number, xyz: Float32Array,
       geo.setAttribute('position', new THREE.BufferAttribute(pos.subarray(a * 3, b * 3), 3));
       geo.setAttribute('normal', new THREE.BufferAttribute(full.attributes.normal.array.subarray(a * 3, b * 3), 3));
       geo.setAttribute('color', new THREE.BufferAttribute(color.subarray(a * 3, b * 3), 3));
+      geo.setAttribute('sediment', new THREE.BufferAttribute(sediment.subarray(a * 3, b * 3), 3));
       geo.setAttribute('uv', new THREE.BufferAttribute(uv.subarray(a * 2, b * 2), 2));
-      geo.setIndex(indices.slice(i * stride, end * stride).map(j => j - a));
-      const mesh = new THREE.Mesh(geo, mat);
+      geo.setIndex(indices.slice(offsets[i], offsets[end]).map(j => j - a));
+      const mesh = new THREE.Mesh(geo, bank);
       mesh.name = 'biome-cliff';
       mesh.userData = { side, startRow: i, width: WIDTH, crest: BANK + FACE };
       mesh.receiveShadow = true;
@@ -171,5 +219,17 @@ export function sculptWalls(ctx: TrackBuilder, cols: number, xyz: Float32Array,
     }
     full.dispose();
   }
-  return { foot, meshes };
+  meshes.push(...arches.build(strips[0], strips[1], mat));
+  // Chunk normals are subarrays of the full strips. Matching them here
+  // also covers joins on a chunk boundary without position-based welding.
+  const roadEdge = foot - bankCols;
+  function joinNormals(normals: Float32Array): void {
+    for (const [j, strip] of strips.entries()) {
+      for (let r = 0; r <= last; r++) {
+        const src = (r * cols + mid + (j ? roadEdge : -roadEdge)) * 3;
+        strip.normal.set(normals.subarray(src, src + 3), r * WIDTH * 3);
+      }
+    }
+  }
+  return { foot: roadEdge, meshes, joinNormals };
 }

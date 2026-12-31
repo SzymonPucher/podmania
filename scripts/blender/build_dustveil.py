@@ -95,13 +95,13 @@ def bake(name, n):
     return np.clip(value[..., None]*tint, 0, 1), normal
 
 
-def material(name, directory):
+def material(name, directory, textures=None):
     mat = bpy.data.materials.new(name)
     mat.use_nodes = True
     tree = mat.node_tree
     bsdf = tree.nodes.get("Principled BSDF")
     bsdf.inputs["Roughness"].default_value = 1. if name == "sand" else .95
-    for i, data in enumerate(bake(name, 1024)):
+    for i, data in enumerate(textures if textures is not None else bake(name, 1024)):
         n = data.shape[0]
         key = name + ("_normal" if i else "_albedo")
         image = bpy.data.images.new(key, width=n, height=n, alpha=False)
@@ -144,13 +144,13 @@ PROFILES = {
 }
 
 
-def sculpt(kind, lod, mat):
-    seed = list(PROFILES).index(kind)*1.57 + .45
+def sculpt(kind, lod, mat, profiles=PROFILES, relief=1., facets=0):
+    seed = list(profiles).index(kind)*1.57 + .45
     small = kind == "shale"
     wide = kind in ("mesa", "ridge")
     count = (9, 6, 5)[lod] if small else (72, 48, 24)[lod] if wide else (64, 32, 16)[lod]
     steps = 1 if small else (4, 2, 1)[lod]
-    profile = PROFILES[kind]
+    profile = profiles[kind]
     rings = []
     for (a, r), (b, s) in zip(profile, profile[1:]):
         for j in range(steps):
@@ -176,7 +176,9 @@ def sculpt(kind, lod, mat):
             elif kind == "fin":
                 cut += .22*cos(2*a+.48) - .14*cos(3*a+5*h)
             chip = .032*sin(17*a-13*h) + .027*cos(12*a+55*h) + .019*sin(6*a+94*h)
-            r = radius*(.96 + cut + .051*ledge + chip)
+            r = radius*(.96 + relief*(cut + .051*ledge + chip))
+            if facets and not small:
+                r *= cos(tau/(2*facets))/cos((a % (tau/facets)) - tau/(2*facets))
             # Broad caprock, stepped saddles on ridges, split crowns on spires.
             saddle = max(0, cos(3*a+seed))**2
             drop = {"mesa": .009, "ridge": .105, "needle": .06, "shale": .032}.get(kind, .024)
@@ -241,4 +243,5 @@ def main():
             bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(args.source))
 
 
-main()
+if __name__ == "__main__":
+    main()

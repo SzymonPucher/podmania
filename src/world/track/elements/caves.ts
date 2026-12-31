@@ -836,6 +836,17 @@ export function buildSingleCaveSpan(
   const geo = ctx.trackGeo(new THREE.BufferGeometry());
   geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
   geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  if (ctx.rockKit) {
+    const uv = new Float32Array(rows * cols * 2);
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const j = (r * cols + c) * 2;
+        uv[j] = c * .38;
+        uv[j + 1] = ctx.slices[startIdx + r].distance / 12;
+      }
+    }
+    geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  }
   geo.setIndex(indices);
   geo.computeVertexNormals();
   geo.computeBoundingBox();
@@ -844,7 +855,9 @@ export function buildSingleCaveSpan(
   const mat = ctx.trackMat(
     new THREE.MeshStandardMaterial({
       vertexColors: true,
-      flatShading: true,
+      map: ctx.rockKit?.stone.map ?? null,
+      normalMap: ctx.rockKit?.stone.normalMap ?? null,
+      flatShading: !ctx.rockKit,
       roughness: 0.95,
       side: THREE.DoubleSide,
     })
@@ -1027,7 +1040,8 @@ export function buildCavePortalRock(
   const mat = ctx.trackMat(
     new THREE.MeshStandardMaterial({
       vertexColors: true,
-      map: groundTex.map,
+      map: ctx.rockKit?.stone.map ?? groundTex.map,
+      normalMap: ctx.rockKit?.stone.normalMap ?? null,
       roughnessMap: groundTex.roughnessMap,
       bumpMap: groundTex.bumpMap,
       bumpScale: pal.bumpScale,

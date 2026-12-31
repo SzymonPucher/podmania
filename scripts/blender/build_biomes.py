@@ -1,0 +1,121 @@
+"""Run blender -b --factory-startup --python scripts/blender/build_biomes.py from the project root."""
+from math import tau
+from pathlib import Path
+import sys
+import tempfile
+
+import bpy
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).parent))
+from build_dustveil import PROFILES, fractures, material, noise, sculpt
+from podkit import export_glb
+
+# Carving strength, joint count, radius of each axial section from foot to cap.
+# The same low-frequency shape is used for all three detail levels.
+SHAPES = {
+    'desert': (1., 0, [1, .84, .66, .72, .57, .46, .54, .38, .26]),
+    'volcanic': (.44, 6, [1, .96, .91, .86, .88, .8, .83, .8, .69]),
+    'glacier': (.64, 5, [1, .89, .83, .71, .53, .47, .28, .23, .04]),
+    'desert_geode': (.29, 6, [1, .83, .76, .74, .69, .65, .61, .32, .03]),
+    'badlands': (.73, 0, [1, .71, .58, .48, .37, .33, .36, .72, .58]),
+    'skyway': (.67, 8, [1, .89, .74, .72, .61, .66, .58, .51, .42]),
+    'starlight': (.52, 4, [1, .94, .72, .57, .62, .41, .36, .25, .16]),
+}
+
+
+def bake(biome, surface, size):
+    """Wrap the relief before taking derivatives so the lighting tiles with the color."""
+    rng = np.random.default_rng(815 + list(SHAPES).index(biome)*7 + len(surface))
+    y, x = np.indices((size, size), dtype=float) / size
+    grain = rng.standard_normal(x.shape)
+    cloud = noise(x, y, 4, 6, rng)
+    grit = sum(noise(x, y, k, k, rng) for k in (22, 53, 117, 244))
+    flow = x + .008*cloud + .0013*grit
+    bed = y + .032*cloud + .004*noise(x, y, 14, 11, rng) + .001*grit
+    wind = noise(flow, y, 65, 4, rng) + .45*noise(flow, y, 162, 11, rng)
+    road = surface == 'sand'
+    weathered = surface == 'weathered'
+    nx, ny = (15, 13) if road else (9, 8) if weathered else (6, 4)
+    if biome in ('glacier', 'volcanic') and not road:
+        nx, ny = 16, 3
+    dist, facet = fractures(flow, bed, nx, ny, rng)
+    joint = np.exp(-dist*26) * np.clip(.63 + cloud, .1, 1)
+    lamina = noise(x, bed, 6, 36, rng) + .62*noise(x, bed, 16, 141, rng)
+    value = .83 + .056*cloud + .031*grit + .028*grain
+    height = .38*grit + .11*grain
+    tint = (1, .985, .965)
+
+    if not road:
+        # Long strata, cooling joints, ice fractures or polished mineral planes.
+        relief = {'desert': 1.5, 'badlands': 2., 'glacier': .52, 'volcanic': .19,
+                  'desert_geode': .55, 'starlight': .32, 'skyway': .8}[biome]
+        strength = 1 if weathered else .72
+        value += .072*relief*lamina + strength*(.09*facet - .42*joint) + .04*wind
+        height += relief*lamina + strength*(3*facet - 6*joint) + .5*wind
+        if biome in ('glacier', 'starlight', 'desert_geode'):
+            value += .24*np.exp(-dist*72)
+            tint = (.91, .98, 1.)
+    elif biome == 'skyway':
+        # Brushed alloy panels, paired brass expansion strips and recessed fasteners.
+        dx, dy = np.abs((x*4+.5) % 1-.5), np.abs((y*2+.5) % 1-.5)
+        panel = np.maximum(np.exp(-dx*85), np.exp(-dy*145))
+        stud = np.exp(-((dx-.055)**2 + (dy*2-.052)**2)*5100)
+        trim = np.exp(-((dx-.025)*140)**2)
+        value += .048*wind - .42*panel - .52*stud + .13*trim
+        height = .13*wind - 3*panel - 2*stud + .42*trim + .028*grain
+        tint = (.94, .97, 1.)
+    elif biome == 'glacier':
+        scratches = np.maximum(0, noise(flow, y, 239, 5, rng)-.44)
+        value += .065*wind + .19*scratches - .19*joint + .04*facet
+        height = .12*grit + .38*wind - 2*joint - 1.4*scratches
+        tint = (.92, .99, 1.)
+    elif biome == 'volcanic':
+        pores = np.maximum(0, grit-1.6)
+        value += .05*wind - .36*joint + .09*facet - .23*pores
+        height += .36*wind - 3*joint + 1.2*facet - 2*pores
+    elif biome == 'starlight':
+        pits = np.exp(-np.abs(facet+.26)*22) * np.clip(cloud+.4, 0, 1)
+        value += .08*facet + .22*joint - .23*pits + .054*wind
+        height += .9*facet - 1.3*joint - 2*pits
+        tint = (.91, .94, 1.)
+    else:
+        ripple = np.sin(tau*(24*bed + 1.7*cloud))
+        pebbles = np.maximum(0, grit-1.48)
+        value += .038*wind + .032*ripple - .18*pebbles
+        height += .36*ripple + 1.9*pebbles + .22*wind
+        if biome == 'badlands':
+            value += .058*facet - .26*joint
+            height -= 2.8*joint
+        elif biome == 'desert_geode':
+            value += .18*np.maximum(0, grain-1.9) + .10*joint
+            height += .46*facet
+        tint = (1., .96, .91)
+
+    normal = np.stack([np.roll(height, 1, i) - np.roll(height, -1, i) for i in [1, 0]]
+                      + [np.full_like(height, 2.)], axis=-1)
+    normal = .5 + .5*normal/np.linalg.norm(normal, axis=-1, keepdims=True)
+    return np.clip(value[..., None]*tint, 0, 1), normal
+
+
+def build(biome):
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    relief, facets, shape = SHAPES[biome]
+    profiles = dict(PROFILES)
+    for kind in ('tower', 'fin', 'mesa', 'ridge', 'needle'):
+        spread = {'mesa': .32, 'ridge': .14, 'needle': -.12}.get(kind, 0)
+        profiles[kind] = [(i/8, max(.035, radius + spread*i/8)) for i, radius in enumerate(shape)]
+    with tempfile.TemporaryDirectory() as directory:
+        mats = {key: material(key, directory, bake(biome, key, 1024 if key == 'sand' else 640))
+                for key in ('sand', 'sandstone', 'weathered')}
+        nodes = {}
+        for kind in profiles:
+            mat = mats[{'shale': 'sand', 'tower': 'sandstone'}.get(kind, 'weathered')]
+            for level in range(3):
+                obj = sculpt(kind, level, mat, profiles, relief, facets)
+                nodes[obj.name] = obj
+        export_glb(nodes, f'src/assets/models/environment/{biome}.glb', quality=89)
+
+
+for name in SHAPES:
+    build(name)
