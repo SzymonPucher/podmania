@@ -91,7 +91,17 @@ export class BiomeLandscape {
             add('shale', i, p.x, floor - .51 * size, p.z, size, size * (.6 + rand(41 + j)),
               size * 1.3, rand(51 + j) * 6, j % 3 ? stone : shadow, .22);
           }
-          if (biome === 'volcanic' || ((biome === 'glacier' || biome === 'desert_geode') && rand(3) < .24)) {
+          // Grow small amber fans out of the rim, leaving clear windows to the sky.
+          if (biome === 'desert_geode' && s.feature !== 'cave' && rand(3) < .13) {
+            const root = edge.clone().addScaledVector(s.right, side * 4.5);
+            for (let j = -3; j <= 3; j++) {
+              const radius = 1.2 + rand(9 + j) * 1.8;
+              const h = (19 - Math.abs(j) * 3) * (.64 + rand(30 + j));
+              add('prism', i, root.x, top - 5, root.z, radius, h, radius * .76,
+                yaw + Math.PI / 2, j % 2 ? 0xff8a30 : mineral, j * .34 + rand(40 + j) * .17);
+            }
+          }
+          if (biome === 'volcanic' || (biome === 'glacier' && rand(3) < .24)) {
             const basalt = biome === 'volcanic';
             const count = basalt ? 2 : 5;
             for (let j = 0; j < count; j++) {
@@ -99,9 +109,9 @@ export class BiomeLandscape {
               const h = (top - foot) * (.44 + rand(71 + j) * 1.35);
               const p = edge.clone().addScaledVector(s.right, side * (radius + .5 + rand(j) * 2))
                 .addScaledVector(s.tangent, (j - count / 2) * 2);
-              add(basalt ? 'basalt' : biome === 'glacier' ? 'ice' : 'prism', i,
+              add(basalt ? 'basalt' : 'ice', i,
                 p.x, foot - 2, p.z, radius, h, radius, yaw + side * .17,
-                basalt ? (j ? stone : 0x645669) : (j % 2 ? mineral : biome === 'glacier' ? stone : 0x984ada),
+                basalt ? (j ? stone : 0x645669) : (j % 2 ? mineral : stone),
                 basalt ? 0 : -side * rand(88 + j) * .54);
             }
           }
@@ -147,6 +157,11 @@ export class BiomeLandscape {
           mat.roughness = .24;
           mat.emissive.setHex(mineral).multiplyScalar(.16);
           mat.normalScale.setScalar(.25);
+          if (kind === 'prism') {
+            mat.normalScale.setScalar(.08);
+            mat.metalness = .33;
+            mat.emissive.setHex(0xff6a0a).multiplyScalar(.31);
+          }
         }
         for (const geo of models) {
           const p = geo.attributes.position;
@@ -155,7 +170,10 @@ export class BiomeLandscape {
             const y = p.getY(j);
             const shade = (.44 + .65 * y) * (1 + .26 * geo.attributes.normal.getY(j)
               + .36 * fbm2D(p.getX(j) * 6, p.getZ(j) * 5 + y * 9));
-            color.setXYZ(j, shade, shade, shade * (1.19 - .18 * y));
+            if (kind === 'prism') {
+              const glow = .15 + 1.9 * y + 1.6 * y ** 7;
+              color.setXYZ(j, glow, glow * y, glow * y ** 3);
+            } else color.setXYZ(j, shade, shade, shade * (1.19 - .18 * y));
           }
           geo.setAttribute('color', color);
         }
@@ -164,7 +182,7 @@ export class BiomeLandscape {
       const mesh = new THREE.InstancedMesh(entry.models[0], entry.mat, matrices.length);
       matrices.forEach((m, j) => { mesh.setMatrixAt(j, m); mesh.setColorAt(j, colors[j]); });
       mesh.name = 'biome-outcrops';
-      mesh.castShadow = kind === 'shale' || kind === 'prism';
+      mesh.castShadow = kind === 'shale';
       mesh.receiveShadow = true;
       mesh.computeBoundingSphere();
       ctx.group.add(mesh);
@@ -178,7 +196,11 @@ export class BiomeLandscape {
     for (const { mesh, models, small } of this.batches) {
       const distance = pod.distanceTo(mesh.boundingSphere!.center) - mesh.boundingSphere!.radius;
       mesh.visible = distance < (small ? low ? 75 : 145 : low ? 550 : 950);
-      if (models.length > 1) mesh.geometry = models[distance < 135 && !low ? 1 : 2];
+      if (models.length > 1) {
+        const detailed = this.ctx.biome !== 'desert' && !small && !low;
+        const near = detailed && distance < (mesh.geometry === models[0] ? 55 : 40);
+        mesh.geometry = models[near ? 0 : !low && distance < (detailed ? 200 : 135) ? 1 : 2];
+      }
     }
   }
 

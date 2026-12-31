@@ -1,7 +1,8 @@
 import * as THREE from 'three';
+import { blendRoadShading } from './surfaceTransitions';
 import { sculptWalls } from './sculptWalls';
 import {
-  BIOME_PALETTES,
+  trackPalette,
   getBiomeGravelColor,
   getBiomeGroundTextures,
   getFloatingRockTextures,
@@ -62,13 +63,16 @@ export function buildTerrainMesh(ctx: TrackBuilder): void {
     : 32;
   const cols = lateralSteps + 1;
   const rows = ctx.slices.length;
+  // A closed circuit must have a whole number of texture repeats.
+  const repeatsPerMeter = ctx.sculptedWalls && ctx.isLoop
+    ? Math.round(ctx.totalLength / 16) / ctx.totalLength : 1 / 16;
 
   const positions = new Float32Array(rows * cols * 3);
   const normals = new Float32Array(rows * cols * 3);
   const colors = new Float32Array(rows * cols * 3);
   const uvs = new Float32Array(rows * cols * 2);
 
-  const pal = BIOME_PALETTES[ctx.biome];
+  const pal = trackPalette(ctx);
   const colGroove = new THREE.Color(pal.groove);
   const colDirtEdge = new THREE.Color(pal.dirtEdge);
   const colTerra = new THREE.Color(pal.terra);
@@ -828,7 +832,7 @@ export function buildTerrainMesh(ctx: TrackBuilder): void {
       // Rock Bridge Pair chasm walls drop ~150m: let the texture keep tiling down the face
       const uvD = isRockSpanRow && absN > 0.55 ? d + Math.sign(d) * Math.max(0, s.center.y - wy) : d;
       uvs[uvIdx] = uvD / 16;
-      uvs[uvIdx + 1] = s.distance / 16;
+      uvs[uvIdx + 1] = s.distance * repeatsPerMeter;
 
       if (s.feature === 'obsidian_trench') {
         tmpCol.multiplyScalar(0.32 * aoFactor);
@@ -931,7 +935,10 @@ export function buildTerrainMesh(ctx: TrackBuilder): void {
     }
   }
 
-  if (cliffs) cliffs.joinNormals(normals);
+  if (cliffs) {
+    blendRoadShading(ctx.slices, ctx.isLoop, ctx.sliceStepM, cols, cliffs.foot, colors, normals);
+    cliffs.joinShading(normals);
+  }
   const groundTex = getBiomeGroundTextures(ctx.biome);
   const mat = ctx.trackMat(
     new THREE.MeshStandardMaterial({
@@ -1068,7 +1075,7 @@ export function buildUndersideTerrain(
   const colors = new Float32Array(rows * underCols * 3);
   const uvs = new Float32Array(rows * underCols * 2);
 
-  const pal = BIOME_PALETTES[ctx.biome];
+  const pal = trackPalette(ctx);
   const colEdge = new THREE.Color(pal.wallStrataTint).lerp(new THREE.Color(pal.terra), 0.35);
   const colKeel = new THREE.Color(pal.caveDark).multiplyScalar(0.85);
   const tmpCol = new THREE.Color();
@@ -1369,7 +1376,7 @@ export function buildUndersideEndCaps(
   const tmpCol = new THREE.Color();
   // A fork branch's first/last row sits in the fork mouth, where its outer wall can stand clear
   // of the main canyon: shade that cross-section as layered canyon rock, not as a dark keel.
-  const pal = BIOME_PALETTES[ctx.biome];
+  const pal = trackPalette(ctx);
   const colRockA = new THREE.Color(pal.terra).lerp(new THREE.Color(pal.sandstone), 0.25);
   const colRockB = new THREE.Color(pal.wallStrataTint);
   const rockFaceColor = (x: number, y: number, z: number, depth: number): THREE.Color => {

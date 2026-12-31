@@ -157,6 +157,7 @@ export class EnvironmentSetup {
         bottomColor: { value: new THREE.Color(0xd49b62) },
         uTime: { value: 0 },
         uSunDir: { value: sunDir },
+        uEclipse: { value: false },
         uHorizonExponent: { value: .55 },
         uSunColor: { value: new THREE.Color(0xfff1d6) },
         uCloudColor: { value: new THREE.Color(0xfff3dd) },
@@ -180,6 +181,7 @@ export class EnvironmentSetup {
         uniform vec3 bottomColor;
         uniform float uTime;
         uniform vec3 uSunDir;
+        uniform bool uEclipse;
         uniform float uHorizonExponent;
         uniform vec3 uSunColor;
         uniform vec3 uCloudColor;
@@ -326,6 +328,20 @@ export class EnvironmentSetup {
           float disc = smoothstep(0.9985, 0.9994, sunCos) * 1.65;
           col += uSunColor * (halo + disc) * uSunHaloStrength;
 
+          if (uEclipse && sunCos > .70) {
+            // A dark occulting disc with a bright photosphere and wind-blown corona.
+            vec3 ray = dir - uSunDir;
+            float radius = length(ray);
+            vec3 radial = ray / max(radius, .0001);
+            vec2 polar = vec2(dot(radial, normalize(cross(uSunDir, vec3(0.,1.,0.)))), radial.y);
+            float plume = fbm3(polar * 9. + radius * 2. + uTime * .018);
+            float flare = fbm2(polar * 46. + uTime * .05);
+            float d = radius - .144;
+            float wind = .035 + .096 * plume + .025 * flare;
+            col += vec3(1.,.51,.095) * exp(-abs(d) / wind) * (.28 + .95 * plume) * smoothstep(.7,.82,sunCos);
+            col = mix(vec3(.018,.064,.071) + .043 * plume * smoothstep(.06,.14,radius), col, smoothstep(-.003, .001, d));
+            col += vec3(1.,.79,.32) * (1.7 * exp(-abs(d) * 170.) + .3 * exp(-abs(d) * 54.));
+          }
           gl_FragColor = vec4(col, 1.0);
         }
       `,
@@ -364,6 +380,7 @@ export class EnvironmentSetup {
 
   public setBiome(biome: MapBiome = 'desert', dustveil = false, detailed = false): void {
     this.detailed = detailed;
+    this.skyMat.uniforms.uEclipse.value = detailed && biome === 'desert_geode';
     dustveil ||= detailed && biome === 'desert';
     this.isDustveil = dustveil;
     this.currentBiome = biome;
@@ -406,6 +423,22 @@ export class EnvironmentSetup {
     if (detailed && !dustveil) {
       this.skyMat.uniforms.uHorizonExponent.value = .34;
       this.skyMat.uniforms.uSunDir.value.copy(SUN).normalize();
+      if (biome === 'desert_geode') {
+        const sky = this.skyMat.uniforms;
+        sky.topColor.value.setHex(0x08838e);
+        sky.horizonColor.value.setHex(0xffcf84);
+        sky.bottomColor.value.setHex(0x327778);
+        sky.uCloudColor.value.setHex(0xffe6aa);
+        sky.uCloudDensity.value = .36;
+        sky.uHorizonExponent.value = .18;
+        sky.uPlanetStrength.value = 0;
+        sky.uSunHaloStrength.value = 0;
+        sky.uSunDir.value.set(.57, .269, -.82).normalize();
+        this.baseFogColor.setHex(0xc3b680);
+        this.hemiLight.color.setHex(0xa6e5ff);
+        this.hemiLight.groundColor.setHex(0xe19747);
+        this.sunLight.color.setHex(0xffe4ad);
+      }
       if (biome === 'badlands' || biome === 'skyway') {
         this.skyMat.uniforms.topColor.value.setHex(biome === 'skyway' ? 0x174cba : 0x306685);
         this.skyMat.uniforms.horizonColor.value.setHex(biome === 'skyway' ? 0xc3eeff : 0xffc899);
@@ -438,7 +471,7 @@ export class EnvironmentSetup {
       this.sunLight.intensity = THREE.MathUtils.lerp(night ? 1.65 : 3.15, .18, this.caveBlend);
       this.hemiLight.intensity = THREE.MathUtils.lerp(night ? .64 : .93, .3, this.caveBlend);
       this.scene.environmentIntensity = night ? .24 : .36;
-      this.fog.density = THREE.MathUtils.lerp(.00195, .004, this.caveBlend);
+      this.fog.density = THREE.MathUtils.lerp(.00156, .004, this.caveBlend);
     }
     this.skyMat.uniforms.uTime.value = elapsedTime;
     // Keep sky dome centered on pod

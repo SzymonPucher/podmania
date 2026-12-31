@@ -34,6 +34,17 @@ export interface BiomePalette {
   particleColor: number;
 }
 
+const SUNBURST: BiomePalette = {
+  groove: 0x45837a, dirtEdge: 0x579e8f, terra: 0x1d4847, sandstone: 0x427b6f,
+  rim: 0xe7b65a, caveDark: 0x102126, caveInner: 0x265250,
+  crystalColors: [0xffae30, 0xffdf84], propColor: 0x396660, accentEmissive: 0xffbf43,
+  wallStrataTint: 0x174042, roughness: .46, metalness: .16, bumpScale: .36, particleColor: 0xffcf6a,
+};
+
+export function trackPalette({ biome, sculptedWalls }: { biome: MapBiome, sculptedWalls: boolean }) {
+  return sculptedWalls && biome === 'desert_geode' ? SUNBURST : BIOME_PALETTES[biome];
+}
+
 export const BIOME_PALETTES: Record<MapBiome, BiomePalette> = {
   desert: {
     groove: 0xb87c4c,

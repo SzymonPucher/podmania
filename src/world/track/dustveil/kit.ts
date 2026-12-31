@@ -44,7 +44,7 @@ function release(scene: THREE.Group): void {
   }
 }
 
-function unpack(scene: THREE.Group): RockKit {
+function unpack(scene: THREE.Group, anisotropy: number): RockKit {
   const models = new Map<Formation, THREE.BufferGeometry[]>();
   const materials = new Map<string, THREE.MeshStandardMaterial>();
   for (const kind of kinds) {
@@ -62,7 +62,7 @@ function unpack(scene: THREE.Group): RockKit {
       if (!mat.map || !mat.normalMap) throw new Error('Missing sediment maps');
       for (const tex of [mat.map, mat.normalMap]) {
         tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-        tex.anisotropy = 4;
+        tex.anisotropy = anisotropy;
       }
       materials.set(mat.name, mat);
       return geo;
@@ -90,7 +90,7 @@ export async function loadRockKit(biome?: MapBiome): Promise<RockKit | undefined
     ]);
     const { scene } = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(data, '');
     try {
-      return unpack(scene);
+      return unpack(scene, biome && biome !== 'desert' ? 12 : 4);
     } catch (error) {
       release(scene);
       throw error;

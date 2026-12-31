@@ -19,6 +19,32 @@ try {
   const { MAP_REGISTRY } = await vite.ssrLoadModule('/src/maps/mapRegistry.ts');
   const { TrackBuilder } = await vite.ssrLoadModule('/src/world/TrackBuilder.ts');
   const { CHUNK_SLICES } = await vite.ssrLoadModule('/src/world/track/trackMath.ts');
+  const { blendRoadShading, surfaceFade } = await vite.ssrLoadModule('/src/world/track/surfaceTransitions.ts');
+  for (const loop of [false, true]) {
+    const slices = Array.from({ length: loop ? 41 : 40 }, (_, i) =>
+      ({ feature: i % 40 < 20 ? 'normal' : 'thermal_stream' }));
+    const colors = new Float32Array(slices.length * 3);
+    const normals = new Float32Array(colors.length);
+    for (let r = 0; r < slices.length; r++) {
+      const active = Number(slices[r].feature === 'thermal_stream');
+      colors[3*r] = active;
+      normals[3*r + active] = 1;
+    }
+    blendRoadShading(slices, loop, 4, 1, 0, colors, normals);
+    assert.equal(colors[30], 0);
+    assert.equal(colors[90], 1);
+    for (let r = 16; r <= 24; r++) {
+      const j = 3*r;
+      assert(colors[j] > colors[j-3] && colors[j] - colors[j-3] < .2);
+      assert(Math.abs(Math.hypot(...normals.slice(j, j+3)) - 1) < 1e-6);
+    }
+    if (loop) {
+      assert(colors[0] > .3 && colors[0] < .5);
+      for (const attr of [colors, normals]) assert.deepEqual(attr.slice(0, 3), attr.slice(-3));
+    } else assert.equal(colors[0], 0);
+  }
+  assert.deepEqual([0, 3, 6, 9, 12].map(i => surfaceFade(i, 13, 4)), [0, .5, 1, .5, 0]);
+
   const maps = MAP_REGISTRY.filter(m => m.sculptedWalls);
   assert.equal(maps.length, 7);
   assert.equal(new Set(maps.map(m => m.biome)).size, 7);

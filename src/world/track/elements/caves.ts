@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BIOME_PALETTES, getBiomeGroundTextures, TRACK_FEATURE_COLORS } from '../../BiomeTextures';
+import { trackPalette, getBiomeGroundTextures, TRACK_FEATURE_COLORS } from '../../BiomeTextures';
 import type { TrackBuilder } from '../../TrackBuilder';
 import type { SampledSlice } from '../trackTypes';
 import { fbm2D, hash2D, lerp, smooth01 } from '../trackMath';
@@ -42,7 +42,7 @@ export function buildCaveCeilings(ctx: TrackBuilder): void {
     }
   }
 
-  const pal = BIOME_PALETTES[ctx.biome];
+  const pal = trackPalette(ctx);
   if (stalactiteMatrices.length > 0) {
     const coneGeo = ctx.trackGeo(new THREE.ConeGeometry(1, 1, 6));
     const coneMat = ctx.trackMat(
@@ -94,7 +94,7 @@ export function buildCaveCeilings(ctx: TrackBuilder): void {
         roughness: 0.95,
       })
     );
-    ctx.createInstancedMesh(portalGeo, portalMat, portalMatrices, undefined, true, true);
+    ctx.createInstancedMesh(portalGeo, portalMat, portalMatrices, undefined, !ctx.sculptedWalls, true);
   }
 
   buildOverhangGates(ctx);
@@ -107,7 +107,7 @@ export function buildCaveCeilings(ctx: TrackBuilder): void {
  * and interior cave crystals so the target slot reads clearly from across the chasm.
  */
 export function buildCaveMouthJumps(ctx: TrackBuilder): void {
-  const pal = BIOME_PALETTES[ctx.biome];
+  const pal = trackPalette(ctx);
   const beaconMatrices: THREE.Matrix4[] = [];
   const crystalMatrices0: THREE.Matrix4[] = [];
   const crystalMatrices1: THREE.Matrix4[] = [];
@@ -408,7 +408,7 @@ export function buildCaveMouthJumps(ctx: TrackBuilder): void {
  * along the front lip so players read the low vertical clearance early.
  */
 export function buildOverhangGates(ctx: TrackBuilder): void {
-  const pal = BIOME_PALETTES[ctx.biome];
+  const pal = trackPalette(ctx);
   const beaconMatrices: THREE.Matrix4[] = [];
   let i = 0;
   while (i < ctx.slices.length) {
@@ -718,7 +718,7 @@ export function buildSingleCaveSpan(
   const rows = endIdx - startIdx + 1;
   if (rows < 2) return;
 
-  const pal = BIOME_PALETTES[ctx.biome];
+  const pal = trackPalette(ctx);
   const positions = new Float32Array(rows * cols * 3);
   const colors = new Float32Array(rows * cols * 3);
   const colDarkRock = new THREE.Color(pal.caveDark);
@@ -863,7 +863,7 @@ export function buildSingleCaveSpan(
     })
   );
   const mesh = new THREE.Mesh(geo, mat);
-  mesh.castShadow = true;
+  mesh.castShadow = !ctx.sculptedWalls;
   mesh.receiveShadow = true;
   mesh.matrixAutoUpdate = false;
   ctx.group.add(mesh);
@@ -886,7 +886,7 @@ export function buildCavePortalRock(
   archPos: Float32Array,
   archCols: number
 ): void {
-  const pal = BIOME_PALETTES[ctx.biome];
+  const pal = trackPalette(ctx);
   const rows = endIdx - startIdx + 1;
   const outerSteps = 5;
   const faceVSteps = 6;
@@ -1052,7 +1052,7 @@ export function buildCavePortalRock(
     })
   );
   const mesh = new THREE.Mesh(geo, mat);
-  mesh.castShadow = true;
+  mesh.castShadow = !ctx.sculptedWalls;
   mesh.receiveShadow = true;
   mesh.matrixAutoUpdate = false;
   ctx.group.add(mesh);

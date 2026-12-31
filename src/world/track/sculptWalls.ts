@@ -10,7 +10,7 @@ export const strata = {
   desert: [0x86413e, 0xffae72, 0xffdb94, 0xf6bf81],
   volcanic: [0x342b42, 0x918899, 0xff5223, 0x776979],
   glacier: [0x145383, 0xd4faff, 0x66ecff, 0xb5e0fc],
-  desert_geode: [0x73384f, 0xfda867, 0xd396ff, 0xffba86],
+  desert_geode: [0x10252d, 0x419589, 0xffc44d, 0x65bca1],
   badlands: [0x672e30, 0xef8951, 0xffcb89, 0xd5905f],
   skyway: [0x525583, 0xffedd4, 0xffc478, 0xadc2db],
   starlight: [0x28204b, 0x9184ce, 0x5cedff, 0x9387bd],
@@ -42,7 +42,9 @@ export function sculptWalls(ctx: TrackBuilder, cols: number, xyz: Float32Array,
     blendSediment(bank, grains);
   }
   const tint = new THREE.Color();
+  const curb = new THREE.Color();
   const last = slices.length - 1;
+  const repeatsPerMeter = ctx.isLoop ? Math.round(ctx.totalLength / 14) / ctx.totalLength : 1 / 14;
   // Feather the wet bed and the light falloff at a cave mouth over several rows.
   const blendSpan = (i: number, kind: string) => {
     let strength = 0;
@@ -91,13 +93,18 @@ export function sculptWalls(ctx: TrackBuilder, cols: number, xyz: Float32Array,
         const shade = smooth01((height * .63 * (1 - facing) - inset + drift + 2) / 5);
         tint.fromArray(rgb, j);
         if (biome === 'badlands' || !['thermal_stream', 'ion_conduit', 'bridge_deck'].includes(row.feature)) {
-          tint.lerp(dust, biome === 'badlands' ? .9 : .73);
+          tint.lerp(dust, biome === 'desert_geode' ? .98 : biome === 'badlands' ? .9 : .73);
         }
         if (wet > 0) {
           const shore = smooth01(wet + .17 * drift - .14 * edge);
           tint.lerp(dust, 1 - shore).lerp(pool, shore * .85);
         }
-        tint.multiplyScalar(1 - .38 * cave);
+        if (biome === 'desert_geode') {
+          // Silica collects in broad swirls on the flat, polished mineral bed.
+          const patina = fbm2D(t / 34, side * c / foot * row.canyonWidth / 26);
+          tint.multiplyScalar(.89 + .68 * patina);
+        }
+        tint.multiplyScalar(1 - .64 * cave);
         if (biome === 'skyway') {
           const metal = smooth01(deck[i]);
           tint.lerp(dust, .7).lerp(deckColor, metal);
@@ -125,7 +132,7 @@ export function sculptWalls(ctx: TrackBuilder, cols: number, xyz: Float32Array,
         switch (biome) {
           case 'volcanic':
             cut = 2 + 3 * fracture + .6 * crack + .8 * Math.floor(u * 3);
-            vein = Math.max(0, 1 - Math.abs(crack + .13 * beds) * 4);
+            vein = smooth01(1 - Math.abs(crack + .24 * Math.sin(beds * .7)) * 5) * Math.max(0, .84 - .07 * h);
             break;
           case 'glacier':
             cut = 2 + 3 * Math.sin(t * .39 + h * .16) + 1.4 * crack + 3 * u;
@@ -137,7 +144,7 @@ export function sculptWalls(ctx: TrackBuilder, cols: number, xyz: Float32Array,
             break;
           case 'desert_geode':
             cut += 3 * smooth01(.5 + crack * 2);
-            vein = smooth01((.31 - Math.abs(crack + .21 * beds % 1)) * 4);
+            vein = smooth01(1 - Math.abs(Math.sin(.56 * beds + 1.7 * crack)) * 4) * (.54 + .45 * fold);
             break;
           case 'starlight':
             cut = 2 + 2.8 * Math.sin(t * .21 - h * .25) + crack + 2 * u;
@@ -178,10 +185,10 @@ export function sculptWalls(ctx: TrackBuilder, cols: number, xyz: Float32Array,
           sediment[v * 3 + 2] = 1.8 - 2.6 * f * weight;
         } else {
           sediment[v * 3 + 2] = -1;
-          if (!weight) tint.fromArray(rgb, old * 3);
+          if (weight < 1) tint.lerp(curb.fromArray(rgb, old * 3), smooth01(1 - weight));
         }
         tint.toArray(color, v * 3);
-        uv[v * 2] = side * row.distance / 14;
+        uv[v * 2] = side * row.distance * repeatsPerMeter;
         const apron = Math.max(0, 1 - k / BANK) * bankCols * row.canyonWidth / (2 * foot);
         uv[v * 2 + 1] = -(y + .7 * h + .3 * beds + run * .48 - apron) / 12;
         if (i < last && k < WIDTH - 1 && !arches.cut(i, k)) {
@@ -194,6 +201,24 @@ export function sculptWalls(ctx: TrackBuilder, cols: number, xyz: Float32Array,
       if (weight) for (let c = 1; c < mid - foot; c++) {
         const v = i * WIDTH + BANK + Math.round(c * (WIDTH - BANK - 1) / (mid - foot));
         xyz.set(pos.subarray(v * 3, v * 3 + 3), (start + side * c) * 3);
+      }
+    }
+    // The collision grid above uses the authored cross section. On the visual
+    // mesh, carry high half-pipe and ramp shoulders up into the lower cliff
+    // instead of folding the first ledge back down through the bank.
+    for (let r = 0; r <= last; r++) {
+      if (deck[r] === 1) continue;
+      const base = r * WIDTH;
+      const toe = pos[(base + BANK) * 3 + 1];
+      const first = pos[(base + BANK + 1) * 3 + 1];
+      const crest = pos[(base + BANK + FACE) * 3 + 1];
+      if (first >= toe || crest <= toe) continue;
+      for (let k = 1; k < FACE; k++) {
+        const v = base + BANK + k;
+        const u = k / FACE;
+        const lift = (toe - first + (crest - first) / (FACE - 1)) * (1 - u);
+        pos[v * 3 + 1] += lift;
+        uv[v * 2 + 1] -= lift / 12;
       }
     }
     const full = new THREE.BufferGeometry();
@@ -223,13 +248,28 @@ export function sculptWalls(ctx: TrackBuilder, cols: number, xyz: Float32Array,
   // Chunk normals are subarrays of the full strips. Matching them here
   // also covers joins on a chunk boundary without position-based welding.
   const roadEdge = foot - bankCols;
-  function joinNormals(normals: Float32Array): void {
+  function joinShading(normals: Float32Array): void {
     for (const [j, strip] of strips.entries()) {
       for (let r = 0; r <= last; r++) {
         const src = (r * cols + mid + (j ? roadEdge : -roadEdge)) * 3;
-        strip.normal.set(normals.subarray(src, src + 3), r * WIDTH * 3);
+        const dst = r * WIDTH * 3;
+        // Carry the road's filtered tint and lighting into the same bank
+        // vertices, feathering the correction out before the cliff face.
+        for (let k = BANK - 1; k > 0; k--) {
+          const v = dst + k * 3;
+          const weight = 1 - smooth01(k / BANK);
+          for (let axis = 0; axis < 3; axis++) {
+            const delta = rgb[src + axis] - strip.color[dst + axis];
+            strip.color[v + axis] = Math.max(0, strip.color[v + axis] + delta * weight);
+            strip.normal[v + axis] = lerp(strip.normal[v + axis], normals[src + axis], weight);
+          }
+          const length = Math.hypot(strip.normal[v], strip.normal[v+1], strip.normal[v+2]) || 1;
+          for (let axis = 0; axis < 3; axis++) strip.normal[v + axis] /= length;
+        }
+        strip.color.set(rgb.subarray(src, src + 3), dst);
+        strip.normal.set(normals.subarray(src, src + 3), dst);
       }
     }
   }
-  return { foot: roadEdge, meshes, joinNormals };
+  return { foot: roadEdge, meshes, joinShading };
 }

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {
-  BIOME_PALETTES,
+  trackPalette,
   getBiomeGroundTextures,
   getStoneGateTextures,
   TRACK_FEATURE_COLORS,
@@ -34,7 +34,7 @@ import {
  * decorative biome landmarks.
  */
 export function buildFeatureProps(ctx: TrackBuilder): void {
-  const pal = BIOME_PALETTES[ctx.biome];
+  const pal = trackPalette(ctx);
 
   const pylonBaseMatrices: THREE.Matrix4[] = [];
   const pylonCapMatrices: THREE.Matrix4[] = [];
@@ -483,7 +483,7 @@ export function buildSlalomField(
     bigBoulderChance: number;
   }
 ): void {
-  const pal = BIOME_PALETTES[ctx.biome];
+  const pal = trackPalette(ctx);
   const d0 = ctx.slices[start].distance;
   const len = Math.max(1, ctx.slices[end].distance - d0);
   let k = start;
@@ -531,7 +531,7 @@ export function buildSlalomField(
 }
 
 export function buildWideOpenProps(ctx: TrackBuilder): void {
-  const pal = BIOME_PALETTES[ctx.biome];
+  const pal = trackPalette(ctx);
   let i = 0;
   while (i < ctx.slices.length) {
     const feat = ctx.slices[i].feature;
@@ -657,7 +657,7 @@ export function buildWideOpenProps(ctx: TrackBuilder): void {
  * and staggered chicane-guarded bypass.
  */
 export function buildBarrierHurdles(ctx: TrackBuilder): void {
-  const pal = BIOME_PALETTES[ctx.biome];
+  const pal = trackPalette(ctx);
   const wallBodyMatrices: THREE.Matrix4[] = [];
   const wallSteelMatrices: THREE.Matrix4[] = [];
   const wallCapMatrices: THREE.Matrix4[] = [];
@@ -845,7 +845,7 @@ export function buildBarrierHurdles(ctx: TrackBuilder): void {
 }
 
 export function buildDebrisFields(ctx: TrackBuilder): void {
-  const pal = BIOME_PALETTES[ctx.biome];
+  const pal = trackPalette(ctx);
   const wreckMatrices: THREE.Matrix4[] = [];
   const emberMatrices: THREE.Matrix4[] = [];
 
@@ -996,7 +996,7 @@ export function buildDebrisFields(ctx: TrackBuilder): void {
 }
 
 export function buildHalfRockBarriers(ctx: TrackBuilder): void {
-  const pal = BIOME_PALETTES[ctx.biome];
+  const pal = trackPalette(ctx);
 
   let i = 0;
   while (i < ctx.slices.length) {
@@ -1036,7 +1036,7 @@ export function buildHalfRockBarriers(ctx: TrackBuilder): void {
 }
 
 export function buildPillarSlalomProps(ctx: TrackBuilder): void {
-  const pal = BIOME_PALETTES[ctx.biome];
+  const pal = trackPalette(ctx);
 
   let i = 0;
   while (i < ctx.slices.length) {
@@ -1120,7 +1120,7 @@ export function addLaunchRamp(
   length: number,
   height: number
 ): void {
-  const pal = BIOME_PALETTES[ctx.biome];
+  const pal = trackPalette(ctx);
   const cx = s.center.x + s.right.x * lateralOffset;
   const cz = s.center.z + s.right.z * lateralOffset;
 
@@ -1294,7 +1294,7 @@ export function addLaunchRamp(
 }
 
 export function buildDecorativeProps(ctx: TrackBuilder): void {
-  const pal = BIOME_PALETTES[ctx.biome];
+  const pal = trackPalette(ctx);
   const primaryMatrices: THREE.Matrix4[] = [];
   const primaryColors: THREE.Color[] = [];
   const secondaryMatrices: THREE.Matrix4[] = [];

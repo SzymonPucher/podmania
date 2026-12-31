@@ -1545,6 +1545,25 @@ export class TrackBuilder {
         roughness: 0.93,
       })
     );
+    if (this.sculptedWalls && this.biome === 'desert_geode') {
+      // Strata run through the whole boulder, including across UV seams.
+      rockMat.roughness = .52;
+      rockMat.onBeforeCompile = shader => {
+        shader.vertexShader = 'varying vec3 vMineral;\n' + shader.vertexShader.replace(
+          '#include <begin_vertex>', '#include <begin_vertex>\nvMineral = position;'
+        );
+        shader.fragmentShader = 'varying vec3 vMineral;\n' + shader.fragmentShader.replace(
+          '#include <emissivemap_fragment>', `
+          #include <emissivemap_fragment>
+          vec3 q = vMineral;
+          float bed = q.y + .09*sin(q.z*6.+q.x*3.) + .037*sin(q.x*12.-q.z*8.);
+          float vein = abs(sin(6.*bed+.07*sin(46.*q.x)));
+          float seam = 1.-smoothstep(.01,.09+fwidth(vein)*.45,vein);
+          diffuseColor.rgb += vec3(.019,.085,.076)*(.7+.4*q.y+.25*sin(45.*bed));
+          totalEmissiveRadiance += vec3(.89,.38,.035)*seam*(.52+.44*sin(9.*bed+q.x*3.));
+        `);
+      };
+    }
     const { rockGeos, batches, colors } = this.sharedRockCollector;
     for (let v = 0; v < 3; v++) {
       if (batches[v].length > 0) {
