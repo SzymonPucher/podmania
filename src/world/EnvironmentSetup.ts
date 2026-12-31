@@ -2,6 +2,9 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import type { MapBiome } from '../types';
 import { BIOME_LIGHTING } from './BiomeTextures';
+import { SUN } from './track/dustveil/terrain';
+
+const DUSTVEIL_FOG_DENSITY = .00118;
 
 interface BiomeAtmosphere {
   topColor: number;
@@ -112,6 +115,8 @@ const BIOME_ATMOSPHERES: Record<MapBiome, BiomeAtmosphere> = {
 };
 
 export class EnvironmentSetup {
+  private isDustveil = false;
+  private detailed = false;
   public readonly sunLight: THREE.DirectionalLight;
   private readonly scene: THREE.Scene;
   private readonly hemiLight: THREE.HemisphereLight;
@@ -152,6 +157,9 @@ export class EnvironmentSetup {
         bottomColor: { value: new THREE.Color(0xd49b62) },
         uTime: { value: 0 },
         uSunDir: { value: sunDir },
+        uEclipse: { value: false },
+        uLunar: { value: false },
+        uHorizonExponent: { value: .55 },
         uSunColor: { value: new THREE.Color(0xfff1d6) },
         uCloudColor: { value: new THREE.Color(0xfff3dd) },
         uCloudDensity: { value: 0.32 },
@@ -174,6 +182,9 @@ export class EnvironmentSetup {
         uniform vec3 bottomColor;
         uniform float uTime;
         uniform vec3 uSunDir;
+        uniform bool uEclipse;
+        uniform bool uLunar;
+        uniform float uHorizonExponent;
         uniform vec3 uSunColor;
         uniform vec3 uCloudColor;
         uniform float uCloudDensity;
@@ -226,7 +237,7 @@ export class EnvironmentSetup {
           vec3 dir = normalize(vDir);
           float h = dir.y;
           vec3 col = h >= 0.0
-            ? mix(horizonColor, topColor, pow(h, 0.55))
+            ? mix(horizonColor, topColor, pow(h, uHorizonExponent))
             : mix(horizonColor, bottomColor, pow(-h, 0.5));
 
           // Starfield + subtle cosmic nebula bands
@@ -246,6 +257,30 @@ export class EnvironmentSetup {
             col += mix(vec3(0.22, 0.14, 0.52), vec3(0.08, 0.42, 0.65), neb) * nebBand * 0.42;
           }
 
+          if (uLunar) {
+            vec2 q = vec2(dir.x + .62*dir.z, h - .44*dir.x);
+            float wisps = fbm3(q*6. + fbm3(q*13.)) + .31*fbm3(q*45.);
+            float dust = smoothstep(.34,.86,wisps) * exp(-abs(q.y-.29)*5.);
+            col += mix(vec3(.17,.14,.245),vec3(.02,.47,.49),smoothstep(-.92,-.27,q.x))*dust;
+            vec2 scatter = dir.xz/(abs(h)+.46)*154.;
+            float bright = hash2(floor(scatter));
+            col += vec3(.7,.88,1.)*smoothstep(.962,1.,bright)
+              * (1.-smoothstep(.025,.25,length(fract(scatter)-.5)));
+          }
+
+          // A small satellite just outside the rings.
+          if (uLunar) {
+            vec3 moonDir = normalize(vec3(-.334,.344,-.904));
+            vec3 delta = (dir - moonDir) / .019;
+            float radius = length(delta);
+            if (radius < 1.) {
+              vec3 n = normalize(delta - moonDir*sqrt(1.-radius*radius));
+              float light = max(0.,dot(n,normalize(vec3(.91,.34,-.42))));
+              vec3 moon = vec3(.064,.094,.14) + vec3(.49,.54,.61)*light*(.63+.38*fbm2(n.xy*9.));
+              col = mix(col,moon,1.-smoothstep(.88,1.,radius));
+            }
+          }
+
           // Ringed alien planet in upper opposite quadrant
           if (uPlanetStrength > 0.01 && h > 0.02) {
             vec3 pDir = normalize(vec3(-0.52, 0.34, -0.78));
@@ -253,7 +288,7 @@ export class EnvironmentSetup {
             vec3 pUp = cross(pDir, pRight);
             vec2 pLocal = vec2(dot(dir, pRight), dot(dir, pUp));
             float pDist = length(pLocal);
-            float pRad = 0.095;
+            float pRad = uLunar ? .131 : .095;
 
             // Planet body
             if (pDist < pRad && dot(dir, pDir) > 0.0) {
@@ -263,6 +298,11 @@ export class EnvironmentSetup {
               float bands = 0.5 + 0.5 * sin(pLocal.y * 95.0 + fbm2(pLocal * 22.0) * 3.0);
               vec3 pCol = mix(horizonColor, topColor, 0.45) * (0.7 + 0.4 * bands) * lit;
               float rim = pow(1.0 - max(0.0, dot(nrm, pDir)), 2.5);
+              if (uLunar) {
+                float phase = smoothstep(-.15,.88,dot(nrm,normalize(vec3(.94,.31,-.41))));
+                pCol = mix(vec3(.043,.08,.113),vec3(.61,.71,.79),phase*phase)
+                  * (.64+.36*bands+.19*fbm3(pLocal*91.));
+              }
               pCol += uSunColor * rim * 0.35;
               col = mix(col, pCol, uPlanetStrength * smoothstep(pRad, pRad - 0.004, pDist));
             }
@@ -296,6 +336,12 @@ export class EnvironmentSetup {
               vec2 cUv = (dir.xz / (abs(h) + 0.18)) * 0.65 + vec2(uTime * 0.014, uTime * 0.008);
               float n = fbm3(cUv * 2.1);
               float cloud = smoothstep(1.0 - uCloudDensity * 0.72, 0.92, n) * upperMask * smoothstep(0.98, 0.22, h);
+              if (uHorizonExponent < 0.4) {
+                // Thin wind-stretched clouds high above the canyon.
+                vec2 streak = vec2(cUv.x - 0.6*cUv.y, cUv.y + 0.6*cUv.x);
+                float high = fbm3(streak * vec2(2.4, 9.) + n * 1.9);
+                cloud = max(cloud, smoothstep(0.53, 0.85, high) * upperMask * 0.43);
+              }
               col = mix(col, uCloudColor, cloud * 0.62);
             }
             // Skyway-style sunlit cloud sea below the horizon
@@ -313,6 +359,20 @@ export class EnvironmentSetup {
           float disc = smoothstep(0.9985, 0.9994, sunCos) * 1.65;
           col += uSunColor * (halo + disc) * uSunHaloStrength;
 
+          if (uEclipse && sunCos > .70) {
+            // A dark occulting disc with a bright photosphere and wind-blown corona.
+            vec3 ray = dir - uSunDir;
+            float radius = length(ray);
+            vec3 radial = ray / max(radius, .0001);
+            vec2 polar = vec2(dot(radial, normalize(cross(uSunDir, vec3(0.,1.,0.)))), radial.y);
+            float plume = fbm3(polar * 9. + radius * 2. + uTime * .018);
+            float flare = fbm2(polar * 46. + uTime * .05);
+            float d = radius - .144;
+            float wind = .035 + .096 * plume + .025 * flare;
+            col += vec3(1.,.51,.095) * exp(-abs(d) / wind) * (.28 + .95 * plume) * smoothstep(.7,.82,sunCos);
+            col = mix(vec3(.018,.064,.071) + .043 * plume * smoothstep(.06,.14,radius), col, smoothstep(-.003, .001, d));
+            col += vec3(1.,.79,.32) * (1.7 * exp(-abs(d) * 170.) + .3 * exp(-abs(d) * 54.));
+          }
           gl_FragColor = vec4(col, 1.0);
         }
       `,
@@ -341,7 +401,20 @@ export class EnvironmentSetup {
     scene.add(this.sunLight.target);
   }
 
-  public setBiome(biome: MapBiome = 'desert'): void {
+  public setShadowResolution(size: number): void {
+    const shadow = this.sunLight.shadow;
+    if (shadow.mapSize.x === size) return;
+    shadow.mapSize.set(size, size);
+    shadow.map?.dispose();
+    shadow.map = null;
+  }
+
+  public setBiome(biome: MapBiome = 'desert', dustveil = false, detailed = false): void {
+    this.detailed = detailed;
+    this.skyMat.uniforms.uLunar.value = detailed && biome === 'starlight';
+    this.skyMat.uniforms.uEclipse.value = detailed && biome === 'desert_geode';
+    dustveil ||= detailed && biome === 'desert';
+    this.isDustveil = dustveil;
     this.currentBiome = biome;
     this.caveBlend = 0;
     const cfg = BIOME_ATMOSPHERES[biome] ?? BIOME_ATMOSPHERES.desert;
@@ -365,21 +438,85 @@ export class EnvironmentSetup {
     this.hemiLight.intensity = lighting.hemiIntensity;
     this.sunLight.color.setHex(lighting.sunColor);
     this.sunLight.intensity = lighting.sunIntensity;
+    this.skyMat.uniforms.uSunDir.value.copy(dustveil ? SUN : new THREE.Vector3(65, 95, 45)).normalize();
+    this.skyMat.uniforms.uHorizonExponent.value = dustveil ? .3 : .55;
+    if (dustveil) {
+      this.skyMat.uniforms.topColor.value.setHex(0x144cb4);
+      this.skyMat.uniforms.horizonColor.value.setHex(0xacd1ff);
+      this.skyMat.uniforms.uCloudDensity.value = .44;
+      this.skyMat.uniforms.uPlanetStrength.value = 0;
+      this.baseFogColor.setHex(0xbaabbc);
+      this.fog.color.copy(this.baseFogColor);
+      this.fog.density = DUSTVEIL_FOG_DENSITY;
+      this.hemiLight.color.setHex(0x83aaff);
+      this.hemiLight.groundColor.setHex(0xf2835b);
+      this.sunLight.color.setHex(0xffdcaf);
+    }
+    if (detailed && !dustveil) {
+      this.skyMat.uniforms.uHorizonExponent.value = .34;
+      this.skyMat.uniforms.uSunDir.value.copy(SUN).normalize();
+      if (biome === 'starlight') {
+        const sky = this.skyMat.uniforms;
+        sky.topColor.value.setHex(0x243449);
+        sky.horizonColor.value.setHex(0x62798c);
+        sky.uSunHaloStrength.value = .08;
+        sky.uAuroraStrength.value = .11;
+        sky.uSunColor.value.setHex(0xd0e5f4);
+        this.baseFogColor.setHex(0x547283);
+        this.hemiLight.color.setHex(0x99b7e5);
+        this.hemiLight.groundColor.setHex(0x675a77);
+        this.sunLight.color.setHex(0xe3e1ff);
+      }
+      if (biome === 'desert_geode') {
+        const sky = this.skyMat.uniforms;
+        sky.topColor.value.setHex(0x08838e);
+        sky.horizonColor.value.setHex(0xffcf84);
+        sky.bottomColor.value.setHex(0x327778);
+        sky.uCloudColor.value.setHex(0xffe6aa);
+        sky.uCloudDensity.value = .36;
+        sky.uHorizonExponent.value = .18;
+        sky.uPlanetStrength.value = 0;
+        sky.uSunHaloStrength.value = 0;
+        sky.uSunDir.value.set(.57, .269, -.82).normalize();
+        this.baseFogColor.setHex(0xc3b680);
+        this.hemiLight.color.setHex(0xa6e5ff);
+        this.hemiLight.groundColor.setHex(0xe19747);
+        this.sunLight.color.setHex(0xffe4ad);
+      }
+      if (biome === 'badlands' || biome === 'skyway') {
+        this.skyMat.uniforms.topColor.value.setHex(biome === 'skyway' ? 0x174cba : 0x306685);
+        this.skyMat.uniforms.horizonColor.value.setHex(biome === 'skyway' ? 0xc3eeff : 0xffc899);
+        this.baseFogColor.setHex(biome === 'skyway' ? 0xb6cbe6 : 0xd79c81);
+        this.skyMat.uniforms.uCloudColor.value.setHex(0xffe6d3);
+        this.hemiLight.color.setHex(0x9abaff);
+        this.hemiLight.groundColor.setHex(0xec8856);
+        this.sunLight.color.setHex(0xffdfb6);
+      }
+    }
     this.scene.environmentIntensity = lighting.envIntensity;
   }
 
   public update(podPos: THREE.Vector3, inCave = false, elapsedTime = 0, _dt = 0.016): void {
     // Smoothly darken ambient, sun, environment, and fog inside caves so engines stand out
     const targetBlend = inCave ? 1 : 0;
-    this.caveBlend += (targetBlend - this.caveBlend) * 0.12;
+    this.caveBlend += (targetBlend - this.caveBlend) * (this.isDustveil ? 1 - Math.exp(-7 * _dt) : .12);
     const cfg = BIOME_ATMOSPHERES[this.currentBiome] ?? BIOME_ATMOSPHERES.desert;
     const lighting = BIOME_LIGHTING[this.currentBiome] ?? BIOME_LIGHTING.desert;
-    this.hemiLight.intensity = THREE.MathUtils.lerp(lighting.hemiIntensity, 0.22, this.caveBlend);
-    this.sunLight.intensity = THREE.MathUtils.lerp(lighting.sunIntensity, 0.18, this.caveBlend);
-    this.scene.environmentIntensity = THREE.MathUtils.lerp(lighting.envIntensity, 0.24, this.caveBlend);
-    this.fog.color.copy(this.baseFogColor).lerp(this.caveFogColor, this.caveBlend);
-    this.fog.density = THREE.MathUtils.lerp(cfg.fogDensity, 0.0014, this.caveBlend);
+    this.hemiLight.intensity = THREE.MathUtils.lerp(this.isDustveil ? .92 : lighting.hemiIntensity, this.isDustveil ? .49 : .22, this.caveBlend);
+    this.sunLight.intensity = THREE.MathUtils.lerp(this.isDustveil ? 3.3 : lighting.sunIntensity, 0.18, this.caveBlend);
+    this.scene.environmentIntensity = THREE.MathUtils.lerp(this.isDustveil ? .35 : lighting.envIntensity, 0.24, this.caveBlend);
+    this.fog.color.copy(this.baseFogColor).lerp(this.caveFogColor, this.caveBlend * (this.isDustveil ? .46 : 1));
+    this.fog.density = this.isDustveil
+      ? THREE.MathUtils.lerp(DUSTVEIL_FOG_DENSITY, .004, this.caveBlend)
+      : THREE.MathUtils.lerp(cfg.fogDensity, 0.0014, this.caveBlend);
 
+    if (this.detailed && !this.isDustveil) {
+      const night = this.currentBiome === 'starlight' || this.currentBiome === 'volcanic';
+      this.sunLight.intensity = THREE.MathUtils.lerp(night ? 1.65 : 3.15, .18, this.caveBlend);
+      this.hemiLight.intensity = THREE.MathUtils.lerp(night ? .64 : .93, .3, this.caveBlend);
+      this.scene.environmentIntensity = night ? .24 : .36;
+      this.fog.density = THREE.MathUtils.lerp(.00156, .004, this.caveBlend);
+    }
     this.skyMat.uniforms.uTime.value = elapsedTime;
     // Keep sky dome centered on pod
     this.skyMesh.position.set(podPos.x, 0, podPos.z);
@@ -391,7 +528,8 @@ export class EnvironmentSetup {
     const sz = Math.round(podPos.z / snap) * snap;
 
     this.sunLight.target.position.set(sx, sy, sz);
-    this.sunLight.position.set(sx + 65, sy + 95, sz + 45);
+    if (this.isDustveil || this.detailed) this.sunLight.position.copy(this.sunLight.target.position).add(SUN);
+    else this.sunLight.position.set(sx + 65, sy + 95, sz + 45);
     this.sunLight.target.updateMatrixWorld();
   }
 

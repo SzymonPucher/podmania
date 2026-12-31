@@ -22,6 +22,7 @@ import type {
   MasteryStars,
   PodModificationId,
   SaveData,
+  TrackVersion,
   VrControlSettings,
 } from '../types';
 
@@ -31,6 +32,7 @@ const STORAGE_KEY = 'podmania_save_v2';
 const AUDIO_PREFS_KEY = 'podmania_audio_v1';
 const CAMERA_VIEW_KEY = 'podmania_camera_view';
 const GAMEPAD_SCHEME_KEY = 'podmania_gamepad_scheme';
+const TRACK_VERSION_KEY = 'podmania_track_version';
 const VR_CONTROLS_KEY = 'podmania_vr_controls';
 const DEFAULT_SFX_VOLUME = 0.8;
 const DEFAULT_MUSIC_VOLUME = 0.5;
@@ -306,6 +308,25 @@ export class StorageManager {
   public setCameraView(view: CameraView): void {
     try {
       window.localStorage.setItem(CAMERA_VIEW_KEY, view);
+    } catch {
+      /* the choice still applies until the page is closed */
+    }
+  }
+
+  /** The preferred track version is device-wide, like the camera view. */
+  public getTrackVersion(): TrackVersion {
+    try {
+      return window.localStorage.getItem(TRACK_VERSION_KEY) === 'remastered'
+        ? 'remastered'
+        : 'original';
+    } catch {
+      return 'original';
+    }
+  }
+
+  public setTrackVersion(version: TrackVersion): void {
+    try {
+      window.localStorage.setItem(TRACK_VERSION_KEY, version);
     } catch {
       /* the choice still applies until the page is closed */
     }

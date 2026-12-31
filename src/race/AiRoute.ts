@@ -399,7 +399,9 @@ export class AiRoute {
   public readonly rx: Float32Array;
   public readonly rz: Float32Array;
   public readonly halfWidth: Float32Array;
-  public readonly dist: Float32Array;
+  // Progress on an open course must reach track.totalLength. Rounding the
+  // last sample down to Float32 can leave every rival just short of the line.
+  public readonly dist: Float64Array;
   public readonly flags: Uint8Array;
   /** Highest take-off speed any void gap on this route needs (0 = no gaps). */
   public gapNeedMax = 0;
@@ -437,7 +439,7 @@ export class AiRoute {
     this.rx = new Float32Array(n);
     this.rz = new Float32Array(n);
     this.halfWidth = new Float32Array(n);
-    this.dist = new Float32Array(n);
+    this.dist = new Float64Array(n);
     this.flags = new Uint8Array(n);
     this.windAccel = new Float32Array(n);
     this.coolLane = new Float32Array(n);

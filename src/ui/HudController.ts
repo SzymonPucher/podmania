@@ -25,6 +25,7 @@ import {
   getMapById,
   MAP_REGISTRY,
 } from '../maps/mapRegistry';
+import { getRemaster } from '../maps/remasters';
 import { DEV_MAP_CARDS } from '../maps/dev/devTestMaps';
 import type { AiRaceStanding } from '../race/AiRaceManager';
 import { BIOME_TILE_META, getMapBannerUrl } from './BiomeTileArt';
@@ -58,6 +59,7 @@ import type {
   TouchControlsState,
   TouchFingerState,
   TrackLeaderboardEntry,
+  TrackVersion,
 } from '../types';
 
 const RAIL_ZERO_PCT =
@@ -111,6 +113,7 @@ export interface HudActions {
   onSfxVolumeChange: (volume: number) => void;
   onMusicVolumeChange: (volume: number) => void;
   onCameraViewChange: (view: CameraView) => void;
+  onTrackVersionChange: (version: TrackVersion) => void;
   onGamepadSchemeChange: (scheme: GamepadControlScheme) => void;
   onVrControlsChange: (settings: VrControlSettings) => void;
   onToggleVr: () => void;
@@ -288,6 +291,7 @@ export class HudController {
   private lastGamepadConnected = false;
   private gamepadScheme: GamepadControlScheme = 'sticks';
   private vrControls: VrControlSettings = { ...DEFAULT_VR_CONTROLS };
+  private trackVersion: TrackVersion = 'original';
   private isVrPresenting = false;
   private isVrSupported = false;
   private activeLbTab: 'track' | 'global' = 'global';
@@ -431,6 +435,7 @@ export class HudController {
     this.bindVolumeSliders('sfx', (vol) => this.actions.onSfxVolumeChange(vol));
     this.bindVolumeSliders('music', (vol) => this.actions.onMusicVolumeChange(vol));
     this.bindCameraViewButtons();
+    this.bindTrackVersionButtons();
     this.bindGamepadSchemeButtons();
     this.bindVrControlToggles();
     this.initKeyBindingsUi();
@@ -878,6 +883,28 @@ export class HudController {
   public setCameraView(view: CameraView): void {
     for (const btn of document.querySelectorAll<HTMLButtonElement>('[data-camera-view]')) {
       btn.setAttribute('aria-checked', btn.dataset.cameraView === view ? 'true' : 'false');
+    }
+  }
+
+  private bindTrackVersionButtons(): void {
+    for (const btn of document.querySelectorAll<HTMLButtonElement>('[data-track-version]')) {
+      btn.addEventListener('click', () => {
+        const version: TrackVersion =
+          btn.dataset.trackVersion === 'remastered' ? 'remastered' : 'original';
+        this.setTrackVersion(version);
+        this.actions.onTrackVersionChange(version);
+      });
+    }
+  }
+
+  /** Marks the active version in Options and on the cards of tracks that have a remaster. */
+  public setTrackVersion(version: TrackVersion): void {
+    this.trackVersion = version;
+    for (const btn of document.querySelectorAll<HTMLButtonElement>('[data-track-version]')) {
+      btn.setAttribute('aria-checked', String(btn.dataset.trackVersion === version));
+    }
+    if (this.lastStorage) {
+      this.renderFilteredMapGrid(this.lastStorage);
     }
   }
 
@@ -1526,8 +1553,13 @@ export class HudController {
       const bestStars = storage.getMapBestStars(map.id);
       const wr = this.worldRecords[map.id];
 
+      const hasRemaster = getRemaster(map) !== null;
+      const isRemaster = hasRemaster && this.trackVersion === 'remastered';
+
       const card = document.createElement('div');
       card.className = `map-card biome-${biome} ${map.playable ? 'selected-playable' : ''}`;
+      card.classList.toggle('has-remaster', hasRemaster);
+      card.classList.toggle('is-remaster', isRemaster);
       const bannerUrl = getMapBannerUrl(map.id);
 
       const starsHtml = this.renderMasteryStarsHtml(bestStars);
@@ -1542,6 +1574,11 @@ export class HudController {
       ];
       if (map.isLoop || laps > 1) {
         badges.push(`<span class="map-pill map-pill-loop">${t('{laps}-Lap Loop', { laps })}</span>`);
+      }
+      if (hasRemaster) {
+        badges.push(
+          `<span class="map-pill map-pill-remaster">${isRemaster ? t('Remastered') : t('Remaster available')}</span>`
+        );
       }
       if (isMarathon) {
         badges.push(`<span class="map-pill map-pill-marathon">${t('3+ Min Epic')}</span>`);

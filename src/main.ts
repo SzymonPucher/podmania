@@ -28,6 +28,7 @@ import { LeaderboardService } from './core/LeaderboardService';
 import { computeStarsAndScore } from './core/Scoring';
 import { StorageManager } from './core/StorageManager';
 import { getMapById } from './maps/mapRegistry';
+import { getRemaster } from './maps/remasters';
 import { getDevTestMap } from './maps/dev/devTestMaps';
 import { isCampaignMap } from './maps/campaign/campaignMaps';
 import { findDevMapForFeature } from './maps/dev/terrainCatalog';
@@ -50,6 +51,7 @@ import type {
   PodModificationId,
   PodTelemetry,
   RaceState,
+  TrackVersion,
 } from './types';
 import { GamepadMenuNavigator } from './ui/GamepadMenuNavigator';
 import { HowToPlayModal } from './ui/HowToPlayModal';
@@ -59,6 +61,7 @@ import { CockpitCamera } from './world/CockpitCamera';
 import { CheckpointSystem } from './world/CheckpointSystem';
 import { EnvironmentSetup } from './world/EnvironmentSetup';
 import { TrackBuilder } from './world/TrackBuilder';
+import { loadRockKit, type RockKit } from './world/track/dustveil/kit';
 import { VrManager } from './vr/VrManager';
 import { AiRaceManager, type AiRaceSetup } from './race/AiRaceManager';
 import type { AiCourse } from './race/AiCourse';
@@ -191,9 +194,13 @@ class PodManiaApp {
   private pendingNewPilotTipAfterWreck = false;
   private bootLoaderDismissed = false;
   private isLoadingMap = false;
+  private trackVersion: TrackVersion = 'original';
   private authChangeChain: Promise<void> = Promise.resolve();
   private fpsFrameCount = 0;
   private fpsSampleStart = performance.now();
+  private menuFrameMs = Infinity;
+  private menuFrameCount = 0;
+  private menuSampleSec = 0;
 
   private readonly tmpWreckFocusPos = new THREE.Vector3();
   private readonly tmpWreckFocusVel = new THREE.Vector3();
@@ -337,6 +344,10 @@ class PodManiaApp {
         this.storage.setMusicVolume(volume);
       },
       onCameraViewChange: (view) => this.changeCameraView(view),
+      onTrackVersionChange: (version) => {
+        this.trackVersion = version;
+        this.storage.setTrackVersion(version);
+      },
       onGamepadSchemeChange: (scheme) => this.changeGamepadScheme(scheme),
       onVrControlsChange: (settings) => {
         this.storage.setVrControls(settings);
@@ -409,6 +420,8 @@ class PodManiaApp {
 
     this.cameraView = this.storage.getCameraView();
     this.hud.setCameraView(this.cameraView);
+    this.trackVersion = this.storage.getTrackVersion();
+    this.hud.setTrackVersion(this.trackVersion);
     this.gamepadScheme = this.storage.getGamepadScheme();
     this.input.setGamepadScheme(this.gamepadScheme);
     this.hud.setGamepadScheme(this.gamepadScheme);
@@ -503,7 +516,7 @@ class PodManiaApp {
     this.renderer.setAnimationLoop((t, frame) => this.loop(t, frame));
   }
 
-  private loadMapScene(mapId: string): void {
+  private loadMapScene(map: MapDefinition, kit?: RockKit): void {
     if (this.aiRace) {
       this.aiRace.dispose();
       this.aiRace = null;
@@ -519,13 +532,19 @@ class PodManiaApp {
       this.checkpoints.dispose();
     }
 
-    const devMap = getDevTestMap(mapId);
-    this.activeMap = devMap ?? findMapById(mapId) ?? getMapById(mapId);
-    this.isDevMap = devMap !== null;
+    this.activeMap = map;
+    this.isDevMap = getDevTestMap(map.id) !== null;
     const biome = this.activeMap.biome ?? 'desert';
-    this.env.setBiome(biome);
+    this.env.setBiome(
+      biome,
+      Boolean(this.activeMap.dustveil),
+      Boolean(this.activeMap.sculptedWalls || this.activeMap.lunarDetail)
+    );
+    this.bloomPass.threshold = this.activeMap.dustveil ? 1.75 : 1.05;
+    this.bloomPass.strength = this.activeMap.dustveil ? .18 : .35;
     this.podVfx.setBiomeDustColor(biome);
-    this.track = new TrackBuilder(this.activeMap);
+    this.track = new TrackBuilder(this.activeMap, undefined, undefined, kit);
+    this.onResize();
     this.checkpoints = new CheckpointSystem(
       this.track,
       this.activeMap.laps ?? 1,
@@ -554,10 +573,16 @@ class PodManiaApp {
     this.hud.renderModificationMenu(modId);
   }
 
+  /** The version of a track the player chose in Options; tracks without a remaster stay as they are. */
+  private resolveMap(mapId: string): MapDefinition {
+    const map = findMapById(mapId) ?? getMapById(mapId);
+    return (this.trackVersion === 'remastered' ? getRemaster(map) : null) ?? map;
+  }
+
   private loadAndStartMap(mapId: string): void {
     if (this.isLoadingMap) return;
     this.audio.unlock();
-    if (this.activeMap.id !== mapId || !this.track || !rivalSculptsSettled(this.rivalModelsFor(mapId))) {
+    if (this.activeMap !== this.resolveMap(mapId) || !this.track || !rivalSculptsSettled(this.rivalModelsFor(mapId))) {
       void this.loadMapWithLoadingScreen(mapId);
       return;
     }
@@ -578,7 +603,7 @@ class PodManiaApp {
   private async loadMapWithLoadingScreen(mapId: string): Promise<void> {
     this.isLoadingMap = true;
     const shownAt = performance.now();
-    const map = findMapById(mapId) ?? getMapById(mapId);
+    const map = this.resolveMap(mapId);
     this.input.clearAll();
     (document.activeElement as HTMLElement | null)?.blur();
     this.showRaceLoader(map.name, tMap(map.id, 'subtitle', map.subtitle));
@@ -599,7 +624,10 @@ class PodManiaApp {
       this.setRaceLoaderStatus(t('Building track'));
       await waitForPaint();
       await waitForPaint();
-      await Promise.all([
+      const needsTrack = this.activeMap !== map || !this.track;
+      const [kit] = await Promise.all([
+        needsTrack && (map.dustveil || map.sculptedWalls || map.lunarDetail)
+          ? loadRockKit(map.dustveil ? undefined : map.biome) : undefined,
         loadRivalSculpts(this.rivalModelsFor(mapId), RIVAL_MODEL_TIMEOUT_MS),
         this.interiorLoad &&
           Promise.race([
@@ -607,7 +635,7 @@ class PodManiaApp {
             new Promise((resolve) => window.setTimeout(resolve, INTERIOR_TIMEOUT_MS)),
           ]),
       ]);
-      if (this.activeMap.id !== mapId || !this.track) this.loadMapScene(mapId);
+      if (needsTrack) this.loadMapScene(map, kit);
       else this.syncAiRace();
 
       this.setRaceLoaderStatus(t('Warming up turbines'));
@@ -1559,6 +1587,13 @@ class PodManiaApp {
   private loop(now: number, xrFrame?: XRFrame): void {
     const rawDt = (now - this.lastFrameTime) / 1000;
     this.lastFrameTime = now;
+    if (this.raceState === 'MENU' && !this.isLoadingMap && rawDt > 0 && rawDt < .05) {
+      this.menuSampleSec += rawDt;
+      if (++this.menuFrameCount === 30) {
+        this.menuFrameMs = Math.min(this.menuFrameMs, this.menuSampleSec * 1000 / 30);
+        this.menuFrameCount = this.menuSampleSec = 0;
+      }
+    }
     const dt = Math.min(0.05, Math.max(0.0001, rawDt));
     this.elapsedTime += dt;
 
@@ -1814,6 +1849,10 @@ class PodManiaApp {
         });
         this.updateRaceCamera(renderSt, dt);
         const inCave = nearSlice.feature === 'cave' || nearSlice.feature === 'stalactite_corridor';
+        const refreshMs = Number.isFinite(this.menuFrameMs) ? this.menuFrameMs : undefined;
+        if (this.raceState === 'RACING' && this.track.landscape?.quality.sample(rawDt, refreshMs)) {
+          this.onResize();
+        }
         this.track.update(renderSt.pos, this.elapsedTime);
         this.env.update(renderSt.pos, inCave, this.elapsedTime, dt);
         this.audio.updateEngines(
@@ -2025,7 +2064,10 @@ class PodManiaApp {
   private onResize(): void {
     if (this.vr?.isPresenting()) return;
     const { width: w, height: h } = this.getViewportSize();
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const quality = this.track?.landscape?.quality;
+    this.bloomPass.enabled = (quality?.level ?? 0) < 3;
+    this.env.setShadowResolution(quality?.level ? 1024 : 2048);
+    const dpr = Math.min(window.devicePixelRatio || 1, 2) * (quality?.scale ?? 1);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.renderer.setPixelRatio(dpr);

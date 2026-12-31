@@ -1,6 +1,9 @@
 import * as THREE from 'three';
+import { blendRoadShading } from './surfaceTransitions';
+import { applyStarlightSeams } from './starlightSeams';
+import { sculptWalls, strata } from './sculptWalls';
 import {
-  BIOME_PALETTES,
+  trackPalette,
   getBiomeGravelColor,
   getBiomeGroundTextures,
   getFloatingRockTextures,
@@ -61,13 +64,20 @@ export function buildTerrainMesh(ctx: TrackBuilder): void {
     : 32;
   const cols = lateralSteps + 1;
   const rows = ctx.slices.length;
+  // A closed circuit must have a whole number of texture repeats.
+  const repeatsPerMeter = ctx.sculptedWalls && ctx.isLoop
+    ? Math.round(ctx.totalLength / 16) / ctx.totalLength : 1 / 16;
 
   const positions = new Float32Array(rows * cols * 3);
   const normals = new Float32Array(rows * cols * 3);
   const colors = new Float32Array(rows * cols * 3);
   const uvs = new Float32Array(rows * cols * 2);
 
-  const pal = BIOME_PALETTES[ctx.biome];
+  const lunar = ctx.lunar && !ctx.sculptedWalls
+    ? new Float32Array(rows * cols * 3) : undefined;
+  const lunarScale = ctx.isLoop ? Math.round(ctx.totalLength / 14) / ctx.totalLength : 1 / 14;
+  const [shadow, stone, , dust] = strata.starlight.map(c => new THREE.Color(c));
+  const pal = trackPalette(ctx);
   const colGroove = new THREE.Color(pal.groove);
   const colDirtEdge = new THREE.Color(pal.dirtEdge);
   const colTerra = new THREE.Color(pal.terra);
@@ -827,7 +837,27 @@ export function buildTerrainMesh(ctx: TrackBuilder): void {
       // Rock Bridge Pair chasm walls drop ~150m: let the texture keep tiling down the face
       const uvD = isRockSpanRow && absN > 0.55 ? d + Math.sign(d) * Math.max(0, s.center.y - wy) : d;
       uvs[uvIdx] = uvD / 16;
-      uvs[uvIdx + 1] = s.distance / 16;
+      uvs[uvIdx + 1] = s.distance * repeatsPerMeter;
+
+      if (lunar) {
+        // Keep texture coordinates continuous through the fade at the foot of the wall.
+        const height = Math.max(0, wy - s.center.y - Math.sign(d) * halfW * Math.tan(s.bankingRad));
+        lunar[idx] = s.distance * lunarScale;
+        lunar[idx + 1] = height;
+        if (!openEdge && !shelfOpenCol && !isRockSpanRow && !isChasm) {
+          if (absN > .55) {
+            const exposure = smooth01(height / Math.max(1, s.wallHeight));
+            // Include vertical distance so the dust keeps its scale on steep faces.
+            uvs[uvIdx] += Math.sign(d) * height / 16;
+            const deposit = 1 - smooth01(height / (6.2 + 2.4 * macroFbm));
+            tmpCol.copy(shadow).lerp(stone, .28 + .58 * exposure + .34 * macroFbm)
+              .lerp(dust, .22 + .34 * deposit);
+            lunar[idx + 2] = smooth01(height / 3) * (1 - smooth01((wallFrac - .52) * 4)) * (1 - vBlend);
+          } else if (s.feature !== 'ion_conduit' && s.feature !== 'obsidian_trench') {
+            tmpCol.lerp(dust, .73).multiplyScalar(1 - .38 * smooth01((absN - .38) / .17));
+          }
+        }
+      }
 
       if (s.feature === 'obsidian_trench') {
         tmpCol.multiplyScalar(0.32 * aoFactor);
@@ -850,6 +880,7 @@ export function buildTerrainMesh(ctx: TrackBuilder): void {
   }
 
   computeWallTops(ctx, positions, cols, lateralSteps);
+  const cliffs = ctx.sculptedWalls ? sculptWalls(ctx, cols, positions, colors, uvs, viaductBlend) : undefined;
 
   // Rock Bridge Pair: the floor strip of these rows is an open chasm (the spans are built
   // separately), so its quads are neither drawn nor collidable.
@@ -929,19 +960,32 @@ export function buildTerrainMesh(ctx: TrackBuilder): void {
     }
   }
 
+  if (cliffs) {
+    blendRoadShading(ctx.slices, ctx.isLoop, ctx.sliceStepM, cols, cliffs.foot, colors, normals);
+    cliffs.joinShading(normals);
+  } else if (lunar) {
+    blendRoadShading(ctx.slices, ctx.isLoop, ctx.sliceStepM, cols, Math.floor(lateralSteps * .275), colors, normals);
+  }
   const groundTex = getBiomeGroundTextures(ctx.biome);
   const mat = ctx.trackMat(
     new THREE.MeshStandardMaterial({
       vertexColors: true,
-      map: groundTex.map,
-      roughnessMap: groundTex.roughnessMap,
-      bumpMap: groundTex.bumpMap,
+      map: ctx.rockKit?.sand.map ?? groundTex.map,
+      normalMap: ctx.rockKit?.sand.normalMap ?? null,
+      normalScale: new THREE.Vector2(.45, .45),
+      roughnessMap: ctx.rockKit ? null : groundTex.roughnessMap,
+      bumpMap: ctx.rockKit ? null : groundTex.bumpMap,
       bumpScale: pal.bumpScale,
       flatShading: false,
       roughness: pal.roughness,
       metalness: pal.metalness,
     })
   );
+
+  if (ctx.lunar) {
+    mat.normalScale.setScalar(.57);
+    applyStarlightSeams(mat, ctx.rockKit, false, !!cliffs);
+  }
 
   // Split terrain into spatial chunks of CHUNK_SLICES for frustum culling & Uint16 indices
   for (let startR = 0; startR < rows - 1; startR += CHUNK_SLICES) {
@@ -962,6 +1006,7 @@ export function buildTerrainMesh(ctx: TrackBuilder): void {
 
       for (let c = 0; c < cols - 1; c++) {
         if (isChasmQuad(globalR, c)) continue;
+        if (cliffs && Math.abs(c + .5 - lateralSteps / 2) > cliffs.foot) continue;
         const a = lr * cols + c;
         const b = a + 1;
         const d = (lr + 1) * cols + c;
@@ -973,6 +1018,7 @@ export function buildTerrainMesh(ctx: TrackBuilder): void {
     if (chunkIndices.length === 0) continue;
 
     const geo = ctx.trackGeo(new THREE.BufferGeometry());
+    if (lunar) geo.setAttribute('lunar', new THREE.BufferAttribute(lunar.subarray(vStart * 3, vEnd * 3), 3));
     geo.setAttribute('position', new THREE.BufferAttribute(chunkPos, 3));
     geo.setAttribute('normal', new THREE.BufferAttribute(chunkNrm, 3));
     geo.setAttribute('color', new THREE.BufferAttribute(chunkCol, 3));
@@ -991,6 +1037,7 @@ export function buildTerrainMesh(ctx: TrackBuilder): void {
   if (ctx.parentTrack !== null || ctx.branches.length > 0) {
     ctx.terrainMeshPositions = positions;
   }
+  if (cliffs) ctx.group.add(...cliffs.meshes);
   buildUndersideTerrain(ctx, positions, cols, viaductBlend);
   buildRockTwinSpans(ctx, positions, cols, lateralSteps);
 }
@@ -1061,7 +1108,7 @@ export function buildUndersideTerrain(
   const colors = new Float32Array(rows * underCols * 3);
   const uvs = new Float32Array(rows * underCols * 2);
 
-  const pal = BIOME_PALETTES[ctx.biome];
+  const pal = trackPalette(ctx);
   const colEdge = new THREE.Color(pal.wallStrataTint).lerp(new THREE.Color(pal.terra), 0.35);
   const colKeel = new THREE.Color(pal.caveDark).multiplyScalar(0.85);
   const tmpCol = new THREE.Color();
@@ -1362,7 +1409,7 @@ export function buildUndersideEndCaps(
   const tmpCol = new THREE.Color();
   // A fork branch's first/last row sits in the fork mouth, where its outer wall can stand clear
   // of the main canyon: shade that cross-section as layered canyon rock, not as a dark keel.
-  const pal = BIOME_PALETTES[ctx.biome];
+  const pal = trackPalette(ctx);
   const colRockA = new THREE.Color(pal.terra).lerp(new THREE.Color(pal.sandstone), 0.25);
   const colRockB = new THREE.Color(pal.wallStrataTint);
   const rockFaceColor = (x: number, y: number, z: number, depth: number): THREE.Color => {

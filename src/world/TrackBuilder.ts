@@ -20,6 +20,7 @@ import type {
 } from './track/trackTypes';
 import {
   CELL_SIZE,
+  fbm2D,
   hash2D,
   lerp,
   MAX_CAVE_LIGHTS,
@@ -49,6 +50,10 @@ import { computeFeatureProfiles } from './track/featureProfiles';
 import { buildTerrainMesh } from './track/terrainMesh';
 import { buildCaveCeilings } from './track/elements/caves';
 import { buildDecorativeProps, buildFeatureProps } from './track/elements/featureProps';
+import { shapeCorridor } from './track/shapeCorridor';
+import { BiomeLandscape } from './track/biomeLandscape';
+import { DustveilLandscape } from './track/dustveil/landscape';
+import type { RockKit } from './track/dustveil/kit';
 
 /** Station properties interpolated at one point along the spline. */
 interface StationProps {
@@ -96,11 +101,16 @@ function makeSlice(
 
 export class TrackBuilder {
   public readonly group = new THREE.Group();
+  public readonly landscape?: DustveilLandscape | BiomeLandscape;
+  readonly rockKit?: RockKit;
   public readonly slices: SampledSlice[] = [];
   public readonly checkpoints: CheckpointMarkerData[] = [];
   public readonly startSlice!: SampledSlice;
   public readonly totalLength: number;
   public readonly biome: MapBiome;
+  public readonly sculptedWalls: boolean;
+  /** Remastered starlight surfaces. */
+  public readonly lunar: boolean;
   public readonly isLoop: boolean;
   /** @internal Shared with the builders in ./track/. */
   readonly sliceStepM: number;
@@ -164,9 +174,13 @@ export class TrackBuilder {
     branchGuides?: {
       prevPos?: [number, number, number];
       nextPos?: [number, number, number];
-    }
+    },
+    rockKit?: RockKit
   ) {
+    this.rockKit = rockKit;
     this.biome = map.biome ?? 'desert';
+    this.sculptedWalls = !!map.sculptedWalls;
+    this.lunar = !!map.lunarDetail;
     this.isLoop = Boolean(map.isLoop);
     this.parentTrack = branchOf ?? null;
 
@@ -257,11 +271,18 @@ export class TrackBuilder {
     this.startSlice = this.slices[2];
     if (branchOf) return;
     this.buildCheckpointList(map.stations, curve, approxLen);
+    if (this.sculptedWalls) shapeCorridor(this);
     if (map.forks && map.forks.length > 0) {
       this.buildForkBranches(map, map.forks);
     }
     this.killPlaneY = this.computeKillPlaneY();
-    this.finishBuild();
+    if (map.dustveil) {
+      this.landscape = new DustveilLandscape(this, map.dustveil, rockKit);
+      this.initCaveLightPool();
+    } else {
+      this.finishBuild();
+      if (this.sculptedWalls || this.lunar) this.landscape = new BiomeLandscape(this);
+    }
     if (this.branches.length > 0) {
       buildForkPylons(this);
       buildForkChasmFloor(this);
@@ -275,7 +296,7 @@ export class TrackBuilder {
     buildCaveCeilings(this);
     this.initCaveLightPool();
     buildFeatureProps(this);
-    buildDecorativeProps(this);
+    if (!this.sculptedWalls) buildDecorativeProps(this);
   }
 
   /** Split-route forks: builds the second route of each fork and marks where the routes meet. */
@@ -294,7 +315,8 @@ export class TrackBuilder {
       const branch = new TrackBuilder(
         { ...map, isLoop: false, laps: undefined, forks: undefined, stations },
         this,
-        { prevPos: prevStation?.pos, nextPos: nextStation?.pos }
+        { prevPos: prevStation?.pos, nextPos: nextStation?.pos },
+        this.rockKit
       );
       branch.forkDef = fork;
       this.branches.push(branch);
@@ -618,7 +640,7 @@ export class TrackBuilder {
       (openEdge !== null && isOnOpenSide(openEdge, lateralDist)) ||
       (Math.abs(lateralDist) > corridor.canyonWidth * 0.5 && pos.y < corridor.centerY - 6.0);
 
-    const useExactWall = this.usesExactPolylineWalls(corridor.i0);
+    const useExactWall = this.sculptedWalls || this.usesExactPolylineWalls(corridor.i0);
     const slabDepth = options?.wallSlabDepthM ?? WALL_HITBOX_SLAB_DEPTH_M;
 
     if (!openDropEdge && (useExactWall || Math.abs(lateralDist) > maxOffset)) {
@@ -844,7 +866,7 @@ export class TrackBuilder {
   }
 
   /**
-   * Exact 2D circle-vs-wall-polyline collision around sharp-walled laterally shifted spans
+   * Exact 2D circle-vs-wall-polyline collision for sculpted walls and sharp shifted spans
    * (`precision_gate`, `chicane_apron`), testing the pod directly against the visual floor
    * edge segments `L_k -> L_{k+1}` and `R_k -> R_{k+1}`.
    */
@@ -868,8 +890,9 @@ export class TrackBuilder {
     const limit = this.isLoop ? this.slices.length - 1 : this.slices.length;
     if (limit < 2) return null;
     const halfW = corridor.canyonWidth * 0.5;
-    const kMin = Math.max(0, corridor.i0 - 6);
-    const kMax = Math.min(limit - 2, corridor.i0 + 6);
+    const wrap = this.isLoop && this.sculptedWalls;
+    const kMin = wrap ? corridor.i0 - 6 : Math.max(0, corridor.i0 - 6);
+    const kMax = wrap ? corridor.i0 + 6 : Math.min(limit - 2, corridor.i0 + 6);
 
     let bestPen = 0;
     let bestSign = 0;
@@ -884,11 +907,13 @@ export class TrackBuilder {
       let bestQZ = 0;
       let bestSegOutX = 0;
       let bestSegOutZ = 0;
-      let bestSlice = corridor.slice;
+      const top = side < 0 ? 'wallTopL' : 'wallTopR';
+      let wallTopY = corridor.slice[top];
 
       for (let k = kMin; k <= kMax; k++) {
-        const sA = this.slices[k];
-        const sB = this.slices[k + 1];
+        const index = wrap ? (k + limit) % limit : k;
+        const sA = this.slices[index];
+        const sB = this.slices[index + 1];
         const hwA = sA.canyonWidth * 0.5;
         const hwB = sB.canyonWidth * 0.5;
         const ax = sA.center.x + sA.right.x * side * hwA;
@@ -915,12 +940,16 @@ export class TrackBuilder {
           const eLen = Math.sqrt(eLenSq) || 1;
           bestSegOutX = (-side * ez) / eLen;
           bestSegOutZ = (side * ex) / eLen;
-          bestSlice = u < 0.5 ? sA : sB;
+          wallTopY = this.sculptedWalls
+            ? lerp(sA[top]!, sB[top]!, u)
+            : (u < 0.5 ? sA : sB)[top];
         }
       }
 
       const dist = Math.sqrt(minD2);
-      const isPast = side < 0 ? lateralDist < -halfW : lateralDist > halfW;
+      const isPast = this.sculptedWalls
+        ? (pos.x - bestQX) * bestSegOutX + (pos.z - bestQZ) * bestSegOutZ > 0
+        : side * lateralDist > halfW;
       if (!isPast && dist >= radius) continue;
 
       const pen = isPast ? dist + radius : radius - dist;
@@ -941,7 +970,6 @@ export class TrackBuilder {
         outZ = bestSegOutZ;
       }
 
-      const wallTopY = side < 0 ? bestSlice.wallTopL : bestSlice.wallTopR;
       const overWallTop = wallTopY !== undefined && pos.y - WALL_HITBOX_UNDERSIDE_M > wallTopY;
       const outsideCanyon = isPast && dist > wallSlabDepthM;
 
@@ -1158,6 +1186,7 @@ export class TrackBuilder {
   }
 
   public update(podPos: THREE.Vector3, elapsedTime: number): void {
+    this.landscape?.update(podPos);
     for (let i = 0; i < this.branches.length; i++) {
       this.branches[i].update(podPos, elapsedTime);
     }
@@ -1211,6 +1240,7 @@ export class TrackBuilder {
   }
 
   public dispose(): void {
+    this.landscape?.dispose();
     for (let i = 0; i < this.branches.length; i++) {
       this.branches[i].dispose();
     }
@@ -1470,13 +1500,15 @@ export class TrackBuilder {
   /** @internal Shared with the builders in ./track/. */
   createRockVariants(): THREE.BufferGeometry[] {
     return [0, 1, 2].map((variant) => {
-      const geo = this.trackGeo(new THREE.DodecahedronGeometry(1, 1));
+      const geo = this.trackGeo(new THREE.DodecahedronGeometry(1, this.sculptedWalls ? 3 : 1));
       const posAttr = geo.getAttribute('position') as THREE.BufferAttribute;
       for (let v = 0; v < posAttr.count; v++) {
         const vx = posAttr.getX(v);
         const vy = posAttr.getY(v);
         const vz = posAttr.getZ(v);
-        const n = 0.72 + hash2D(vx * 3.1 + variant * 17, vz * 3.1 + vy * 2.3) * 0.52;
+        const n = this.sculptedWalls
+          ? .98 + .23 * fbm2D(vx * 3.1 + variant * 17, vz * 3.1 + vy * 2.3)
+          : 0.72 + hash2D(vx * 3.1 + variant * 17, vz * 3.1 + vy * 2.3) * 0.52;
         posAttr.setXYZ(v, vx * n, vy * (vy > 0 ? n * 1.15 : 0.85), vz * n);
       }
       geo.computeVertexNormals();
@@ -1511,10 +1543,31 @@ export class TrackBuilder {
     const rockMat = this.trackMat(
       new THREE.MeshStandardMaterial({
         color: 0xffffff,
+        map: this.rockKit?.weathered.map ?? null,
+        normalMap: this.rockKit?.weathered.normalMap ?? null,
         flatShading: true,
         roughness: 0.93,
       })
     );
+    if (this.sculptedWalls && this.biome === 'desert_geode') {
+      // Strata run through the whole boulder, including across UV seams.
+      rockMat.roughness = .52;
+      rockMat.onBeforeCompile = shader => {
+        shader.vertexShader = 'varying vec3 vMineral;\n' + shader.vertexShader.replace(
+          '#include <begin_vertex>', '#include <begin_vertex>\nvMineral = position;'
+        );
+        shader.fragmentShader = 'varying vec3 vMineral;\n' + shader.fragmentShader.replace(
+          '#include <emissivemap_fragment>', `
+          #include <emissivemap_fragment>
+          vec3 q = vMineral;
+          float bed = q.y + .09*sin(q.z*6.+q.x*3.) + .037*sin(q.x*12.-q.z*8.);
+          float vein = abs(sin(6.*bed+.07*sin(46.*q.x)));
+          float seam = 1.-smoothstep(.01,.09+fwidth(vein)*.45,vein);
+          diffuseColor.rgb += vec3(.019,.085,.076)*(.7+.4*q.y+.25*sin(45.*bed));
+          totalEmissiveRadiance += vec3(.89,.38,.035)*seam*(.52+.44*sin(9.*bed+q.x*3.));
+        `);
+      };
+    }
     const { rockGeos, batches, colors } = this.sharedRockCollector;
     for (let v = 0; v < 3; v++) {
       if (batches[v].length > 0) {

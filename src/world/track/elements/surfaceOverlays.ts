@@ -1,3 +1,5 @@
+import { addSteam, springHalfWidth, thermalCrust, thermalWater } from './thermalSpring';
+import { surfaceFade } from '../surfaceTransitions';
 import * as THREE from 'three';
 import type { TrackFeature } from '../../../types';
 import {
@@ -44,14 +46,18 @@ export function buildAnimatedWaterAndHazardRibbons(ctx: TrackBuilder): void {
           uShallowColor: { value: new THREE.Color(0x67e8f9) },
         },
         vertexShader: `
+          attribute float shoreline;
+          varying float vShore;
           varying vec2 vUv;
           void main() {
+            vShore = shoreline;
             vUv = uv;
             gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
           }
         `,
         fragmentShader: `
           uniform float uTime;
+          varying float vShore;
           uniform vec3 uDeepColor;
           uniform vec3 uShallowColor;
           varying vec2 vUv;
@@ -63,6 +69,15 @@ export function buildAnimatedWaterAndHazardRibbons(ctx: TrackBuilder): void {
             float foam = smoothstep(0.76, 0.98, edge) * (0.65 + 0.35 * waveA);
             vec3 col = mix(uDeepColor, uShallowColor, crest * 0.55 + foam * 0.85);
             float alpha = mix(0.62, 0.88, foam + crest * 0.25) * (1.0 - smoothstep(0.92, 1.0, edge));
+            float wash = 0.13 * sin(vUv.x * 17.0 + waveA) + 0.09 * waveB;
+            #ifdef SHALLOW_FORD
+              float ripples = sin(vUv.x * 72.0 + waveB * 2.0 + 0.85 * vUv.y)
+                            * cos(vUv.y * 3.2 - uTime * 2.0 + waveA);
+              float swell = smoothstep(0.65, 1.0, ripples);
+              col = mix(uDeepColor, uShallowColor, 0.17 + 0.18 * crest + 0.55 * foam + 0.31 * swell);
+              alpha *= 0.86 * (1.0 - smoothstep(0.6, 0.99, edge + 0.31 * wash));
+            #endif
+            alpha *= smoothstep(0.0, 0.94, vShore + wash * vShore * (1.0 - vShore) * 2.0);
             gl_FragColor = vec4(col, alpha);
           }
         `,
@@ -111,6 +126,29 @@ export function buildSingleFeatureRibbon(
   yOffset: number,
   createMat: () => THREE.ShaderMaterial
 ): void {
+  if (ctx.sculptedWalls && feature === 'water_ford') {
+    // Follow the bank on both sides. A flat plane cuts a hard diagonal
+    // through the ford on the approach to a pitched or banked turn.
+    const out = createOverlayBuilder();
+    for (const [start, end] of collectFeatureSpans(ctx, s => s.feature === feature)) {
+      appendConformingStrip(ctx, out, start, end, 24, (s, r, rows) => {
+        const half = s.canyonWidth * widthFrac * .5;
+        return { dLeft: -half, dRight: half, lift: .07, uvMode: 'normalized',
+          spanAlpha: surfaceFade(r, rows, ctx.sliceStepM) };
+      });
+    }
+    if (!out.indices.length) return;
+    const mat = createMat();
+    mat.defines = { SHALLOW_FORD: 1 };
+    mat.uniforms.uDeepColor.value.setHex(0x117988);
+    mat.uniforms.uShallowColor.value.setHex(0x88ecdf);
+    ctx.animatedShaderMaterials.push(mat);
+    const mesh = finalizeOverlayMesh(ctx, out, mat, false)!;
+    const alpha = out.colors.filter((_, i) => i % 4 === 3);
+    mesh.geometry.setAttribute('shoreline', new THREE.Float32BufferAttribute(alpha, 1));
+    return;
+  }
+  const shoreline: number[] = [];
   const positions: number[] = [];
   const uvs: number[] = [];
   const indices: number[] = [];
@@ -139,6 +177,7 @@ export function buildSingleFeatureRibbon(
         s.center.y + yOffset,
         s.center.z + s.right.z * hw
       );
+      shoreline.push(1, 1);
       uvs.push(0, s.distance, 1, s.distance);
     }
     for (let r = 0; r < spanRows - 1; r++) {
@@ -153,6 +192,7 @@ export function buildSingleFeatureRibbon(
   if (indices.length === 0) return;
 
   const geo = ctx.trackGeo(new THREE.BufferGeometry());
+  geo.setAttribute('shoreline', new THREE.Float32BufferAttribute(shoreline, 1));
   geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   geo.setIndex(indices);
@@ -423,7 +463,7 @@ export function createMagmaFissureMaterial(ctx: TrackBuilder, isWall = false): T
           #include <fog_vertex>
         }
       `,
-      fragmentShader: `
+      fragmentShader: ctx.sculptedWalls && ctx.biome === 'volcanic' && !isWall ? thermalCrust : `
         #include <fog_pars_fragment>
         uniform float uTime;
         uniform vec3 uCoreColor;
@@ -622,18 +662,22 @@ export function buildBlackIceOverlays(ctx: TrackBuilder): void {
  * `thermal_stream`, `vent_floor`, and `magma_wall_bend`.
  */
 export function buildThermalAndMagmaOverlays(ctx: TrackBuilder): void {
+  const spring = ctx.sculptedWalls && ctx.biome === 'volcanic';
   const streamOut = createOverlayBuilder();
   const magmaFloorOut = createOverlayBuilder();
 
   // 1. Thermal Stream: meandering animated water ribbon + flanking glowing magma crust
   for (const [start, end] of collectFeatureSpans(ctx, (s) => s.feature === 'thermal_stream')) {
-    appendConformingStrip(ctx, streamOut, start, end, 6, (s, r, rows) => {
+    if (spring) addSteam(ctx, start, end);
+    const width = spring ? springHalfWidth : THERMAL_STREAM_HALF_WIDTH + .35;
+    appendConformingStrip(ctx, streamOut, start, end, spring ? 12 : 6, (s, r, rows) => {
       const halfW = s.canyonWidth * 0.5;
       const streamC = getThermalStreamCenter(s.distance, halfW);
-      const spanFade = Math.min(smooth01(r / 2.5), smooth01((rows - 1 - r) / 2.5));
+      const spanFade = ctx.sculptedWalls ? surfaceFade(r, rows, ctx.sliceStepM)
+        : Math.min(smooth01(r / 2.5), smooth01((rows - 1 - r) / 2.5));
       return {
-        dLeft: streamC - THERMAL_STREAM_HALF_WIDTH - 0.35,
-        dRight: streamC + THERMAL_STREAM_HALF_WIDTH + 0.35,
+        dLeft: streamC - width,
+        dRight: streamC + width,
         lift: 0.14,
         uvMode: 'normalized',
         spanAlpha: spanFade,
@@ -644,7 +688,8 @@ export function buildThermalAndMagmaOverlays(ctx: TrackBuilder): void {
       appendConformingStrip(ctx, magmaFloorOut, start, end, 5, (s, r, rows) => {
         const halfW = s.canyonWidth * 0.5;
         const streamC = getThermalStreamCenter(s.distance, halfW);
-        const spanFade = Math.min(smooth01(r / 3.0), smooth01((rows - 1 - r) / 3.0));
+        const spanFade = ctx.sculptedWalls ? surfaceFade(r, rows, ctx.sliceStepM)
+          : Math.min(smooth01(r / 3.0), smooth01((rows - 1 - r) / 3.0));
         const dLeft = side < 0 ? -halfW * 0.94 : streamC + THERMAL_STREAM_HALF_WIDTH + 0.8;
         const dRight = side < 0 ? streamC - THERMAL_STREAM_HALF_WIDTH - 0.8 : halfW * 0.94;
         if (dRight - dLeft < 1.5) return null;
@@ -706,7 +751,7 @@ export function buildThermalAndMagmaOverlays(ctx: TrackBuilder): void {
             #include <fog_vertex>
           }
         `,
-        fragmentShader: `
+        fragmentShader: spring ? thermalWater : `
           #include <fog_pars_fragment>
           uniform float uTime;
           uniform vec3 uDeepColor;
@@ -963,7 +1008,8 @@ export function buildIonConduitOverlays(ctx: TrackBuilder): void {
       (s, r, rows) => {
         const halfW = s.canyonWidth * 0.5;
         const railC = getIonConduitCenter(s.distance, halfW);
-        const spanFade = Math.min(smooth01(r / 3.5), smooth01((rows - 1 - r) / 3.5));
+        const spanFade = ctx.sculptedWalls ? surfaceFade(r, rows, ctx.sliceStepM)
+          : Math.min(smooth01(r / 3.5), smooth01((rows - 1 - r) / 3.5));
         return {
           dLeft: railC - deckHalfW,
           dRight: railC + deckHalfW,
@@ -988,7 +1034,8 @@ export function buildIonConduitOverlays(ctx: TrackBuilder): void {
     appendConformingStrip(ctx, shimmerOut, start, end, 8, (s, r, rows) => {
       const halfW = s.canyonWidth * 0.5;
       const railC = getIonConduitCenter(s.distance, halfW);
-      const spanFade = Math.min(smooth01(r / 3.5), smooth01((rows - 1 - r) / 3.5));
+      const spanFade = ctx.sculptedWalls ? surfaceFade(r, rows, ctx.sliceStepM)
+          : Math.min(smooth01(r / 3.5), smooth01((rows - 1 - r) / 3.5));
       return {
         dLeft: railC - shimmerHalfW,
         dRight: railC + shimmerHalfW,

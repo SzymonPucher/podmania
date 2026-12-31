@@ -49,6 +49,12 @@ export class CheckpointSystem {
       modTankSec: 0,
     };
 
+    // The sculpted landscape places its own gate lights on the banked floor.
+    if (track.landscape) {
+      this.gates.push(...track.checkpoints);
+      return;
+    }
+
     const pal = BIOME_PALETTES[biome] ?? BIOME_PALETTES.desert;
     const stoneMatrices: THREE.Matrix4[] = [];
     const stoneColors: THREE.Color[] = [];
