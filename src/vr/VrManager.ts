@@ -184,7 +184,8 @@ export class VrManager {
     this.hudMesh.visible = false;
     this.rig.add(this.hudMesh);
 
-    void this.detectSupport();
+    // Deferred: without WebXR the callback would otherwise fire before the caller holds this instance
+    queueMicrotask(() => void this.detectSupport());
   }
 
   public isSupported(): boolean {

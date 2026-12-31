@@ -52,8 +52,12 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return;
   if (url.pathname.includes('/audio/music/')) return;
 
+  // Always revalidate the page: a stale index.html points at bundles a newer deploy has removed
+  const network =
+    request.mode === 'navigate' ? fetch(request, { cache: 'no-cache' }) : fetch(request);
+
   event.respondWith(
-    fetch(request)
+    network
       .then((response) => {
         if (response && response.status === 200 && response.type === 'basic') {
           const copy = response.clone();

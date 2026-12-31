@@ -5200,6 +5200,22 @@
         pointer-events: none;
       }
 
+      .boot-error {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 14px;
+        max-width: 440px;
+        text-align: center;
+        line-height: 1.45;
+      }
+
+      #boot-loader.has-failed .boot-stage,
+      #boot-loader.has-failed .boot-bar-track,
+      #boot-loader.has-failed .boot-status {
+        display: none;
+      }
+
       /* Race Loading Screen (shown while a track is being built) */
       #race-loader {
         position: fixed;
@@ -5741,6 +5757,82 @@
         }
       }
     </style>
+    <script>
+      // Boot guard: runs without the app bundle, so a failed start never leaves an endless loading screen.
+      (function () {
+        var RELOAD_KEY = 'podmania_boot_reload';
+        var RELOAD_COOLDOWN_MS = 60000;
+
+        function bootLoader() {
+          var loader = document.getElementById('boot-loader');
+          return loader && !loader.classList.contains('is-ready') ? loader : null;
+        }
+
+        /** Reloads at most once per cooldown; false when the reload was already tried. */
+        function reloadOnce() {
+          try {
+            var last = Number(sessionStorage.getItem(RELOAD_KEY)) || 0;
+            if (Date.now() - last < RELOAD_COOLDOWN_MS) return false;
+            sessionStorage.setItem(RELOAD_KEY, String(Date.now()));
+          } catch (e) {
+            return false; // Without storage a reload loop could not be stopped
+          }
+          location.reload();
+          return true;
+        }
+
+        function isPolish() {
+          var saved = /(?:^|;\s*)pm_lang=(\w+)/.exec(document.cookie);
+          if (saved) return saved[1] === 'pl';
+          return (navigator.languages || [navigator.language]).some(function (l) {
+            return /^pl/i.test(l);
+          });
+        }
+
+        function showError(isWebGl) {
+          var loader = bootLoader();
+          if (!loader || loader.classList.contains('has-failed')) return;
+          var pl = isPolish();
+          var text = isWebGl
+            ? pl
+              ? 'Przeglądarka nie mogła uruchomić grafiki 3D (WebGL). Włącz akcelerację sprzętową w ustawieniach przeglądarki albo uruchom ją ponownie.'
+              : 'Your browser could not start 3D graphics (WebGL). Turn on hardware acceleration in the browser settings, or restart the browser.'
+            : pl
+              ? 'Nie udało się uruchomić PodManii. Sprawdź połączenie i spróbuj ponownie.'
+              : 'PodMania could not start. Check your connection and try again.';
+          var box = document.createElement('div');
+          box.className = 'boot-error';
+          box.setAttribute('role', 'alert');
+          var message = document.createElement('div');
+          message.textContent = text;
+          var button = document.createElement('button');
+          button.type = 'button';
+          button.className = 'btn btn-primary';
+          button.textContent = pl ? 'Spróbuj ponownie' : 'Try again';
+          button.addEventListener('click', function () {
+            location.reload();
+          });
+          box.append(message, button);
+          loader.classList.add('has-failed');
+          loader.append(box);
+        }
+
+        window.addEventListener(
+          'error',
+          function (event) {
+            if (!bootLoader()) return;
+            var target = event.target;
+            if (target instanceof HTMLScriptElement) {
+              // Usually a cached page asking for a bundle that a newer deploy replaced
+              if (!reloadOnce()) showError(false);
+            } else if (event instanceof ErrorEvent) {
+              showError(/webgl/i.test(event.message));
+            }
+          },
+          true
+        );
+      })();
+    </script>
   </head>
   <body>
     <div id="boot-loader" role="status" aria-live="polite" aria-label="Loading PodMania">
