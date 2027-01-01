@@ -42,7 +42,7 @@ export const RECENT_UPDATES: readonly RecentUpdateEntry[] = [
       {
         title: 'Cooled Engines',
         items: [
-          'New overdrive: +20% engine power while the coolant flows.',
+          'New overdrive: +15% engine power while the coolant flows.',
           'Vector Landing Boost raised from 50% to 80%.',
         ],
       },

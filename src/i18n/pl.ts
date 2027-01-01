@@ -218,7 +218,7 @@ export const PL: Record<string, string> = {
     'Pasywna osłona termiczna i 10 s ciekłego kriochłodziwa (uzupełnia się co okrążenie).',
   'Passive: engines heat 10% slower and cool 10% faster': 'Pasywnie: silniki grzeją się 10% wolniej i stygną 10% szybciej',
   'Hold Space: -30%/s heat (10s tank, refills every lap)': 'Przytrzymaj Spację: -30%/s temperatury (zbiornik 10 s, uzupełniany co okrążenie)',
-  'Overdrive while cooling: +20% power (denser cold air burns more fuel)': 'Overdrive podczas chłodzenia: +20% mocy (gęstsze zimne powietrze spala więcej paliwa)',
+  'Overdrive while cooling: +15% power (denser cold air burns more fuel)': 'Overdrive podczas chłodzenia: +15% mocy (gęstsze zimne powietrze spala więcej paliwa)',
   '80% Vector Landing Boost': '80% wektorowego boostu przy lądowaniu',
   '-3% acceleration & max speed (weight)': '-3% przyspieszenia i prędkości maks. (waga)',
   'Flying Engines': 'Silniki lotne',

@@ -87,7 +87,7 @@ export const POD_CONFIG = {
   nitroHullDamageRate: 2.5, // 2.5% hull/s (up to 25% for full 10s tank)
   coolantTankSec: 10.0,
   coolantCoolRate: 30.0, // -30% heat/s stacked on top of engine power modifiers
-  coolantPowerMult: 1.2, // overdrive: +20% engine power while the coolant flows
+  coolantPowerMult: 1.15, // overdrive: +15% engine power while the coolant flows
   cooledPassiveHeatRateMult: 0.90, // -10% passive heat buildup
   cooledPassiveCoolRateMult: 1.10, // +10% passive cooling rate
 
@@ -164,7 +164,7 @@ export const POD_MODIFICATIONS: PodModificationDef[] = [
     bonuses: [
       'Passive: engines heat 10% slower and cool 10% faster',
       'Hold Space: -30%/s heat (10s tank, refills every lap)',
-      'Overdrive while cooling: +20% power (denser cold air burns more fuel)',
+      'Overdrive while cooling: +15% power (denser cold air burns more fuel)',
       '80% Vector Landing Boost',
     ],
     drawbacks: [
