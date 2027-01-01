@@ -195,52 +195,42 @@ export const PL: Record<string, string> = {
   'Stock Loadout': 'Wyposażenie seryjne',
   'Factory-spec twin-turbine podracer with zero weight penalties.':
     'Fabryczny dwuturbinowy ścigacz bez kar za wagę.',
-  'Full 100% base acceleration & top speed': 'Pełne 100% przyspieszenia i prędkości maksymalnej',
-  'Full Vector Landing Boost': 'Pełny wektorowy boost przy lądowaniu',
-  'No auxiliary tank or airborne thrust mod': 'Brak dodatkowego zbiornika i modułu ciągu w powietrzu',
+  'Full 100% acceleration': 'Pełne 100% przyspieszenia',
+  'Full 100% top speed': 'Pełne 100% prędkości maksymalnej',
+  'Full 100% Vector Landing Boost': 'Pełne 100% wektorowego boostu przy lądowaniu',
+  'No tank to manage': 'Brak zbiornika do pilnowania',
+  'No extra power or cooling on demand': 'Brak dodatkowej mocy i chłodzenia na żądanie',
+  'Firing engines high in the air damages the hull': 'Praca silników wysoko w powietrzu uszkadza kadłub',
   'Nitro Boosters': 'Dopalacze nitro',
   'Mod 01 · Hold Space': 'Moduł 01 · Przytrzymaj Spację',
   '10s pressurized nitro tank multiplying active engine thrust by 2x (refills each lap).':
     '10-sekundowy zbiornik nitro podwajający ciąg silników (uzupełnia się co okrążenie).',
-  'Hold Space (10s tank, multi-burst): 2x applied engine power (200% at 100%, 140% at 70%)':
-    'Przytrzymaj Spację (zbiornik 10s, wiele serii): 2x moc silników (200% przy 100%, 140% przy 70%)',
-  'Full tank refill when advancing to the next lap on multi-lap tracks':
-    'Pełne uzupełnienie zbiornika po rozpoczęciu kolejnego okrążenia',
-  '30% Vector Landing Boost on proper landing': '30% wektorowego boostu przy poprawnym lądowaniu',
-  '-5% overall acceleration & max speed (weight)': '-5% przyspieszenia i prędkości maks. (waga)',
-  '+14%/s booster heat & -2.5%/s hull damage while active (25% full tank)':
-    '+14%/s temperatury silników i -2,5%/s kadłuba podczas użycia (25% na pełny zbiornik)',
+  'Hold Space: 2x engine power': 'Przytrzymaj Spację: 2x moc silników',
+  '10s tank, usable in many bursts': 'Zbiornik na 10 s, do użycia w wielu seriach',
+  'Tank refills every lap': 'Zbiornik uzupełnia się co okrążenie',
+  '30% Vector Landing Boost': '30% wektorowego boostu przy lądowaniu',
+  '-5% acceleration & max speed (weight)': '-5% przyspieszenia i prędkości maks. (waga)',
+  '+14%/s engine heat while active': '+14%/s temperatury silników podczas użycia',
+  '-2.5%/s hull while active (25% per full tank)': '-2,5%/s kadłuba podczas użycia (25% na pełny zbiornik)',
   'Cooled Engines': 'Chłodzone silniki',
   'Mod 02 · Hold Space': 'Moduł 02 · Przytrzymaj Spację',
   'Passive thermal shielding plus 10s liquid cryo-coolant (refills each lap).':
     'Pasywna osłona termiczna i 10 s ciekłego kriochłodziwa (uzupełnia się co okrążenie).',
-  'Passive: 10% slower heat buildup & 10% faster engine cooling':
-    'Pasywnie: 10% wolniejsze nagrzewanie i 10% szybsze chłodzenie silników',
-  'Hold Space (10s tank, multi-burst): -30%/s heat on both engines (refills on new lap)':
-    'Przytrzymaj Spację (zbiornik 10s, wiele serii): -30%/s temperatury obu silników (uzupełnia się co okrążenie)',
-  'Overdrive: +20% engine power while the coolant flows': 'Overdrive: +20% mocy silników, gdy płynie chłodziwo',
-  'Why it works: chilled intake air is denser, so the engines take in more oxygen, burn more fuel and make more thrust':
-    'Dlaczego to działa: schłodzone powietrze wlotowe jest gęstsze, więc silniki pobierają więcej tlenu, spalają więcej paliwa i dają większy ciąg',
-  '80% Vector Landing Boost on proper landing': '80% wektorowego boostu przy poprawnym lądowaniu',
-  '-3% overall acceleration & max speed (weight)': '-3% przyspieszenia i prędkości maks. (waga)',
+  'Passive: engines heat 10% slower and cool 10% faster': 'Pasywnie: silniki grzeją się 10% wolniej i stygną 10% szybciej',
+  'Hold Space: -30%/s heat (10s tank, refills every lap)': 'Przytrzymaj Spację: -30%/s temperatury (zbiornik 10 s, uzupełniany co okrążenie)',
+  'Overdrive while cooling: +20% power (denser cold air burns more fuel)': 'Overdrive podczas chłodzenia: +20% mocy (gęstsze zimne powietrze spala więcej paliwa)',
+  '80% Vector Landing Boost': '80% wektorowego boostu przy lądowaniu',
+  '-3% acceleration & max speed (weight)': '-3% przyspieszenia i prędkości maks. (waga)',
   'Flying Engines': 'Silniki lotne',
   'Mod 03 · Passive': 'Moduł 03 · Pasywny',
   'Stabilized aero-turbines built to fire safely and cleanly through big air.':
     'Stabilizowane aeroturbiny, które bezpiecznie pracują podczas długich lotów.',
-  'Aero uplift: engine thrust carries you up to 27% of gravity in the air for longer jumps (cut engines to drop faster)':
-    'Siła nośna: ciąg silników równoważy w locie do 27% grawitacji i wydłuża skoki (wyłącz silniki, by opaść szybciej)',
-  '35% stronger steering in mid-air, with less sideways drift':
-    '35% silniejsze skręcanie w powietrzu i mniejszy dryf na boki',
-  'Wings: 10% better steering and grip when cornering on the ground':
-    'Skrzydła: 10% lepsze skręcanie i przyczepność w zakrętach na ziemi',
-  'Zero airborne engine damage — fire thrusters freely to steer & accelerate mid-air':
-    'Zero uszkodzeń silników w powietrzu — swobodnie skręcaj i przyspieszaj w locie',
-  'No ground drag in the air: fire thrusters on long jumps to push past grounded top speed':
-    'W locie nie ma oporu podłoża: ciąg na długich skokach pozwala przekroczyć prędkość maksymalną z ziemi',
-  'No 0.2s engine cut needed before landing (keep engines on to land safely)':
-    'Bez wyłączania silników na 0,2s przed lądowaniem (ląduj bezpiecznie z włączonymi)',
-  '-8% overall acceleration & max speed (weight)': '-8% przyspieszenia i prędkości maks. (waga)',
-  'No speed boost on proper landing': 'Brak przyspieszenia przy poprawnym lądowaniu',
+  'Uplift: thrust offsets up to 27% of gravity for longer jumps': 'Siła nośna: ciąg równoważy do 27% grawitacji i wydłuża skoki',
+  'Mid-air: +35% steering, less drift, can beat ground top speed': 'W locie: +35% skrętności, mniejszy dryf, prędkość ponad maksimum z ziemi',
+  'No damage from mid-air thrust, no engine cut before landing': 'Ciąg w locie bez uszkodzeń i bez wyłączania silników przed lądowaniem',
+  'Wings: +10% steering and grip on the ground': 'Skrzydła: +10% skrętności i przyczepności na ziemi',
+  '-8% acceleration & max speed (weight)': '-8% przyspieszenia i prędkości maks. (waga)',
+  'No Vector Landing Boost': 'Brak wektorowego boostu przy lądowaniu',
 
   // --- Leaderboards --------------------------------------------------------
   'Refresh rankings': 'Odśwież rankingi',
