@@ -6,7 +6,9 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "ghosts:build": "node scripts/ghosts/build.mjs",
+    "ghosts:verify": "node scripts/ghosts/verify.mjs"
   },
   "dependencies": {
     "firebase": "^13.4.0",

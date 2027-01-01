@@ -17,6 +17,7 @@
 - **Twin-Engine Differential Steering:** No standard arrow-key steering—control the left and right turbines independently across four discrete power levels (`-30%`, `30%`, `70%`, `100%`) to carve turns, drift through corners, and lean like a motorcycle.
 - **25 Handcrafted Tracks Across 4 Tiers:** Progress through **Easy** (6 tracks), **Medium** (7 tracks), **Hard** (6 tracks), and **Expert** (6 tracks) courses featuring canyons, arches, glacier halfpipes, acid calderas, helixes, and trans-planetary marathons.
 - **Medals & Scoring:** Beat **Bronze**, **Silver**, and **Gold** target times on every track to earn mastery stars and climb the scoreboards.
+- **Gold Time Ghost:** Until you earn three stars on a track, a blue hologram pod races you and crosses the line in exactly the gold time. Finish ahead of it and gold is yours.
 - **Thermal & Hull Simulation:** Pushing 100% thrust builds engine heat; overheating damages your hull, and hard landings or wall impacts degrade top speed and acceleration across progressive malfunction tiers.
 - **Airborne Physics & Vector Landing Boost:** Cut thrust before touchdown and time your landing cleanly to trigger a **Vector Landing Boost**, or risk mid-air engine overload.
 - **4 Pod Modifications:** Customize your loadout before each run with **Stock**, **Nitro Boosters**, **Cooled Engines**, or **Flying Engines**.
@@ -55,9 +56,9 @@ Choose a modification before launching a run to match the demands of the track:
 | Modification | Activation | Strengths | Trade-offs |
 | :--- | :---: | :--- | :--- |
 | **Unmodified Pod** | — | Full 100% base acceleration & top speed; full Vector Landing Boost | No auxiliary tank or airborne stabilization |
-| **Nitro Boosters** | Hold `Space` | 5s multi-burst tank adding `+50%` power to both boosters | `-5%` base speed/accel, `+20%/s` heat, and `-5%/s` hull damage while active |
-| **Cooled Engines** | Hold `Space` | 5s multi-burst cryo-coolant (`-30%/s` heat on both engines) | `-5%` base speed/accel |
-| **Flying Engines** | Passive | Thrust-powered uplift for longer jumps; +35% mid-air steering with less drift; +10% ground cornering; zero airborne engine damage; keep engines firing freely on landings | Disables Vector Landing Boost |
+| **Nitro Boosters** | Hold `Space` | 10s multi-burst tank with `1.8x` engine power; 30% Vector Landing Boost | `-5%` base speed/accel, `+14%/s` heat, and `-2.5%/s` hull damage while active |
+| **Cooled Engines** | Hold `Space` | 10s multi-burst cryo-coolant (`-30%/s` heat on both engines) with a `+15%` engine power overdrive while it flows; 80% Vector Landing Boost | `-3%` base speed/accel |
+| **Flying Engines** | Passive | Thrust-powered uplift for longer jumps; +35% mid-air steering with less drift; +10% ground cornering; zero airborne engine damage; keep engines firing freely on landings | `-7%` base speed/accel; disables Vector Landing Boost |
 
 ---
 
@@ -108,6 +109,19 @@ npm run build
 
 # Preview the production build locally
 npm run preview
+```
+
+### Gold Time Ghosts
+
+The ghosts in `public/ghosts/` are recordings of headless runs with the game's own physics. For every track the build script tests all pod modifications, takes the fastest one, and tunes the driver until the run ends in exactly the gold time. After changing physics, a track, or a gold time, record them again:
+
+```bash
+# Check that every ghost is still a valid run in the gold time
+npm run ghosts:verify
+
+# Record missing and outdated ghosts, or only the given tracks
+npm run ghosts:build
+npm run ghosts:build -- map1 map7
 ```
 
 ### Optional: Firebase Leaderboards Configuration

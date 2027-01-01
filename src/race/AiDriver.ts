@@ -36,6 +36,8 @@ const PREP_HEAT_BOOST = 34;
 const PREP_HEAT_FULL = 56;
 /** Fastest planned cool-down (%/s): about 70% power, so the pod keeps most of its speed. */
 const PREP_MAX_COOL = -6;
+/** Coolant (s) kept back for hot stretches when it is spent on the overdrive. */
+const OVERDRIVE_RESERVE_SEC = 2;
 /** Below this hull (%), nitro is never lit: the burn would wreck the pod. */
 export const NITRO_HULL_MIN = 12;
 /** Flights longer than this count as big jumps, where even a botched landing gets some flare (s). */
@@ -183,6 +185,12 @@ export class AiDriver {
   // ---- Set by the race manager every tick ----
   /** Lateral offset from the racing line for passing / defending (m). */
   public desiredShift = 0;
+  /** Extra offset from the racing line (m), for headless runs that try other lanes (GoldGhostSim). */
+  public lineBias = 0;
+  /** Extra multiplier on the line's speed, the same way. */
+  public speedBias = 1;
+  /** Speed (m/s) never aimed above, not even on the run-up to a jump. */
+  public speedCap = Infinity;
   /** Pace manager multiplier (catch-up), 1 = neutral. */
   public paceScale = 1;
   /** Do not drive faster than this (following a pod that cannot be passed). */
@@ -415,8 +423,8 @@ export class AiDriver {
     course.lineAhead(nav, look, this.profile, this.tgt);
     const tRoute = this.tgt.route;
     const sh = this.clampShift(tRoute, this.tgt.idx, this.tgt.offset, this.shift);
-    const tx = this.tgt.x + this.tgt.rx * sh;
-    const tz = this.tgt.z + this.tgt.rz * sh;
+    const tx = this.tgt.x + this.tgt.rx * (sh + this.lineBias);
+    const tz = this.tgt.z + this.tgt.rz * (sh + this.lineBias);
     const dx = tx - st.pos.x;
     const dz = tz - st.pos.z;
     const dist = Math.max(6, Math.hypot(dx, dz));
@@ -477,7 +485,7 @@ export class AiDriver {
     if (this.turnInSpeed < Infinity) {
       lineSpeed = Math.min(lineSpeed, brakingSpeed(this.turnInSpeed, Math.max(0, this.turnInDist - speedLook)));
     }
-    let vt = lineSpeed * this.traits.pace * this.paceMul * this.paceScale;
+    let vt = lineSpeed * this.traits.pace * this.paceMul * this.paceScale * this.speedBias;
     if (this.lateBrakeTimer > 0) vt *= 1.07;
     const cruise = this.cruiseSpeed * this.paceScale;
     const cruising = vt > cruise;
@@ -495,6 +503,7 @@ export class AiDriver {
       if (gapDist <= runwayLength(v, targetGapSpeed, perfMult, power) + GAP_RUNWAY_MARGIN_M) gapNeed = rawGapNeed;
     }
     if (gapNeed > 0) vt = Math.max(vt, targetGapSpeed);
+    vt = Math.min(vt, this.speedCap);
     // Gap ahead: arrive cool enough to afford a full-power (or nitro) take-off run.
     let prepRate = Infinity;
     let prepBoost = false;
@@ -555,10 +564,12 @@ export class AiDriver {
       const veryHot = heat > 62 && surfHeat > 8;
       // Cooling down for a gap's take-off run: coolant instead of lifting.
       const prepping = prepRate < 0 && heat > PREP_HEAT_FULL - 4;
+      // Flat out with coolant to spare: spend it on the overdrive.
+      const overdrive = base > (this.coolantOn ? 0.75 : 0.9) && st.modTankSec > OVERDRIVE_RESERVE_SEC;
       this.coolantOn =
         st.isGrounded &&
         st.modTankSec > 0.05 &&
-        (hot || veryHot || prepping || (this.coolantOn && heat > 55));
+        (hot || veryHot || prepping || overdrive || (this.coolantOn && heat > 55));
       if (this.coolantOn) {
         space = true;
         coolant = POD_CONFIG.coolantCoolRate * this.coolantEffMul;

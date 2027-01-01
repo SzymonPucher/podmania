@@ -14,6 +14,45 @@ export interface RecentUpdateEntry {
 
 export const RECENT_UPDATES: readonly RecentUpdateEntry[] = [
   {
+    id: 'gold-time-ghost',
+    title: 'Gold Time Ghost',
+    date: 'Dec 30, 2026 · 20:15',
+    accent: 'cyan',
+    reason: 'Reason: A gold time is easier to chase when you can see it on the track.',
+    categories: [
+      {
+        title: 'Time Trial',
+        items: [
+          'Every track you have not won gold on now has a hologram pod that finishes in exactly the gold time. Beat it to the line and gold is yours.',
+          'The ghost flies the fastest pod modification for each track and follows the same physics as you.',
+          'It disappears once you have earned gold on the track.',
+        ],
+      },
+      {
+        title: 'Flying Engines',
+        items: ['Base acceleration and top speed are now 7% below the Stock Pod (was 5%), to balance the new uplift and handling.'],
+      },
+      {
+        title: 'Nitro Boosters',
+        items: ['Nitro now gives 1.8x engine power (was 2x), so it no longer dominates short tracks.'],
+      },
+      {
+        title: 'Air Drag',
+        items: [
+          'Air drag is now about 70% stronger in flight, so pods no longer reach extreme speeds on long jumps. Flying Engines feel it the most.',
+          'Ground drag went down by the same amount: acceleration and top speed on the ground are unchanged.',
+        ],
+      },
+      {
+        title: 'Cooled Engines',
+        items: [
+          'New overdrive: +15% engine power while the coolant flows.',
+          'Vector Landing Boost raised from 50% to 80%.',
+        ],
+      },
+    ],
+  },
+  {
     id: 'rocket-thrust-cockpit-and-thrust-levels',
     title: 'Rocket Thrust Tuning, First-Person View & Custom Thrust Levels',
     date: 'Dec 29, 2026 · 10:09',

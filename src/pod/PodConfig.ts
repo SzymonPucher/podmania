@@ -35,8 +35,11 @@ export const POD_CONFIG = {
   airPitchNoseDropRate: 0.7,
 
   // Air Coasting, Newtonian Airborne Thrust & Aerodynamic Drag
-  airborneLinearDragMult: 0.22,
-  airborneQuadDragMult: 0.28,
+  // linearDrag / quadDrag are a grounded pod's total resistance. 48% of it is the air, which also acts
+  // in flight; the other 52% is the ground and drops away once airborne. Changing the split leaves
+  // ground acceleration and top speed alone and only sets how fast pods can get in the air (Flying Engines: ~640 km/h).
+  airborneLinearDragMult: 0.48,
+  airborneQuadDragMult: 0.48,
   airborneLateralLinearDrag: 0.55,
   airborneLateralQuadDragMult: 1.85,
   airborneDriveScale: 1.0,
@@ -57,7 +60,7 @@ export const POD_CONFIG = {
   vectorBoostBigJumpAddMs: 24.0,
   vectorBoostDurationSec: 2.5,
   vectorBoostExtraAccel: 38.0,
-  cooledVectorBoostScale: 0.5, // Cooled Engines receive 50% of Stock's Vector Landing Boost
+  cooledVectorBoostScale: 0.8, // Cooled Engines receive 80% of Stock's Vector Landing Boost
   nitroVectorBoostScale: 0.3, // Nitro Boosters receive 30% of Stock's Vector Landing Boost
   damagePerExcessSpeedSq: 0.24,
   // Engine Overheat & Cooldown (% per second on 0..100 scale)
@@ -73,17 +76,18 @@ export const POD_CONFIG = {
   // Pod Modifications
   nitroWeightScale: 0.95, // -5% acceleration and max speed from base
   cooledWeightScale: 0.97, // -3% acceleration and max speed from base
-  flyingSpeedScale: 0.95, // -5% from new base (preserves exact legacy Flying Engines performance)
+  flyingSpeedScale: 0.93, // -7% acceleration and max speed from base
   flyingGroundCorneringMult: 1.1, // wings: +10% steering authority and lateral grip on the ground
   flyingUpliftAccel: 7.0, // airborne lift (m/s²) at full thrust on both engines (~27% of gravity); none when cut
   flyingAirborneTurnMult: 1.35, // +35% yaw authority in the air
   flyingAirborneLateralGripMult: 1.8, // sideways drift bleeds off faster, so the flight path follows the nose
   nitroTankSec: 10.0,
-  nitroPowerMult: 2.0, // 2x applied forward engine power (e.g. 200% at 100%, 140% at 70%)
+  nitroPowerMult: 1.8, // 1.8x applied forward engine power (e.g. 180% at 100%, 126% at 70%)
   nitroOverheatRate: 14.0, // +14% heat/s regardless of applied power
   nitroHullDamageRate: 2.5, // 2.5% hull/s (up to 25% for full 10s tank)
   coolantTankSec: 10.0,
   coolantCoolRate: 30.0, // -30% heat/s stacked on top of engine power modifiers
+  coolantPowerMult: 1.15, // overdrive: +15% engine power while the coolant flows
   cooledPassiveHeatRateMult: 0.90, // -10% passive heat buildup
   cooledPassiveCoolRateMult: 1.10, // +10% passive cooling rate
 
@@ -115,8 +119,16 @@ export const POD_MODIFICATIONS: PodModificationDef[] = [
     tag: 'Stock Loadout',
     accentColor: '#94a3b8',
     summary: 'Factory-spec twin-turbine podracer with zero weight penalties.',
-    bonuses: ['Full 100% base acceleration & top speed', 'Full Vector Landing Boost'],
-    drawbacks: ['No auxiliary tank or airborne thrust mod'],
+    bonuses: [
+      'Full 100% acceleration',
+      'Full 100% top speed',
+      'Full 100% Vector Landing Boost',
+      'No tank to manage',
+    ],
+    drawbacks: [
+      'No extra power or cooling on demand',
+      'Firing engines high in the air damages the hull',
+    ],
     usesSpace: false,
     tankSeconds: 0,
   },
@@ -126,15 +138,18 @@ export const POD_MODIFICATIONS: PodModificationDef[] = [
     shortName: 'Nitro Boosters',
     tag: 'Mod 01 · Hold Space',
     accentColor: '#f97316',
-    summary: '10s pressurized nitro tank multiplying active engine thrust by 2x (refills each lap).',
+    summary: '10s pressurized nitro tank multiplying active engine thrust by 1.8x (refills each lap).',
     bonuses: [
-      'Hold Space (10s tank, multi-burst): 2x applied engine power (200% at 100%, 140% at 70%)',
-      'Full tank refill when advancing to the next lap on multi-lap tracks',
-      '30% Vector Landing Boost on proper landing',
+      'Hold Space: 1.8x engine power',
+      '10s tank, usable in many bursts',
+      'Tank refills every lap',
+      '30% Vector Landing Boost',
     ],
     drawbacks: [
-      '-5% overall acceleration & max speed (weight)',
-      '+14%/s booster heat & -2.5%/s hull damage while active (25% full tank)',
+      '-5% acceleration & max speed (weight)',
+      '+14%/s engine heat while active',
+      '-2.5%/s hull while active (25% per full tank)',
+      'Firing engines high in the air damages the hull',
     ],
     usesSpace: true,
     tankSeconds: POD_CONFIG.nitroTankSec,
@@ -147,12 +162,14 @@ export const POD_MODIFICATIONS: PodModificationDef[] = [
     accentColor: '#38bdf8',
     summary: 'Passive thermal shielding plus 10s liquid cryo-coolant (refills each lap).',
     bonuses: [
-      'Passive: 10% slower heat buildup & 10% faster engine cooling',
-      'Hold Space (10s tank, multi-burst): -30%/s heat on both engines (refills on new lap)',
-      '50% Vector Landing Boost on proper landing',
+      'Passive: engines heat 10% slower and cool 10% faster',
+      'Hold Space: -30%/s heat (10s tank, refills every lap)',
+      'Overdrive while cooling: +15% power (denser cold air burns more fuel)',
+      '80% Vector Landing Boost',
     ],
     drawbacks: [
-      '-3% overall acceleration & max speed (weight)',
+      '-3% acceleration & max speed (weight)',
+      'Firing engines high in the air damages the hull',
     ],
     usesSpace: true,
     tankSeconds: POD_CONFIG.coolantTankSec,
@@ -165,16 +182,14 @@ export const POD_MODIFICATIONS: PodModificationDef[] = [
     accentColor: '#34d399',
     summary: 'Stabilized aero-turbines built to fire safely and cleanly through big air.',
     bonuses: [
-      'Aero uplift: engine thrust carries you up to 27% of gravity in the air for longer jumps (cut engines to drop faster)',
-      '35% stronger steering in mid-air, with less sideways drift',
-      'Wings: 10% better steering and grip when cornering on the ground',
-      'Zero airborne engine damage — fire thrusters freely to steer & accelerate mid-air',
-      'Utilize low-drag airborne speed gains to push well past grounded top speed in mid-air',
-      'No 0.2s engine cut needed before landing (keep engines on to land safely)',
+      'Uplift: thrust offsets up to 27% of gravity for longer jumps',
+      'Mid-air: +35% steering, less drift, can beat ground top speed',
+      'No damage from mid-air thrust, no engine cut before landing',
+      'Wings: +10% steering and grip on the ground',
     ],
     drawbacks: [
-      '-5% base acceleration & max speed',
-      'No speed boost on proper landing',
+      '-7% acceleration & max speed (weight)',
+      'No Vector Landing Boost',
     ],
     usesSpace: false,
     tankSeconds: 0,
