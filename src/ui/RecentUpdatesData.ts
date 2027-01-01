@@ -27,7 +27,7 @@ export const RECENT_UPDATES: readonly RecentUpdateEntry[] = [
       {
         title: 'Air Drag',
         items: [
-          'Air drag is now about twice as strong in flight, so pods no longer reach extreme speeds on long jumps. Flying Engines feel it the most.',
+          'Air drag is now about 70% stronger in flight, so pods no longer reach extreme speeds on long jumps. Flying Engines feel it the most.',
           'Ground drag went down by the same amount: acceleration and top speed on the ground are unchanged.',
         ],
       },
