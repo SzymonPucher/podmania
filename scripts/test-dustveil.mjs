@@ -12,6 +12,7 @@ const vite = await createServer({
 });
 try {
   const { MAP1_DUSTVEIL_REMASTERED: map } = await vite.ssrLoadModule('/src/maps/map1_dustveil_remastered.ts');
+  const { MAP1_DUSTVEIL: original } = await vite.ssrLoadModule('/src/maps/map1_dustveil.ts');
   const { TrackBuilder } = await vite.ssrLoadModule('/src/world/TrackBuilder.ts');
   const { POD_CONFIG } = await vite.ssrLoadModule('/src/pod/PodConfig.ts');
   const { PodPhysics } = await vite.ssrLoadModule('/src/pod/PodPhysics.ts');
@@ -20,6 +21,9 @@ try {
   const { AiDriver, Rng } = await vite.ssrLoadModule('/src/race/AiDriver.ts');
   const { AiCourse, createNav } = await vite.ssrLoadModule('/src/race/AiCourse.ts');
   const { getRival } = await vite.ssrLoadModule('/src/race/RivalRoster.ts');
+  // The remaster may reshape walls and widths, never the order or place of the elements.
+  const sequence = ({ stations }) => stations.map(({ pos, feature, checkpoint }) => ({ pos, feature, checkpoint }));
+  assert.deepEqual(sequence(map), sequence(original));
   const track = new TrackBuilder(map);
   const checkpoints = new CheckpointSystem(track);
   const radius = POD_CONFIG.wallCollisionRadius;
@@ -28,30 +32,29 @@ try {
   assert(track.checkpoints.at(-1).isFinish);
   assert(track.checkpoints.every((gate, i, gates) => !i || gate.distance > gates[i-1].distance));
   const rows = track.slices;
-  const basin = rows.filter(s => s.distance > cp1.distance && s.distance < cp2.distance);
-  const width = Math.max(...basin.map(s => s.canyonWidth));
-  assert(width >= 70 && width <= 90);
-  const [base] = track.getObstacles();
-  const pivot = track.findNearestSlice(base.x, base.z, base.y);
-  const gap = pivot.canyonWidth / 2 + map.dustveil.offset - base.radius - 2 * radius;
-  console.log({ width, gap, pivot: pivot.distance });
-  assert(gap >= 12 && gap <= 16);
-  // From CP1 both exits must be visible at hover height, with the landmark
-  // still blocking the direct line. This also covers a missing GLB.
+  // The S-bends before the cave stay a tight, unobstructed canyon.
+  const serpentine = rows.filter(s => s.distance > cp1.distance && s.distance < cp2.distance);
+  const widths = serpentine.map(s => s.canyonWidth);
+  console.log({ narrow: Math.min(...widths), wide: Math.max(...widths) });
+  assert(Math.min(...widths) >= 21 && Math.max(...widths) <= 30);
+  assert.equal(track.getObstacles().length, 0);
   track.group.updateMatrixWorld(true);
-  const eye = cp1.position.clone();
-  eye.y += 2.2;
-  track.update(eye, 0);
-  const visible = track.group.children.filter(mesh => mesh.visible);
-  for (const offset of [-29, map.dustveil.offset, 0]) {
-    const target = track.groundPointOnSlice(pivot, offset);
-    const behindRock = offset === map.dustveil.offset;
-    target.y += behindRock ? 25 : 2.4;
-    const length = eye.distanceTo(target);
-    assert(length > 1.5 * (400 / 3.6));
-    const ray = new Raycaster(eye, target.sub(eye).normalize(), 0, length);
-    const hit = ray.intersectObjects(visible, false)[0];
-    assert.equal(hit?.object.name, behindRock ? 'dustveil-tower' : undefined);
+  const rocks = track.group.children.filter(m => /^dustveil-(tower|needle|fin|mesa|ridge)$/.test(m.name));
+  assert(rocks.length > 0);
+  const from = new Vector3(), to = new Vector3(), ahead = new Raycaster();
+  for (let i = 1; i < rows.length; i++) {
+    for (const fraction of [-.8, 0, .8]) {
+      for (const height of [2.2, 9]) {
+        from.copy(track.groundPointOnSlice(rows[i - 1], rows[i - 1].canyonWidth * fraction / 2));
+        to.copy(track.groundPointOnSlice(rows[i], rows[i].canyonWidth * fraction / 2));
+        from.y += height;
+        to.y += height;
+        ahead.far = from.distanceTo(to);
+        ahead.ray.set(from, to.sub(from).normalize());
+        const hit = ahead.intersectObjects(rocks, false)[0];
+        assert(!hit, 'Rock on the course at ' + rows[i].distance + ' m: ' + hit?.object.name);
+      }
+    }
   }
   // An inside edge can fold over itself when a wide bend is altered.
   const a = new Vector3(), b = new Vector3(), c = new Vector3();
@@ -153,27 +156,20 @@ try {
     track.resolveWallAndCeilingCollision(snap.pos, cp.tangent.clone(), radius);
     assert(snap.pos.distanceTo(before) < .001, 'Unsafe respawn ' + cp.index);
   }
-  const impact = track.resolveWallAndCeilingCollision(
-    new Vector3(base.x - base.radius, base.y + 2, base.z), new Vector3(100, 0, 0), radius);
-  assert.equal(impact.hitKind, 'object');
-  // Fly both lines with engine commands only. After the CP1 reset the same
-  // controller aims half a second ahead, shifting its aim left for the cut.
-  function steer(st, cut, nitro, throttle) {
+  // Fly the S-bends with engine commands only, aiming half a second ahead.
+  function steer(st, nitro, throttle) {
     const here = track.findNearestSlice(st.pos.x, st.pos.z, st.pos.y);
     const aim = here.distance + Math.max(30, st.speedMs * .55);
-    const ahead = rows[Math.round(aim / track.sliceStepM)];
-    const d = ahead.distance - pivot.distance;
-    const offset = cut ? -29 * Math.exp(-((d / 119) ** 2)) : 0;
-    const target = ahead.center.clone().addScaledVector(ahead.right, offset);
+    const target = rows[Math.min(rows.length - 1, Math.round(aim / track.sliceStepM))].center;
     const yaw = Math.atan2(st.pos.x - target.x, st.pos.z - target.z);
     const diff = Math.max(-1.5, Math.min(1.5, (yaw - st.yaw) * 5.8 - .85 * st.omegaYaw));
     return {
       targetLeft: throttle - Math.max(0, diff),
       targetRight: throttle + Math.min(0, diff),
-      spaceHeld: nitro && d > -106 && d < 174,
+      spaceHeld: nitro && here.distance > cp1.distance + 60,
     };
   }
-  function fly(cut, nitro) {
+  function fly(nitro) {
     const pod = new PodPhysics();
     pod.setModification(nitro ? 'nitro' : 'none');
     const snap = checkpoints.teleportTo(0);
@@ -181,48 +177,37 @@ try {
     const st = pod.state;
     st.vel.copy(cp1.tangent).multiplyScalar(95);
     st.speedMs = 95;
-    let length = 0, margin = Infinity, onLeft, boosted = false;
+    let length = 0, boosted = false;
     for (let tick = 1; tick <= 1200; tick++) {
       const prev = st.pos.clone();
-      pod.step(1 / 120, steer(st, cut, nitro, .85), track, true, true);
+      pod.step(1 / 120, steer(st, nitro, .85), track, true, true);
       boosted ||= st.nitroActive;
-      const gap = Math.hypot(st.pos.x - base.x, st.pos.z - base.z) - base.radius - radius;
-      if (gap < margin) {
-        margin = gap;
-        onLeft = st.pos.clone().sub(pivot.center).dot(pivot.right) < map.dustveil.offset;
-      }
       length += prev.distanceTo(st.pos);
       if (checkpoints.update(st.pos, tick * 1000 / 120).crossedCp === 2) {
-        assert.equal(onLeft, cut);
         assert.equal(boosted, nitro);
-        assert(margin > 1 && st.hullIntegrity > 90);
-        return { cut, nitro, length, seconds: tick / 120, margin };
+        assert(st.hullIntegrity > 90, 'Hull at ' + st.hullIntegrity);
+        return { nitro, length, seconds: tick / 120, hull: st.hullIntegrity };
       }
     }
     assert.fail('Missed CP2');
   }
-  const paths = [];
-  for (const nitro of [false, true]) {
-    const outside = fly(false, nitro), inside = fly(true, nitro);
-    assert(inside.length < outside.length && inside.seconds < outside.seconds);
-    paths.push(outside, inside);
-  }
+  const paths = [fly(false), fly(true)];
   console.table(paths);
   const q = track.landscape.quality;
   q.sample(.1);
   assert.equal(q.level, 0);
   for (let i = 0; i < 250; i++) q.sample(.04);
   assert.equal(q.level, 3);
-  assert.deepEqual(fly(true, true), paths[3]);
+  assert.deepEqual(fly(true), paths[1]);
   for (let i = 0; i < 2000; i++) q.sample(1 / 60);
   assert.equal(q.level, 0);
   for (let i = 0; i < 600; i++) q.sample(.025, 25);
   assert.equal(q.level, 0);
 
-  // Follow the standard pilot outside the split to cover takeoffs, landings,
+  // Follow the standard pilot to cover the S-bends, takeoffs, landings,
   // the hairpin and the actual checkpoint crossing logic after every restart.
   const course = new AiCourse(track);
-  function completeCourse(mod, start, cut) {
+  function completeCourse(mod, start) {
     const pilot = new AiDriver(getRival('brakka').traits, mod, track.biome, new Rng(55450));
     const pod = new PodPhysics();
     pod.setModification(mod);
@@ -237,9 +222,7 @@ try {
       course.locate(nav, st.pos.x, st.pos.y, st.pos.z);
       pilot.update(st, course, nav, 1 / 120);
       const d = rows[nav.idx].distance;
-      const input = d > cp1.distance - 7 && d < cp2.distance - 108
-        ? steer(st, cut, false, .78) : pilot.input;
-      pod.step(1 / 120, input, track, true, true);
+      pod.step(1 / 120, pilot.input, track, true, true);
       assert(st.hullIntegrity > 0, 'Wreck at ' + d + ' m, ' + mod);
       if (checkpoints.update(st.pos, tick * 1000 / 120).finished) {
         assert.equal(checkpoints.getSplits().length, 5 - start);
@@ -249,17 +232,22 @@ try {
     assert.fail('Failed to finish with ' + mod + ' from gate ' + start);
   }
   for (const mod of ['none', 'nitro', 'cooled', 'flying']) {
-    completeCourse(mod, -1, true);
-    for (let start = -1; start < 5; start++) completeCourse(mod, start, false);
+    for (let start = -1; start < 5; start++) completeCourse(mod, start);
   }
-  console.log('Passed both complete routes and five checkpoint restarts for all four loadouts.');
+  console.log('Passed the complete route and five checkpoint restarts for all four loadouts.');
   checkpoints.dispose();
   track.dispose();
 
-  const { racers } = await runAiHarness({ mapId: map.id, seed: 7, maxSeconds: 75 }, () => map);
-  console.table(racers.map(({ id, finishedMs, wrecks }) => ({ id, finishedMs, wrecks })));
-  assert.equal(racers.length, 7);
-  assert(racers.every(r => r.finishedMs !== null && r.wrecks === 0));
+  // Brakka and Vex used to clear the right rim in midair on the mesa jump.
+  for (const seed of [7, 10, 14, 22]) {
+    const { racers } = await runAiHarness({ mapId: map.id, seed, maxSeconds: 75 }, () => map);
+    assert.equal(racers.length, 7);
+    for (const { id, finishedMs, wrecks, wreckCauses } of racers) {
+      assert.equal(wrecks, 0, `Seed ${seed}: ${id} wrecked at ${wreckCauses.join(', ')}`);
+      assert(finishedMs !== null, `Seed ${seed}: ${id} did not finish`);
+    }
+    console.log(`Seed ${seed}: all seven rivals finished without wrecks.`);
+  }
 } finally {
   await vite.close();
 }

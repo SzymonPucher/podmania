@@ -171,14 +171,8 @@ export interface MapDefinition {
   isLoop?: boolean;
   stations: TrackStationDef[];
   medalsMs?: MedalTimesMs;
-  /** Sandstone pillar in the open basin between the first two checkpoints. */
-  dustveil?: {
-    sectorFraction: number;
-    offset: number;
-    radius: number;
-    height: number;
-    rotation: number;
-  };
+  /** Remaster of Dustveil Gorge, with its own terrain, lighting and rock kit. */
+  dustveil?: boolean;
   /** Split-route elements: extra routes that leave the main track and rejoin it later. */
   forks?: TrackForkDef[];
 }

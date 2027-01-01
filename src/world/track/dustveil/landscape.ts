@@ -1,7 +1,6 @@
 import * as THREE from 'three';
-import type { MapDefinition } from '../../../types';
 import type { TrackBuilder } from '../../TrackBuilder';
-import { fbm2D, hash2D, lerp } from '../trackMath';
+import { fbm2D, hash2D } from '../trackMath';
 import type { Formation, RockKit } from './kit';
 import { DustveilQuality } from './quality';
 import { buildTerrain, floorY, SANDSTONE, SUN } from './terrain';
@@ -14,7 +13,6 @@ interface Batch {
   range: number;
   small: boolean;
   distant: boolean;
-  landmark: boolean;
   lod: number;
 }
 
@@ -22,8 +20,6 @@ interface Placement {
   matrix: THREE.Matrix4;
   color: THREE.Color;
 }
-
-type Basin = NonNullable<MapDefinition['dustveil']>;
 
 // Keep the flared foot and ledges readable even when the network times out.
 // The same radial profile is shared by every instance of a formation.
@@ -59,28 +55,16 @@ export class DustveilLandscape {
   private readonly beacons: THREE.InstancedMesh[];
   private readonly terrain: THREE.Mesh[];
 
-  constructor(ctx: TrackBuilder, basin: Basin, private readonly kit?: RockKit) {
-    const [entrance, exit] = ctx.checkpoints;
-    const distance = lerp(entrance.distance, exit.distance, basin.sectorFraction);
-    const s = ctx.slices[Math.round(distance / ctx.sliceStepM)];
-    const foot = s.center.clone().addScaledVector(s.right, basin.offset);
-    foot.y = floorY(s, basin.offset) - 1;
-    const { radius, height, rotation } = basin;
-    const terrain = buildTerrain(ctx, { foot, radius, height }, kit);
+  constructor(ctx: TrackBuilder, private readonly kit?: RockKit) {
+    const terrain = buildTerrain(ctx, kit);
     this.terrain = terrain.meshes;
     this.beacons = buildBeacons(ctx);
-    for (const [bottom, top, width] of [[0, .23, .96], [.23, .69, .67], [.69, 1, .44]]) {
-      ctx.registerObstacle({
-        x: foot.x, y: foot.y + bottom * height, z: foot.z,
-        radius: radius * width, height: (top - bottom) * height,
-      });
-    }
 
     const groups = new Map<number, Map<Formation, Placement[]>>();
     const obj = new THREE.Object3D();
     function add(kind: Formation, pos: THREE.Vector3, r: number, h: number, angle: number,
-                 color: number, depth = r, landmark = false): void {
-      const key = landmark ? 500 : Math.floor(pos.z / (kind === 'shale' ? 110 : 180))
+                 color: number, depth = r): void {
+      const key = Math.floor(pos.z / (kind === 'shale' ? 110 : 180))
         + (kind === 'mesa' || kind === 'ridge' ? Math.sign(pos.x) * 100 : 0);
       let chunk = groups.get(key);
       if (!chunk) groups.set(key, chunk = new Map());
@@ -94,20 +78,6 @@ export class DustveilLandscape {
       list.push({ matrix: obj.matrix.clone(), color: new THREE.Color(color) });
     }
 
-    add('tower', foot, radius, height, rotation, 0xffca93, radius, true);
-    // Break the single pillar silhouette with a second peak inside the
-    // collision volume and a fan of small, half-buried erosion fragments.
-    const toe = foot.clone().addScaledVector(s.right, -3.1).addScaledVector(s.tangent, 1.8);
-    add('needle', toe, 5.3, height * .78, rotation - 1.7, 0xe99362, 5.3, true);
-    for (let j = 0; j < 115; j++) {
-      const angle = j * 2.4;
-      const spread = hash2D(j, 22) ** 1.4;
-      const r = .12 + (1 - spread) ** 2 * hash2D(j, 23) * 2.28;
-      const extent = radius - 1.22 + spread * (3.4 + 1.6 * Math.sin(5 * angle));
-      toe.set(Math.sin(angle), 0, Math.cos(angle)).multiplyScalar(extent).add(foot);
-      toe.y = (ctx.sampleGroundY(toe.x, foot.y + 8, toe.z) ?? foot.y) - .45 * r;
-      add('shale', toe, r, r * 1.16, angle, j % 3 ? 0xb36943 : 0xecad74);
-    }
     const shards: Placement[] = [];
     const pos = new THREE.Vector3();
     const rows = ctx.slices;
@@ -213,7 +183,7 @@ export class DustveilLandscape {
     };
     const tinted = new Set<THREE.BufferGeometry>();
     const fallback = new Map<Formation, THREE.BufferGeometry[]>();
-    for (const [key, chunk] of groups) {
+    for (const chunk of groups.values()) {
       for (const [kind, instances] of chunk) {
         let models = kit?.models.get(kind) ?? fallback.get(kind);
         if (!models) {
@@ -242,7 +212,7 @@ export class DustveilLandscape {
         mesh.computeBoundingSphere();
         const { center, radius: range } = mesh.boundingSphere!;
         this.batches.push({ mesh, models, center, range, small: kind === 'shale',
-          distant: kind === 'mesa' || kind === 'ridge', landmark: key === 500, lod: 2 });
+          distant: kind === 'mesa' || kind === 'ridge', lod: 2 });
       }
     }
     const crystal = ctx.trackGeo(new THREE.CylinderGeometry(.07, 1, 1, 5));
@@ -273,11 +243,8 @@ export class DustveilLandscape {
       batch.mesh.visible = dist < (batch.small ? low ? 78 : 150 : low ? 780 : 1100);
       if (!batch.mesh.visible) continue;
       // Separate thresholds on approach and departure prevent oscillation.
-      // Only the split spire needs the close sculpt at full resolution.
-      const close = batch.lod === 0 ? 136 : 112;
       const mid = (low ? 80 : 155) + (batch.lod < 2 ? 24 : 0);
       if (low && (batch.distant || batch.small)) batch.lod = 2;
-      else if (batch.landmark && !low && dist < close) batch.lod = 0;
       else batch.lod = dist < mid ? 1 : 2;
       batch.mesh.geometry = batch.models[batch.lod];
     }

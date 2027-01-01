@@ -52,6 +52,8 @@ Poniższa propozycja zachowuje [sześć istniejących sektorów](../../src/maps/
 
 ### Serpentyny jako pierwsza próba w ramach mapy
 
+> **Aktualizacja, 1 stycznia 2027.** Propozycja kotliny z filarem nie jest już używana. Serpentyny mają układ z oryginalnej trasy.
+
 **Dustveil Gorge, między pierwszym a drugim punktem kontrolnym.** Na serpentynach przed jaskinią szerokość zapisana w projekcie wynosi obecnie 21–24 m, a wysokość ścian rośnie z 30 do 40 m. Ten odcinek pozwoli ocenić skały z bliska, a następnie sprawdzić, czy gracz widzi dalszą drogę po wyjściu z cienia. [Opis trasy w kodzie](../../src/maps/map1_dustveil.ts#L23-L33)
 
 1. **Wlot w szczelinę.** Wygładzone, asymetryczne ściany zbliżają się do siebie. Górna krawędź łapie ciepłe światło, a przy dnie pozostaje chłodny cień.
