@@ -66,6 +66,7 @@ export const HOW_TO_PLAY_PARAMS: Record<string, number> = {
   coolCool: Math.round((POD_CONFIG.cooledPassiveCoolRateMult - 1) * 100),
   coolTank: POD_CONFIG.coolantTankSec,
   coolantRate: POD_CONFIG.coolantCoolRate,
+  coolPower: Math.round((POD_CONFIG.coolantPowerMult - 1) * 100),
   coolWeight: Math.round((1 - POD_CONFIG.cooledWeightScale) * 100),
   coolVector: Math.round(POD_CONFIG.cooledVectorBoostScale * 100),
   flyWeight: Math.round((1 - POD_CONFIG.flyingSpeedScale) * 100),
@@ -182,27 +183,27 @@ export const HOW_TO_PLAY_TOPICS: HowToPlayTopic[] = [
     ],
     takeaways: {
       configs_stock: [
-        '<strong class="htp-bonus">Zero Weight Penalty:</strong> <span class="htp-bonus">Full <strong>100%</strong> base acceleration &amp; top speed (~396 km/h) — fastest baseline of all pods.</span>',
+        '<strong class="htp-bonus">Zero Weight Penalty:</strong> <span class="htp-bonus">Full <strong>100%</strong> base acceleration &amp; top speed (~517 km/h) — fastest baseline of all pods.</span>',
         '<strong class="htp-bonus">Full Vector Boost:</strong> <span class="htp-bonus">Executing a clean 0.2s mid-air cut + pre-touchdown flare grants <strong>100% Vector Landing Boost</strong>.</span>',
         '<strong class="htp-tradeoff">Trade-off:</strong> <span class="htp-tradeoff">No <kbd>Space</kbd> / <kbd>RB</kbd> mod tank, and standard engines take airborne overload damage above <strong>{highAir}m</strong>.</span>',
       ],
       configs_nitro: [
-        '<strong class="htp-bonus">{nitroTank}s Nitro Tank (Lap Refill):</strong> <span class="htp-bonus">Hold <kbd>Space</kbd> (or <kbd>RB</kbd> / center mod zone) for <strong>{nitroMult}x applied engine power</strong> (e.g. 200% at 100%, 140% at 70%). Refills on each new lap.</span>',
+        '<strong class="htp-bonus">{nitroTank}s Nitro Tank (Lap Refill):</strong> <span class="htp-bonus">Hold <kbd>Space</kbd> (or <kbd>RB</kbd> / center mod zone) for <strong>{nitroMult}x applied engine power</strong> (e.g. 180% at 100%, 126% at 70%). Refills on each new lap.</span>',
         '<strong class="htp-tradeoff">Trade-off — Weight, Heat &amp; Landings:</strong> <span class="htp-tradeoff"><strong>-{nitroWeight}%</strong> base accel &amp; top speed, <strong>+{nitroHeat}%/s</strong> heat while active, and <strong>{nitroVector}%</strong> Vector Landing Boost.</span>',
         '<strong class="htp-tradeoff">Trade-off — Hull Burn:</strong> <span class="htp-tradeoff">Deals <strong>-{nitroHull}%/s</strong> hull damage while firing nitro (up to <strong>-{nitroHullFull}%</strong> for a full tank) — use in controlled bursts.</span>',
       ],
       configs_cooled: [
         '<strong class="htp-bonus">Passive Thermal Shielding:</strong> <span class="htp-bonus"><strong>-{coolHeat}%</strong> slower heat buildup and <strong>+{coolCool}%</strong> faster passive cooling at all times.</span>',
-        '<strong class="htp-bonus">{coolTank}s Cryo-Coolant Tank (Lap Refill):</strong> <span class="htp-bonus">Hold <kbd>Space</kbd> (or <kbd>RB</kbd> / center mod zone) for <strong>-{coolantRate}%/s</strong> heat on both engines. Refills on each new lap.</span>',
+        '<strong class="htp-bonus">{coolTank}s Cryo-Coolant Tank (Lap Refill):</strong> <span class="htp-bonus">Hold <kbd>Space</kbd> (or <kbd>RB</kbd> / center mod zone) for <strong>-{coolantRate}%/s</strong> heat on both engines and an overdrive of <strong>+{coolPower}%</strong> engine power. Refills on each new lap.</span>',
         '<strong class="htp-tradeoff">Trade-off — Weight &amp; Landings:</strong> <span class="htp-tradeoff"><strong>-{coolWeight}%</strong> base acceleration &amp; top speed and <strong>{coolVector}%</strong> Vector Landing Boost.</span>',
       ],
       configs_flying: [
         '<strong class="htp-bonus">Aero Uplift &amp; Air Control:</strong> <span class="htp-bonus">Engine thrust generates lift for longer jumps, with <strong>35%</strong> stronger mid-air steering and less sideways drift. Cut engines to drop faster.</span>',
         '<strong class="htp-bonus">Wing Grip:</strong> <span class="htp-bonus"><strong>10%</strong> better steering and grip when cornering on the ground.</span>',
         '<strong class="htp-bonus">Zero Mid-Air Damage:</strong> <span class="htp-bonus">Stabilized aero-turbines let you fire thrusters freely in mid-air to steer and accelerate with <strong>0%</strong> overload damage.</span>',
-        '<strong class="htp-bonus">Airborne Speed Gains:</strong> <span class="htp-bonus">Allows you to utilize low-drag airborne acceleration to push well past grounded top speed through big air.</span>',
+        '<strong class="htp-bonus">Airborne Speed Gains:</strong> <span class="htp-bonus">With no ground drag in the air, thrusting through long jumps pushes you past grounded top speed.</span>',
         '<strong class="htp-bonus">No {coast}s Cooldown Needed:</strong> <span class="htp-bonus">Keep boosters on through jumps and land safely without cutting engines.</span>',
-        '<strong class="htp-tradeoff">Trade-off — Speed &amp; Landings:</strong> <span class="htp-tradeoff"><strong>-{flyWeight}%</strong> base accel &amp; top speed (~376 km/h) and disables <strong>Vector Landing Boost</strong> on touchdown.</span>',
+        '<strong class="htp-tradeoff">Trade-off — Speed &amp; Landings:</strong> <span class="htp-tradeoff"><strong>-{flyWeight}%</strong> base accel &amp; top speed (~481 km/h) and disables <strong>Vector Landing Boost</strong> on touchdown.</span>',
       ],
     },
   },
@@ -2440,9 +2441,9 @@ function renderConfigsCooled(
   ctx.textAlign = 'left';
   ctx.font = '800 10px "Segoe UI", system-ui, sans-serif';
   ctx.fillStyle = C.lightGreen;
-  ctx.fillText(tr('✓ -30%/s HEAT'), bx, h * 0.66);
+  ctx.fillText(tr('✓ -30%/s HEAT, +20% POWER'), bx, h * 0.66);
   ctx.fillStyle = C.lightRed;
-  ctx.fillText(tr('✗ -5% SPEED'), bx, h * 0.75);
+  ctx.fillText(tr('✗ -3% SPEED'), bx, h * 0.75);
 
   return {
     phaseText: '',

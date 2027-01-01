@@ -14,6 +14,37 @@ export interface RecentUpdateEntry {
 
 export const RECENT_UPDATES: readonly RecentUpdateEntry[] = [
   {
+    id: 'pod-balance-and-air-drag',
+    title: 'Pod Balance & Air Drag',
+    date: 'Jan 2, 2027 · 00:06',
+    accent: 'cyan',
+    reason: 'Reason: Every pod should be the fastest choice on its own share of tracks.',
+    categories: [
+      {
+        title: 'Flying Engines',
+        items: ['Base acceleration and top speed are now 7% below the Stock Pod (was 5%), to balance the new uplift and handling.'],
+      },
+      {
+        title: 'Nitro Boosters',
+        items: ['Nitro now gives 1.8x engine power (was 2x), so it no longer dominates short tracks.'],
+      },
+      {
+        title: 'Air Drag',
+        items: [
+          'Air drag is now about 70% stronger in flight, so pods no longer reach extreme speeds on long jumps. Flying Engines feel it the most.',
+          'Ground drag went down by the same amount: acceleration and top speed on the ground are unchanged.',
+        ],
+      },
+      {
+        title: 'Cooled Engines',
+        items: [
+          'New overdrive: +15% engine power while the coolant flows.',
+          'Vector Landing Boost raised from 50% to 80%.',
+        ],
+      },
+    ],
+  },
+  {
     id: 'rocket-thrust-cockpit-and-thrust-levels',
     title: 'Rocket Thrust Tuning, First-Person View & Custom Thrust Levels',
     date: 'Dec 29, 2026 · 10:09',
