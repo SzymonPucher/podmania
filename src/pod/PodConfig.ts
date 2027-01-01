@@ -35,11 +35,11 @@ export const POD_CONFIG = {
   airPitchNoseDropRate: 0.7,
 
   // Air Coasting, Newtonian Airborne Thrust & Aerodynamic Drag
-  // linearDrag / quadDrag are a grounded pod's total resistance. 60% of it is the air, which also acts
-  // in flight; the other 40% is the ground and drops away once airborne. Changing the split leaves
-  // ground acceleration and top speed alone and only sets how fast pods can get in the air.
-  airborneLinearDragMult: 0.6,
-  airborneQuadDragMult: 0.6,
+  // linearDrag / quadDrag are a grounded pod's total resistance. 48% of it is the air, which also acts
+  // in flight; the other 52% is the ground and drops away once airborne. Changing the split leaves
+  // ground acceleration and top speed alone and only sets how fast pods can get in the air (Flying Engines: ~640 km/h).
+  airborneLinearDragMult: 0.48,
+  airborneQuadDragMult: 0.48,
   airborneLateralLinearDrag: 0.55,
   airborneLateralQuadDragMult: 1.85,
   airborneDriveScale: 1.0,
