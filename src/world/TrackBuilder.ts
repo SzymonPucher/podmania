@@ -277,7 +277,7 @@ export class TrackBuilder {
     }
     this.killPlaneY = this.computeKillPlaneY();
     if (map.dustveil) {
-      this.landscape = new DustveilLandscape(this, map.dustveil, rockKit);
+      this.landscape = new DustveilLandscape(this, rockKit);
       this.initCaveLightPool();
     } else {
       this.finishBuild();

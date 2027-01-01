@@ -1,6 +1,7 @@
 import type { MapDefinition } from '../types';
 
-/** Dustveil Gorge rebuilt with sculpted sandstone, wider basins and a flyable shortcut. */
+/** Dustveil Gorge rebuilt with sculpted sandstone and wider landings.
+ * Every sector keeps the sequence of elements from the original track. */
 export const MAP1_DUSTVEIL_REMASTERED: MapDefinition = {
   id: 'map1_dustveil',
   name: 'Dustveil Gorge',
@@ -15,10 +16,7 @@ export const MAP1_DUSTVEIL_REMASTERED: MapDefinition = {
     silver: 35500,
     bronze: 60500,
   },
-  dustveil: {
-    // At 40% of CP1 → CP2, a 17 m gap on the left rewards cutting the bend.
-    sectorFraction: 0.4, offset: -14, radius: 9, height: 48, rotation: 0.55,
-  },
+  dustveil: true,
   stations: [
     // Sector 1: Basin Launch — heading -Z then sweeping right (+X)
     { pos: [0, 0, 20], canyonWidth: 27, wallHeight: 25, bankingDeg: 0, feature: 'normal' },
@@ -27,11 +25,11 @@ export const MAP1_DUSTVEIL_REMASTERED: MapDefinition = {
     { pos: [34, 1, -260], canyonWidth: 32, wallHeight: 22, bankingDeg: 11, feature: 'normal' },
     { pos: [95, 2, -350], canyonWidth: 22, wallHeight: 36, bankingDeg: 14, feature: 'normal', checkpoint: true },
 
-    // Sector 2: Split Spire Basin — rhythm S-bends
-    { pos: [175, 4, -420], canyonWidth: 53, wallHeight: 20, bankingDeg: 5, feature: 'normal' },
-    { pos: [264, 6, -488], canyonWidth: 82, wallHeight: 9, bankingDeg: 0, feature: 'normal' },
-    { pos: [310, 7, -595], canyonWidth: 54, wallHeight: 18, bankingDeg: -5, feature: 'normal' },
-    { pos: [330, 8, -700], canyonWidth: 29, wallHeight: 34, bankingDeg: 8, feature: 'normal' },
+    // Sector 2: Twin-Arch Serpentine — rhythm S-bends of the original, tight between the walls
+    { pos: [175, 4, -420], canyonWidth: 26, wallHeight: 34, bankingDeg: 16, feature: 'normal' },
+    { pos: [255, 6, -495], canyonWidth: 23, wallHeight: 36, bankingDeg: -15, feature: 'normal' },
+    { pos: [310, 7, -595], canyonWidth: 27, wallHeight: 36, bankingDeg: -16, feature: 'normal' },
+    { pos: [330, 8, -700], canyonWidth: 24, wallHeight: 38, bankingDeg: 14, feature: 'normal' },
     { pos: [380, 6, -800], canyonWidth: 23, wallHeight: 40, bankingDeg: 10, feature: 'normal', checkpoint: true },
 
     // Sector 3: Echoing Cavern — enclosed cave ending in a tight left hairpin

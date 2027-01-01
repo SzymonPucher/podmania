@@ -15,12 +15,6 @@ const FACE_STEPS = 38;
 const RIM_OFFSETS = [.8, 2.4, 5, 10, 17, 26, 38, 51];
 const WALL_COLS = FACE_STEPS + 1 + RIM_OFFSETS.length;
 
-export interface Pillar {
-  foot: THREE.Vector3;
-  radius: number;
-  height: number;
-}
-
 export function floorY(s: SampledSlice, d: number): number {
   const edge = 2 * d / s.canyonWidth;
   const bank = Math.tan(s.bankingRad) * d;
@@ -296,7 +290,7 @@ function buildDesert(ctx: TrackBuilder, sand: THREE.MeshStandardMaterial) {
   return { heightAt, sandAt };
 }
 
-export function buildTerrain(ctx: TrackBuilder, pillar: Pillar, kit?: RockKit) {
+export function buildTerrain(ctx: TrackBuilder, kit?: RockKit) {
   const firstMesh = ctx.group.children.length;
   const sand = ctx.trackMat(kit?.sand.clone() ?? new THREE.MeshStandardMaterial());
   sand.vertexColors = true;
@@ -341,14 +335,7 @@ export function buildTerrain(ctx: TrackBuilder, pillar: Pillar, kit?: RockKit) {
     const ripple = fbm2D(d * .33, s.distance * .043);
     const drift = .17 * Math.sin(s.distance * .041) + .13 * ripple;
     uv.set(d / 9 + drift, -s.distance / 19);
-    let lit = daylight(s, d, p.y);
-    const dx = p.x - pillar.foot.x, dz = p.z - pillar.foot.z;
-    if (Math.abs(dx) < 80 && Math.abs(dz) < 50) {
-      const h = THREE.MathUtils.clamp(-(dx * SUN.x + dz * SUN.z) * SUN.y /
-        (SUN.x ** 2 + SUN.z ** 2), 0, pillar.height);
-      const r = Math.hypot(dx + h * SUN.x / SUN.y, dz + h * SUN.z / SUN.y);
-      lit *= smooth01((r - pillar.radius * (1.1 - .73 * h / pillar.height)) / 3);
-    }
+    const lit = daylight(s, d, p.y);
     tint.copy(cool).lerp(warm, lit).lerp(caveTint, 1 - outside(i));
     const inset = (1 - edge) * s.canyonWidth * .5;
     const dust = smooth01(1 - inset / 5 + .31 * ripple);

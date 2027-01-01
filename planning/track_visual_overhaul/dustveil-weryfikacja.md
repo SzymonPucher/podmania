@@ -1,6 +1,8 @@
 # Dustveil Gorge po przebudowie
 
-[Plan techniczny](plan-techniczny.md) · [Dane trasy](../../src/maps/map1_dustveil.ts) · [Testy regresji](../../scripts/test-dustveil.mjs)
+[Plan techniczny](plan-techniczny.md) · [Dane trasy](../../src/maps/map1_dustveil_remastered.ts) · [Testy regresji](../../scripts/test-dustveil.mjs)
+
+> **Aktualizacja, 1 stycznia 2027.** Z odcinka PK1 → PK2 usunięto filar i kotlinę. Odświeżona trasa ma teraz tę samą kolejność i położenie elementów co [oryginał](../../src/maps/map1_dustveil.ts), łącznie z ciasną serpentyną przed jaskinią. Pomiary grafiki i płynności poniżej pochodzą sprzed tej zmiany.
 
 ## Co sprawdzić w locie
 
@@ -9,7 +11,7 @@ Oś trasy ma 3077,57 m, a brama mety stoi około 3025 m od początku osi. Za ni�
 | Odcinek | Zmiana | Wskazówka do próby |
 | --- | --- | --- |
 | Start → PK1 | Chłodny cień i nasłonecznione ściany, rozszerzenie do 49 m przed prawym łukiem | Wejść w łuk z obu stron. W przybliżeniu na 392 m korytarz ma 22 m. |
-| PK1 → PK2 | Kotlina do 82 m, filar wysokości 48 m, ciaśniejsza linia po lewej | Spróbować przejść szeroko po prawej. Następnie ustawić się po lewej jeszcze przed filarem i porównać prędkość przy jaskini. |
+| PK1 → PK2 | Serpentyna z oryginału, 22–27 m szerokości, przechyły do 16° | Przejść oba łuki bez dotknięcia ścian i wyprostować tor przed wlotem do jaskini. |
 | PK2 → PK3 | Nawrotka pod sklepieniem, bursztynowe i turkusowe skupiska kryształów | Sprawdzić czytelność łuku z kokpitu i powrót do bramki wewnątrz jaskini. |
 | PK3 → PK4 | Wyjście na jasny płaskowyż, próg i poszerzone lądowanie | Wycelować w środek między turkusowymi światłami. |
 | PK4 → PK5 | Wysoki, wąski kanion przed uskokiem i dolna kotlina o szerokości do 56 m | Porównać dwa kąty podejścia do bursztynowych świateł. |
@@ -28,31 +30,29 @@ npm run preview
 ```
 
 - [Generator Blendera](../../scripts/blender/build_dustveil.py) tworzy sześć rodzajów brył, każdy w trzech poziomach szczegółowości. Paczka Meshopt z teksturami WebP zajmuje 3 163 444 bajty. Piasek, piaskowiec i spękane skały tła mają osobne pary map koloru i normalnych w rozdzielczości 1024 × 1024. [Rozmieszczenie skał](../../src/world/track/dustveil/landscape.ts) ustala także przesunięcie obu tekstur dla każdej kopii modelu.
-- [Geometria terenu](../../src/world/track/dustveil/terrain.ts) powstaje w Three.js z przekrojów trasy. Do kolizji nadal służą pełna siatka podłoża, sufit, granice korytarza i trzy bryły filaru. Przy rysowaniu cztery skrajne pasy podłoża po każdej stronie zastępuje zakrzywiona skarpa. Jej wysokość i szerokość zmieniają się wzdłuż trasy. Mieszanie piasku i piaskowca obejmuje zarówno kolor, jak i normalne. Gruz jest dekoracyjny. Jego położenie wynika z widocznych trójkątów skarpy. Cień kontaktowy trafia przy ładowaniu do jednokanałowej tekstury 128 × 4096.
+- [Geometria terenu](../../src/world/track/dustveil/terrain.ts) powstaje w Three.js z przekrojów trasy. Do kolizji nadal służą pełna siatka podłoża, sufit i granice korytarza. Przy rysowaniu cztery skrajne pasy podłoża po każdej stronie zastępuje zakrzywiona skarpa. Jej wysokość i szerokość zmieniają się wzdłuż trasy. Mieszanie piasku i piaskowca obejmuje zarówno kolor, jak i normalne. Gruz jest dekoracyjny. Jego położenie wynika z widocznych trójkątów skarpy. Cień kontaktowy trafia przy ładowaniu do jednokanałowej tekstury 128 × 4096.
 - [Ładowanie](../../src/world/track/dustveil/kit.ts) następuje przy wyborze mapy. Po błędzie lub przekroczeniu 6,5 s pobierania wchodzą zastępcze modele proceduralne. Model pozostaje stały w trakcie lotu. [Poziomy jakości](../../src/world/track/dustveil/quality.ts) ograniczają szczegóły i cienie, później rozdzielczość oraz poświatę. Próg uwzględnia tempo odświeżania zmierzone w menu.
 
 ## Wyniki automatycznych prób
 
-Zastosowano sterowanie silnikami w symulacji 120 Hz. Od PK1 do PK2 prędkość początkowa wynosiła 95 m/s. W obu wariantach ten sam sterownik wybierał punkt docelowy około 0,55 s przed pojazdem. Wyniki opisują konkretne przeloty testowe. Czasy medali i rekordy pozostały bez zmian.
+Zastosowano sterowanie silnikami w symulacji 120 Hz. Od PK1 do PK2 prędkość początkowa wynosiła 95 m/s. Sterownik wybierał punkt docelowy około 0,55 s przed pojazdem. Wyniki opisują konkretne przeloty testowe. Czasy medali i rekordy pozostały bez zmian.
 
-| Przelot | Długość | Czas | Najmniejszy zapas przy filarze |
+| Przelot przez serpentynę | Długość | Czas | Stan kadłuba |
 | --- | ---: | ---: | ---: |
-| Szeroko | 561,06 m | 5,392 s | 5,37 m |
-| Skrót | 544,85 m | 4,917 s | 3,87 m |
-| Szeroko z nitro | 559,63 m | 4,592 s | 3,72 m |
-| Skrót z nitro | 543,77 m | 4,233 s | 4,32 m |
+| Bez nitro | 555,35 m | 5,258 s | 100% |
+| Z nitro | 554,25 m | 4,133 s | 91% |
 
-- Po uwzględnieniu promienia kolizji 2,1 m szerokość dostępna dla środka pojazdu w przekroju filaru wyniosła 13,51 m. Promienie poprowadzone od PK1 na wysokości lotu dochodzą do obu przejść. Bezpośrednio w kierunku filaru wykrywają skałę. Sprawdzono orientację trójkątów podłoża, prześwit i położenia po wznowieniu lotu.
-- Warianty podstawowy, Nitro, Cooled i Flying ukończyły po dwa pełne przeloty i po pięć przelotów od kolejnych bramek. Łącznie 28 ukończeń. Ta część testów działa bez przeglądarki i bez tekstur.
-- Siedmiu rywali z ziarnem 7 ukończyło wyścig bez rozbicia. W trakcie testów wykryto błąd zaokrąglania dystansu w [AiRoute](../../src/race/AiRoute.ts). Ostatnia próbka zapisana w 32 bitach wypadała o 0,053 mm przed końcem trasy. Wspólna tablica dystansów używa teraz precyzji 64-bitowej.
+- Test porównuje kolejność i położenie elementów z oryginałem, szerokość serpentyny oraz brak skał i przeszkód na torze lotu. Sprawdzono orientację trójkątów podłoża, prześwit i położenia po wznowieniu lotu.
+- Warianty podstawowy, Nitro, Cooled i Flying ukończyły po jednym pełnym przelocie i po pięć przelotów od kolejnych bramek. Łącznie 24 ukończenia. Ta część testów działa bez przeglądarki i bez tekstur.
+- Siedmiu rywali z ziarnem 7 ukończyło wyścig, bez rozbić przed skokiem z płaskowyżu. Przy twardym lądowaniu po tym skoku, około 2050–2110 m, rywal czasem traci pojazd: 4 razy w 24 wyścigach, przed zmianą serpentyny 6 razy. W trakcie testów wykryto błąd zaokrąglania dystansu w [AiRoute](../../src/race/AiRoute.ts). Ostatnia próbka zapisana w 32 bitach wypadała o 0,053 mm przed końcem trasy. Wspólna tablica dystansów używa teraz precyzji 64-bitowej.
 
 ## Kontrola po przebudowie skarp i tła
 
 1. Na 48 i 110 m sprawdzić w cieniu i słońcu, czy przejście piasku w skałę nie zawiera prostej linii. Na 330 m podlecieć do prawej ściany i sprawdzić osadzenie odłamków z kokpitu.
-2. Na 196 m porównać pionowe szczeliny pobliskich iglic z dalszym płaskowyżem. Na 560 m sprawdzić czytelność obu przejść przy filarze, a na 1800 i 2470 m czytelność kolejnych planów podczas skoku.
+2. Na 196 m porównać pionowe szczeliny pobliskich iglic z dalszym płaskowyżem. Na 560 m sprawdzić czytelność łuków serpentyny, a na 1800 i 2470 m czytelność kolejnych planów podczas skoku.
 3. Powtórzyć na obniżonym poziomie jakości. Przy braku GLB pozostają modelowane skarpy z cieniowaniem i zastępcze bryły. Szczegóły map koloru i normalnych wymagają wczytania GLB.
 
-Test geometrii porównuje pozycje, normalne, kolory oraz współrzędne tekstur na czterech łączeniach każdego przekroju trasy. Weryfikuje wyłącznie wierzchołki użyte do rysowania. Po zmianach przeszły testy łączeń, 28 prób pilota i przelot siedmiu rywali. Czasy w tabeli obu linii lotu pozostały bez zmian.
+Test geometrii porównuje pozycje, normalne, kolory oraz współrzędne tekstur na czterech łączeniach każdego przekroju trasy. Weryfikuje wyłącznie wierzchołki użyte do rysowania. Po zmianach przeszły testy łączeń, 24 próby pilota i przelot siedmiu rywali.
 
 W Edge z WebGL po pięciu zmianach Dustveil → Crimson Rift → Dustveil na starcie za każdym razem było 118 geometrii i 39 tekstur. Powrót z jaskini zachował instancję trasy. W ujęciu na 495 m przy pełnej jakości licznik renderera pokazał 206 wywołań rysowania i 468 690 trójkątów. Na 2470 m było to 192 i 392 242.
 
