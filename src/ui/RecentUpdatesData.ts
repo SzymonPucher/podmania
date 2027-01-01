@@ -33,6 +33,13 @@ export const RECENT_UPDATES: readonly RecentUpdateEntry[] = [
         items: ['Base acceleration and top speed are now 8% below the Stock Pod (was 5%), to balance the new uplift and handling.'],
       },
       {
+        title: 'Air Drag',
+        items: [
+          'Air drag is now about twice as strong in flight, so pods no longer reach extreme speeds on long jumps. Flying Engines feel it the most.',
+          'Ground drag went down by the same amount: acceleration and top speed on the ground are unchanged.',
+        ],
+      },
+      {
         title: 'Cooled Engines',
         items: [
           'New overdrive: +20% engine power while the coolant flows.',
