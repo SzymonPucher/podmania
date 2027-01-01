@@ -35,8 +35,11 @@ export const POD_CONFIG = {
   airPitchNoseDropRate: 0.7,
 
   // Air Coasting, Newtonian Airborne Thrust & Aerodynamic Drag
-  airborneLinearDragMult: 0.22,
-  airborneQuadDragMult: 0.28,
+  // linearDrag / quadDrag are a grounded pod's total resistance. 60% of it is the air, which also acts
+  // in flight; the other 40% is the ground and drops away once airborne. Changing the split leaves
+  // ground acceleration and top speed alone and only sets how fast pods can get in the air.
+  airborneLinearDragMult: 0.6,
+  airborneQuadDragMult: 0.6,
   airborneLateralLinearDrag: 0.55,
   airborneLateralQuadDragMult: 1.85,
   airborneDriveScale: 1.0,
@@ -172,7 +175,7 @@ export const POD_MODIFICATIONS: PodModificationDef[] = [
       '35% stronger steering in mid-air, with less sideways drift',
       'Wings: 10% better steering and grip when cornering on the ground',
       'Zero airborne engine damage — fire thrusters freely to steer & accelerate mid-air',
-      'Utilize low-drag airborne speed gains to push well past grounded top speed in mid-air',
+      'No ground drag in the air: fire thrusters on long jumps to push past grounded top speed',
       'No 0.2s engine cut needed before landing (keep engines on to land safely)',
     ],
     drawbacks: [

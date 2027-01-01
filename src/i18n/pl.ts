@@ -241,8 +241,8 @@ export const PL: Record<string, string> = {
     'Skrzydła: 10% lepsze skręcanie i przyczepność w zakrętach na ziemi',
   'Zero airborne engine damage — fire thrusters freely to steer & accelerate mid-air':
     'Zero uszkodzeń silników w powietrzu — swobodnie skręcaj i przyspieszaj w locie',
-  'Utilize low-drag airborne speed gains to push well past grounded top speed in mid-air':
-    'Wykorzystaj niski opór w locie, by przekroczyć prędkość maksymalną z ziemi',
+  'No ground drag in the air: fire thrusters on long jumps to push past grounded top speed':
+    'W locie nie ma oporu podłoża: ciąg na długich skokach pozwala przekroczyć prędkość maksymalną z ziemi',
   'No 0.2s engine cut needed before landing (keep engines on to land safely)':
     'Bez wyłączania silników na 0,2s przed lądowaniem (ląduj bezpiecznie z włączonymi)',
   '-8% overall acceleration & max speed (weight)': '-8% przyspieszenia i prędkości maks. (waga)',
@@ -466,8 +466,8 @@ export const PL: Record<string, string> = {
     '<strong class="htp-bonus">Przyczepność dzięki skrzydłom:</strong> <span class="htp-bonus">O <strong>10%</strong> lepsze skręcanie i przyczepność w zakrętach na ziemi.</span>',
   '<strong class="htp-bonus">Zero Mid-Air Damage:</strong> <span class="htp-bonus">Stabilized aero-turbines let you fire thrusters freely in mid-air to steer and accelerate with <strong>0%</strong> overload damage.</span>':
     '<strong class="htp-bonus">Zero uszkodzeń w locie:</strong> <span class="htp-bonus">Stabilizowane aeroturbiny pozwalają swobodnie skręcać i przyspieszać w powietrzu przy <strong>0%</strong> uszkodzeń.</span>',
-  '<strong class="htp-bonus">Airborne Speed Gains:</strong> <span class="htp-bonus">Allows you to utilize low-drag airborne acceleration to push well past grounded top speed through big air.</span>':
-    '<strong class="htp-bonus">Zysk prędkości w locie:</strong> <span class="htp-bonus">Niski opór w powietrzu pozwala na długich skokach przekroczyć prędkość maksymalną z ziemi.</span>',
+  '<strong class="htp-bonus">Airborne Speed Gains:</strong> <span class="htp-bonus">With no ground drag in the air, thrusting through long jumps pushes you past grounded top speed.</span>':
+    '<strong class="htp-bonus">Zysk prędkości w locie:</strong> <span class="htp-bonus">W locie nie ma oporu podłoża, więc ciąg na długich skokach pozwala przekroczyć prędkość maksymalną z ziemi.</span>',
   '<strong class="htp-bonus">No {coast}s Cooldown Needed:</strong> <span class="htp-bonus">Keep boosters on through jumps and land safely without cutting engines.</span>':
     '<strong class="htp-bonus">Bez odliczania {coast}s:</strong> <span class="htp-bonus">Trzymaj silniki włączone podczas skoków i ląduj bezpiecznie bez ich wyłączania.</span>',
   '<strong class="htp-tradeoff">Trade-off — Speed &amp; Landings:</strong> <span class="htp-tradeoff"><strong>-{flyWeight}%</strong> base accel &amp; top speed (~476 km/h) and disables <strong>Vector Landing Boost</strong> on touchdown.</span>':

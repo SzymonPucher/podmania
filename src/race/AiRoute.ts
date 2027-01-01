@@ -293,6 +293,32 @@ function forwardAccel(v: number, perf: number, power: number): number {
   );
 }
 
+/**
+ * Take-off speed (m/s) that carries a pod coasting against air drag `x` metres out and `rise` metres
+ * up, off a ramp of slope `slope` (PodPhysics launches with vy = vFwd * slope). V_MAX when out of reach.
+ */
+function gapTakeoffSpeed(x: number, rise: number, slope: number): number {
+  const g = POD_CONFIG.gravity;
+  const lin = POD_CONFIG.linearDrag * POD_CONFIG.airborneLinearDragMult;
+  const quad = POD_CONFIG.quadDrag * POD_CONFIG.airborneQuadDragMult;
+  const clears = (v: number): boolean => {
+    const vy = v * slope;
+    const disc = vy * vy - 2 * g * rise;
+    if (disc < 0) return false;
+    const t = (vy + Math.sqrt(disc)) / g;
+    return Math.log(1 + ((quad * v) / lin) * (1 - Math.exp(-lin * t))) / quad >= x;
+  };
+  if (!clears(V_MAX)) return V_MAX;
+  let lo = 0;
+  let hi = V_MAX;
+  for (let i = 0; i < 16; i++) {
+    const mid = (lo + hi) / 2;
+    if (clears(mid)) hi = mid;
+    else lo = mid;
+  }
+  return hi;
+}
+
 /** Distance (m) a pod needs to wind up from `v0` to `v1` flat out (Infinity when it never gets there). */
 export function runwayLength(v0: number, v1: number, perf: number, power: number): number {
   if (v0 >= v1) return 0;
@@ -1005,7 +1031,7 @@ export class AiRoute {
 
   /**
    * Take-off speed each void gap needs, from the line's ground just before and after it: a
-   * ballistic hop from the lip (with its ramp angle) that lands 10 m past the far edge. Marks the
+   * hop from the lip (with its ramp angle) against air drag that lands 10 m past the far edge. Marks the
    * approach so drivers commit (full power, nitro, no following) and fork choices can skip a
    * gap the pod cannot clear.
    */
@@ -1053,10 +1079,7 @@ export class AiRoute {
       const y1 = Number.isNaN(gY[land]) ? (Number.isNaN(gY[far]) ? y0 : gY[far]) : gY[land];
       const th = Math.atan(Math.max(-0.3, Math.min(0.6, slope)));
       const x = len + Math.max(2, lx);
-      const den = x * Math.tan(th) - (y1 - y0);
-      const g = POD_CONFIG.gravity;
-      // PodPhysics accelerates horizontally (vFwd) and launches with vy = vFwd * tan(th).
-      const need = den > 0.5 ? Math.sqrt((g * x * x) / (2 * den)) * 1.05 + 3 : V_MAX;
+      const need = Math.min(V_MAX, gapTakeoffSpeed(x, y1 - y0, Math.tan(th)) * 1.05 + 3);
       // Approach (long enough for a capped-throttle difficulty to wind up) and the gap itself
       let d = 0;
       let a = lip;
