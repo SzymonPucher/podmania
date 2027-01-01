@@ -188,7 +188,7 @@ export const HOW_TO_PLAY_TOPICS: HowToPlayTopic[] = [
         '<strong class="htp-tradeoff">Trade-off:</strong> <span class="htp-tradeoff">No <kbd>Space</kbd> / <kbd>RB</kbd> mod tank, and standard engines take airborne overload damage above <strong>{highAir}m</strong>.</span>',
       ],
       configs_nitro: [
-        '<strong class="htp-bonus">{nitroTank}s Nitro Tank (Lap Refill):</strong> <span class="htp-bonus">Hold <kbd>Space</kbd> (or <kbd>RB</kbd> / center mod zone) for <strong>{nitroMult}x applied engine power</strong> (e.g. 200% at 100%, 140% at 70%). Refills on each new lap.</span>',
+        '<strong class="htp-bonus">{nitroTank}s Nitro Tank (Lap Refill):</strong> <span class="htp-bonus">Hold <kbd>Space</kbd> (or <kbd>RB</kbd> / center mod zone) for <strong>{nitroMult}x applied engine power</strong> (e.g. 180% at 100%, 126% at 70%). Refills on each new lap.</span>',
         '<strong class="htp-tradeoff">Trade-off — Weight, Heat &amp; Landings:</strong> <span class="htp-tradeoff"><strong>-{nitroWeight}%</strong> base accel &amp; top speed, <strong>+{nitroHeat}%/s</strong> heat while active, and <strong>{nitroVector}%</strong> Vector Landing Boost.</span>',
         '<strong class="htp-tradeoff">Trade-off — Hull Burn:</strong> <span class="htp-tradeoff">Deals <strong>-{nitroHull}%/s</strong> hull damage while firing nitro (up to <strong>-{nitroHullFull}%</strong> for a full tank) — use in controlled bursts.</span>',
       ],
@@ -203,7 +203,7 @@ export const HOW_TO_PLAY_TOPICS: HowToPlayTopic[] = [
         '<strong class="htp-bonus">Zero Mid-Air Damage:</strong> <span class="htp-bonus">Stabilized aero-turbines let you fire thrusters freely in mid-air to steer and accelerate with <strong>0%</strong> overload damage.</span>',
         '<strong class="htp-bonus">Airborne Speed Gains:</strong> <span class="htp-bonus">With no ground drag in the air, thrusting through long jumps pushes you past grounded top speed.</span>',
         '<strong class="htp-bonus">No {coast}s Cooldown Needed:</strong> <span class="htp-bonus">Keep boosters on through jumps and land safely without cutting engines.</span>',
-        '<strong class="htp-tradeoff">Trade-off — Speed &amp; Landings:</strong> <span class="htp-tradeoff"><strong>-{flyWeight}%</strong> base accel &amp; top speed (~476 km/h) and disables <strong>Vector Landing Boost</strong> on touchdown.</span>',
+        '<strong class="htp-tradeoff">Trade-off — Speed &amp; Landings:</strong> <span class="htp-tradeoff"><strong>-{flyWeight}%</strong> base accel &amp; top speed (~481 km/h) and disables <strong>Vector Landing Boost</strong> on touchdown.</span>',
       ],
     },
   },

@@ -209,9 +209,9 @@ export const PL: Record<string, string> = {
   'Firing engines high in the air damages the hull': 'Praca silników wysoko w powietrzu uszkadza kadłub',
   'Nitro Boosters': 'Dopalacze nitro',
   'Mod 01 · Hold Space': 'Moduł 01 · Przytrzymaj Spację',
-  '10s pressurized nitro tank multiplying active engine thrust by 2x (refills each lap).':
-    '10-sekundowy zbiornik nitro podwajający ciąg silników (uzupełnia się co okrążenie).',
-  'Hold Space: 2x engine power': 'Przytrzymaj Spację: 2x moc silników',
+  '10s pressurized nitro tank multiplying active engine thrust by 1.8x (refills each lap).':
+    '10-sekundowy zbiornik nitro zwiększający ciąg silników 1,8x (uzupełnia się co okrążenie).',
+  'Hold Space: 1.8x engine power': 'Przytrzymaj Spację: 1,8x moc silników',
   '10s tank, usable in many bursts': 'Zbiornik na 10 s, do użycia w wielu seriach',
   'Tank refills every lap': 'Zbiornik uzupełnia się co okrążenie',
   '30% Vector Landing Boost': '30% wektorowego boostu przy lądowaniu',
@@ -235,7 +235,7 @@ export const PL: Record<string, string> = {
   'Mid-air: +35% steering, less drift, can beat ground top speed': 'W locie: +35% skrętności, mniejszy dryf, prędkość ponad maksimum z ziemi',
   'No damage from mid-air thrust, no engine cut before landing': 'Ciąg w locie bez uszkodzeń i bez wyłączania silników przed lądowaniem',
   'Wings: +10% steering and grip on the ground': 'Skrzydła: +10% skrętności i przyczepności na ziemi',
-  '-8% acceleration & max speed (weight)': '-8% przyspieszenia i prędkości maks. (waga)',
+  '-7% acceleration & max speed (weight)': '-7% przyspieszenia i prędkości maks. (waga)',
   'No Vector Landing Boost': 'Brak wektorowego boostu przy lądowaniu',
 
   // --- Leaderboards --------------------------------------------------------
@@ -438,8 +438,8 @@ export const PL: Record<string, string> = {
     '<strong class="htp-bonus">Pełny wektorowy boost:</strong> <span class="htp-bonus">Czyste wyłączenie na 0,2s w locie i odpalenie tuż przed lądowaniem daje <strong>100% wektorowego boostu</strong>.</span>',
   '<strong class="htp-tradeoff">Trade-off:</strong> <span class="htp-tradeoff">No <kbd>Space</kbd> / <kbd>RB</kbd> mod tank, and standard engines take airborne overload damage above <strong>{highAir}m</strong>.</span>':
     '<strong class="htp-tradeoff">Wada:</strong> <span class="htp-tradeoff">Brak zbiornika modułu pod <kbd>Spacją</kbd> / <kbd>RB</kbd>, a zwykłe silniki obrywają za przeciążenie powyżej <strong>{highAir}m</strong>.</span>',
-  '<strong class="htp-bonus">{nitroTank}s Nitro Tank (Lap Refill):</strong> <span class="htp-bonus">Hold <kbd>Space</kbd> (or <kbd>RB</kbd> / center mod zone) for <strong>{nitroMult}x applied engine power</strong> (e.g. 200% at 100%, 140% at 70%). Refills on each new lap.</span>':
-    '<strong class="htp-bonus">Zbiornik nitro {nitroTank}s (uzupełniany co okrążenie):</strong> <span class="htp-bonus">Przytrzymaj <kbd>Spację</kbd> (lub <kbd>RB</kbd> / środkową strefę), aby mieć <strong>{nitroMult}x mocy silników</strong> (np. 200% przy 100%, 140% przy 70%). Uzupełnia się na każdym okrążeniu.</span>',
+  '<strong class="htp-bonus">{nitroTank}s Nitro Tank (Lap Refill):</strong> <span class="htp-bonus">Hold <kbd>Space</kbd> (or <kbd>RB</kbd> / center mod zone) for <strong>{nitroMult}x applied engine power</strong> (e.g. 180% at 100%, 126% at 70%). Refills on each new lap.</span>':
+    '<strong class="htp-bonus">Zbiornik nitro {nitroTank}s (uzupełniany co okrążenie):</strong> <span class="htp-bonus">Przytrzymaj <kbd>Spację</kbd> (lub <kbd>RB</kbd> / środkową strefę), aby mieć <strong>{nitroMult}x mocy silników</strong> (np. 180% przy 100%, 126% przy 70%). Uzupełnia się na każdym okrążeniu.</span>',
   '<strong class="htp-tradeoff">Trade-off — Weight, Heat &amp; Landings:</strong> <span class="htp-tradeoff"><strong>-{nitroWeight}%</strong> base accel &amp; top speed, <strong>+{nitroHeat}%/s</strong> heat while active, and <strong>{nitroVector}%</strong> Vector Landing Boost.</span>':
     '<strong class="htp-tradeoff">Wada — waga, temperatura i lądowania:</strong> <span class="htp-tradeoff"><strong>-{nitroWeight}%</strong> przyspieszenia i prędkości maks., <strong>+{nitroHeat}%/s</strong> temperatury podczas użycia i tylko <strong>{nitroVector}%</strong> wektorowego boostu.</span>',
   '<strong class="htp-tradeoff">Trade-off — Hull Burn:</strong> <span class="htp-tradeoff">Deals <strong>-{nitroHull}%/s</strong> hull damage while firing nitro (up to <strong>-{nitroHullFull}%</strong> for a full tank) — use in controlled bursts.</span>':
@@ -460,8 +460,8 @@ export const PL: Record<string, string> = {
     '<strong class="htp-bonus">Zysk prędkości w locie:</strong> <span class="htp-bonus">W locie nie ma oporu podłoża, więc ciąg na długich skokach pozwala przekroczyć prędkość maksymalną z ziemi.</span>',
   '<strong class="htp-bonus">No {coast}s Cooldown Needed:</strong> <span class="htp-bonus">Keep boosters on through jumps and land safely without cutting engines.</span>':
     '<strong class="htp-bonus">Bez odliczania {coast}s:</strong> <span class="htp-bonus">Trzymaj silniki włączone podczas skoków i ląduj bezpiecznie bez ich wyłączania.</span>',
-  '<strong class="htp-tradeoff">Trade-off — Speed &amp; Landings:</strong> <span class="htp-tradeoff"><strong>-{flyWeight}%</strong> base accel &amp; top speed (~476 km/h) and disables <strong>Vector Landing Boost</strong> on touchdown.</span>':
-    '<strong class="htp-tradeoff">Wada — prędkość i lądowania:</strong> <span class="htp-tradeoff"><strong>-{flyWeight}%</strong> przyspieszenia i prędkości maks. (~476 km/h) oraz brak <strong>wektorowego boostu</strong> przy lądowaniu.</span>',
+  '<strong class="htp-tradeoff">Trade-off — Speed &amp; Landings:</strong> <span class="htp-tradeoff"><strong>-{flyWeight}%</strong> base accel &amp; top speed (~481 km/h) and disables <strong>Vector Landing Boost</strong> on touchdown.</span>':
+    '<strong class="htp-tradeoff">Wada — prędkość i lądowania:</strong> <span class="htp-tradeoff"><strong>-{flyWeight}%</strong> przyspieszenia i prędkości maks. (~481 km/h) oraz brak <strong>wektorowego boostu</strong> przy lądowaniu.</span>',
 
   // --- How to Play: animation captions -------------------------------------
   'FULL THRUST: F + K': 'PEŁNY CIĄG: F + K',

@@ -76,13 +76,13 @@ export const POD_CONFIG = {
   // Pod Modifications
   nitroWeightScale: 0.95, // -5% acceleration and max speed from base
   cooledWeightScale: 0.97, // -3% acceleration and max speed from base
-  flyingSpeedScale: 0.92, // -8% acceleration and max speed from base
+  flyingSpeedScale: 0.93, // -7% acceleration and max speed from base
   flyingGroundCorneringMult: 1.1, // wings: +10% steering authority and lateral grip on the ground
   flyingUpliftAccel: 7.0, // airborne lift (m/s²) at full thrust on both engines (~27% of gravity); none when cut
   flyingAirborneTurnMult: 1.35, // +35% yaw authority in the air
   flyingAirborneLateralGripMult: 1.8, // sideways drift bleeds off faster, so the flight path follows the nose
   nitroTankSec: 10.0,
-  nitroPowerMult: 2.0, // 2x applied forward engine power (e.g. 200% at 100%, 140% at 70%)
+  nitroPowerMult: 1.8, // 1.8x applied forward engine power (e.g. 180% at 100%, 126% at 70%)
   nitroOverheatRate: 14.0, // +14% heat/s regardless of applied power
   nitroHullDamageRate: 2.5, // 2.5% hull/s (up to 25% for full 10s tank)
   coolantTankSec: 10.0,
@@ -138,9 +138,9 @@ export const POD_MODIFICATIONS: PodModificationDef[] = [
     shortName: 'Nitro Boosters',
     tag: 'Mod 01 · Hold Space',
     accentColor: '#f97316',
-    summary: '10s pressurized nitro tank multiplying active engine thrust by 2x (refills each lap).',
+    summary: '10s pressurized nitro tank multiplying active engine thrust by 1.8x (refills each lap).',
     bonuses: [
-      'Hold Space: 2x engine power',
+      'Hold Space: 1.8x engine power',
       '10s tank, usable in many bursts',
       'Tank refills every lap',
       '30% Vector Landing Boost',
@@ -188,7 +188,7 @@ export const POD_MODIFICATIONS: PodModificationDef[] = [
       'Wings: +10% steering and grip on the ground',
     ],
     drawbacks: [
-      '-8% acceleration & max speed (weight)',
+      '-7% acceleration & max speed (weight)',
       'No Vector Landing Boost',
     ],
     usesSpace: false,
