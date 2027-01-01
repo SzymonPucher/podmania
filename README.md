@@ -55,7 +55,7 @@ Choose a modification before launching a run to match the demands of the track:
 | Modification | Activation | Strengths | Trade-offs |
 | :--- | :---: | :--- | :--- |
 | **Unmodified Pod** | — | Full 100% base acceleration & top speed; full Vector Landing Boost | No auxiliary tank or airborne stabilization |
-| **Nitro Boosters** | Hold `Space` | 5s multi-burst tank adding `+50%` power to both boosters | `-5%` base speed/accel, `+20%/s` heat, and `-5%/s` hull damage while active |
+| **Nitro Boosters** | Hold `Space` | 10s multi-burst tank with `2x` engine power; 30% Vector Landing Boost | `-5%` base speed/accel, `+14%/s` heat, and `-2.5%/s` hull damage while active |
 | **Cooled Engines** | Hold `Space` | 10s multi-burst cryo-coolant (`-30%/s` heat on both engines) with a `+20%` engine power overdrive while it flows; 80% Vector Landing Boost | `-3%` base speed/accel |
 | **Flying Engines** | Passive | Thrust-powered uplift for longer jumps; +35% mid-air steering with less drift; +10% ground cornering; zero airborne engine damage; keep engines firing freely on landings | `-8%` base speed/accel; disables Vector Landing Boost |
 
