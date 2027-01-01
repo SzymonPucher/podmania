@@ -225,6 +225,8 @@ export const PL: Record<string, string> = {
   'Hold Space (10s tank, multi-burst): -30%/s heat on both engines (refills on new lap)':
     'Przytrzymaj Spację (zbiornik 10s, wiele serii): -30%/s temperatury obu silników (uzupełnia się co okrążenie)',
   'Overdrive: +20% engine power while the coolant flows': 'Overdrive: +20% mocy silników, gdy płynie chłodziwo',
+  'Why it works: chilled intake air is denser, so the engines take in more oxygen, burn more fuel and make more thrust':
+    'Dlaczego to działa: schłodzone powietrze wlotowe jest gęstsze, więc silniki pobierają więcej tlenu, spalają więcej paliwa i dają większy ciąg',
   '80% Vector Landing Boost on proper landing': '80% wektorowego boostu przy poprawnym lądowaniu',
   '-3% overall acceleration & max speed (weight)': '-3% przyspieszenia i prędkości maks. (waga)',
   'Flying Engines': 'Silniki lotne',

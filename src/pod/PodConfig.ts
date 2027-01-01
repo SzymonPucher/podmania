@@ -151,6 +151,7 @@ export const POD_MODIFICATIONS: PodModificationDef[] = [
       'Passive: 10% slower heat buildup & 10% faster engine cooling',
       'Hold Space (10s tank, multi-burst): -30%/s heat on both engines (refills on new lap)',
       'Overdrive: +20% engine power while the coolant flows',
+      'Why it works: chilled intake air is denser, so the engines take in more oxygen, burn more fuel and make more thrust',
       '80% Vector Landing Boost on proper landing',
     ],
     drawbacks: [
