@@ -238,18 +238,15 @@ try {
   checkpoints.dispose();
   track.dispose();
 
-  const { racers } = await runAiHarness({ mapId: map.id, seed: 7, maxSeconds: 75 }, () => map);
-  console.table(racers.map(r => ({ id: r.id, finishedMs: r.finishedMs, wrecks: r.wreckCauses.join() })));
-  assert.equal(racers.length, 7);
-  assert(racers.every(r => r.finishedMs !== null));
-  // Overshooting the mesa step landing occasionally cost a rival the pod, depending on
-  // the seed. Everything up to that jump has to be clean.
-  const jump = rows.find(s => s.feature === 'jump_lip').distance;
-  for (const { id, wreckCauses } of racers) {
-    for (const cause of wreckCauses) {
-      const at = Number(cause.split('@')[1]);
-      assert(at > jump, id + ' wrecked before the jump: ' + cause);
+  // Brakka and Vex used to clear the right rim in midair on the mesa jump.
+  for (const seed of [7, 10, 14, 22]) {
+    const { racers } = await runAiHarness({ mapId: map.id, seed, maxSeconds: 75 }, () => map);
+    assert.equal(racers.length, 7);
+    for (const { id, finishedMs, wrecks, wreckCauses } of racers) {
+      assert.equal(wrecks, 0, `Seed ${seed}: ${id} wrecked at ${wreckCauses.join(', ')}`);
+      assert(finishedMs !== null, `Seed ${seed}: ${id} did not finish`);
     }
+    console.log(`Seed ${seed}: all seven rivals finished without wrecks.`);
   }
 } finally {
   await vite.close();

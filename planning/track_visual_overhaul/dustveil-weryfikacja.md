@@ -6,14 +6,14 @@
 
 ## Co sprawdzić w locie
 
-Oś trasy ma 3077,57 m, a brama mety stoi około 3025 m od początku osi. Za nią pozostaje miejsce na wyhamowanie. Pierwsze pięć bramek służy do wznawiania lotu.
+Oś trasy ma 3072,64 m, a brama mety stoi około 3021 m od początku osi. Za nią pozostaje miejsce na wyhamowanie. Pierwsze pięć bramek służy do wznawiania lotu.
 
 | Odcinek | Zmiana | Wskazówka do próby |
 | --- | --- | --- |
 | Start → PK1 | Chłodny cień i nasłonecznione ściany, rozszerzenie do 49 m przed prawym łukiem | Wejść w łuk z obu stron. W przybliżeniu na 392 m korytarz ma 22 m. |
 | PK1 → PK2 | Serpentyna z oryginału, 22–27 m szerokości, przechyły do 16° | Przejść oba łuki bez dotknięcia ścian i wyprostować tor przed wlotem do jaskini. |
 | PK2 → PK3 | Nawrotka pod sklepieniem, bursztynowe i turkusowe skupiska kryształów | Sprawdzić czytelność łuku z kokpitu i powrót do bramki wewnątrz jaskini. |
-| PK3 → PK4 | Wyjście na jasny płaskowyż, próg i poszerzone lądowanie | Wycelować w środek między turkusowymi światłami. |
+| PK3 → PK4 | Wyjście na jasny płaskowyż, próg i wyższe ściany wokół szerokiego lądowiska | Wycelować w środek między turkusowymi światłami. Powtórzyć skok z nitro przy prawej ścianie. |
 | PK4 → PK5 | Wysoki, wąski kanion przed uskokiem i dolna kotlina o szerokości do 56 m | Porównać dwa kąty podejścia do bursztynowych świateł. |
 | PK5 → meta | Szykana, iglice i otwarcie do 46 m | Utrzymać prędkość na wylocie w kierunku szachownicy. |
 
@@ -44,7 +44,13 @@ Zastosowano sterowanie silnikami w symulacji 120 Hz. Od PK1 do PK2 prędkość p
 
 - Test porównuje kolejność i położenie elementów z oryginałem, szerokość serpentyny oraz brak skał i przeszkód na torze lotu. Sprawdzono orientację trójkątów podłoża, prześwit i położenia po wznowieniu lotu.
 - Warianty podstawowy, Nitro, Cooled i Flying ukończyły po jednym pełnym przelocie i po pięć przelotów od kolejnych bramek. Łącznie 24 ukończenia. Ta część testów działa bez przeglądarki i bez tekstur.
-- Siedmiu rywali z ziarnem 7 ukończyło wyścig, bez rozbić przed skokiem z płaskowyżu. Przy twardym lądowaniu po tym skoku, około 2050–2110 m, rywal czasem traci pojazd: 4 razy w 24 wyścigach, przed zmianą serpentyny 6 razy. W trakcie testów wykryto błąd zaokrąglania dystansu w [AiRoute](../../src/race/AiRoute.ts). Ostatnia próbka zapisana w 32 bitach wypadała o 0,053 mm przed końcem trasy. Wspólna tablica dystansów używa teraz precyzji 64-bitowej.
+- W trakcie testów wykryto błąd zaokrąglania dystansu w [AiRoute](../../src/race/AiRoute.ts). Ostatnia próbka zapisana w 32 bitach wypadała o 0,053 mm przed końcem trasy. Wspólna tablica dystansów używa teraz precyzji 64-bitowej.
+
+### Skok z płaskowyżu
+
+W czterech z pierwszych 24 wyścigów jeden z rywali (Brakka lub Vex) przeleciał nad prawą ścianą w okolicy 1895 m. Gra rejestrowała upadek poza trasą dopiero na 2050–2110 m. Podniesiono ściany nad rozpadliną i wzdłuż lądowiska aż do PK4. Szerokość trasy, profil skoku i położenie bramek pozostały bez zmian.
+
+Test regresji powtarza cztery wyścigi, w których doszło do rozbić (ziarna 7, 10, 14 i 22). Każdy z siedmiu rywali musi ukończyć cały wyścig bez rozbicia pojazdu. W rozszerzonej próbie po zmianie (ziarna 1–96) rywale ukończyli wszystkie 672 przeloty bez rozbicia.
 
 ## Kontrola po przebudowie skarp i tła
 

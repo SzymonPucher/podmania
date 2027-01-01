@@ -43,9 +43,10 @@ export const MAP1_DUSTVEIL_REMASTERED: MapDefinition = {
     { pos: [405, 3, -1255], canyonWidth: 35, wallHeight: 20, bankingDeg: 0, feature: 'normal' },
     { pos: [320, 8, -1310], canyonWidth: 46, wallHeight: 12, bankingDeg: 0, feature: 'normal' },
     { pos: [255, 16, -1355], canyonWidth: 30, wallHeight: 10, bankingDeg: 0, feature: 'jump_lip' },
-    { pos: [195, -8, -1395], canyonWidth: 54, wallHeight: 27, bankingDeg: 0, feature: 'chasm_floor' },
-    { pos: [120, 1, -1445], canyonWidth: 51, wallHeight: 19, bankingDeg: 0, feature: 'landing_slope' },
-    { pos: [45, -7, -1505], canyonWidth: 32, wallHeight: 23, bankingDeg: 6, feature: 'landing_slope', checkpoint: true },
+    // Keep the eroded right rim above fast pods until they touch down in the bend.
+    { pos: [195, -8, -1395], canyonWidth: 54, wallHeight: 48, bankingDeg: 0, feature: 'chasm_floor' },
+    { pos: [120, 1, -1445], canyonWidth: 51, wallHeight: 42, bankingDeg: 0, feature: 'landing_slope' },
+    { pos: [45, -7, -1505], canyonWidth: 32, wallHeight: 34, bankingDeg: 6, feature: 'landing_slope', checkpoint: true },
 
     // Sector 5: Abyssal Cliff Plunge — fast downhill chute -> sheer cliff -> 44m deep sunken basin
     { pos: [-25, -14, -1580], canyonWidth: 24, wallHeight: 41, bankingDeg: 8, feature: 'normal' },
