@@ -1314,7 +1314,7 @@ export class AiRaceManager {
         if (i === to || next >= route.count) break;
         // Last slice before the void: its lip
         if (line.gapNeed[i] > 0 && line.gapDist[i] === 0 && !(route.flags[i] & ROUTE_FLAG_GAP)) {
-          const reach = route.lipSpeed(line, i, perf, canBoost ? 2 : 1) - (canBoost || heatAtApproach < 62 ? 0 : 8);
+          const reach = route.lipSpeed(line, i, perf, canBoost ? POD_CONFIG.nitroPowerMult : 1) - (canBoost || heatAtApproach < 62 ? 0 : 8);
           const short = line.gapNeed[i] - reach;
           // Out of reach is a likely wreck: worth more than any route preference.
           worst = Math.min(worst, short > 0 ? -3 - short * 0.12 : short > -4 ? -0.6 : 0);

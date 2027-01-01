@@ -286,7 +286,7 @@ export function brakingSpeed(v: number, ds: number): number {
   return Math.sqrt(v * v + 2 * brake * ds);
 }
 
-/** Net forward acceleration (m/s^2) flat out at speed `v`; `perf` = speed scale, `power` = 2 on nitro. */
+/** Net forward acceleration (m/s^2) flat out at speed `v`; `perf` = speed scale, `power` = engine multiplier (nitro). */
 function forwardAccel(v: number, perf: number, power: number): number {
   return (
     POD_CONFIG.maxForwardAccel * perf * power - POD_CONFIG.linearDrag * v - (POD_CONFIG.quadDrag / perf) * v * v
@@ -1104,7 +1104,7 @@ export class AiRoute {
   /**
    * Speed (m/s) a pod can carry to the lip at slice `lip`: out of the approach's corners at the
    * line's speed, then flat out. `perf` is its speed scale (mod and hull), `power` the engine
-   * multiplier on the final run (2 on nitro).
+   * multiplier on the final run (nitro).
    */
   public lipSpeed(line: AiLine, lip: number, perf: number, power: number): number {
     let start = lip;
